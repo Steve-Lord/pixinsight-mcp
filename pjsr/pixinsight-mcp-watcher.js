@@ -472,14 +472,23 @@ function handleSharpen(command) {
 }
 
 function handleDeconvolve(command) {
+   // PI 1.9.x parameter names (verified with toSource() 2026-11-19). The old psfGaussianSigma / iterations-table
+   // names were silently ignored, so every call ran with the process defaults (sigma 2.0, 10 iterations).
+   var p = command.parameters || {};
+   function opt(v, d) { return (v === undefined || v === null) ? d : v; }
    var P = new Deconvolution;
-   // Use a Gaussian PSF
    P.algorithm = Deconvolution.RichardsonLucy;
-   P.psfMode = Deconvolution.Gaussian;
-   P.psfGaussianSigma = command.parameters.psfSigma || 2.5;
-   P.iterations = [
-      [command.parameters.iterations || 50, false, 0, 0, 0, false, 0, 0]
-   ];
+   P.psfMode = Deconvolution.Parametric;            // Gaussian when psfShape = 2
+   P.psfSigma = opt(p.psfSigma, 2.5);
+   P.psfShape = opt(p.psfShape, 2.0);
+   P.psfAspectRatio = 1.0;
+   P.psfRotationAngle = 0.0;
+   P.numberOfIterations = opt(p.iterations, 50);
+   P.toLuminance = opt(p.toLuminance, true);
+   P.deringing = opt(p.deringing, true);
+   P.deringingDark = opt(p.deringingDark, 0.05);
+   P.deringingBright = opt(p.deringingBright, 0.02);
+   P.useRegularization = true;
 
    var view = findViewById(command.targetView);
    if (!view) throw new Error("View not found: " + command.targetView);
@@ -487,7 +496,8 @@ function handleDeconvolve(command) {
    return {
       status: "success",
       outputs: {},
-      message: "Deconvolved " + command.targetView
+      message: "Deconvolved " + command.targetView + " (RL, sigma " + opt(p.psfSigma, 2.5) + ", shape " + opt(p.psfShape, 2.0) +
+               ", " + P.numberOfIterations + " iterations, deringing " + (P.deringing ? "on" : "off") + ")"
    };
 }
 
