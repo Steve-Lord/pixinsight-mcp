@@ -268,3 +268,16 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   `Image.MAD()` is the raw (unscaled) median absolute deviation.
 - `FileFormatInstance.writeImage(img)` without a description wrote a Float32 view as UInt16 — to export a float
   copy, assign into a 32-bit `ImageWindow` and `saveAs(path, false, false, false, false)`.
+
+## Hidden windows, Image.apply op codes, Deconvolution params (2026-11-19, PI 1.9.x V8)
+- `new ImageWindow(...)` is HIDDEN until `w.show()` - the user can't see script-made windows otherwise.
+  Also: while the watcher runs, PI disables most GUI process controls (a script is executing), so give the
+  user exported same-stretch PNGs for comparisons.
+- `ImageOp_Mov` / `UndoFlag_NoSwapFile` globals are undefined on V8; use `ImageOp.Mov` (=1) and plain `beginProcess()`.
+- `File.directoryExists("dir/")` with a trailing slash returned false for a new dir and `File.createDirectory`
+  then threw "File exists" although it had created it - drop the trailing slash.
+- Deconvolution in 1.9.x: `psfMode = Deconvolution.Parametric`, `psfSigma`, `psfShape`, `numberOfIterations`,
+  `toLuminance`, `deringing*`. Unknown property names on a process object are silently ignored (no error), so a
+  typo'd parameter just runs with the default. Until 2026-11-19 the `deconvolve` MCP tool set `psfGaussianSigma`
+  and an `iterations` table and so always ran sigma 2.0 / 10 iterations; it now uses the names above and exposes
+  psfShape, toLuminance and deringing. Check a process's real names with `new X().toSource("JavaScript","P",0)`.

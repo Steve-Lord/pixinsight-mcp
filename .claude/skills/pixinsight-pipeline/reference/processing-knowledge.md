@@ -469,3 +469,19 @@ Config flags in `files`: `pixelScale` (arcsec/px seed for the plate-solve fallba
   magenta -0.8 / blue +0.3, then an "outer_blue" boost: outer blue p90 saturation 0.20 -> 0.375, vivid share 0 -> 5.5%.
 - Fixes: palette-only tools hidden for broadband data (dataToolExcludes: no S/O -> no sho_*, no Ha either -> no
   continuum/dynamic/pseudo-OIII); gate outer_zone blue p90 S <= 0.30 and vivid (S > 0.35) <= 2% (refs 0.158-0.272 / <= 1.1%).
+
+## Lunar (full-disc video stack) without RC-Astro (2026-11-19, validated)
+Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), disc ~630 px, peak 0.53.
+- **Measure blur from the limb**: 10-90% edge width ~3 px => Gaussian sigma ~1.2-1.4 (edge 10-90% = 2.56 sigma).
+- **Deconvolution**: RL, Parametric sigma 1.3 shape 2, `toLuminance=true`, deringing dark 0.05 / bright 0.02,
+  wavelet regularization 2 layers. 40 iterations converged (60 = no gain). Edge 3 px -> 2 px, no halo.
+- **MLT sharpening** (Starlet, toLuminance only, deringing 0.05/0.03): biases L1..L4 = 0.10/0.25/0.15/0.08 with NR
+  on L1 (thr 3, amt 0.7) and L2 (thr 2, amt 0.4) = sweet spot. 0.15/0.40/0.25/0.10 is crunchy; 0.05/... produced an
+  off-limb grey halo. MLT bias raises overall brightness ~10%.
+- **Limb protection is essential**: MLT/LHE overshoot the disc-vs-black edge (0.37 -> 0.60). Build `LimbMask` =
+  binarize lum>0.04, Gaussian sigma 6, remap (x-0.6)/0.35 clipped -> fades over outer ~10 px; blend
+  `base*(1-mask)+processed*mask`.
+- **LHE**: radius 128, slope 2.0, amount 0.25 (user's pick, +20% local contrast) vs radius 64/1.5/0.25 (+8%, safer).
+- **Finish**: neutralise disc medians (R/B scaled to G), gain so p99.9 -> 0.90, soft shoulder above 0.8, gamma 0.9
+  (`exp(0.9*ln(x))`), Curves S [[0,0],[0.05,0.08],[1,1]] (mild; 0.14 = strong mineral colour).
+- Residual: noise speckles just off the dark-side edge are amplified by deconvolution - zero the sky outside the disc.

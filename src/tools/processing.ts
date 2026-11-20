@@ -234,21 +234,31 @@ export function registerProcessingTools(server: McpServer, bridge: BridgeClient)
   // deconvolve
   server.tool(
     "deconvolve",
-    "Apply deconvolution to restore image detail",
+    "Apply Richardson-Lucy deconvolution with a parametric (Gaussian by default) PSF, wavelet regularization and deringing",
     {
       viewId: z.string().describe("View ID of the image"),
-      psfSigma: z.number().default(2.5).describe("PSF sigma estimate"),
-      iterations: z.number().default(50).describe("Number of iterations"),
+      psfSigma: z.number().default(2.5).describe("PSF sigma in pixels (FWHM / 2.355; a 10-90% edge width w gives sigma ≈ w / 2.56)"),
+      psfShape: z.number().default(2.0).describe("PSF shape exponent: 2 = Gaussian, <2 = peakier, >2 = flatter"),
+      iterations: z.number().int().min(1).default(50).describe("Number of iterations"),
+      toLuminance: z.boolean().default(true).describe("Deconvolve luminance only on colour images"),
+      deringing: z.boolean().default(true).describe("Enable global deringing"),
+      deringingDark: z.number().default(0.05).describe("Dark ringing suppression (0-1)"),
+      deringingBright: z.number().default(0.02).describe("Bright ringing suppression (0-1)"),
     },
-    async ({ viewId, psfSigma, iterations }) => {
+    async ({ viewId, psfSigma, psfShape, iterations, toLuminance, deringing, deringingDark, deringingBright }) => {
       const result = await bridge.sendCommand("deconvolve", "Deconvolution", {
         psfSigma,
+        psfShape,
         iterations,
+        toLuminance,
+        deringing,
+        deringingDark,
+        deringingBright,
       }, {
         executeMethod: "executeOn",
         targetView: viewId,
       });
-      return processResult(result, `Deconvolved **${viewId}** (PSF sigma: ${psfSigma}, ${iterations} iterations)`);
+      return processResult(result, `Deconvolved **${viewId}** (PSF sigma: ${psfSigma}, shape: ${psfShape}, ${iterations} iterations, deringing: ${deringing ? "on" : "off"})`);
     }
   );
 
