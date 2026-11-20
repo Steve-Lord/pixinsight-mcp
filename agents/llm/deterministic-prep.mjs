@@ -30,13 +30,61 @@ const __filename = fileURLToPath(import.meta.url);
  * Compute the cache key for a given config.
  * Combines: prep script hash + fingerprint of each input master.
  */
-function computeCacheKey(config, brief) {
+/** files.RGB: a single colour (OSC/DSLR) master used instead of separate R/G/B masters. */
+export function colourMasterPath(F) {
+  const p = F?.RGB?.trim();
+  return p || null;
+}
+
+/** Master whose keywords / astrometric solution seed WCS copy and plate solving. */
+export function referenceMasterPath(F) {
+  return (F?.R?.trim() && F.R) || colourMasterPath(F) || F?.L || '';
+}
+
+/**
+ * Masters to open in Step 1. A colour master takes the R slot (view FILTER_R), so Step 2 aligns
+ * L/Ha to it exactly as it aligns them to R; Step 3 then renames it instead of combining.
+ */
+export function prepMasters(F, log = () => {}) {
+  const hasL = !!(F.L?.trim());
+  const hasHa = !!(F.Ha?.trim());
+  const colour = colourMasterPath(F);
+  let masters;
+  if (colour) {
+    masters = [{ key: 'R', path: colour, id: 'FILTER_R' }];
+  } else {
+    // Apply channelSwap: remap which file goes to which RGB channel
+    // e.g. "RB,GB" means: swap R↔B then swap G↔B → net effect: R→G, G→B, B→R (BRV)
+    let rPath = F.R, gPath = F.G, bPath = F.B;
+    if (F.channelSwap) {
+      const swaps = F.channelSwap.split(',').map(s => s.trim());
+      log(`  Applying channelSwap: ${F.channelSwap}`);
+      for (const sw of swaps) {
+        const s = sw.toUpperCase();
+        if (s === 'RG' || s === 'GR') { const tmp = rPath; rPath = gPath; gPath = tmp; }
+        else if (s === 'RB' || s === 'BR') { const tmp = rPath; rPath = bPath; bPath = tmp; }
+        else if (s === 'GB' || s === 'BG') { const tmp = gPath; gPath = bPath; bPath = tmp; }
+      }
+      log(`  After swap: R=${path.basename(rPath)}, G=${path.basename(gPath)}, B=${path.basename(bPath)}`);
+    }
+    masters = [
+      { key: 'R', path: rPath, id: 'FILTER_R' },
+      { key: 'G', path: gPath, id: 'FILTER_G' },
+      { key: 'B', path: bPath, id: 'FILTER_B' },
+    ];
+  }
+  if (hasL) masters.push({ key: 'L', path: F.L, id: 'FILTER_L' });
+  if (hasHa) masters.push({ key: 'Ha', path: F.Ha, id: 'FILTER_Ha' });
+  return masters;
+}
+
+export function computeCacheKey(config, brief) {
   const hash = crypto.createHash('sha256');
   // Hash this script's content
   hash.update(fs.readFileSync(__filename, 'utf-8'));
   // Hash each input file fingerprint
   const F = config.files;
-  for (const key of ['R', 'G', 'B', 'L', 'Ha']) {
+  for (const key of ['R', 'G', 'B', 'RGB', 'L', 'Ha']) {
     const fp = fileFingerprint(F[key]);
     hash.update(`${key}:${fp}|`);
   }
@@ -581,28 +629,9 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // ========================================================================
   log('\n[PREP] Step 1: Opening masters...');
 
-  // Apply channelSwap: remap which file goes to which RGB channel
-  // e.g. "RB,GB" means: swap R↔B then swap G↔B → net effect: R→G, G→B, B→R (BRV)
-  let rPath = F.R, gPath = F.G, bPath = F.B;
-  if (F.channelSwap) {
-    const swaps = F.channelSwap.split(',').map(s => s.trim());
-    log(`  Applying channelSwap: ${F.channelSwap}`);
-    for (const sw of swaps) {
-      const s = sw.toUpperCase();
-      if (s === 'RG' || s === 'GR') { const tmp = rPath; rPath = gPath; gPath = tmp; }
-      else if (s === 'RB' || s === 'BR') { const tmp = rPath; rPath = bPath; bPath = tmp; }
-      else if (s === 'GB' || s === 'BG') { const tmp = gPath; gPath = bPath; bPath = tmp; }
-    }
-    log(`  After swap: R=${path.basename(rPath)}, G=${path.basename(gPath)}, B=${path.basename(bPath)}`);
-  }
-
-  const masters = [
-    { key: 'R', path: rPath, id: 'FILTER_R' },
-    { key: 'G', path: gPath, id: 'FILTER_G' },
-    { key: 'B', path: bPath, id: 'FILTER_B' },
-  ];
-  if (hasL) masters.push({ key: 'L', path: F.L, id: 'FILTER_L' });
-  if (hasHa) masters.push({ key: 'Ha', path: F.Ha, id: 'FILTER_Ha' });
+  const colourMaster = colourMasterPath(F);
+  if (colourMaster) log(`  Colour master: ${path.basename(colourMaster)} (no R/G/B combine)`);
+  const masters = prepMasters(F, log);
 
   for (const m of masters) {
     if (!m.path?.trim()) continue;
@@ -705,6 +734,14 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // ========================================================================
   // STEP 3: Combine RGB
   // ========================================================================
+  if (colourMaster) {
+    // Colour master: already one RGB image (aligned by construction) - just give it the target's view id.
+    log('\n[PREP] Step 3: Colour master - no combine needed');
+    await ctx.pjsr(`var w=ImageWindow.windowById('FILTER_R');if(!w.isNull&&w.mainView.id!=='${targetName}')w.mainView.id='${targetName}';'ok';`);
+    const chk = await ctx.pjsr(`var w=ImageWindow.windowById('${targetName}'); (w.isNull?'MISSING':(w.mainView.image.isColor?'COLOR':'MONO'));`);
+    const st = chk.outputs?.consoleOutput || '';
+    if (st !== 'COLOR') throw new Error(`files.RGB must be a colour image (got ${st || 'nothing'}): ${colourMaster}`);
+  } else {
   log('\n[PREP] Step 3: Combining RGB...');
   const beforeIds = (await ctx.listImages()).map(i => i.id);
   const combineR = await ctx.pjsr(`
@@ -731,6 +768,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   for (const id of ['FILTER_R', 'FILTER_G', 'FILTER_B']) {
     await ctx.pjsr(`var w=ImageWindow.windowById('${id}');if(!w.isNull)w.forceClose();`).catch(() => {});
   }
+  }
 
     // ====================================================================
     // WCS copy (RELIABLE PATH) — copy R's astrometric solution onto the combined
@@ -741,7 +779,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     // (which fails when the cropped combined no longer matches the full-frame R).
     // ====================================================================
     const earlyWcs = await ctx.pjsr(`
-      var srcArr = ImageWindow.open('${F.R.replace(/'/g, "\\'")}');
+      var srcArr = ImageWindow.open('${referenceMasterPath(F).replace(/'/g, "\\'")}');
       var src = null;
       if (srcArr && srcArr.length) {
         for (var k=0;k<srcArr.length;k++){ var sid=srcArr[k].mainView.id; if(sid.indexOf('integration')>=0 && sid.indexOf('rejection')<0 && !src) src=srcArr[k]; }
@@ -847,7 +885,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   } else {
   log('  Copy WCS from R master...');
   const wcsResult = await ctx.pjsr(`
-    var srcArr = ImageWindow.open('${F.R.replace(/'/g, "\\'")}');   // may be [integration, rejection_low/high]
+    var srcArr = ImageWindow.open('${referenceMasterPath(F).replace(/'/g, "\\'")}');   // may be [integration, rejection_low/high]
     var src = null;
     if (srcArr && srcArr.length) {
       for (var k=0;k<srcArr.length;k++){ var sid=srcArr[k].mainView.id; if(sid.indexOf('integration')>=0 && sid.indexOf('rejection')<0 && !src) src=srcArr[k]; }
@@ -906,7 +944,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
         // solved (IC5146 got M101's coordinates on 2026-10-30 and failed). Read the seed from the R master.
         var mRA = kw('RA'), mDEC = kw('DEC'), mFL = kw('FOCALLEN'), mPX = kw('XPIXSZ');
         if (!(mRA >= 0) || !(mDEC > -91)) {
-          var mf = '${(F.R || F.L || '').replace(/'/g, "\\'")}';
+          var mf = '${referenceMasterPath(F).replace(/'/g, "\\'")}';
           if (mf && File.exists(mf)) {
             var ma = ImageWindow.open(mf); var mw = ma[0];
             mRA = kwOf(mw, 'RA'); mDEC = kwOf(mw, 'DEC'); if (!(mFL > 0)) mFL = kwOf(mw, 'FOCALLEN'); if (!(mPX > 0)) mPX = kwOf(mw, 'XPIXSZ');

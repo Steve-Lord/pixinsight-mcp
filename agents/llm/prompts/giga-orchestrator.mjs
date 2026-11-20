@@ -53,6 +53,7 @@ export function buildGigaOrchestratorPrompt(brief, config) {
     ? `\n- COMP_champion_merge — **MANDATORY when champions exist.** Cross-run champions are recorded for: ${champDims.join(', ')}.\n  1) Run compare_to_champions on your current BEST composition.\n  2) Pick the weakest dimension (favor ifn_visibility / core_integrity).\n  3) recall_champion(<dim>) to open the champion image.\n  4) Build a region mask: create_luminance_mask (IFN: faint outer signal) or create_zone_masks (core: bright-core zone).\n  5) blend_regions(base=<your composition>, donor=<champion view>, mask=<region mask>) to graft the champion's strong region in. If recall_champion reports a geometry mismatch, skip that dimension's graft.\n  6) save_variant (note: "COMP_champion_merge <dim>") then scan_burnt_regions to confirm no new burns.`
     : '';
   const channels = [];
+  if (F.RGB) channels.push(`RGB: \`${F.RGB}\` (single colour master)`);
   if (F.R) channels.push(`R: \`${F.R}\``);
   if (F.G) channels.push(`G/V: \`${F.G}\``);
   if (F.B) channels.push(`B: \`${F.B}\``);

@@ -133,14 +133,15 @@ export function profileFor(classification, isNarrowband, workflow) {
 /**
  * Determine workflow type from available channels.
  */
-function detectWorkflow(config) {
+export function detectWorkflow(config) {
   const F = config.files;
   const hasL = !!(F.L && F.L.trim());
   const hasR = !!(F.R && F.R.trim());
   const hasG = !!(F.G && F.G.trim());
   const hasB = !!(F.B && F.B.trim());
   const hasHa = !!(F.Ha && F.Ha.trim());
-  const hasRGB = hasR && hasG && hasB;
+  // files.RGB: a single colour (OSC/DSLR) master replaces separate R/G/B masters
+  const hasRGB = (hasR && hasG && hasB) || !!(F.RGB && F.RGB.trim());
   const hasS = !!(F.S && F.S.trim());
   const hasO = !!(F.O && F.O.trim());
   const hasH = hasHa || !!(F.H && F.H.trim());
@@ -290,6 +291,7 @@ export function generateBrief(config, opts = {}) {
         R: !!(config.files?.R?.trim()),
         G: !!(config.files?.G?.trim()),
         B: !!(config.files?.B?.trim()),
+        RGB: !!(config.files?.RGB?.trim()),
         Ha: !!(config.files?.Ha?.trim() || config.files?.H?.trim()),
         S: !!(config.files?.S?.trim()),
         O: !!(config.files?.O?.trim())
