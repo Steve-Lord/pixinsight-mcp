@@ -16,6 +16,7 @@ import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
 import { getStats, measureUniformity } from '../ops/stats.mjs';
 import { setiStretch, masStretch } from '../ops/stretch.mjs';
+import { ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
 import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp } from '../ops/subject-metrics.mjs';
 import { runGC } from '../ops/gradient.mjs';
 import { createLumMask } from '../ops/masks.mjs';
@@ -93,7 +94,7 @@ export function computeCacheKey(config, brief) {
   // Hash stretch parameters from processing profile (invalidate when profile changes)
   const pp = brief?.processingProfile;
   if (pp?.stretch) {
-    hash.update(`stretch:${pp.stretch.target_median}:${pp.stretch.headroom}:${pp.stretch.method || 'seti'}|`);
+    hash.update(`stretch:${pp.stretch.target_median}:${pp.stretch.headroom}:${pp.stretch.method || 'seti'}:${JSON.stringify(pp.stretch.ghs2 || {})}|`);
   }
   return hash.digest('hex').slice(0, 24);
 }
@@ -1143,7 +1144,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   }
 
   // Seti stretch RGB (target from processing profile)
-  log(`  Seti stretch RGB (target=${rgbTarget}, headroom=${headroom})...`);
+  if (profileStretch.method !== 'ghs2' && profileStretch.method !== 'mas') log(`  Seti stretch RGB (target=${rgbTarget}, headroom=${headroom})...`);
   if (profileStretch.method === 'mas') {
     // 2026-11-08: MultiscaleAdaptiveStretch (PI 1.9.x): dynamic-range compression during the stretch + ringing-free
     // multiscale contrast recovery; profile stretch.mas overrides the defaults.
@@ -1151,6 +1152,15 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log(`  MAS stretch RGB (${JSON.stringify(mo)})...`);
     const mr = await masStretch(ctx, targetName, mo);
     noteApplied('MultiscaleAdaptiveStretch', targetName, { ...mr.params, roi: mr.roi });
+  } else if (profileStretch.method === 'ghs2') {
+    // 2026-11-21 (M31 Seestar): frame-filling galaxy. Two GHS passes (SP on the sky, then on the outer disc) lift
+    // the disc to ~0.5-0.9 so masked_galaxy_finish can work the dust lanes; the Seti stretch + core guard left the
+    // whole disc at 0.10-0.30 and the agent could not recover it. No core guard: the finish tool's HDRMT handles
+    // the core through its own mask.
+    const g = await ghsTwoPassStretch(ctx, targetName, profileStretch.ghs2 || {});
+    log(`  GHS two-pass RGB: SP1=${g.sp1.toExponential(3)} -> sky ${g.sky1.toFixed(4)}; SP2=${g.sp2.toFixed(4)} -> sky ${g.sky2.toFixed(4)} (${JSON.stringify(g.params)})`);
+    result.ghs2 = g;
+    noteApplied('GHS two-pass', targetName, { ...g.params, sp1: +g.sp1.toExponential(4), sp2: +g.sp2.toFixed(4), sky: +g.sky2.toFixed(4) });
   } else {
     // Core guard for every broadband class (galaxies; other classes since 2026-11-20, see coreGuardSettings):
     // the plain Seti stretch is kept when it already passes, otherwise HDR / MAS candidates are tried.

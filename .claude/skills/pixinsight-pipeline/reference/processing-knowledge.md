@@ -510,3 +510,43 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Cause: SXT puts a bright star's real diffuse glow (here ~60 px around iota Ori; full-spectrum camera, no IR/UV-cut, so blue/UV focuses off) into the star layer, and `stretch_stars` 0.20 x 5 lifted it ~1000x into a 228 px cyan disc.
 - Measured on the linear M42 star layer (halo = radius with azimuthal-mean L > 0.05; faint = star pixels L 0.15-0.5): 0.20x5 228 px / 17804; 0.25x4 96 px / 3387; 0.25x3 64 px / 1504; 0.30x3 44 px / 801. User chose 0.25x4 as the default for all classes; `resolveStarStretch()` in tools.mjs enforces it (profile can override).
 - Remaining: the halo colour is still cyan (optical, not stellar); desaturating low-luminance star-layer pixels is a possible follow-up.
+
+## Frame-filling galaxy: flat disc / missing dust lanes (2026-11-20, M31 Seestar S50 Pro)
+- Agentic run 856cb982 delivered a flat M31: deepest dust-lane dip 0.014 vs 0.140 in the user's own `m31_final`
+  (Workflow.pdf, made WITHOUT RC tools). Causes: (1) the prep Seti stretch (galaxy target 0.08 + core guard) put the
+  whole disc at 0.10-0.30; (2) the agent's only multi_scale_enhance variant was discarded (ringing advisory / gates)
+  and its HDRMT failed highlight texture, so the export had no local contrast; (3) finish never passed
+  (core-burn vs outer-zone/arm-saturation gates pulled in opposite directions); recovered variant exported.
+- Validated replica of the user's Workflow.pdf steps 6-7 on the prep's linear starless (scratch script m31-wf.mjs):
+  GHS pass 1 D=4 b=8 HP=0.88 SP=linear sky lum; GHS pass 2 D=1.5 b=4 HP=0.85 SP=outer-disc lum (transect r~420 px);
+  masks from starless lum: galaxy (sky+0.03..+0.08, conv 12), disc (0.30..0.40, conv 15), core (0.62..0.85, conv 22,
+  M32 cut out); HDRMT 8 layers toLightness+preserveHue+lum mask via core mask; LHE 80/0.30/1.8 then 180/0.12/1.5
+  (Bit12) via disc mask; K S-curve [[0,0],[0.45,0.42],[0.75,0.70],[1,1]] + S [[0,0],[0.5,0.7],[1,1]] via galaxy
+  mask; stars MTF 0.25x4 screen; black point to sky 0.12. Result: lane dip 0.104, local contrast 0.025 (ref 0.023),
+  core 0.77 with structure, more resolved detail than the reference (BXT/NXT). Colour still a little olive-grey vs
+  the reference's cream/brown.
+- Core mask too tight (0.82..0.92, mean 0.002) + HDRMT 7 left a visible ring around the nucleus — widen it to the
+  bulge (mean ~0.02), as Workflow.pdf 7c warns.
+- Colour fix for the olive cast (2026-11-21): the cast is already in the two-pass GHS output (outer/faint bands R/G ~0.98,
+  B/G ~0.90, i.e. green excess) and the galaxy-mask saturation curve amplifies it plus the faint-band colour noise
+  (chroma 0.58 vs ref 0.22). On the stretched starless, BEFORE masks: SCNR green AverageNeutral amount 0.4
+  (preserveLightness) + chroma blur (RGB conv sigma 4, rescaled to the unblurred luminance: blur*Ls/Lb); then the
+  galaxy-mask S curve [[0,0],[0.5,0.76],[1,1]]; star layer S curve [[0,0],[0.3,0.6],[1,1]] before the screen.
+  Band ratios then match the reference (outer R/G 1.11 B/G 0.89 vs 1.09/0.95; disc 1.07/0.92 vs 1.09/0.93; lanes
+  1.12/0.88 vs 1.17/0.94): cream disc, brown lanes, blue outer arms, neutral sky. SCNR 0.8 overshoots to magenta
+  (faint R/G 1.17, B/G 1.05) because the halo is nearly grey.
+- Built into the pipeline (2026-11-21, branch feat/masked-galaxy-finish): prep `stretch.method: "ghs2"` + agent tool
+  `masked_galaxy_finish` (see SKILL.md "Frame-filling galaxies"). Generic replacements for the test's hard-coded
+  geometry: pass-2 SP = sky after pass 1 + 0.04 (M31: 0.1783 vs the hand-placed transect point 0.1784); the M32 cut-out
+  is a soft circle of 1.5 core radii around the nucleus (core radius = first azimuthal-mean radius below core_lo; M31
+  288 px, core mask mean 0.018 vs 0.020 hand-cut). Live chain (ghs2 -> prep NXT 0.25 -> tool defaults -> stars MTF
+  0.25x4 + S curve -> sky 0.12 -> NXT 0.30): 0 blocking finish-gate failures; without the final NXT bgNoise 0.026 fails
+  the 0.022 gate (0.035 without the prep NXT either).
+- First full agentic run with ghs2 + masked_galaxy_finish (run eb61588b, 2026-11-21, sonnet/medium): 50 turns, 505 s,
+  finish passed first time (run 856cb982: rejected, recovered variant exported). Agent: tool defaults, then a push
+  (LHE 80/0.42 + 180/0.17), black point 0.10, NXT 0.30, stars 0.25x4, star_protected_blend. Export: deepest lane dip
+  0.119 (856cb982 0.014, user m31_final 0.140), local contrast 0.0220 (ref 0.0227), sky 0.124. One gate failure on
+  the way: WHITE NUCLEUS (sat 0.029 < 0.04) — the GHS lift bleaches the nucleus; fixed by an S curve
+  [[0,0],[0.05,0.15],[0.3,0.55],[1,1]] through MGF_core (now in the prompt). Colour a touch warmer/less blue than the
+  reference (outer R/G 1.11 B/G 0.86 vs 1.09/0.95). Critic 7.0/10: core soft/flat, halo dark at the edge, M32/M110
+  bright.

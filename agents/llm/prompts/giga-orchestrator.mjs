@@ -11,6 +11,37 @@ import { buildGateTable, STAR_COUNT_WARN } from '../gate-contract.mjs';
 const TAXONOMY_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../target-taxonomy.json');
 
 /** Classes whose faintStructureGoal is outer_halo (finish subject_contrast gate relaxes to 2x for them). */
+/**
+ * Frame-filling galaxy recipe (2026-11-21, M31 Seestar): on when the profile stretch.method is 'ghs2' or
+ * masked_galaxy.enabled is true. Branch A then starts from masked_galaxy_finish; the agent only tunes it.
+ */
+export function maskedGalaxyEnabled(brief) {
+  const p = brief?.processingProfile || {};
+  return p.masked_galaxy?.enabled === true || (p.stretch?.method === 'ghs2' && p.masked_galaxy?.enabled !== false);
+}
+export function maskedGalaxySection(brief) {
+  if (!maskedGalaxyEnabled(brief)) return '';
+  return `
+**FRAME-FILLING GALAXY: Branch A starts with \`masked_galaxy_finish\`.** Prep stretched the RGB with two GHS passes
+(disc already bright, ~0.5-0.9), so the dust lanes are there to bring out. \`masked_galaxy_finish\` runs the validated
+masked recipe in ONE call on the starless RGB: SCNR + colour-noise blur, galaxy/disc/core masks (satellite galaxies left
+out of the core mask), HDRMT through the core mask, LHE r80 + r180 through the disc mask, contrast + saturation curves
+through the galaxy mask. Do NOT rebuild it from multi_scale_enhance / run_hdrmt / separate masks (run 856cb982: that
+path lost the lanes).
+1. clone the starless RGB, run \`masked_galaxy_finish\` with defaults, save_variant (masked_default).
+2. Read the report: a core mask mean < 0.005 or a ring round the nucleus -> lower core_lo; core white > 5% -> more
+   hdrmt_layers or a gentler contrast_curve; disc mask nearly empty -> lower disc_lo/disc_hi.
+   The GHS lift bleaches the nucleus: a WHITE NUCLEUS gate failure is fixed by apply_mask MGF_core + run_curves S
+   [[0,0],[0.05,0.15],[0.3,0.55],[1,1]] + remove_mask (M31 run eb61588b: nucleus saturation 0.029 -> pass).
+3. Bracket ONE axis from the clone (e.g. LHE amounts x0.7 / x1.3, or the saturation curve midpoint 0.70 / 0.82), save
+   each, keep the better by check_highlight_texture + measure_subject_detail + the preview.
+4. Then stars (stretch_stars, blend) and the black point (sky ~0.10-0.12) as usual. Masks MGF_gal/MGF_disc/MGF_core stay
+   open if a colour touch-up through the galaxy mask is needed.
+5. Expect ONE final run_nxt (denoise ~0.30): the GHS lift leaves sky grain just over the noise gate (M31: bgNoise 0.026
+   -> 0.018 after NXT 0.30, lanes kept). Do not answer the noise gate by weakening the LHE.
+`;
+}
+
 function outerHaloClasses() {
   try {
     const tax = JSON.parse(fs.readFileSync(TAXONOMY_PATH, 'utf-8'));
@@ -374,7 +405,7 @@ Do NOT accept a branch result where subjects are dim blobs. The numbers tell you
 Generate separate candidate sets. Each branch works from stable parent, NOT from mutation chain.
 
 ## BRANCH A — DETAIL ENHANCEMENT
-${brief.target.classification.includes('emission') ? `
+${maskedGalaxySection(brief)}${brief.target.classification.includes('emission') ? `
 **THIS IS AN EMISSION NEBULA. Branch A uses \`shell_detail_enhance\`, NOT \`multi_scale_enhance\`.**
 
 \`multi_scale_enhance\` is BLOCKED for emission nebulae. It will refuse with an error.
