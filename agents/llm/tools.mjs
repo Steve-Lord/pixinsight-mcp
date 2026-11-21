@@ -17,6 +17,7 @@ import {
   extractPseudoOIII, continuumSubtractHa, dynamicNarrowbandBlend, createSyntheticLuminance, createZoneMasks, createAdaptiveZoneMasks, continuousClamp,
 } from '../ops/index.mjs';
 import { nativeBatch } from '../ops/native-metrics.mjs';
+import { maskedGalaxyFinish, maskedGalaxyReportText, MASKED_GALAXY_DEFAULTS } from '../ops/galaxy-finish.mjs';
 
 /** True when the run has no Ha data at all (LRGB/RGB): red-restraint tools and Ha-knot gates do not apply. */
 const MAX_SAT_BOOSTS = 3;
@@ -5453,6 +5454,42 @@ export const TOOL_CATALOG = {
     }
   },
 
+  masked_galaxy_finish: {
+    category: 'detail',
+    definition: {
+      name: 'masked_galaxy_finish',
+      description: 'FRAME-FILLING GALAXY RECIPE (one call, on the stretched STARLESS colour image): SCNR green (AverageNeutral) + colour-noise blur, ' +
+        'then three masks from the starless luminance — galaxy (sky+gal_lo..sky+gal_hi), disc (disc_lo..disc_hi), core (core_lo..core_hi, limited to a circle around the nucleus so a satellite galaxy is left out) — ' +
+        'HDRMT through the core mask, two LHE passes through the disc mask (dust lanes), contrast + saturation curves through the galaxy mask. ' +
+        'Validated on M31 (lane depth x7, colour matched to the user reference). Clone the view first; tune by re-running from the clone. ' +
+        'Masks MGF_gal / MGF_disc / MGF_core stay open for follow-up curves. Stars are NOT touched (blend them afterwards).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          view_id: { type: 'string', description: 'Stretched starless colour view' },
+          scnr: { type: 'number', description: `SCNR green amount (0-1). Default ${MASKED_GALAXY_DEFAULTS.scnr}; 0.8 turns a grey halo magenta` },
+          chroma_blur: { type: 'number', description: `Colour-noise blur sigma (0 = off). Default ${MASKED_GALAXY_DEFAULTS.chroma_blur}` },
+          gal_lo: { type: 'number', description: `Galaxy mask start above the sky. Default ${MASKED_GALAXY_DEFAULTS.gal_lo}` },
+          gal_hi: { type: 'number', description: `Galaxy mask full above the sky. Default ${MASKED_GALAXY_DEFAULTS.gal_hi}` },
+          disc_lo: { type: 'number', description: `Disc mask start (absolute luminance). Default ${MASKED_GALAXY_DEFAULTS.disc_lo}` },
+          disc_hi: { type: 'number', description: `Disc mask full. Default ${MASKED_GALAXY_DEFAULTS.disc_hi}` },
+          core_lo: { type: 'number', description: `Core mask start. Default ${MASKED_GALAXY_DEFAULTS.core_lo} (tighter, e.g. 0.82, left a ring round the nucleus)` },
+          core_hi: { type: 'number', description: `Core mask full. Default ${MASKED_GALAXY_DEFAULTS.core_hi}` },
+          core_window: { type: 'number', description: `Core mask limited to this many core radii around the nucleus (0 = whole frame). Default ${MASKED_GALAXY_DEFAULTS.core_window}` },
+          hdrmt_layers: { type: 'number', description: `HDRMT layers through the core mask (0 = off). Default ${MASKED_GALAXY_DEFAULTS.hdrmt_layers}` },
+          lhe: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: `LHE passes through the disc mask, [[radius, amount, slopeLimit], ...] (max 3). Default ${JSON.stringify(MASKED_GALAXY_DEFAULTS.lhe)}` },
+          contrast_curve: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: `Lightness (K) curve through the galaxy mask. Default ${JSON.stringify(MASKED_GALAXY_DEFAULTS.contrast_curve)}` },
+          saturation_curve: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: `Saturation (S) curve through the galaxy mask. Default ${JSON.stringify(MASKED_GALAXY_DEFAULTS.saturation_curve)}` },
+        },
+        required: ['view_id']
+      }
+    },
+    handler: async (ctx, _store, brief, input) => {
+      const res = await maskedGalaxyFinish(ctx, input.view_id, input, brief?.processingProfile?.masked_galaxy || {});
+      return { type: 'text', text: maskedGalaxyReportText(res) };
+    }
+  },
+
   // --- Scoring (critics only) ---
   submit_scores: {
     category: 'scoring',
@@ -5648,7 +5685,7 @@ export const AGENT_TOOL_EXCLUDES = {
 // image, the pipeline measures every earlier stage not yet recorded — on the image as it is just before that
 // operation — records it (drift attribution at finish) and appends the report to the tool result.
 const TOOL_STAGE = {
-  run_lhe: 'local_contrast', run_hdrmt: 'local_contrast', multi_scale_enhance: 'local_contrast', shell_detail_enhance: 'local_contrast',
+  run_lhe: 'local_contrast', run_hdrmt: 'local_contrast', multi_scale_enhance: 'local_contrast', masked_galaxy_finish: 'local_contrast', shell_detail_enhance: 'local_contrast',
   run_nxt: 'detail_noise',
   chroma_smooth: 'colour', run_scnr: 'colour',
   star_screen_blend: 'stars', star_protected_blend: 'stars',

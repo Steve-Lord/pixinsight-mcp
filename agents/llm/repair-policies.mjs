@@ -205,7 +205,7 @@ const POLICIES = [
     blocking: true,
 
     matches(gateName, _gateResult, provenance, _category) {
-      const DETAIL_TOOLS = new Set(['multi_scale_enhance', 'run_hdrmt']);
+      const DETAIL_TOOLS = new Set(['multi_scale_enhance', 'masked_galaxy_finish', 'run_hdrmt']);
       return (
         gateName === 'scan_burnt_regions' &&
         provenance?.tool != null &&
@@ -1220,7 +1220,7 @@ export const COMPOSITION_TOOLS = new Set([
 
 const MODIFYING_TOOLS = new Set([
   ...COMPOSITION_TOOLS,
-  'run_curves', 'run_pixelmath', 'multi_scale_enhance', 'run_hdrmt', 'shell_detail_enhance', 'continuous_clamp',
+  'run_curves', 'run_pixelmath', 'multi_scale_enhance', 'masked_galaxy_finish', 'run_hdrmt', 'shell_detail_enhance', 'continuous_clamp',
   'lift_dust', 'inject_l_ifn', 'inject_luminance', 'stretch_stars', 'run_nxt', 'run_bxt', 'run_scnr', 'mask_ops',
 ]);
 

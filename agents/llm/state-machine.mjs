@@ -41,7 +41,7 @@ const COMPOSE_TOOLS = new Set([
     'finish',
     'lrgb_combine', 'star_protected_blend', 'restore_star_color',
     'run_curves', 'run_pixelmath',
-    'multi_scale_enhance', 'shell_detail_enhance', 'continuous_clamp',
+    'multi_scale_enhance', 'shell_detail_enhance', 'continuous_clamp', 'masked_galaxy_finish',
     'clone_image', 'restore_from_clone', 'close_image',
     'save_variant', 'load_variant', 'list_variants',
     'save_and_show_preview',
@@ -78,7 +78,7 @@ const STATE_TOOLS = {
 
   generate_candidates: new Set([
     // Candidate generation
-    'multi_scale_enhance', 'shell_detail_enhance', 'run_hdrmt', 'run_curves', 'run_pixelmath',
+    'multi_scale_enhance', 'shell_detail_enhance', 'masked_galaxy_finish', 'run_hdrmt', 'run_curves', 'run_pixelmath',
     'run_nxt', 'run_bxt', 'run_scnr', 'run_sxt',
     'seti_stretch', 'stretch_stars', 
     'run_spcc', 'run_background_neutralization',

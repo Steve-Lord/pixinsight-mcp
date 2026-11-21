@@ -236,6 +236,24 @@ Gives HDRMT working room in bright galaxy cores. L headroom=0.10, RGB headroom=0
 - Ledger `color_richness` for galaxy classes = `1-|P90-target|/target` (closeness to the profile target, not "more is better").
 - `scripts/relevel-legacy-universal.mjs` (dry run by default, `--apply` backs up) moves target-specific legacy memory out of `universal`.
 
+## Frame-filling galaxies: two-pass GHS + `masked_galaxy_finish` (2026-11-21)
+For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the config:
+```json
+"files": { "profileOverrides": { "stretch": { "method": "ghs2" }, "masked_galaxy": { "enabled": true } } }
+```
+- **Prep** (`stretch.method: "ghs2"`): `ghsTwoPassStretch` in `agents/ops/galaxy-finish.mjs` replaces the Seti stretch +
+  core guard on RGB. Pass 1 GHS D=4 b=8 HP=0.88, SP = linear sky luminance; pass 2 D=1.5 b=4 HP=0.85, SP = sky after
+  pass 1 + 0.04 (outer disc edge). Override any of these with `stretch.ghs2: { D1, b1, HP1, D2, b2, HP2, sp2_offset }`.
+- **Agent tool `masked_galaxy_finish`** (category detail; generate_candidates + compose): on the stretched starless RGB,
+  SCNR green 0.4 (AverageNeutral) + chroma blur sigma 4, masks MGF_gal (sky+0.03..+0.08), MGF_disc (0.30..0.40),
+  MGF_core (0.62..0.85 inside 1.5 core radii of the nucleus: satellites such as M32 are left out), HDRMT 8 through the
+  core mask, LHE 80/0.30/1.8 + 180/0.12/1.5 through the disc mask, K + S curves through the galaxy mask. Defaults can be
+  set per run in `profileOverrides.masked_galaxy`. The giga prompt's Branch A starts with it when enabled
+  (`maskedGalaxyEnabled` in `prompts/giga-orchestrator.mjs`).
+- Expect one final NXT ~0.30: M31 sky grain 0.026 -> 0.018 (gate 0.022), lane dip 0.092 (agentic before: 0.014; user
+  reference 0.140), all blocking finish gates pass. The user's own m31_final fails 2 gates (bright regions, detail):
+  the galaxy_spiral gates are not calibrated for frame-filling targets.
+
 ## Common Issues
 
 - **Stars have halos**: Avoid star erosion/threshold — use clean non-linear extraction instead
