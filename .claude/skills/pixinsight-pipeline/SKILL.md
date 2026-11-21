@@ -243,11 +243,17 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
 ```
 - **Prep** (`stretch.method: "ghs2"`): `ghsTwoPassStretch` in `agents/ops/galaxy-finish.mjs` replaces the Seti stretch +
   core guard on RGB. Pass 1 GHS D=4 b=8 HP=0.88, SP = linear sky luminance; pass 2 D=1.5 b=4 HP=0.85, SP = sky after
-  pass 1 + 0.04 (outer disc edge). Override any of these with `stretch.ghs2: { D1, b1, HP1, D2, b2, HP2, sp2_offset }`.
+  pass 1 + 0.04 (outer disc edge). Override any of these with `stretch.ghs2: { D1, b1, HP1, D2, b2, HP2, sp2_offset,
+  colour }`. `colour` defaults to `"luminance"`: the curve runs on luminance and RGB is scaled by the ratio, so the SPCC
+  colour survives (warm bulge, bluer outer arms). `"channels"` (the curve per channel) bleaches the core and needs SCNR.
 - **Agent tool `masked_galaxy_finish`** (category detail; generate_candidates + compose): on the stretched starless RGB,
-  SCNR green 0.4 (AverageNeutral) + chroma blur sigma 4, masks MGF_gal (sky+0.03..+0.08), MGF_disc (0.30..0.40),
+  chroma blur sigma 4 (SCNR off by default; 0.3-0.4 only with the per-channel stretch), masks MGF_gal (sky+0.03..+0.08), MGF_disc (0.30..0.40),
   MGF_core (0.62..0.85 inside 1.5 core radii of the nucleus: satellites such as M32 are left out), HDRMT 8 through the
-  core mask, LHE 80/0.30/1.8 + 180/0.12/1.5 through the disc mask, K + S curves through the galaxy mask. Defaults can be
+  core mask, LHE 80/0.30/1.8 + 180/0.12/1.5 through the disc mask, K curve + S curve [[0,0],[0.5,0.68],[1,1]] through
+  the galaxy mask, then a luminance-neutral colour stage on C/L ratios: local colour contrast x2 (sigma 25), global x1.6
+  vs the galaxy mean, core_saturation 0.45, lane_warmth 0.5 (brown tint by lane depth), satellite_saturation 0.3
+  (MGF_sat: peaks outside the nucleus circle >= 0.20 above a 160 px ring, soft disc 2.5x half-width), halo-band SCNR
+  0.8 (MGF_gal - MGF_disc). Defaults can be
   set per run in `profileOverrides.masked_galaxy`. The giga prompt's Branch A starts with it when enabled
   (`maskedGalaxyEnabled` in `prompts/giga-orchestrator.mjs`).
 - Expect one final NXT ~0.30: M31 sky grain 0.026 -> 0.018 (gate 0.022), lane dip 0.092 (agentic before: 0.014; user

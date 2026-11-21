@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   resolveMaskedGalaxyParams, resolveGhs2Params, maskedGalaxyFinishPjsr, maskedGalaxyReportText,
   MASKED_GALAXY_DEFAULTS, GHS2_DEFAULTS, MGF_MASKS,
+  ghsPassExpr, colourStagePjsr,
 } from '../agents/ops/galaxy-finish.mjs';
+import { computeGHSCoefficients, buildGHSExpr } from '../agents/ops/stretch.mjs';
 import { maskedGalaxyEnabled, maskedGalaxySection } from '../agents/llm/prompts/giga-orchestrator.mjs';
 import { STATE_TOOLS } from '../agents/llm/state-machine.mjs';
 import { buildToolSet } from '../agents/llm/tools.mjs';
@@ -11,7 +13,7 @@ import { isModifyingTool } from '../agents/llm/repair-policies.mjs';
 
 test('defaults are the M31-validated recipe', () => {
   const p = resolveMaskedGalaxyParams();
-  assert.equal(p.scnr, 0.4);
+  assert.equal(p.scnr, 0);
   assert.equal(p.core_lo, 0.62);
   assert.equal(p.hdrmt_layers, 8);
   assert.deepEqual(p.lhe, [[80, 0.30, 1.8], [180, 0.12, 1.5]]);
@@ -21,6 +23,7 @@ test('defaults are the M31-validated recipe', () => {
 test('tool input overrides the profile block, which overrides the defaults', () => {
   const p = resolveMaskedGalaxyParams({ scnr: 0.2 }, { scnr: 0.5, hdrmt_layers: 6 });
   assert.equal(p.scnr, 0.2);
+  assert.equal(resolveMaskedGalaxyParams({}, { scnr: 0.5 }).scnr, 0.5);
   assert.equal(p.hdrmt_layers, 6);
 });
 
@@ -39,10 +42,23 @@ test('out-of-range and malformed values are clamped or ignored', () => {
 
 test('ghs2 params: defaults, overrides, clamping', () => {
   assert.deepEqual(resolveGhs2Params({}), { ...GHS2_DEFAULTS });
+  assert.equal(GHS2_DEFAULTS.colour, 'luminance');
+  assert.equal(resolveGhs2Params({ ghs2: { colour: 'channels' } }).colour, 'channels');
+  assert.equal(resolveGhs2Params({ ghs2: { colour: 'rgb' } }).colour, 'luminance');
   const o = resolveGhs2Params({ ghs2: { D1: 5, HP2: 1.4, sp2_offset: 'x' } });
   assert.equal(o.D1, 5);
   assert.equal(o.HP2, 0.99);
   assert.equal(o.sp2_offset, GHS2_DEFAULTS.sp2_offset);
+});
+
+test('luminance GHS pass keeps the channel ratios: one curve on Lx, RGB scaled by Ly/Lx', () => {
+  const c = computeGHSCoefficients(4, 8, 0.0024, 0, 0.88);
+  const lum = ghsPassExpr(c, 'luminance');
+  assert.equal(lum.symbols, 'Lx,Ly');
+  assert.match(lum.expression, /^Lx=0\.2126\*\$T\[0\]/);
+  assert.ok(!/\$T(?!\[)/.test(lum.expression.split('Ly=')[1].split(';')[0]), 'the curve runs on Lx, not $T');
+  assert.match(lum.expression, /\$T\*Ly\/max\(Lx/);
+  assert.equal(ghsPassExpr(c, 'channels').expression, buildGHSExpr(c));
 });
 
 test('finish PJSR is valid JavaScript for defaults and with optional steps off', () => {
@@ -51,10 +67,25 @@ test('finish PJSR is valid JavaScript for defaults and with optional steps off',
     assert.doesNotThrow(() => new Function(s));
     assert.ok(s.includes(MGF_MASKS.core));
   }
-  const on = maskedGalaxyFinishPjsr('V', resolveMaskedGalaxyParams());
+  const on = maskedGalaxyFinishPjsr('V', resolveMaskedGalaxyParams({ scnr: 0.4 }));
   for (const k of ['new SCNR', 'HDRMultiscaleTransform', 'LocalHistogramEqualization', 'CurvesTransformation', 'MGF_cb']) assert.ok(on.includes(k), k);
-  const off = maskedGalaxyFinishPjsr('V', resolveMaskedGalaxyParams({ scnr: 0, chroma_blur: 0, hdrmt_layers: 0 }));
+  const off = maskedGalaxyFinishPjsr('V', resolveMaskedGalaxyParams({ scnr: 0, chroma_blur: 0, hdrmt_layers: 0, halo_scnr: 0 }));
   for (const k of ['new SCNR', 'HDRMultiscaleTransform', 'MGF_cb']) assert.ok(!off.includes(k), k);
+});
+
+test('colour stage: on by default, off when every factor is neutral, valid PJSR both ways', () => {
+  const on = maskedGalaxyFinishPjsr('V', resolveMaskedGalaxyParams());
+  for (const k of ['MGF_cs', 'MGF_cw', 'MGF_halo', 'MS=satMask()', 'MGF_core; ', '1.25']) assert.ok(on.includes(k), k);
+  const off = maskedGalaxyFinishPjsr('V', resolveMaskedGalaxyParams({ colour_contrast_local: 1, colour_contrast_global: 1, satellite_saturation: 1, core_saturation: 1, lane_warmth: 0, halo_scnr: 0 }));
+  for (const k of ['MGF_cs', 'MGF_halo', 'MS=satMask()']) assert.ok(!off.includes(k), k);
+  assert.doesNotThrow(() => new Function(on));
+  assert.doesNotThrow(() => new Function(off));
+  assert.equal(colourStagePjsr(resolveMaskedGalaxyParams({ colour_contrast_local: 1, colour_contrast_global: 1, satellite_saturation: 1, core_saturation: 1, lane_warmth: 0, halo_scnr: 0 })), '');
+});
+
+test('colour factors are clamped', () => {
+  const p = resolveMaskedGalaxyParams({ colour_contrast_local: 9, lane_warmth: 3, satellite_saturation: -1, colour_scale: 1 });
+  assert.deepEqual([p.colour_contrast_local, p.lane_warmth, p.satellite_saturation, p.colour_scale], [4, 1, 0, 4]);
 });
 
 test('report text flags an empty core mask and a white core', () => {
