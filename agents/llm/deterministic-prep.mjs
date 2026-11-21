@@ -26,6 +26,7 @@ import { measureBaselineTexture, recordPsfField } from '../ops/quality-gates.mjs
 import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs';
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
+import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
 import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -85,6 +86,8 @@ export function computeCacheKey(config, brief) {
   const hash = crypto.createHash('sha256');
   // Hash this script's content
   hash.update(fs.readFileSync(__filename, 'utf-8'));
+  hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/column-pattern.mjs'), 'utf-8'));
+  hash.update(`colpat:${config.prep?.columnPattern !== false}|`);
   // Hash each input file fingerprint
   const F = config.files;
   for (const key of ['R', 'G', 'B', 'RGB', 'L', 'Ha']) {
@@ -891,6 +894,18 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log('\n[PREP] Default gradient correction (GC on RGB, GC on L)...');
     await runGC(ctx, targetName);
     if (hasL) await runGC(ctx, 'FILTER_L');
+  }
+
+  // Fixed column pattern (undithered DSLR stacks, NGC2024 2046e669): measured per channel, removed only above the
+  // threshold (agents/ops/column-pattern.mjs). Opt out with config.prep.columnPattern = false.
+  if (config.prep?.columnPattern !== false) {
+    for (const v of [targetName, ...(hasL ? ['FILTER_L'] : [])]) {
+      try {
+        const cp = await removeColumnPattern(ctx, v);
+        log(columnPatternReport(v, cp));
+        if (cp.applied) noteApplied('Column pattern removal', v, { ratios: cp.channels.map(c => +c.ratio.toFixed(3)), window: cp.window });
+      } catch (e) { log(`  Column pattern ${v}: skipped (${e.message})`); }
+    }
   }
 
   // ========================================================================

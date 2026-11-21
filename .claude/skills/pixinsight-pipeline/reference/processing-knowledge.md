@@ -624,3 +624,10 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   NXT passes for the noise gate: duller filaments than d95e5db4. Best image: d95e5db4 variant_07 (starless, LHE +
   S 0.3->0.55) + the rerun's star layer at 0.8 + NXT 0.3 x2 (bgNoise 0.019), 0 blocking failures
   (Veil/agentic/NGC6960_Veil_combined). SCNR is now refused on supernova_remnant / planetary_nebula.
+- NGC2024 run 2046e669 (drizzle 1x master, critic 6.8): faint vertical streaks in the sky. Not drizzle: both masters
+  carry the same fixed column pattern (column std / pixel noise R/G/B 0.30/0.23/0.21 plain, 0.22/0.18/0.16 drizzle in
+  a sky patch; noise alone ~0.08 there). Undithered DSLR column pattern noise, stacked into the same columns. Prep now
+  removes it (column-pattern.mjs); the other Canon masters measure 0.11-0.25 too.
+- NGC2024 rerun 3c0cdcf9 with the removal: prep 0.23/0.19/0.15 -> REMOVED; in the FINAL sky patch the column ratio fell
+  0.24/0.19/0.16 -> 0.10/0.10/0.09 (floor ~0.08), critic no longer flags streaks (6.8), all blocking gates pass.
+  Very faint lines remain at 1:1 (pattern likely varies along the column; a single per-column offset cannot catch it).
