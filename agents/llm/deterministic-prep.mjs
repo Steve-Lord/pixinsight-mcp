@@ -24,6 +24,7 @@ import { measureBaselineTexture, recordPsfField } from '../ops/quality-gates.mjs
 import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs';
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
+import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 /**
@@ -464,6 +465,26 @@ export function resolveHdrOptions(brief) {
   return { hdrAmount: s.hdr_amount ?? 0.25, hdrKnee: s.hdr_knee ?? 0.35 };
 }
 
+/**
+ * Resolve the SPCC curve profile (config.spcc > equipment.json; config.spcc required for a
+ * colour master) and load the curves from PixInsight's spectrum databases. If the database
+ * cannot be read, the default mono profile falls back to the bundled Astronomik/IMX571 curves.
+ */
+async function prepareSpccCurves(config, log) {
+  const equipPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../equipment.json');
+  const equip = fs.existsSync(equipPath) ? (JSON.parse(fs.readFileSync(equipPath, 'utf-8')).spcc || {}) : {};
+  const profile = resolveSpccProfile(config, equip);
+  try {
+    return { profile, filterSet: profile.filterSet, curves: loadSpccCurves(profile) };
+  } catch (e) {
+    const bundled = profile.red === 'Astronomik Deep Sky R' && profile.qe === 'Sony IMX411/455/461/533/571'
+      && profile.whiteRef === 'Average Spiral Galaxy';
+    if (!bundled || !/ENOENT/.test(e.message)) throw e;
+    log(`[PREP] PixInsight spectrum database unreadable (${e.message}); using bundled Astronomik/IMX571 curves.`);
+    return { profile, filterSet: profile.filterSet, curves: (await import('../../scripts/spcc-curves.mjs')).default };
+  }
+}
+
 export async function runDeterministicPrep(ctx, config, opts = {}) {
   const log = opts.log || console.log;
   const F = config.files;
@@ -473,6 +494,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   const targetName = F.targetName || 'Target';
   const hasL = !!(F.L?.trim());
   const hasHa = !!(F.Ha?.trim());
+  // SPCC curves resolved up front so a bad / missing profile fails before any processing.
+  const spcc = await prepareSpccCurves(config, log);
   const outputDir = opts.outputDir || '/tmp/prep';
   fs.mkdirSync(outputDir, { recursive: true });
 
@@ -983,22 +1006,15 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       : 'FAILED (' + solveOut + ') — SPCC may not work')));
   }
 
-  // SPCC with equipment-specific filters + QE from equipment.json
-  const equipPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../equipment.json');
-  let equipConfig = {};
-  if (fs.existsSync(equipPath)) {
-    equipConfig = JSON.parse(fs.readFileSync(equipPath, 'utf-8')).spcc || {};
-  }
-  const filterSet = equipConfig.filterSet || 'Astronomik Deep Sky';
-  const sensorQE = equipConfig.sensorQE || 'Sony IMX411/455/461/533/571';
-  const whiteRef = equipConfig.whiteReference || 'Average Spiral Galaxy';
-  log(`  SPCC (${filterSet} + ${sensorQE})...`);
+  // SPCC curves: resolved at the start of prep (prepareSpccCurves).
+  const spccProfile = spcc.profile;
+  log(`  SPCC (${spccProfile.red} / ${spccProfile.green} / ${spccProfile.blue} + QE ${spccProfile.qe}, white ref ${spccProfile.whiteRef})...`);
 
   // Write curve data to temp file (too large for inline PJSR)
-  const spccCurvesModule = await import('../../scripts/spcc-curves.mjs');
   const spccDataPath = '/tmp/spcc-curves-prep.json';
   const spccLogPath = '/tmp/spcc-prep-console.log';
-  fs.writeFileSync(spccDataPath, JSON.stringify(spccCurvesModule.default));
+  // `names` lets the agent's run_spcc tool reuse the same profile (it reads this file).
+  fs.writeFileSync(spccDataPath, JSON.stringify({ ...spcc.curves, names: spccProfile }));
 
   const spccR = await ctx.pjsr(`
     var json=File.readLines('${spccDataPath}').join('');
@@ -1007,15 +1023,15 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     P.applyCalibration=true;
     P.narrowbandMode=false;
     P.whiteReferenceSpectrum=c.whiteRef;
-    P.whiteReferenceName='${whiteRef}';
+    P.whiteReferenceName='${spccProfile.whiteRef.replace(/'/g, "\\'")}';
     P.redFilterTrCurve=c.red;
-    P.redFilterName='${filterSet} R';
+    P.redFilterName='${spccProfile.red.replace(/'/g, "\\'")}';
     P.greenFilterTrCurve=c.green;
-    P.greenFilterName='${filterSet} G';
+    P.greenFilterName='${spccProfile.green.replace(/'/g, "\\'")}';
     P.blueFilterTrCurve=c.blue;
-    P.blueFilterName='${filterSet} B';
+    P.blueFilterName='${spccProfile.blue.replace(/'/g, "\\'")}';
     P.deviceQECurve=c.qe;
-    P.deviceQECurveName='${sensorQE}';
+    P.deviceQECurveName='${spccProfile.qe.replace(/'/g, "\\'")}';
     P.catalogId='GaiaDR3SP';
     P.autoLimitMagnitude=true;
     P.psfStructureLayers=5;
