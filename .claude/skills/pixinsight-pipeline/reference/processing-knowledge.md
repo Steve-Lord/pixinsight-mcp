@@ -550,3 +550,23 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   [[0,0],[0.05,0.15],[0.3,0.55],[1,1]] through MGF_core (now in the prompt). Colour a touch warmer/less blue than the
   reference (outer R/G 1.11 B/G 0.86 vs 1.09/0.95). Critic 7.0/10: core soft/flat, halo dark at the edge, M32/M110
   bright.
+- True colour for M31 (2026-11-21): the SPCC'd linear data (Average Spiral Galaxy white ref, same as the user's
+  workflow; sky from background-only pixels — the plain median includes the galaxy and turns the faint band green)
+  gives R/G, B/G outer 1.035/0.903, disc 1.073/0.924, inner 1.103/0.888, core 1.108/0.881: the outer disc is a touch
+  BLUER than the core. Both the per-channel-GHS pipeline (outer 0.86 vs core 0.98) and the user's m31_final (0.95 vs
+  1.01) invert that: per-channel stretching bleaches the core; SCNR on yellow light removes part of it as "green" and
+  turns the disc orange; the saturation curve amplifies the turn. Fix: GHS on luminance with RGB scaled by Lnew/Lold
+  (ghs2.colour 'luminance', now default), SCNR 0, S curve [[0,0],[0.5,0.6],[1,1]] (0.76 over-saturated the bulge:
+  inner 1.19/0.80). Result L2: outer 1.017/0.935, disc 1.056/0.920, core 1.096/0.890 — warm bulge, cream disc,
+  blue-white outer arms; lane dip 0.090; 0 blocking finish-gate failures. Lanes read grey-brown rather than rust.
+- Richer colour toward the user's Ha reference look (2026-11-21, ~/Desktop/M31.png: saturated, brown inner lanes,
+  blue-lavender outer disc, pale-yellow bulge, near-white M32/M110; pink HII is Ha, not reproducible from RGB).
+  Colour stage in masked_galaxy_finish, all on luminance-normalised ratios (luminance unchanged):
+  * local colour contrast x2 (pixel ratio sigma 2 vs sigma 25): blue clouds and lane edges stand out;
+  * global x1.6 vs the galaxy mean ratio (M31 [1.036, 0.997, 0.926]): bluer outer disc — but it also pushed the bulge
+    orange (inner R/G 1.28) and the faint halo green, hence core_saturation 0.45 and halo-band SCNR 0.8;
+  * lane_warmth 0.5: brown tint by lane depth (lanes measured R/G 1.03 vs disc 1.08 — contrast alone made them grey);
+  * satellites: "brighter than a sigma-60 blur" caught the whole disc edge even before LHE (mask mean 0.11-0.13);
+    peak detection (local max over +-88 px, >= 0.20 above a 160 px ring median: M32 0.47, M110 0.55, NGC 206 0.13
+    excluded) gives mean 0.013; saturation 0.3 there turns M32 from orange-brown to neutral cream.
+  K5 (defaults): outer B/G 0.922, inner 1.155/0.842, lane 1.105/0.874; lane dip 0.089; 0 blocking gate failures.

@@ -5458,16 +5458,17 @@ export const TOOL_CATALOG = {
     category: 'detail',
     definition: {
       name: 'masked_galaxy_finish',
-      description: 'FRAME-FILLING GALAXY RECIPE (one call, on the stretched STARLESS colour image): SCNR green (AverageNeutral) + colour-noise blur, ' +
+      description: 'FRAME-FILLING GALAXY RECIPE (one call, on the stretched STARLESS colour image): colour-noise blur (SCNR optional, off by default: prep keeps the calibrated colour), ' +
         'then three masks from the starless luminance — galaxy (sky+gal_lo..sky+gal_hi), disc (disc_lo..disc_hi), core (core_lo..core_hi, limited to a circle around the nucleus so a satellite galaxy is left out) — ' +
-        'HDRMT through the core mask, two LHE passes through the disc mask (dust lanes), contrast + saturation curves through the galaxy mask. ' +
+        'HDRMT through the core mask, two LHE passes through the disc mask (dust lanes), contrast + saturation curves through the galaxy mask, ' +
+        'then a luminance-neutral colour stage: local + global colour contrast, brown lane tint, pale-yellow bulge, neutral satellites (M32/M110 auto-detected, mask MGF_sat), halo-band SCNR. ' +
         'Validated on M31 (lane depth x7, colour matched to the user reference). Clone the view first; tune by re-running from the clone. ' +
         'Masks MGF_gal / MGF_disc / MGF_core stay open for follow-up curves. Stars are NOT touched (blend them afterwards).',
       input_schema: {
         type: 'object',
         properties: {
           view_id: { type: 'string', description: 'Stretched starless colour view' },
-          scnr: { type: 'number', description: `SCNR green amount (0-1). Default ${MASKED_GALAXY_DEFAULTS.scnr}; 0.8 turns a grey halo magenta` },
+          scnr: { type: 'number', description: `SCNR green amount (0-1). Default ${MASKED_GALAXY_DEFAULTS.scnr}: on a true-colour (luminance GHS) image SCNR turns yellow light orange; use 0.3-0.4 only if the disc reads olive` },
           chroma_blur: { type: 'number', description: `Colour-noise blur sigma (0 = off). Default ${MASKED_GALAXY_DEFAULTS.chroma_blur}` },
           gal_lo: { type: 'number', description: `Galaxy mask start above the sky. Default ${MASKED_GALAXY_DEFAULTS.gal_lo}` },
           gal_hi: { type: 'number', description: `Galaxy mask full above the sky. Default ${MASKED_GALAXY_DEFAULTS.gal_hi}` },
@@ -5480,6 +5481,13 @@ export const TOOL_CATALOG = {
           lhe: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: `LHE passes through the disc mask, [[radius, amount, slopeLimit], ...] (max 3). Default ${JSON.stringify(MASKED_GALAXY_DEFAULTS.lhe)}` },
           contrast_curve: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: `Lightness (K) curve through the galaxy mask. Default ${JSON.stringify(MASKED_GALAXY_DEFAULTS.contrast_curve)}` },
           saturation_curve: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: `Saturation (S) curve through the galaxy mask. Default ${JSON.stringify(MASKED_GALAXY_DEFAULTS.saturation_curve)}` },
+          colour_contrast_local: { type: 'number', description: `Local colour contrast x (1 = off): browner lanes, bluer star clouds. Default ${MASKED_GALAXY_DEFAULTS.colour_contrast_local}` },
+          colour_contrast_global: { type: 'number', description: `Colour difference from the galaxy mean x (1 = off): bluer outer disc vs warm bulge. Default ${MASKED_GALAXY_DEFAULTS.colour_contrast_global}` },
+          colour_scale: { type: 'number', description: `Neighbourhood sigma (px) for local colour contrast. Default ${MASKED_GALAXY_DEFAULTS.colour_scale}` },
+          core_saturation: { type: 'number', description: `Saturation factor through the core mask (bulge pale yellow, not orange). Default ${MASKED_GALAXY_DEFAULTS.core_saturation}` },
+          satellite_saturation: { type: 'number', description: `Saturation factor on auto-detected satellite galaxies (M32/M110), 1 = off. Default ${MASKED_GALAXY_DEFAULTS.satellite_saturation}` },
+          lane_warmth: { type: 'number', description: `0-1 brown tint on dust-lane pixels. Default ${MASKED_GALAXY_DEFAULTS.lane_warmth}` },
+          halo_scnr: { type: 'number', description: `SCNR green through the halo band only. Default ${MASKED_GALAXY_DEFAULTS.halo_scnr}` },
         },
         required: ['view_id']
       }

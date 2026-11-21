@@ -23,17 +23,21 @@ export function maskedGalaxySection(brief) {
   if (!maskedGalaxyEnabled(brief)) return '';
   return `
 **FRAME-FILLING GALAXY: Branch A starts with \`masked_galaxy_finish\`.** Prep stretched the RGB with two GHS passes
-(disc already bright, ~0.5-0.9), so the dust lanes are there to bring out. \`masked_galaxy_finish\` runs the validated
-masked recipe in ONE call on the starless RGB: SCNR + colour-noise blur, galaxy/disc/core masks (satellite galaxies left
+(disc already bright, ~0.5-0.9), so the dust lanes are there to bring out. The stretch runs on luminance and keeps the
+calibrated colour: a warm yellow-orange bulge, cream disc and bluer outer arms are CORRECT (old vs young stars) — do not
+neutralise the bulge or push the arms warm. \`masked_galaxy_finish\` runs the validated
+masked recipe in ONE call on the starless RGB: colour-noise blur, galaxy/disc/core masks (satellite galaxies left
 out of the core mask), HDRMT through the core mask, LHE r80 + r180 through the disc mask, contrast + saturation curves
 through the galaxy mask. Do NOT rebuild it from multi_scale_enhance / run_hdrmt / separate masks (run 856cb982: that
 path lost the lanes).
 1. clone the starless RGB, run \`masked_galaxy_finish\` with defaults, save_variant (masked_default).
 2. Read the report: a core mask mean < 0.005 or a ring round the nucleus -> lower core_lo; core white > 5% -> more
    hdrmt_layers or a gentler contrast_curve; disc mask nearly empty -> lower disc_lo/disc_hi.
-   The GHS lift bleaches the nucleus: a WHITE NUCLEUS gate failure is fixed by apply_mask MGF_core + run_curves S
-   [[0,0],[0.05,0.15],[0.3,0.55],[1,1]] + remove_mask (M31 run eb61588b: nucleus saturation 0.029 -> pass).
-3. Bracket ONE axis from the clone (e.g. LHE amounts x0.7 / x1.3, or the saturation curve midpoint 0.70 / 0.82), save
+   If a WHITE NUCLEUS gate still fails (it did with the older per-channel stretch), fix it with apply_mask MGF_core +
+   run_curves S [[0,0],[0.05,0.15],[0.3,0.55],[1,1]] + remove_mask (M31 run eb61588b: saturation 0.029 -> pass).
+   Colour is part of the call: colour_contrast_local/global (lanes brown, outer disc blue), core_saturation (bulge pale
+   yellow), satellite_saturation (M32/M110 neutral), lane_warmth, halo_scnr. Tune these instead of separate curves.
+3. Bracket ONE axis from the clone (e.g. LHE amounts x0.7 / x1.3, or colour_contrast_global 1.3 / 2.0), save
    each, keep the better by check_highlight_texture + measure_subject_detail + the preview.
 4. Then stars (stretch_stars, blend) and the black point (sky ~0.10-0.12) as usual. Masks MGF_gal/MGF_disc/MGF_core stay
    open if a colour touch-up through the galaxy mask is needed.

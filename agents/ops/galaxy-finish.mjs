@@ -6,8 +6,11 @@
 // calls, so it is one fixed sequence here:
 //   - ghsTwoPassStretch (prep, profile stretch.method 'ghs2'): GHS pass 1 with SP on the sky, pass 2 with SP on
 //     the outer disc (sky + 0.04 after pass 1). Puts the disc at ~0.5-0.9 instead of the Seti stretch's 0.1-0.3.
+//     Default colour 'luminance' (2026-11-21): the curve runs on luminance and keeps the SPCC R:G:B ratios, so the
+//     bulge stays warm and the outer disc bluer than the core, as in the linear data (outer B/G 0.903, core 0.881).
+//     The per-channel curve inverted that (outer 0.86 vs core 0.98: bleached core, olive-then-orange disc).
 //   - maskedGalaxyFinish (agent tool masked_galaxy_finish), on the stretched STARLESS image:
-//       colour clean-up (SCNR green AverageNeutral + chroma blur), then three masks from the starless luminance
+//       colour clean-up (chroma blur; optional SCNR), then three masks from the starless luminance
 //       (galaxy, disc, core limited to a circle around the nucleus so a satellite such as M32 is left out),
 //       HDRMT through the core mask, two LHE passes through the disc mask, contrast + saturation curves through
 //       the galaxy mask.
@@ -17,10 +20,12 @@
 
 import { computeGHSCoefficients, buildGHSExpr } from './stretch.mjs';
 
-export const GHS2_DEFAULTS = Object.freeze({ D1: 4, b1: 8, HP1: 0.88, D2: 1.5, b2: 4, HP2: 0.85, sp2_offset: 0.04 });
+export const GHS2_DEFAULTS = Object.freeze({ D1: 4, b1: 8, HP1: 0.88, D2: 1.5, b2: 4, HP2: 0.85, sp2_offset: 0.04, colour: 'luminance' });
 
 export const MASKED_GALAXY_DEFAULTS = Object.freeze({
-  scnr: 0.4,               // SCNR green AverageNeutral; 0.8 turned the nearly grey M31 halo magenta
+  scnr: 0,                 // SCNR green AverageNeutral. Off with the luminance GHS: on yellow light it removes part of
+                           // the yellow as 'green' and turns the disc orange (M31: outer B/G 0.90 linear -> 0.86). 0.4 was
+                           // needed with the per-channel GHS (olive cast); 0.8 turned the grey halo magenta.
   chroma_blur: 4,          // sigma of the colour-only blur (0 = off)
   gal_lo: 0.03, gal_hi: 0.08, gal_blur: 12,   // galaxy mask: sky + gal_lo .. sky + gal_hi
   disc_lo: 0.30, disc_hi: 0.40, disc_blur: 15,
@@ -29,13 +34,27 @@ export const MASKED_GALAXY_DEFAULTS = Object.freeze({
   hdrmt_layers: 8,         // 0 = no HDRMT
   lhe: [[80, 0.30, 1.8], [180, 0.12, 1.5]],   // [radius, amount, slopeLimit] through the disc mask
   contrast_curve: [[0, 0], [0.45, 0.42], [0.75, 0.70], [1, 1]],
-  saturation_curve: [[0, 0], [0.5, 0.76], [1, 1]],
+  // Colour stage (2026-11-21, tuned on M31 toward the user's reference look: browner lanes, bluer outer disc,
+  // pale-yellow bulge, neutral satellites). 1 / 0 values switch a step off.
+  colour_contrast_local: 2.0,   // x local colour difference (pixel vs sigma colour_scale neighbourhood): browner lanes, bluer clouds
+  colour_contrast_global: 1.6,  // x difference from the galaxy's mean colour: bluer outer disc vs warmer bulge
+  colour_scale: 25,             // neighbourhood sigma (px) for the local colour contrast
+  satellite_saturation: 0.3,    // saturation factor on bright compact galaxies outside the nucleus circle (M32, M110)
+  core_saturation: 0.45,        // saturation factor through MGF_core (keeps the bulge pale yellow, not orange)
+  lane_warmth: 0.5,             // 0-1: tint lane pixels (darker than their colour_scale neighbourhood) toward dust brown
+                                // (stylistic: this data's lanes are not redder than the disc around them)
+  halo_scnr: 0.8,               // SCNR green (AverageNeutral) through the halo band MGF_gal - MGF_disc (Workflow 7e.3);
+                                // global contrast otherwise turns the faintly green halo greener
+  saturation_curve: [[0, 0], [0.5, 0.68], [1, 1]],   // 0.76 over-saturated the bulge (inner R/G 1.19 B/G 0.80) before
+                                                      // core_saturation existed
 });
 
 const LIMITS = {
   scnr: [0, 1], chroma_blur: [0, 12], gal_lo: [0, 0.3], gal_hi: [0.005, 0.5], gal_blur: [0, 40],
   disc_lo: [0, 0.95], disc_hi: [0.01, 1], disc_blur: [0, 40], core_lo: [0, 0.98], core_hi: [0.02, 1], core_blur: [0, 60],
   core_window: [0, 5], hdrmt_layers: [0, 10],
+  colour_contrast_local: [0, 4], colour_contrast_global: [0, 4], colour_scale: [4, 80], satellite_saturation: [0, 2],
+  core_saturation: [0, 2], lane_warmth: [0, 1], halo_scnr: [0, 1],
 };
 const clamp = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
 
@@ -69,14 +88,30 @@ export function resolveMaskedGalaxyParams(input = {}, profileBlock = {}) {
 /** Resolve the two-pass GHS parameters from the profile stretch block (stretch.ghs2). Pure. */
 export function resolveGhs2Params(stretchBlock = {}) {
   const o = { ...GHS2_DEFAULTS, ...((stretchBlock && stretchBlock.ghs2) || {}) };
-  for (const k of Object.keys(GHS2_DEFAULTS)) if (typeof o[k] !== 'number' || !Number.isFinite(o[k])) o[k] = GHS2_DEFAULTS[k];
+  for (const k of Object.keys(GHS2_DEFAULTS)) if (k !== 'colour' && (typeof o[k] !== 'number' || !Number.isFinite(o[k]))) o[k] = GHS2_DEFAULTS[k];
+  if (o.colour !== 'luminance' && o.colour !== 'channels') o.colour = GHS2_DEFAULTS.colour;
   o.HP1 = clamp(o.HP1, [0.5, 0.99]); o.HP2 = clamp(o.HP2, [0.5, 0.99]);
   o.sp2_offset = clamp(o.sp2_offset, [0, 0.3]);
   return o;
 }
 
+/**
+ * PixelMath for one GHS pass. 'channels' = the curve on each channel (hue drifts with brightness: bright cores
+ * bleach, faint yellow turns olive). 'luminance' = the curve on Rec.709 luminance, RGB scaled by Lnew/Lold, so the
+ * calibrated (SPCC) R:G:B ratios survive the stretch (Siril GHS colour model "human-weighted luminance"); a channel
+ * pushed past 1 is clipped on its own.
+ */
+export function ghsPassExpr(c, colour = 'channels') {
+  const e = buildGHSExpr(c);
+  if (colour !== 'luminance') return { expression: e, symbols: '' };
+  return {
+    expression: `Lx=0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]; Ly=${e.replace(/\$T/g, 'Lx')}; min(1,max(0,$T*Ly/max(Lx,0.0000001)))`,
+    symbols: 'Lx,Ly',
+  };
+}
+
 const SKY_L = `function __skyL(img){ if(!img.isColor) return img.median(); var m=0,w=[0.2126,0.7152,0.0722]; for(var c=0;c<3;c++){img.selectedChannel=c; m+=w[c]*img.median();} img.resetChannelSelection(); return m; }`;
-const PM = `function __pm(v,e){ var P=new PixelMath; P.expression=e; P.useSingleExpression=true; P.createNewImage=false; P.use64BitWorkingImage=true; P.rescale=false; P.truncate=true; if(!P.executeOn(v)) throw new Error('PixelMath failed'); }`;
+const PM = `function __pm(v,e,sym){ var P=new PixelMath; P.expression=e; if(sym) P.symbols=sym; P.useSingleExpression=true; P.createNewImage=false; P.use64BitWorkingImage=true; P.rescale=false; P.truncate=true; if(!P.executeOn(v)) throw new Error('PixelMath failed'); }`;
 
 /**
  * Two GHS passes on viewId (linear, starless). Pass 1 SP = sky luminance; pass 2 SP = sky after pass 1 +
@@ -91,16 +126,16 @@ export async function ghsTwoPassStretch(ctx, viewId, opts = {}) {
   };
   const sp1 = +(await q(`__skyL(__v.image).toFixed(7);`, 'sky'));
   if (!(sp1 > 0 && sp1 < 0.5)) throw new Error(`ghsTwoPass: implausible linear sky ${sp1}`);
-  const e1 = buildGHSExpr(computeGHSCoefficients(o.D1, o.b1, sp1, 0, o.HP1));
-  const sky1 = +(await q(`__pm(__v,'${e1}'); __skyL(__v.image).toFixed(6);`, 'pass 1'));
+  const e1 = ghsPassExpr(computeGHSCoefficients(o.D1, o.b1, sp1, 0, o.HP1), o.colour);
+  const sky1 = +(await q(`__pm(__v,'${e1.expression}','${e1.symbols}'); __skyL(__v.image).toFixed(6);`, 'pass 1'));
   const sp2 = Math.min(0.9, sky1 + o.sp2_offset);
-  const e2 = buildGHSExpr(computeGHSCoefficients(o.D2, o.b2, sp2, 0, o.HP2));
-  const sky2 = +(await q(`__pm(__v,'${e2}'); __skyL(__v.image).toFixed(6);`, 'pass 2'));
+  const e2 = ghsPassExpr(computeGHSCoefficients(o.D2, o.b2, sp2, 0, o.HP2), o.colour);
+  const sky2 = +(await q(`__pm(__v,'${e2.expression}','${e2.symbols}'); __skyL(__v.image).toFixed(6);`, 'pass 2'));
   return { sp1, sp2, sky1, sky2, params: o };
 }
 
 /** Mask window ids created (and left open) by maskedGalaxyFinish. */
-export const MGF_MASKS = Object.freeze({ gal: 'MGF_gal', disc: 'MGF_disc', core: 'MGF_core' });
+export const MGF_MASKS = Object.freeze({ gal: 'MGF_gal', disc: 'MGF_disc', core: 'MGF_core', sat: 'MGF_sat' });
 
 /** PJSR for the masked finish on viewId with resolved params p. Prints a JSON report. */
 export function maskedGalaxyFinishPjsr(viewId, p) {
@@ -132,20 +167,44 @@ var best=-1, nx=0, ny=0, Bk=32;
 for(var y=0;y+Bk<=img.height;y+=Bk) for(var x=0;x+Bk<=img.width;x+=Bk){ var s=0,c=0; for(var yy=y;yy<y+Bk;yy+=4) for(var xx=x;xx<x+Bk;xx+=4){ s+=0.2126*img.sample(xx,yy,0)+0.7152*img.sample(xx,yy,1)+0.0722*img.sample(xx,yy,2); c++; } if(s/c>best){ best=s/c; nx=x+Bk/2; ny=y+Bk/2; } }
 var coreR=0; for(var r=8;r<Math.min(img.width,img.height)/2;r+=8){ var s=0,c=0; for(var t=0;t<48;t++){ var x=Math.round(nx+r*Math.cos(t*Math.PI/24)), y=Math.round(ny+r*Math.sin(t*Math.PI/24)); if(x>=0&&y>=0&&x<img.width&&y<img.height){ s+=0.2126*img.sample(x,y,0)+0.7152*img.sample(x,y,1)+0.0722*img.sample(x,y,2); c++; } } if(c && s/c<${p.core_lo}) { coreR=r; break; } }
 rep.nucleus=[nx,ny]; rep.coreRadius=coreR;
-function mk(id, lo, hi, sigma, win){ var o=ImageWindow.windowById(id); if(!o.isNull) o.forceClose();
+function mk(id, lo, hi, sigma, win, outside){ var o=ImageWindow.windowById(id); if(!o.isNull) o.forceClose();
   var m=new ImageWindow(img.width,img.height,1,32,true,false,id); var P=new PixelMath; P.symbols='L';
-  P.expression='L='+LUM+'; max(0,min(1,(L-'+lo+')/'+(hi-lo)+'))'+(win>0?'*max(0,min(1,('+win+'-sqrt((x()-'+nx+')^2+(y()-'+ny+')^2))/'+(0.25*win)+'))':'');
+  var wexp='max(0,min(1,('+win+'-sqrt((x()-'+nx+')^2+(y()-'+ny+')^2))/'+(0.25*win)+'))';
+  P.expression='L='+LUM+'; max(0,min(1,(L-'+lo+')/'+(hi-lo)+'))'+(win>0?(outside?'*(1-'+wexp+')':'*'+wexp):'');
   P.useSingleExpression=true; P.createNewImage=false; P.rescale=false; P.truncate=true; if(!P.executeOn(m.mainView)) throw new Error('mask '+id+' failed');
   if(sigma>0){ var C=new Convolution; C.mode=Convolution.prototype.Parametric; C.sigma=sigma; C.shape=2; C.aspectRatio=1; C.executeOn(m.mainView); }
   rep[id]=+m.mainView.image.mean().toFixed(4); m.hide(); return m; }
 var MG=mk('${MGF_MASKS.gal}', sky+${p.gal_lo}, sky+${p.gal_hi}, ${p.gal_blur}, 0);
 var MD=mk('${MGF_MASKS.disc}', ${p.disc_lo}, ${p.disc_hi}, ${p.disc_blur}, 0);
 var MC=mk('${MGF_MASKS.core}', ${p.core_lo}, ${p.core_hi}, ${p.core_blur}, ${p.core_window > 0 ? `coreR>0 ? ${p.core_window}*coreR : 0` : 0});
+// Satellites (M32, M110 core): peaks of the sigma-10 luminance outside the nucleus circle that are local maxima over
+// +-88 px, brighter than 0.4 and at least 0.20 above the median of a 160 px ring (M32 0.47, M110 0.55; the NGC 206 cloud 0.13 must stay out); each gets a soft disc of 2.5x its
+// half-width. A "brighter than the local blur" test caught the whole disc edge (mask mean 0.11-0.13).
+function satMask(){ var o=ImageWindow.windowById('MGF_sat'); if(!o.isNull) o.forceClose(); o=ImageWindow.windowById('MGF_sbg'); if(!o.isNull) o.forceClose();
+  var G=new ImageWindow(img.width,img.height,1,32,true,false,'MGF_sbg'); __pm(G.mainView, LUM);
+  var C=new Convolution; C.mode=Convolution.prototype.Parametric; C.sigma=10; C.shape=2; C.aspectRatio=1; C.executeOn(G.mainView);
+  var g=G.mainView.image, S=8, gw=Math.floor(img.width/S), gh=Math.floor(img.height/S), a=[];
+  for(var j=0;j<gh;j++) for(var i=0;i<gw;i++) a.push(g.sample(i*S,j*S));
+  function at(i,j){ return (i<0||j<0||i>=gw||j>=gh) ? 0 : a[j*gw+i]; }
+  var win=coreR>0 ? ${p.core_window || 1.5}*coreR : 0, peaks=[];
+  for(var j=0;j<gh;j++) for(var i=0;i<gw;i++){ var v=at(i,j); if(v<0.4) continue;
+    var x=i*S, y=j*S; if(win>0 && Math.sqrt((x-nx)*(x-nx)+(y-ny)*(y-ny))<win+40) continue;
+    var mx=true; for(var dj=-11;dj<=11&&mx;dj++) for(var di=-11;di<=11;di++){ if((di||dj)&&at(i+di,j+dj)>v){ mx=false; break; } } if(!mx) continue;
+    var ring=[]; for(var t=0;t<24;t++) ring.push(at(Math.round(i+20*Math.cos(t*Math.PI/12)),Math.round(j+20*Math.sin(t*Math.PI/12)))); ring.sort(function(p,q){return p-q;}); var bg=ring[12];
+    if(v-bg<0.20) continue;
+    var hw=0; for(var t=0;t<16;t++){ var r=1; while(r<40 && at(Math.round(i+r*Math.cos(t*Math.PI/8)),Math.round(j+r*Math.sin(t*Math.PI/8)))>bg+0.5*(v-bg)) r++; hw+=r*S; } hw/=16;
+    peaks.push([x,y,Math.max(30,2.5*hw),+v.toFixed(3),+bg.toFixed(3)]); if(peaks.length>=5) break; }
+  G.forceClose(); rep.satellites=peaks;
+  var M=new ImageWindow(img.width,img.height,1,32,true,false,'MGF_sat'); var e='0';
+  for(var k=0;k<peaks.length;k++){ var R=peaks[k][2]; e='max('+e+',max(0,min(1,('+R+'-sqrt((x()-'+peaks[k][0]+')^2+(y()-'+peaks[k][1]+')^2))/'+(0.4*R)+')))'; }
+  __pm(M.mainView, e); M.hide(); return M; }
+var MS=null; ${Math.abs(p.satellite_saturation - 1) > 1e-6 ? 'MS=satMask(); rep.MGF_sat=+MS.mainView.image.mean().toFixed(4);' : ''}
 function withMask(m, f){ W.mask=m; W.maskEnabled=true; W.maskInverted=false; try { f(); } finally { W.removeMask(); } }
 ${p.hdrmt_layers > 0 ? `withMask(MC, function(){ var H=new HDRMultiscaleTransform; H.numberOfLayers=${p.hdrmt_layers}; H.numberOfIterations=1; H.invertedIterations=false; H.overdrive=0; H.medianTransform=false; H.toLightness=true; H.preserveHue=true; H.luminanceMask=true; if(!H.executeOn(v)) throw new Error('HDRMT failed'); });` : ''}
 var lhe=${J(p.lhe)};
 for(var j=0;j<lhe.length;j++) withMask(MD, function(){ var E=new LocalHistogramEqualization; E.radius=lhe[j][0]; E.amount=lhe[j][1]; E.slopeLimit=lhe[j][2]; E.histogramBins=LocalHistogramEqualization.prototype.Bit12; E.circularKernel=true; if(!E.executeOn(v)) throw new Error('LHE failed'); });
 withMask(MG, function(){ var K=new CurvesTransformation; K.K=${J(p.contrast_curve)}; K.executeOn(v); var S=new CurvesTransformation; S.S=${J(p.saturation_curve)}; S.executeOn(v); });
+${colourStagePjsr(p)}
 rep.localContrastAfter=lc();
 var cs=[]; for(var c=0;c<3;c++){ img.selectedChannel=c; cs.push(+img.median().toFixed(4)); } img.resetChannelSelection(); rep.skyRGB=cs;
 var w=0,n=0; for(var y=Math.max(0,ny-coreR);y<Math.min(img.height,ny+coreR);y+=2) for(var x=Math.max(0,nx-coreR);x<Math.min(img.width,nx+coreR);x+=2){ n++; if(Math.max(img.sample(x,y,0),img.sample(x,y,1),img.sample(x,y,2))>=0.98) w++; }
@@ -153,6 +212,50 @@ rep.coreWhiteFraction=n? +(w/n).toFixed(4) : 0;
 rep.localContrastBefore=+rep.localContrastBefore.toFixed(5); rep.localContrastAfter=+rep.localContrastAfter.toFixed(5); rep.sky=+sky.toFixed(4);
 return JSON.stringify(rep);
 })();`;
+}
+
+/**
+ * PJSR (inside maskedGalaxyFinishPjsr: uses img, v, MG, sky, nx, ny, coreR, mk, rep) for the colour-contrast stage.
+ * Works on luminance-normalised colour ratios r = C / L, so luminance is unchanged:
+ *   local  : r += (colour_contrast_local - 1)  * (r_s - r_w) * galaxyMask   (r_s: sigma 2, r_w: sigma colour_scale)
+ *   global : r += (colour_contrast_global - 1) * (r_w - r_mean) * galaxyMask (r_mean: galaxy mean colour)
+ *   satellites: r = 1 + satellite_saturation * (r - 1) through MGF_sat (core-bright pixels OUTSIDE the nucleus circle)
+ * r_s/r_w are smoothed so pixel noise is not amplified. Empty string when every factor is neutral.
+ */
+export function colourStagePjsr(p) {
+  const loc = p.colour_contrast_local - 1, glob = p.colour_contrast_global - 1, sat = p.satellite_saturation;
+  const cs = p.core_saturation, lw = p.lane_warmth;
+  const halo = p.halo_scnr > 0 ? `(function(){ var o=ImageWindow.windowById('MGF_halo'); if(!o.isNull) o.forceClose();
+    var H=new ImageWindow(img.width,img.height,1,32,true,false,'MGF_halo'); var P=new PixelMath; P.expression='max(0,MGF_gal-MGF_disc)'; P.useSingleExpression=true; P.createNewImage=false; P.truncate=true; P.executeOn(H.mainView); H.hide();
+    W.mask=H; W.maskEnabled=true; W.maskInverted=false;
+    try { var N=new SCNR; N.amount=${p.halo_scnr}; N.protectionMethod=SCNR.prototype.AverageNeutral; N.colorToRemove=SCNR.prototype.Green; N.preserveLightness=true; N.executeOn(v); } finally { W.removeMask(); }
+    rep.MGF_halo=+H.mainView.image.mean().toFixed(4); H.forceClose(); })();` : '';
+  if (Math.abs(loc) < 1e-6 && Math.abs(glob) < 1e-6 && Math.abs(sat - 1) < 1e-6 && Math.abs(cs - 1) < 1e-6 && lw < 1e-6) return halo;
+  return `(function(){
+  function cp(id, sigma){ var o=ImageWindow.windowById(id); if(!o.isNull) o.forceClose(); var w=new ImageWindow(img.width,img.height,3,32,true,true,id);
+    var bv=w.mainView; bv.beginProcess(); bv.image.assign(img); bv.endProcess();
+    var C=new Convolution; C.mode=Convolution.prototype.Parametric; C.sigma=sigma; C.shape=2; C.aspectRatio=1; C.executeOn(bv); w.hide(); return w; }
+  var WS=cp('MGF_cs', 2), WW=cp('MGF_cw', ${p.colour_scale});
+  // galaxy mean colour ratios (wide-smoothed), weighted by the galaxy mask
+  var ww=WW.mainView.image, mg=MG.mainView.image, sr=0, sg=0, sb=0, sw=0;
+  for(var y=0;y<img.height;y+=6) for(var x=0;x<img.width;x+=6){ var m=mg.sample(x,y); if(m<0.5) continue; var r=ww.sample(x,y,0), g=ww.sample(x,y,1), b=ww.sample(x,y,2), L=0.2126*r+0.7152*g+0.0722*b; if(L<=0) continue; sr+=m*r/L; sg+=m*g/L; sb+=m*b/L; sw+=m; }
+  var pm=[sr/sw, sg/sw, sb/sw]; rep.galaxyMeanRatio=[+pm[0].toFixed(4), +pm[1].toFixed(4), +pm[2].toFixed(4)];
+  var MS=ImageWindow.windowById('MGF_sat'); if(MS.isNull) MS=null;
+
+  var pre='L=0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]; Ls=max(0.00001,0.2126*MGF_cs[0]+0.7152*MGF_cs[1]+0.0722*MGF_cs[2]); Lw=max(0.00001,0.2126*MGF_cw[0]+0.7152*MGF_cw[1]+0.0722*MGF_cw[2]); ';
+  function ex(c){ var rs='MGF_cs['+c+']/Ls', rw='MGF_cw['+c+']/Lw', r='$T['+c+']/max(L,0.00001)';
+    var e='rr='+r+'+(${loc})*('+rs+'-'+rw+')*MGF_gal+(${glob})*('+rw+'-'+pm[c]+')*MGF_gal; ';
+    ${Math.abs(sat - 1) > 1e-6 ? `e+='rr=rr+(${sat}-1)*(rr-1)*MGF_sat; ';` : ''}
+    ${Math.abs(cs - 1) > 1e-6 ? `e+='rr=rr+(${cs}-1)*(rr-1)*MGF_core; ';` : ''}
+    ${lw > 1e-6 ? `e+='rr=rr+${lw}*max(0,min(1,(Lw-Ls)/(0.12*Lw)))*MGF_gal*('+[1.25,0.96,0.72][c]+'-rr); ';` : ''}
+    return pre+e+'max(0,min(1,L*rr))'; }
+  var P=new PixelMath; P.useSingleExpression=false; P.symbols='L,Ls,Lw,rr'; P.expression=ex(0); P.expression1=ex(1); P.expression2=ex(2);
+  P.createNewImage=false; P.use64BitWorkingImage=true; P.rescale=false; P.truncate=true; var ok=P.executeOn(v);
+  WS.forceClose(); WW.forceClose(); if(MS){ rep.MGF_sat=+MS.mainView.image.mean().toFixed(4); }
+  if(!ok) throw new Error('colour contrast failed');
+  rep.colourStage={local:${p.colour_contrast_local}, global:${p.colour_contrast_global}, scale:${p.colour_scale}, satellite:${sat}, core:${cs}, laneWarmth:${lw}};
+})();
+${halo}`;
 }
 
 /** Run the masked finish on viewId. Returns { report, params } or { error }. */
@@ -177,6 +280,8 @@ export function maskedGalaxyReportText(res) {
   return `[MASKED GALAXY FINISH] ${r.view}: local contrast ${r.localContrastBefore} -> ${r.localContrastAfter} (x${gain.toFixed(2)}), sky ${r.sky} RGB ${r.skyRGB.join('/')}, ` +
     `nucleus (${r.nucleus.join(',')}) core radius ${r.coreRadius}px, core white ${(100 * r.coreWhiteFraction).toFixed(1)}%\n` +
     `  masks (left open, hidden): ${MGF_MASKS.gal} ${r[MGF_MASKS.gal]}, ${MGF_MASKS.disc} ${r[MGF_MASKS.disc]}, ${MGF_MASKS.core} ${r[MGF_MASKS.core]}\n` +
+    (r.colourStage ? `  colour stage: ${JSON.stringify(r.colourStage)}, galaxy mean ratio ${JSON.stringify(r.galaxyMeanRatio)}${r.MGF_sat != null ? `, satellite mask mean ${r.MGF_sat}` : ''}\n` : '') +
+    (r.MGF_halo != null ? `  halo SCNR ${p.halo_scnr} (band mask mean ${r.MGF_halo})\n` : '') +
     `  params: scnr ${p.scnr}, chroma_blur ${p.chroma_blur}, core ${p.core_lo}-${p.core_hi} window x${p.core_window}, disc ${p.disc_lo}-${p.disc_hi}, hdrmt ${p.hdrmt_layers}, lhe ${JSON.stringify(p.lhe)}, sat ${JSON.stringify(p.saturation_curve)}` +
     (warn.length ? `\n  ⚠️ ${warn.join('\n  ⚠️ ')}` : '');
 }
