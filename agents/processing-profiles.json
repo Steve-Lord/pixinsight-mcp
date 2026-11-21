@@ -46,8 +46,8 @@
         "use": true
       },
       "SCNR": {
-        "use": "try",
-        "reason": "Only if SPCC fails"
+        "use": false,
+        "reason": "Refused by run_scnr: teal/green is OIII signal, not a cast."
       },
       "NXT": {
         "use": true,
@@ -1054,8 +1054,8 @@
         "use": true
       },
       "SCNR": {
-        "use": "try",
-        "reason": "Often needed for green excess in SNR fields"
+        "use": false,
+        "reason": "Refused by run_scnr: teal/green is OIII signal (Veil b775abd4: SCNR 0.3 dulled the OIII filaments)."
       },
       "NXT": {
         "use": true,

@@ -619,3 +619,8 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - M17 rerun fe6a7319 with the guards: star layer top 0.94, blend 0.8 at the emission defaults (0.95 also tried),
   first finish passed all blocking gates incl. core texture; starBgContrast 10.7x -> 12.5x, FWHM 5.5 px unchanged.
   The agent still adds soft_glow 0.08 at the end, which softens the stars a little. Critic 5.8 (composition, dark sky).
+- Veil rerun b775abd4 with the guards: star layer top 0.93, blend 0.8, starBgContrast 9.4x -> 12.3x, FWHM 9.3 -> 6.7 px,
+  critic 5.8 -> 6.3. But the agent skipped LHE and the saturation curve, ran SCNR 0.3 (greyed the teal OIII) and three
+  NXT passes for the noise gate: duller filaments than d95e5db4. Best image: d95e5db4 variant_07 (starless, LHE +
+  S 0.3->0.55) + the rerun's star layer at 0.8 + NXT 0.3 x2 (bgNoise 0.019), 0 blocking failures
+  (Veil/agentic/NGC6960_Veil_combined). SCNR is now refused on supernova_remnant / planetary_nebula.

@@ -1814,6 +1814,8 @@ export const TOOL_CATALOG = {
       }
     },
     handler: async (ctx, _store, brief, input) => {
+      const refuse = scnrRefusal(brief);
+      if (refuse) return { type: 'text', text: refuse };
       let amount = input.amount ?? 0.50;
       // Protect warm dust/IFN color: cap SCNR on reflection/dust-heavy targets.
       const cls = brief?.target?.classification || '';
@@ -5780,6 +5782,20 @@ function withStepMetrics(name, handler) {
 // hidden as well when there is no Ha. General tools of the same family (chroma_smooth, zone masks, haze/halo) stay.
 const PALETTE_ONLY_TOOLS = ['sho_combine', 'sho_hue_shift', 'sho_hue_saturation', 'reload_narrowband_channel', 'measure_palette_balance', 'neutralize_palette_background', 'suggest_narrowband_balance', 'create_synthetic_luminance'];
 const HA_ONLY_TOOLS = ['continuum_subtract_ha', 'dynamic_narrowband_blend', 'extract_pseudo_oiii'];
+/**
+ * run_scnr is refused on broadband supernova remnants and planetary nebulae: their teal/green is real OIII signal,
+ * not a cast (Veil run b775abd4: SCNR 0.3 dulled the OIII filaments the previous run kept). Narrowband palettes keep
+ * their own SCNR touch. Returns null when allowed, else the refusal text.
+ */
+export const SCNR_REFUSED_CLASSES = ['supernova_remnant', 'planetary_nebula'];
+export function scnrRefusal(brief) {
+  const cls = brief?.target?.classification || '';
+  if (!SCNR_REFUSED_CLASSES.includes(cls) || brief?.dataDescription?.narrowband) return null;
+  return `run_scnr REFUSED (${cls}): teal/green here is OIII signal, not a cast; SCNR greys the OIII filaments ` +
+    `(Veil run b775abd4). SPCC already set the white balance. For a real green cast in the empty sky, use ` +
+    `run_gradient_correction or a curve through an inverted subject mask instead.`;
+}
+
 export function dataToolExcludes(brief) {
   const c = brief?.dataDescription?.channels;
   if (!c) return new Set();
