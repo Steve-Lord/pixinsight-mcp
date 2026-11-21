@@ -281,3 +281,8 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   typo'd parameter just runs with the default. Until 2026-11-19 the `deconvolve` MCP tool set `psfGaussianSigma`
   and an `iterations` table and so always ran sigma 2.0 / 10 iterations; it now uses the names above and exposes
   psfShape, toLuminance and deringing. Check a process's real names with `new X().toSource("JavaScript","P",0)`.
+
+
+## executeOn() returning false is a FAILURE, not an exception
+- Unlicensed RC-Astro tools (and rejected PixelMath) make `P.executeOn(view)` return false with the bridge status still 'ok'. Always check it: `rcExec()` (agents/ops/rc-astro.mjs) in prep snippets, `execOrThrow()` (tools.mjs prelude) in agent tools.
+- `UndoFlag_NoSwapFile` is not defined on the V8 runtime; call `view.beginProcess()` without a flag.

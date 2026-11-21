@@ -7,6 +7,7 @@
 // CACHE SYSTEM: hashes (script content + input file fingerprints) to skip
 // redundant processing. Same inputs + same code = same outputs.
 // ============================================================================
+import { rcExec, checkRcAstro } from '../ops/rc-astro.mjs';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -341,7 +342,7 @@ export function bxtSharpenPjsr(viewId, bxt) {
     var P=new BlurXTerminator;
     P.correct_only=false;P.sharpen_nonstellar=${fmtNum(bxt.sharpen_nonstellar)};P.adjust_star_halos=0.00;
     P.AI_file='';P.device=0;
-    P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+    ${rcExec(`ImageWindow.windowById('${viewId}').mainView`, `BXT on ${viewId}`)}
   `;
 }
 
@@ -392,8 +393,49 @@ async function nucleusZoneBlend(ctx, viewId, aId, { lo = 0.60, hi = 0.85, sigma 
   if (r.status === 'error') throw new Error('nucleusZoneBlend: ' + (r.error?.message || 'PJSR error'));
   return JSON.parse(r.outputs?.consoleOutput?.trim() || '{}');
 }
+/**
+ * Stretch candidates tried by stretchWithCoreGuard, in order. colourCore=false (non-galaxy targets) drops the
+ * galaxy-nucleus colour blends: they are tuned to a galaxy nucleus' saturation band, not a nebula core.
+ */
+function coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileStretch = {}, isL = false, colourCore = true }) {
+  return [
+    { name: 'seti', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom }) },
+    { name: 'seti+hdr', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: hdrOpts.hdrAmount ?? 0.25, hdrKnee: hdrOpts.hdrKnee ?? 0.35, hdrHeadroom: Math.max(headroom, 0.10) }) },
+    { name: 'seti+hdr strong', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }) },
+    // colour-core strengths: full colour preservation overshot on M81 (nucleus sat 0.244 vs refs 0.066-0.176), so try
+    // weaker blends; the ranking below prefers a nucleus near the refs' middle (0.12) inside 0.06-0.18.
+    // HIGH-KNEE candidates first (2026-11-10, M81 run 7): the nucleus-zone BLEND left a grey ring around the nucleus
+    // (the HDR version is darker than the plain stretch in the transition band). A soft knee placed HIGH (0.75-0.80)
+    // compresses only the top of the range, continuously: the inner disc keeps the plain stretch, no seam.
+    ...(!isL && colourCore ? [[0.80, 0.3], [0.75, 0.3], [0.80, 0.5]].map(([kn, k]) => ({ name: `seti+hdr knee${kn}+colour ${k}`, run: async () => {
+      await setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.6, hdrKnee: kn, hdrHeadroom: Math.max(headroom, 0.12) });
+      await colourPreserveCore(ctx, viewId, lin, k);
+    } })) : []),
+    ...(!isL && colourCore ? [0.5, 0.3, 1.0].map(k => ({ name: `seti+hdr strong+colour core ${k}`, run: async () => { await setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }); await colourPreserveCore(ctx, viewId, lin, k); } })) : []),
+    { name: 'mas drc0.6', run: () => masStretch(ctx, viewId, { targetBackground: Math.min(0.5, target), dynamicRangeCompression: 0.6, contrastRecovery: true, scaleSeparation: 256, saturationEnabled: false, ...(profileStretch.mas || {}) }) },
+    { name: 'mas drc0.85', run: () => masStretch(ctx, viewId, { targetBackground: Math.min(0.5, target), dynamicRangeCompression: 0.85, contrastRecovery: true, scaleSeparation: 256, saturationEnabled: false }) },
+  ];
+}
+
+/** Candidate names, in order (pure; for tests and logs). */
+export function coreGuardCandidateNames({ isL = false, colourCore = true } = {}) {
+  return coreGuardTries(null, 'v', 'v__lin', { target: 0.1, headroom: 0.05, hdrOpts: {}, isL, colourCore }).map(t => t.name);
+}
+
+/**
+ * Core-guard settings for the RGB stretch. Galaxies: the profile core_burn and the nucleus colour candidates.
+ * Other classes (emission/reflection nebulae, SNRs, ...; added 2026-11-20 after M42's Trapezium region was
+ * stretched to a flat white slab by the plain Seti stretch): no nucleus logic, and rel_contrast_hard defaults to
+ * 0.22, the same per-class default the finish core-contrast gate applies (check_core_contrast).
+ */
+export function coreGuardSettings(brief) {
+  const cb = brief?.processingProfile?.core_burn || {};
+  if (isGalaxyBrief(brief)) return { coreCfg: brief?.processingProfile?.core_burn, colourCore: true };
+  return { coreCfg: { ...cb, rel_contrast_hard: typeof cb.rel_contrast_hard === 'number' ? cb.rel_contrast_hard : 0.22 }, colourCore: false };
+}
+
 export async function stretchWithCoreGuard(ctx, viewId, o) {
-  const { target, headroom, hdrOpts, coreCfg, log, force = false, profileStretch = {}, isL = false, nucInv = null } = o;
+  const { target, headroom, hdrOpts, coreCfg, log, force = false, profileStretch = {}, isL = false, nucInv = null, colourCore = true } = o;
   const NUC_MIN = 0.04;   // nucleus colour floor (refs 0.066-0.176); colour candidates only for RGB
   const hard = coreCfg?.rel_contrast_hard ?? 0.10;
   const lin = `${viewId}__lin`;
@@ -401,7 +443,7 @@ export async function stretchWithCoreGuard(ctx, viewId, o) {
   // nucleus locator for the colour probe (the signal inventory runs after the stretch): brightest 48 px block of the
   // linear copy; size scale from the frame (only sets the measurement scale)
   let nucLoc = nucInv;
-  if (!nucLoc && !isL) {
+  if (!nucLoc && !isL && colourCore) {
     try {
       const q = await ctx.pjsr(`var img=ImageWindow.windowById('${lin}').mainView.image, B=48, best=-1, bx=0, by=0;
         for (var y=0; y+B<=img.height; y+=B) for (var x=0; x+B<=img.width; x+=B) { img.selectedRect=new Rect(x,y,x+B,y+B); var v; if (img.isColor) { img.selectedChannel=0; var a=img.median(); img.selectedChannel=1; var b=img.median(); img.selectedChannel=2; var c=img.median(); img.resetChannelSelection(); v=0.2126*a+0.7152*b+0.0722*c; } else v=img.median(); if (v>best){best=v;bx=x+B/2;by=y+B/2;} }
@@ -411,23 +453,7 @@ export async function stretchWithCoreGuard(ctx, viewId, o) {
     } catch { /* colour probe skipped */ }
   }
   const restore = async () => ctx.pjsr(`var s=ImageWindow.windowById('${lin}'), d=ImageWindow.windowById('${viewId}'); d.mainView.beginProcess(); d.mainView.image.assign(s.mainView.image); d.mainView.endProcess(); 'ok';`);
-  const tries = [
-    { name: 'seti', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom }) },
-    { name: 'seti+hdr', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: hdrOpts.hdrAmount ?? 0.25, hdrKnee: hdrOpts.hdrKnee ?? 0.35, hdrHeadroom: Math.max(headroom, 0.10) }) },
-    { name: 'seti+hdr strong', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }) },
-    // colour-core strengths: full colour preservation overshot on M81 (nucleus sat 0.244 vs refs 0.066-0.176), so try
-    // weaker blends; the ranking below prefers a nucleus near the refs' middle (0.12) inside 0.06-0.18.
-    // HIGH-KNEE candidates first (2026-11-10, M81 run 7): the nucleus-zone BLEND left a grey ring around the nucleus
-    // (the HDR version is darker than the plain stretch in the transition band). A soft knee placed HIGH (0.75-0.80)
-    // compresses only the top of the range, continuously: the inner disc keeps the plain stretch, no seam.
-    ...(!isL ? [[0.80, 0.3], [0.75, 0.3], [0.80, 0.5]].map(([kn, k]) => ({ name: `seti+hdr knee${kn}+colour ${k}`, run: async () => {
-      await setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.6, hdrKnee: kn, hdrHeadroom: Math.max(headroom, 0.12) });
-      await colourPreserveCore(ctx, viewId, lin, k);
-    } })) : []),
-    ...(!isL ? [0.5, 0.3, 1.0].map(k => ({ name: `seti+hdr strong+colour core ${k}`, run: async () => { await setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }); await colourPreserveCore(ctx, viewId, lin, k); } })) : []),
-    { name: 'mas drc0.6', run: () => masStretch(ctx, viewId, { targetBackground: Math.min(0.5, target), dynamicRangeCompression: 0.6, contrastRecovery: true, scaleSeparation: 256, saturationEnabled: false, ...(profileStretch.mas || {}) }) },
-    { name: 'mas drc0.85', run: () => masStretch(ctx, viewId, { targetBackground: Math.min(0.5, target), dynamicRangeCompression: 0.85, contrastRecovery: true, scaleSeparation: 256, saturationEnabled: false }) },
-  ];
+  const tries = coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileStretch, isL, colourCore });
   const results = [];
   let best = null;
   try {
@@ -488,6 +514,9 @@ async function prepareSpccCurves(config, log) {
 export async function runDeterministicPrep(ctx, config, opts = {}) {
   const log = opts.log || console.log;
   const F = config.files;
+  // RC-Astro preflight (both prep paths run BXT/NXT/SXT): an unlicensed tool returns executeOn()=false without
+  // throwing, so stop here with a clear message instead of discovering it mid-prep.
+  await checkRcAstro(ctx, log);
   // Mono narrowband masters (SHO / HOO) have their own prep: no SPCC, unlinked
   // per-channel stretch, palette composite. See narrowband-prep.mjs.
   if (detectNarrowbandWorkflow(F)) return runNarrowbandPrep(ctx, config, opts);
@@ -892,7 +921,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     var P=new BlurXTerminator;
     P.correct_only=true;P.adjust_star_halos=0.00;
     P.AI_file='';P.device=0;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `BXT on ${targetName}`)}
   `, 'BXT correct on RGB');
   noteApplied('BXT correct', targetName, { correct_only: true });
   await recordPsfField(ctx, targetName, brief, 'after_bxt_correct', log);
@@ -1082,7 +1111,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   await pjsrOrDie(`
     var P=new NoiseXTerminator;
     P.denoise=${nxtLinear};P.detail=0.15;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
   `, 'NXT linear on RGB');
   noteApplied('NXT linear', targetName, { denoise: nxtLinear, detail: 0.15 });
 
@@ -1102,7 +1131,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     var P=new StarXTerminator;
     P.stars=true;P.unscreen=false;P.overlap=0.20;
     P.AI_file='';P.device=0;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `SXT on ${targetName}`)}
   `, 'SXT on RGB');
   noteApplied('SXT linear', targetName, { stars: true, unscreen: false, overlap: 0.20 });
   // Find star image
@@ -1122,13 +1151,13 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log(`  MAS stretch RGB (${JSON.stringify(mo)})...`);
     const mr = await masStretch(ctx, targetName, mo);
     noteApplied('MultiscaleAdaptiveStretch', targetName, { ...mr.params, roi: mr.roi });
-  } else if (isGalaxyBrief(brief)) {
-    const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg: brief?.processingProfile?.core_burn, log, profileStretch });
+  } else {
+    // Core guard for every broadband class (galaxies; other classes since 2026-11-20, see coreGuardSettings):
+    // the plain Seti stretch is kept when it already passes, otherwise HDR / MAS candidates are tried.
+    const { coreCfg, colourCore } = coreGuardSettings(brief);
+    const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch });
     result.coreGuard = { rgb: cg };
     noteApplied(cg.method.startsWith('mas') ? 'MultiscaleAdaptiveStretch' : 'SetiStretch', targetName, { targetMedian: rgbTarget, coreGuard: cg.method, coreRelC: cg.relC, tried: cg.results });
-  } else {
-  await setiStretch(ctx, targetName, { targetMedian: rgbTarget, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom });
-  noteApplied('SetiStretch', targetName, { targetMedian: rgbTarget, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom });
   }
 
   // NXT post-stretch (from profile)
@@ -1136,7 +1165,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   await pjsrOrDie(`
     var P=new NoiseXTerminator;
     P.denoise=${nxtPost};P.detail=0.15;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
   `, 'NXT post-stretch on RGB');
   noteApplied('NXT post-stretch', targetName, { denoise: nxtPost, detail: 0.15 });
 
@@ -1166,7 +1195,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     await pjsrOrDie(`
       var P=new BlurXTerminator;
       P.correct_only=true;P.adjust_star_halos=0.00;P.AI_file='';P.device=0;
-      P.executeOn(ImageWindow.windowById('FILTER_L').mainView);
+      ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'BXT on FILTER_L')}
     `, 'BXT correct on L');
 
     // NXT linear on L (from profile — gentle to preserve the faint L IFN, which is
@@ -1175,7 +1204,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     await pjsrOrDie(`
       var P=new NoiseXTerminator;
       P.denoise=${nxtLinear};P.detail=0.15;
-      P.executeOn(ImageWindow.windowById('FILTER_L').mainView);
+      ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'NXT on FILTER_L')}
     `, 'NXT linear on L');
     noteApplied('NXT linear', 'FILTER_L', { denoise: nxtLinear, detail: 0.15 });
 
@@ -1194,7 +1223,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     await pjsrOrDie(`
       var P=new StarXTerminator;
       P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;
-      P.executeOn(ImageWindow.windowById('FILTER_L').mainView);
+      ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'SXT on FILTER_L')}
     `, 'SXT on L');
     noteApplied('SXT linear', 'FILTER_L', { stars: true, unscreen: false, overlap: 0.20 });
     // Close L stars (we only use RGB stars)
@@ -1287,7 +1316,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await pjsrOrDie(`
         var P=new StarXTerminator;
         P.stars=true;P.unscreen=true;P.overlap=0.20;P.AI_file='';P.device=0;
-        P.executeOn(ImageWindow.windowById('FILTER_Ha').mainView);
+        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'SXT on FILTER_Ha')}
       `, 'SXT on Ha');
       const postHaSxt = await ctx.listImages();
       const haStars = postHaSxt.find(i => i.id.includes('FILTER_Ha') && i.id.includes('stars'));
@@ -1308,7 +1337,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await pjsrOrDie(`
         var P=new BlurXTerminator;
         P.correct_only=true;P.adjust_star_halos=0.00;P.AI_file='';P.device=0;
-        P.executeOn(ImageWindow.windowById('FILTER_Ha').mainView);
+        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'BXT on FILTER_Ha')}
       `, 'BXT correct on Ha');
       noteApplied('BXT correct', 'FILTER_Ha', { correct_only: true });
 
@@ -1316,7 +1345,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await pjsrOrDie(`
         var P=new NoiseXTerminator;
         P.denoise=0.20;P.detail=0.15;
-        P.executeOn(ImageWindow.windowById('FILTER_Ha').mainView);
+        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'NXT on FILTER_Ha')}
       `, 'NXT linear on Ha');
       noteApplied('NXT linear', 'FILTER_Ha', { denoise: 0.20, detail: 0.15 });
 
@@ -1333,7 +1362,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await pjsrOrDie(`
         var P=new StarXTerminator;
         P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;
-        P.executeOn(ImageWindow.windowById('FILTER_Ha').mainView);
+        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'SXT on FILTER_Ha')}
       `, 'SXT on Ha');
       noteApplied('SXT linear', 'FILTER_Ha', { stars: true, unscreen: false, overlap: 0.20 });
       const postHaSxt = await ctx.listImages();

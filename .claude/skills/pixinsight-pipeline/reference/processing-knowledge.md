@@ -491,3 +491,16 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Deterministic prep loads SPCC filter / QE / white-reference curves BY NAME from PixInsight's databases (`library/filters.xspd`, `library/white-references.xspd`) via `agents/ops/spcc-profile.mjs`. The old bundled `scripts/spcc-curves.mjs` (Astronomik Deep Sky + IMX571) is only a fallback for that default mono profile when the database can't be read.
 - Mono: equipment.json `spcc` (config `spcc` overrides). Colour master (`files.RGB`): config `spcc` is required. Use `Canon Full Spectrum` for IR-modified (full-spectrum) Canons and `Canon EOS <model>` for stock ones. QE is `Ideal QE curve` because DSLR/OSC curves already include the sensor.
 - Prep writes the resolved curves + names to `/tmp/spcc-curves-prep.json`; the agent's `run_spcc` tool reuses them, so a manual re-run matches the camera.
+
+## Core guard for nebulae (2026-11-20)
+- The prep RGB stretch runs `stretchWithCoreGuard` for EVERY broadband class (it used to be galaxies only). Non-galaxy classes (`coreGuardSettings`) skip the galaxy-nucleus colour candidates and use `core_burn.rel_contrast_hard`, defaulting to 0.22 (the finish core-contrast gate's default). The plain Seti stretch is kept when it passes; otherwise seti+hdr, seti+hdr strong, MAS drc 0.6/0.85 are tried, ranked by white-clip <= 5 %, then relContrast.
+- Why: M42 (Canon 10D, emission_nebula) got a plain Seti stretch and the agent could only clamp a flat bright core. With the guard (BXT/NXT/SXT working): seti+hdr strong, white 0.0 % (plain 11.9 %), but relC only 0.044. The guard prevents clipping; it cannot create structure. (An earlier 0.154 was measured while SXT was silently failing, i.e. WITH the Trapezium stars inside the core, so ignore it.)
+- M42 from 300 s DSLR subs: the central ~120 px is SATURATED in the data (G 51 %, B 59 % of pixels within 90 % of max; R 6 %), so it renders as a white/pink blob whatever the stretch; HDRMT (5-7 layers, lum mask 0.5) sharpens the surroundings only. Real fixes: short subs (10-30 s) blended into the core, or rebuild core luminance from R (not yet implemented).
+- MAS after SPCC washes the M42 core (17-21 % white, pink-white haze); don't force `profileOverrides.stretch.method = "mas"` for bright nebula cores.
+- A `recovered` run status (no passing finish) means the exported image is unverified: check the prep core-guard log lines first when a core looks blown.
+
+
+## RC-Astro failures are no longer silent (2026-11-20)
+- An unlicensed BXT/NXT/SXT prints "*** Error: A license is required to use this software" and `executeOn()` returns FALSE without throwing; prep used to continue with the step skipped.
+- `agents/ops/rc-astro.mjs`: `checkRcAstro(ctx)` runs BXT/NXT/SXT on a 256 px synthetic star field at the start of `runDeterministicPrep` (both broadband and narrowband, ~2 s) and throws with each tool's console message; `rcExec(viewExpr, label)` is the checked execute used at every prep RC call site (throws "<tool> on <view> failed").
+- Agent tools already used `execOrThrow` (tools.mjs PJSR_PRELUDE) for run_bxt/run_nxt; `run_sxt` checks only the bridge status.
