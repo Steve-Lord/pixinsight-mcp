@@ -19,6 +19,7 @@
 // Returns the same shape as runDeterministicPrep:
 //   { targetName, views: { rgb, s, ha, o, stars? }, stats, previews, narrowband }
 // ============================================================================
+import { rcExec } from '../ops/rc-astro.mjs';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -309,15 +310,15 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
 
     // WI-26 D: PSF field map of the LINEAR Ha master before/after the BXT correct-only pass (advisory)
     if (m.key === 'H') await recordPsfField(ctx, m.id, opts.brief, 'before_bxt_correct', log);
-    await pjsrOrDie(`var P=new BlurXTerminator;P.correct_only=true;P.adjust_star_halos=0.00;P.AI_file='';P.device=0;P.executeOn(ImageWindow.windowById('${m.id}').mainView);`, `BXT correct ${m.key}`);
+    await pjsrOrDie(`var P=new BlurXTerminator;P.correct_only=true;P.adjust_star_halos=0.00;P.AI_file='';P.device=0;${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `BXT on ${m.id}`)}`, `BXT correct ${m.key}`);
     if (m.key === 'H') await recordPsfField(ctx, m.id, opts.brief, 'after_bxt_correct', log);
-    await pjsrOrDie(`var P=new BlurXTerminator;P.correct_only=false;P.sharpen_stars=0.25;P.sharpen_nonstellar=${nb.bxtNonstellar};P.adjust_star_halos=0.00;P.auto_nonstellar_psf=true;P.AI_file='';P.device=0;P.executeOn(ImageWindow.windowById('${m.id}').mainView);`, `BXT sharpen ${m.key}`);
+    await pjsrOrDie(`var P=new BlurXTerminator;P.correct_only=false;P.sharpen_stars=0.25;P.sharpen_nonstellar=${nb.bxtNonstellar};P.adjust_star_halos=0.00;P.auto_nonstellar_psf=true;P.AI_file='';P.device=0;${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `BXT on ${m.id}`)}`, `BXT sharpen ${m.key}`);
     const dn = nb.nxtLinear?.[m.key] ?? 0.30;
-    await pjsrOrDie(`var P=new NoiseXTerminator;P.denoise=${dn};P.detail=0.15;P.executeOn(ImageWindow.windowById('${m.id}').mainView);`, `NXT linear ${m.key}`);
+    await pjsrOrDie(`var P=new NoiseXTerminator;P.denoise=${dn};P.detail=0.15;${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `NXT on ${m.id}`)}`, `NXT linear ${m.key}`);
     log(`  BXT correct + sharpen(${nb.bxtNonstellar}) + NXT(${dn}) done`);
 
     const before = (await ctx.listImages()).map(i => i.id);
-    await pjsrOrDie(`var P=new StarXTerminator;P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;P.executeOn(ImageWindow.windowById('${m.id}').mainView);`, `SXT ${m.key}`);
+    await pjsrOrDie(`var P=new StarXTerminator;P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `SXT on ${m.id}`)}`, `SXT ${m.key}`);
     const starV = (await ctx.listImages()).find(i => !before.includes(i.id));
     if (starV) {
       const starPath = path.join(outputDir, `stars_linear_${m.key}.xisf`);
@@ -353,7 +354,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
   for (const m of masters) {
     const dn = nb.nxtPost?.[m.key];
     if (!dn) continue;
-    await pjsrOrDie(`var P=new NoiseXTerminator;P.denoise=${dn};P.detail=0.15;P.executeOn(ImageWindow.windowById('${m.id}').mainView);`, `NXT post ${m.key}`);
+    await pjsrOrDie(`var P=new NoiseXTerminator;P.denoise=${dn};P.detail=0.15;${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `NXT on ${m.id}`)}`, `NXT post ${m.key}`);
     log(`  NXT post-stretch ${m.key}: ${dn}`);
   }
 

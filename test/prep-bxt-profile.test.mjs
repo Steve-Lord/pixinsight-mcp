@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { bxtSharpenPjsr, resolveBxtOptions, resolveHdrOptions } from '../agents/llm/deterministic-prep.mjs';
+import { rcExec } from '../agents/ops/rc-astro.mjs';
 
 const profiles = JSON.parse(fs.readFileSync(new URL('../agents/processing-profiles.json', import.meta.url), 'utf8'));
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
-// The pre-WI-23 hardcoded sharpen PJSR (RGB variant).
+// The pre-WI-23 hardcoded sharpen PJSR (RGB variant); since 2026-11-20 the execute is checked (rcExec).
 const legacy = (id) => `
     var P=new BlurXTerminator;
     P.correct_only=false;P.sharpen_nonstellar=0.70;P.adjust_star_halos=0.00;
     P.AI_file='';P.device=0;
-    P.executeOn(ImageWindow.windowById('${id}').mainView);
+    ${rcExec(`ImageWindow.windowById('${id}').mainView`, `BXT on ${id}`)}
   `;
 
 test('correct_only:true skips the sharpen step', () => {

@@ -7,6 +7,7 @@
 // CACHE SYSTEM: hashes (script content + input file fingerprints) to skip
 // redundant processing. Same inputs + same code = same outputs.
 // ============================================================================
+import { rcExec, checkRcAstro } from '../ops/rc-astro.mjs';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -341,7 +342,7 @@ export function bxtSharpenPjsr(viewId, bxt) {
     var P=new BlurXTerminator;
     P.correct_only=false;P.sharpen_nonstellar=${fmtNum(bxt.sharpen_nonstellar)};P.adjust_star_halos=0.00;
     P.AI_file='';P.device=0;
-    P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+    ${rcExec(`ImageWindow.windowById('${viewId}').mainView`, `BXT on ${viewId}`)}
   `;
 }
 
@@ -513,6 +514,9 @@ async function prepareSpccCurves(config, log) {
 export async function runDeterministicPrep(ctx, config, opts = {}) {
   const log = opts.log || console.log;
   const F = config.files;
+  // RC-Astro preflight (both prep paths run BXT/NXT/SXT): an unlicensed tool returns executeOn()=false without
+  // throwing, so stop here with a clear message instead of discovering it mid-prep.
+  await checkRcAstro(ctx, log);
   // Mono narrowband masters (SHO / HOO) have their own prep: no SPCC, unlinked
   // per-channel stretch, palette composite. See narrowband-prep.mjs.
   if (detectNarrowbandWorkflow(F)) return runNarrowbandPrep(ctx, config, opts);
@@ -917,7 +921,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     var P=new BlurXTerminator;
     P.correct_only=true;P.adjust_star_halos=0.00;
     P.AI_file='';P.device=0;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `BXT on ${targetName}`)}
   `, 'BXT correct on RGB');
   noteApplied('BXT correct', targetName, { correct_only: true });
   await recordPsfField(ctx, targetName, brief, 'after_bxt_correct', log);
@@ -1107,7 +1111,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   await pjsrOrDie(`
     var P=new NoiseXTerminator;
     P.denoise=${nxtLinear};P.detail=0.15;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
   `, 'NXT linear on RGB');
   noteApplied('NXT linear', targetName, { denoise: nxtLinear, detail: 0.15 });
 
@@ -1127,7 +1131,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     var P=new StarXTerminator;
     P.stars=true;P.unscreen=false;P.overlap=0.20;
     P.AI_file='';P.device=0;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `SXT on ${targetName}`)}
   `, 'SXT on RGB');
   noteApplied('SXT linear', targetName, { stars: true, unscreen: false, overlap: 0.20 });
   // Find star image
@@ -1161,7 +1165,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   await pjsrOrDie(`
     var P=new NoiseXTerminator;
     P.denoise=${nxtPost};P.detail=0.15;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
   `, 'NXT post-stretch on RGB');
   noteApplied('NXT post-stretch', targetName, { denoise: nxtPost, detail: 0.15 });
 
@@ -1191,7 +1195,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     await pjsrOrDie(`
       var P=new BlurXTerminator;
       P.correct_only=true;P.adjust_star_halos=0.00;P.AI_file='';P.device=0;
-      P.executeOn(ImageWindow.windowById('FILTER_L').mainView);
+      ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'BXT on FILTER_L')}
     `, 'BXT correct on L');
 
     // NXT linear on L (from profile — gentle to preserve the faint L IFN, which is
@@ -1200,7 +1204,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     await pjsrOrDie(`
       var P=new NoiseXTerminator;
       P.denoise=${nxtLinear};P.detail=0.15;
-      P.executeOn(ImageWindow.windowById('FILTER_L').mainView);
+      ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'NXT on FILTER_L')}
     `, 'NXT linear on L');
     noteApplied('NXT linear', 'FILTER_L', { denoise: nxtLinear, detail: 0.15 });
 
@@ -1219,7 +1223,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     await pjsrOrDie(`
       var P=new StarXTerminator;
       P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;
-      P.executeOn(ImageWindow.windowById('FILTER_L').mainView);
+      ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'SXT on FILTER_L')}
     `, 'SXT on L');
     noteApplied('SXT linear', 'FILTER_L', { stars: true, unscreen: false, overlap: 0.20 });
     // Close L stars (we only use RGB stars)
@@ -1312,7 +1316,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await pjsrOrDie(`
         var P=new StarXTerminator;
         P.stars=true;P.unscreen=true;P.overlap=0.20;P.AI_file='';P.device=0;
-        P.executeOn(ImageWindow.windowById('FILTER_Ha').mainView);
+        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'SXT on FILTER_Ha')}
       `, 'SXT on Ha');
       const postHaSxt = await ctx.listImages();
       const haStars = postHaSxt.find(i => i.id.includes('FILTER_Ha') && i.id.includes('stars'));
@@ -1333,7 +1337,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await pjsrOrDie(`
         var P=new BlurXTerminator;
         P.correct_only=true;P.adjust_star_halos=0.00;P.AI_file='';P.device=0;
-        P.executeOn(ImageWindow.windowById('FILTER_Ha').mainView);
+        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'BXT on FILTER_Ha')}
       `, 'BXT correct on Ha');
       noteApplied('BXT correct', 'FILTER_Ha', { correct_only: true });
 
@@ -1341,7 +1345,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await pjsrOrDie(`
         var P=new NoiseXTerminator;
         P.denoise=0.20;P.detail=0.15;
-        P.executeOn(ImageWindow.windowById('FILTER_Ha').mainView);
+        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'NXT on FILTER_Ha')}
       `, 'NXT linear on Ha');
       noteApplied('NXT linear', 'FILTER_Ha', { denoise: 0.20, detail: 0.15 });
 
@@ -1358,7 +1362,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await pjsrOrDie(`
         var P=new StarXTerminator;
         P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;
-        P.executeOn(ImageWindow.windowById('FILTER_Ha').mainView);
+        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'SXT on FILTER_Ha')}
       `, 'SXT on Ha');
       noteApplied('SXT linear', 'FILTER_Ha', { stars: true, unscreen: false, overlap: 0.20 });
       const postHaSxt = await ctx.listImages();
