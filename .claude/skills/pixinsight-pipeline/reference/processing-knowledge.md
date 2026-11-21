@@ -602,3 +602,20 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   Re-screening an MTF 0.25x4 + S star layer at 0.8 onto the export: FWHM 9.0 -> 5.7 px, coloured stars, 0 blocking
   failures. Guard added: blend >= 0.8, star-layer top >= 0.92; verified through the wrapped handlers (refusal, 0.95
   rolloff passes integrity, 0.45 raised to 0.8, FWHM 5.6 px, 0 blocking failures).
+- Same dim stars on emission/SNR runs (2026-11-21): M17 21dc51c2 rolloff [[0.65,0.65],[1,0.81]] + blend 0.7 with
+  core 0.5/0.7, min_frac 0.05 (below the emission defaults 0.55/0.75/0.1); Veil d95e5db4 capped the "reduced" layer at
+  0.70 and won with it. The starBgContrast gate passed both (10.7x, 9.4x): it measures ratio to the sky, not grey cores.
+  Re-blending M17's own star layer (rolloff undone, top 0.95) at the profile defaults gave crisp white cores on the
+  nebula and the field, no bloat. The cap and the weak strength are the cause; core thresholds are not floored (M33
+  lowers them deliberately for the core gates). Guards generalised to every broadband run (agents/ops/star-guards.mjs) and the
+  prompt's rolloff changed to knee 0.80 / slope 0.70 (top 0.94).
+- Core-burn gate counted star cores (2026-11-21): measureCoreContrast takes the "core" as every pixel in the top 40%
+  of the range, frame-wide. On M17 (subject 0.6% of the frame, ~260 stars/Mpx) 84% of those pixels were stars, so
+  brighter star cores failed WHITE BURN / DESATURATED (re-blend 0.95: white 0.308, sat 0.080; 0.8/top 0.92: sat 0.096)
+  — the reason the agent dimmed the stars. The colour clauses (coreSat, coreWhiteFraction) now skip compact pixels
+  (< 3 of the 4 points at +-12 px above shellLo), in PJSR and native (`coreColourPixels` reported). M17 re-blends:
+  sat 0.27-0.33, pass. Unchanged verdicts on M42 (sat 0.181 -> 0.195), NGC281, Veil, M33, M31 (77-93% extended).
+  Registry backtest not run here (approved files are not on this machine).
+- M17 rerun fe6a7319 with the guards: star layer top 0.94, blend 0.8 at the emission defaults (0.95 also tried),
+  first finish passed all blocking gates incl. core texture; starBgContrast 10.7x -> 12.5x, FWHM 5.5 px unchanged.
+  The agent still adds soft_glow 0.08 at the end, which softens the stars a little. Critic 5.8 (composition, dark sky).

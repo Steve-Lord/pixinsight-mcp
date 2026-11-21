@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { buildGateTable, STAR_COUNT_WARN } from '../gate-contract.mjs';
 import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, MASKED_NXT_MAX, MASKED_AGENT_CAPS, MASKED_STAR_MIN_STRENGTH, MASKED_STAR_MIN_TOP } from '../../ops/galaxy-finish.mjs';
+import { STAR_MIN_STRENGTH, STAR_MIN_TOP, starRolloffExpr } from '../../ops/star-guards.mjs';
 
 const TAXONOMY_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../target-taxonomy.json');
 
@@ -50,8 +51,7 @@ path lost the lanes).
 4. Then stars (stretch_stars, blend) and the black point (sky ~0.10-0.12) as usual. Stars: star_protected_blend
    strength >= ${MASKED_STAR_MIN_STRENGTH} (lower is raised), no rolloff that caps the star layer below ${MASKED_STAR_MIN_TOP}; star-core clipping near
    0.98 after the blend is normal, not a reason to dim (M33 run 1a1e827c: rolloff to 0.81 + blend 0.45 = grey stars).
-   This REPLACES the Stars branch's "Soft rolloff (always)" step: its knee formula tops out at 0.81, which is refused here. Masks MGF_gal/MGF_disc/MGF_core stay
-   open if a colour touch-up through the galaxy mask is needed.
+   Masks MGF_gal/MGF_disc/MGF_core stay open if a colour touch-up through the galaxy mask is needed.
 5. Expect ONE final run_nxt (denoise ~0.30; run_nxt allows one pass per view, <= ${MASKED_NXT_MAX}): the GHS lift leaves sky grain just over the noise gate (M31: bgNoise 0.026
    -> 0.018 after NXT 0.30, lanes kept). Do not answer the noise gate by weakening the LHE.
 `;
@@ -146,7 +146,7 @@ export function buildGigaOrchestratorPrompt(brief, config) {
 - stretch_stars midtone=${S.stretch_midtone ?? 0.25}, iterations=${S.stretch_iterations ?? 4} (tool-enforced: midtone is a floor, iterations a ceiling; stronger stretches bloat bright-star halos)
 - star_protected_blend defaults for this class: core_threshold_low/high/min_strength_fraction = ${low}/${high}/${minFrac}; blend strength default ${S.screen_blend_strength ?? 0.95}; cap: ${capText}. Do NOT lower core_threshold_low to brighten stars.
 - Saturation: S channel [[0,0],[0.30,0.55],[0.60,0.85],[1,1]] (${twice})
-- Rolloff knee 0.65 with the soft formula below
+- Star layer top >= ${STAR_MIN_TOP}, blend strength >= ${STAR_MIN_STRENGTH} (tool-enforced)
 - To make stars more prominent WITHOUT bloat: star-layer luminance curve ~[[0,0],[0.3,0.4],[0.7,0.85],[1,1]] BEFORE the soft rolloff, then re-run check_star_layer_integrity.
 `;
   })();
@@ -598,12 +598,11 @@ ${starContract}
 Required candidates: stars_target, stars_reduced
 Tools: stretch_stars, run_curves, check_star_layer_integrity, save_variant
 
-**Soft rolloff** (always):
-- Star max must be < 0.98 — apply: \`iif($T > knee, knee + ($T - knee) * 0.46, $T)\`
+**Soft rolloff** (only if integrity max >= 0.98): \`${starRolloffExpr()}\`
 
 **check_star_layer_integrity** (MANDATORY before blend)
 - Will detect unstretched layers and REFUSE blend
-- The "reduced" candidate should be clearly fainter than target, to see whether the stars compete less.
+- "reduced" candidate: thin the faint stars with a toe curve [[0,0],[0.2,0.1],[0.6,0.55],[1,0.95]]
 - \`star_protected_blend\` auto-attenuates in bright cores
 - Blend strength: see the star contract block above, when present (a low blend strength erases stars).
 `}

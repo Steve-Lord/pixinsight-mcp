@@ -371,7 +371,19 @@ export async function measureCoreContrastPjsr(ctx, viewId, classification, coreB
     // bright core can pass the gradient/luminance relContrast yet still look
     // burnt because it is desaturated white. (This is the 0.334 false-pass fix.)
     var step = 3;
-    var cE=0, cL=0, cN=0, sE=0, sL=0, sN=0, cSat=0, cWhite=0, cStruct=0, cSmoothBright=0;
+    // Colour clauses (sat / white) skip COMPACT bright pixels: star cores. On star-rich fields with a small subject
+    // (M17 run 21dc51c2: subject 0.6% of the frame) the top-40% band is mostly stars, and white star cores read as a
+    // burnt grey core, which pushed the agent to dim the stars. Extended = >= 3 of the 4 points at +-SR px are >= shellLo.
+    var SR = 12;
+    function extended(x, y) {
+      var n = 0;
+      if (x-SR >= 0 && L(x-SR,y) >= shellLo) n++;
+      if (x+SR < W && L(x+SR,y) >= shellLo) n++;
+      if (y-SR >= 0 && L(x,y-SR) >= shellLo) n++;
+      if (y+SR < H && L(x,y+SR) >= shellLo) n++;
+      return n >= 3;
+    }
+    var cE=0, cL=0, cN=0, sE=0, sL=0, sN=0, cSat=0, cWhite=0, cStruct=0, cSmoothBright=0, cColN=0;
     for (var y = step; y < H-step; y += step) {
       for (var x = step; x < W-step; x += step) {
         var l = L(x,y);
@@ -385,11 +397,11 @@ export async function measureCoreContrastPjsr(ctx, viewId, classification, coreB
           // center has few; a smooth BRIGHT zone (>0.55, near-zero gradient) is a halo.
           if (grad > 0.012) cStruct++;
           if (grad < 0.004 && l > 0.55) cSmoothBright++;
-          if (isColor) {
+          if (isColor && extended(x, y)) {
             var rr=img.sample(x,y,0), gg=img.sample(x,y,1), bb=img.sample(x,y,2);
             var mx=Math.max(rr,gg,bb), mn=Math.min(rr,gg,bb);
             var sat = mx>0.0001 ? (mx-mn)/mx : 0;
-            cSat += sat;
+            cSat += sat; cColN++;
             if (sat < 0.08 && mx > 0.85) cWhite++;
           }
         }
@@ -405,8 +417,9 @@ export async function measureCoreContrastPjsr(ctx, viewId, classification, coreB
       coreRelContrast: coreRel, shellRelContrast: shellRel,
       ratio: shellRel>0.0001 ? coreRel/shellRel : 0,
       coreLum: coreMeanLum, shellLum: shellMeanLum,
-      coreSat: (isColor && cN>0) ? cSat/cN : -1,
-      coreWhiteFraction: (isColor && cN>0) ? cWhite/cN : 0,
+      coreSat: (isColor && cColN>0) ? cSat/cColN : -1,
+      coreWhiteFraction: (isColor && cColN>0) ? cWhite/cColN : 0,
+      coreColourPixels: cColN,
       coreStructFrac: cN>0 ? cStruct/cN : 0,
       haloFrac: cN>0 ? cSmoothBright/cN : 0,
       corePixels: cN, coreFraction: totalSampled>0 ? cN/totalSampled : 0,

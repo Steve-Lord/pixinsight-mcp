@@ -330,7 +330,17 @@ fn core_contrast(ctx: &Ctx, p: &Value) -> Result<Value, String> {
     let step: isize = 3;
     let rows: Vec<isize> = { let mut r = Vec::new(); let mut y = step; while y < h - step { r.push(y); y += step; } r };
     // serial scan (same f64 summation order as the PJSR loop)
-    let mut a = [0f64; 10]; // cE cL cN sE sL sN cSat cWhite cStruct cSmooth
+    // colour clauses skip compact bright pixels (star cores): see measureCoreContrastPjsr
+    let sr: isize = 12;
+    let extended = |x: isize, y: isize| -> bool {
+        let mut n = 0;
+        if x - sr >= 0 && lf(x - sr, y) >= shell_lo { n += 1; }
+        if x + sr < w && lf(x + sr, y) >= shell_lo { n += 1; }
+        if y - sr >= 0 && lf(x, y - sr) >= shell_lo { n += 1; }
+        if y + sr < h && lf(x, y + sr) >= shell_lo { n += 1; }
+        n >= 3
+    };
+    let mut a = [0f64; 11]; // cE cL cN sE sL sN cSat cWhite cStruct cSmooth cColN
     for &y in &rows {
         let mut x = step;
         while x < w - step {
@@ -342,12 +352,12 @@ fn core_contrast(ctx: &Ctx, p: &Value) -> Result<Value, String> {
                     a[0] += grad; a[1] += l; a[2] += 1.0;
                     if grad > 0.012 { a[8] += 1.0; }
                     if grad < 0.004 && l > 0.55 { a[9] += 1.0; }
-                    if col {
+                    if col && extended(x, y) {
                         let i = y as usize * img.w + x as usize;
                         let (rr, gg, bb) = (img.ch[0][i] as f64, img.ch[1][i] as f64, img.ch[2][i] as f64);
                         let mx = rr.max(gg).max(bb); let mn = rr.min(gg).min(bb);
                         let sat = if mx > 0.0001 { (mx - mn) / mx } else { 0.0 };
-                        a[6] += sat; if sat < 0.08 && mx > 0.85 { a[7] += 1.0; }
+                        a[6] += sat; a[10] += 1.0; if sat < 0.08 && mx > 0.85 { a[7] += 1.0; }
                     }
                 } else { a[3] += grad; a[4] += l; a[5] += 1.0; }
             }
@@ -363,14 +373,15 @@ fn core_contrast(ctx: &Ctx, p: &Value) -> Result<Value, String> {
     let (wf, hf, sf) = (w as f64, h as f64, step as f64);
     let total_sampled = (((wf - 2.0 * sf) / sf) * ((hf - 2.0 * sf) / sf)).floor();
     let ratio_raw = if shell_rel > 0.0001 { core_rel / shell_rel } else { 0.0 };
-    let core_sat_raw = if col && c_n > 0.0 { c_sat / c_n } else { -1.0 };
-    let white_raw = if col && c_n > 0.0 { c_white / c_n } else { 0.0 };
+    let c_col_n = s[10];
+    let core_sat_raw = if col && c_col_n > 0.0 { c_sat / c_col_n } else { -1.0 };
+    let white_raw = if col && c_col_n > 0.0 { c_white / c_col_n } else { 0.0 };
     let struct_raw = if c_n > 0.0 { c_struct / c_n } else { 0.0 };
     let halo_raw = if c_n > 0.0 { c_smooth / c_n } else { 0.0 };
     let core_fraction = if total_sampled > 0.0 { c_n / total_sampled } else { 0.0 };
     let raw = json!({ "coreRelContrast": core_rel, "shellRelContrast": shell_rel, "ratio": ratio_raw, "coreLum": core_mean_lum,
         "shellLum": shell_mean_lum, "coreSat": core_sat_raw, "coreWhiteFraction": white_raw, "coreStructFrac": struct_raw,
-        "haloFrac": halo_raw, "corePixels": jv(c_n), "coreFraction": core_fraction, "peak": peak, "bg": bg });
+        "haloFrac": halo_raw, "corePixels": jv(c_n), "coreColourPixels": jv(c_col_n), "coreFraction": core_fraction, "peak": peak, "bg": bg });
 
     // ---- JS wrapper (thresholds + messages), verbatim logic
     let cb = p.get("coreBurnCfg").cloned().unwrap_or(Value::Null);

@@ -19,6 +19,7 @@
 // ============================================================================
 
 import { computeGHSCoefficients, buildGHSExpr } from './stretch.mjs';
+import { STAR_MIN_STRENGTH, STAR_MIN_TOP, starCurveRefusal, starBlendInput } from './star-guards.mjs';
 
 export const GHS2_DEFAULTS = Object.freeze({ D1: 4, b1: 8, HP1: 0.88, D2: 1.5, b2: 4, HP2: 0.85, sp2_offset: 0.04, colour: 'luminance' });
 
@@ -82,12 +83,9 @@ export function capMaskedGalaxyParams(p) {
   return { params: out, capped };
 }
 
-/** star_protected_blend strength floor in masked mode. Returns { input, note }. Pure. */
-export function maskedStarBlendInput(input = {}) {
-  const s = typeof input.strength === 'number' ? input.strength : null;
-  if (s != null && s < MASKED_STAR_MIN_STRENGTH)
-    return { input: { ...input, strength: MASKED_STAR_MIN_STRENGTH }, note: `\n[frame-filling galaxy recipe] strength ${s} raised to ${MASKED_STAR_MIN_STRENGTH}: lower blends left the stars dim and grey (M33 run 1a1e827c, 0.40-0.45). Star-core clipping near 0.98 after the blend is normal; do not answer it by dimming the stars.` };
-  return { input, note: '' };
+/** star_protected_blend floor in masked mode: the general star guard (agents/ops/star-guards.mjs). Returns { input, note }. Pure. */
+export function maskedStarBlendInput(input = {}, starProfile = {}) {
+  return starBlendInput(input, starProfile);
 }
 
 /** run_nxt guard in masked mode: null when allowed, else the refusal text. Mutates brief._maskedNxt on success. Pure apart from that. */
@@ -107,19 +105,13 @@ export function maskedNxtGuard(brief, input = {}) {
  *   - S curves that RAISE saturation: refused (the tool's colour stage owns saturation; lowering is allowed);
  *   - any curve while a mask is active on the target: refused (masked lifts are the withheld tools by another name).
  */
-export const MASKED_STAR_MIN_STRENGTH = 0.8;
-export const MASKED_STAR_MIN_TOP = 0.92;
+export const MASKED_STAR_MIN_STRENGTH = STAR_MIN_STRENGTH;
+export const MASKED_STAR_MIN_TOP = STAR_MIN_TOP;
 
 export function maskedCurvesRefusal(input = {}, maskActive = false) {
   const v = String(input.view_id || '');
   const pts = Array.isArray(input.points) ? input.points : [];
-  if (/star/i.test(v)) {
-    // M33 run 1a1e827c: a "rolloff" [[0.65,0.65],[1,0.81]] plus a 0.45 blend left the stars dim and grey.
-    const top = pts.length ? pts.reduce((a, p) => (p[0] >= a[0] ? p : a), pts[0]) : null;
-    if (top && top[0] >= 0.99 && top[1] < MASKED_STAR_MIN_TOP && ['RGB', 'L'].includes(input.channel))
-      return `run_curves REFUSED (frame-filling galaxy recipe): this star-layer curve caps the brightest stars at ${top[1]} (< ${MASKED_STAR_MIN_TOP}). With the recipe, stars are blended at >= ${MASKED_STAR_MIN_STRENGTH} and a hard cap turns them dim and grey (M33 run 1a1e827c). Keep the top at >= ${MASKED_STAR_MIN_TOP}, e.g. [[0,0],[0.7,0.7],[1,0.95]], or skip the rolloff; star cores near 0.98 are normal.`;
-    return null;
-  }
+  if (/star/i.test(v)) return starCurveRefusal(input); // M33 run 1a1e827c: rolloff to 0.81 + blend 0.45 = grey stars
   if (input.channel === 'S' && pts.some(([x, y]) => y > x + 0.01))
     return `run_curves REFUSED (frame-filling galaxy recipe): raising saturation on ${v}. Saturation and colour belong to masked_galaxy_finish (saturation_curve, colour_contrast_local/global, core_saturation): re-run it from the clone with new values. Lowering saturation (all points on/below the diagonal) is allowed.`;
   if (maskActive)

@@ -17,7 +17,8 @@ import {
   extractPseudoOIII, continuumSubtractHa, dynamicNarrowbandBlend, createSyntheticLuminance, createZoneMasks, createAdaptiveZoneMasks, continuousClamp,
 } from '../ops/index.mjs';
 import { nativeBatch } from '../ops/native-metrics.mjs';
-import { maskedGalaxyFinish, maskedGalaxyReportText, MASKED_GALAXY_DEFAULTS, maskedGalaxyEnabled, MASKED_MODE_WITHHELD, maskedNxtGuard, maskedCurvesRefusal, maskedStarBlendInput } from '../ops/galaxy-finish.mjs';
+import { maskedGalaxyFinish, maskedGalaxyReportText, MASKED_GALAXY_DEFAULTS, maskedGalaxyEnabled, MASKED_MODE_WITHHELD, maskedNxtGuard, maskedCurvesRefusal } from '../ops/galaxy-finish.mjs';
+import { starGuardsEnabled, starCurveRefusal, starBlendInput, starRolloffExpr } from '../ops/star-guards.mjs';
 
 /** True when the run has no Ha data at all (LRGB/RGB): red-restraint tools and Ha-knot gates do not apply. */
 const MAX_SAT_BOOSTS = 3;
@@ -5028,8 +5029,7 @@ export const TOOL_CATALOG = {
       if (result.verdict === 'FAIL') {
         guidance = '\n\nFIX REQUIRED before star blend:\n' +
           '  Apply soft rolloff to star layer: run_pixelmath with expression:\n' +
-          '    "iif($T > 0.65, 0.65 + ($T - 0.65) * 0.46, $T)" (compresses 0.65-1.0 → 0.65-0.81)\n' +
-          '  Or simpler: "min($T, 0.95)" then re-check.\n' +
+          '    "' + starRolloffExpr() + '" (compresses 0.80-1.0 → 0.80-0.94; keeps bright star cores white)\n' +
           '  Then call check_star_layer_integrity again to verify.';
       }
       if (isUnstretched) {
@@ -5798,6 +5798,7 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
   const dataExcl = dataToolExcludes(brief);
   const maskedExcl = maskedModeExcludes(agentName, brief);
   const maskedNxt = maskedExcl.size > 0;
+  const starGuards = agentName === 'giga_orchestrator' && starGuardsEnabled(brief);
   // If agent not in the map, give ALL categories (collect unique category values)
   const allCategories = [...new Set(Object.values(TOOL_CATALOG).map(t => t.category))];
   const categories = new Set([
@@ -5827,10 +5828,14 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
           return refuse ? { type: 'text', text: refuse } : inner(ctx, store, br, input, an);
         };
       }
-      if (maskedNxt && name === 'star_protected_blend') {
+      if (starGuards && name === 'run_curves' && !maskedNxt) {
+        const inner = h;
+        h = async (ctx, store, br, input, an) => { const refuse = starCurveRefusal(input); return refuse ? { type: 'text', text: refuse } : inner(ctx, store, br, input, an); };
+      }
+      if (starGuards && name === 'star_protected_blend') {
         const inner = h;
         h = async (ctx, store, br, input, an) => {
-          const { input: inp, note } = maskedStarBlendInput(input);
+          const { input: inp, note } = starBlendInput(input, (br || brief)?.processingProfile?.stars || {});
           const res = await inner(ctx, store, br, inp, an);
           if (note && res && res.type === 'text') res.text += note;
           return res;
