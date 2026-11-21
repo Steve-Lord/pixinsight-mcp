@@ -239,6 +239,7 @@ Gives HDRMT working room in bright galaxy cores. L headroom=0.10, RGB headroom=0
 ## Common Issues
 
 - **Stars have halos**: Avoid star erosion/threshold — use clean non-linear extraction instead
+- **Blown nebula core (M42-like)**: the prep core guard (all broadband classes) picks an HDR stretch; check its `[core-guard]` log lines. Don't force MAS via profileOverrides, which washed out M42's core after SPCC. See processing-knowledge.md "Core guard for nebulae"
 - **Over-processed look**: Reduce LHE amount, disable LHE fine and HDRMT, use gentler curves
 - **Magenta/purple background**: SPCC issue — check sensor QE and filter profiles
 - **PixInsight crash**: Check memory (warn at 8GB). Close intermediate images aggressively.

@@ -392,8 +392,49 @@ async function nucleusZoneBlend(ctx, viewId, aId, { lo = 0.60, hi = 0.85, sigma 
   if (r.status === 'error') throw new Error('nucleusZoneBlend: ' + (r.error?.message || 'PJSR error'));
   return JSON.parse(r.outputs?.consoleOutput?.trim() || '{}');
 }
+/**
+ * Stretch candidates tried by stretchWithCoreGuard, in order. colourCore=false (non-galaxy targets) drops the
+ * galaxy-nucleus colour blends: they are tuned to a galaxy nucleus' saturation band, not a nebula core.
+ */
+function coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileStretch = {}, isL = false, colourCore = true }) {
+  return [
+    { name: 'seti', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom }) },
+    { name: 'seti+hdr', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: hdrOpts.hdrAmount ?? 0.25, hdrKnee: hdrOpts.hdrKnee ?? 0.35, hdrHeadroom: Math.max(headroom, 0.10) }) },
+    { name: 'seti+hdr strong', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }) },
+    // colour-core strengths: full colour preservation overshot on M81 (nucleus sat 0.244 vs refs 0.066-0.176), so try
+    // weaker blends; the ranking below prefers a nucleus near the refs' middle (0.12) inside 0.06-0.18.
+    // HIGH-KNEE candidates first (2026-11-10, M81 run 7): the nucleus-zone BLEND left a grey ring around the nucleus
+    // (the HDR version is darker than the plain stretch in the transition band). A soft knee placed HIGH (0.75-0.80)
+    // compresses only the top of the range, continuously: the inner disc keeps the plain stretch, no seam.
+    ...(!isL && colourCore ? [[0.80, 0.3], [0.75, 0.3], [0.80, 0.5]].map(([kn, k]) => ({ name: `seti+hdr knee${kn}+colour ${k}`, run: async () => {
+      await setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.6, hdrKnee: kn, hdrHeadroom: Math.max(headroom, 0.12) });
+      await colourPreserveCore(ctx, viewId, lin, k);
+    } })) : []),
+    ...(!isL && colourCore ? [0.5, 0.3, 1.0].map(k => ({ name: `seti+hdr strong+colour core ${k}`, run: async () => { await setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }); await colourPreserveCore(ctx, viewId, lin, k); } })) : []),
+    { name: 'mas drc0.6', run: () => masStretch(ctx, viewId, { targetBackground: Math.min(0.5, target), dynamicRangeCompression: 0.6, contrastRecovery: true, scaleSeparation: 256, saturationEnabled: false, ...(profileStretch.mas || {}) }) },
+    { name: 'mas drc0.85', run: () => masStretch(ctx, viewId, { targetBackground: Math.min(0.5, target), dynamicRangeCompression: 0.85, contrastRecovery: true, scaleSeparation: 256, saturationEnabled: false }) },
+  ];
+}
+
+/** Candidate names, in order (pure; for tests and logs). */
+export function coreGuardCandidateNames({ isL = false, colourCore = true } = {}) {
+  return coreGuardTries(null, 'v', 'v__lin', { target: 0.1, headroom: 0.05, hdrOpts: {}, isL, colourCore }).map(t => t.name);
+}
+
+/**
+ * Core-guard settings for the RGB stretch. Galaxies: the profile core_burn and the nucleus colour candidates.
+ * Other classes (emission/reflection nebulae, SNRs, ...; added 2026-11-20 after M42's Trapezium region was
+ * stretched to a flat white slab by the plain Seti stretch): no nucleus logic, and rel_contrast_hard defaults to
+ * 0.22, the same per-class default the finish core-contrast gate applies (check_core_contrast).
+ */
+export function coreGuardSettings(brief) {
+  const cb = brief?.processingProfile?.core_burn || {};
+  if (isGalaxyBrief(brief)) return { coreCfg: brief?.processingProfile?.core_burn, colourCore: true };
+  return { coreCfg: { ...cb, rel_contrast_hard: typeof cb.rel_contrast_hard === 'number' ? cb.rel_contrast_hard : 0.22 }, colourCore: false };
+}
+
 export async function stretchWithCoreGuard(ctx, viewId, o) {
-  const { target, headroom, hdrOpts, coreCfg, log, force = false, profileStretch = {}, isL = false, nucInv = null } = o;
+  const { target, headroom, hdrOpts, coreCfg, log, force = false, profileStretch = {}, isL = false, nucInv = null, colourCore = true } = o;
   const NUC_MIN = 0.04;   // nucleus colour floor (refs 0.066-0.176); colour candidates only for RGB
   const hard = coreCfg?.rel_contrast_hard ?? 0.10;
   const lin = `${viewId}__lin`;
@@ -401,7 +442,7 @@ export async function stretchWithCoreGuard(ctx, viewId, o) {
   // nucleus locator for the colour probe (the signal inventory runs after the stretch): brightest 48 px block of the
   // linear copy; size scale from the frame (only sets the measurement scale)
   let nucLoc = nucInv;
-  if (!nucLoc && !isL) {
+  if (!nucLoc && !isL && colourCore) {
     try {
       const q = await ctx.pjsr(`var img=ImageWindow.windowById('${lin}').mainView.image, B=48, best=-1, bx=0, by=0;
         for (var y=0; y+B<=img.height; y+=B) for (var x=0; x+B<=img.width; x+=B) { img.selectedRect=new Rect(x,y,x+B,y+B); var v; if (img.isColor) { img.selectedChannel=0; var a=img.median(); img.selectedChannel=1; var b=img.median(); img.selectedChannel=2; var c=img.median(); img.resetChannelSelection(); v=0.2126*a+0.7152*b+0.0722*c; } else v=img.median(); if (v>best){best=v;bx=x+B/2;by=y+B/2;} }
@@ -411,23 +452,7 @@ export async function stretchWithCoreGuard(ctx, viewId, o) {
     } catch { /* colour probe skipped */ }
   }
   const restore = async () => ctx.pjsr(`var s=ImageWindow.windowById('${lin}'), d=ImageWindow.windowById('${viewId}'); d.mainView.beginProcess(); d.mainView.image.assign(s.mainView.image); d.mainView.endProcess(); 'ok';`);
-  const tries = [
-    { name: 'seti', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom }) },
-    { name: 'seti+hdr', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: hdrOpts.hdrAmount ?? 0.25, hdrKnee: hdrOpts.hdrKnee ?? 0.35, hdrHeadroom: Math.max(headroom, 0.10) }) },
-    { name: 'seti+hdr strong', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }) },
-    // colour-core strengths: full colour preservation overshot on M81 (nucleus sat 0.244 vs refs 0.066-0.176), so try
-    // weaker blends; the ranking below prefers a nucleus near the refs' middle (0.12) inside 0.06-0.18.
-    // HIGH-KNEE candidates first (2026-11-10, M81 run 7): the nucleus-zone BLEND left a grey ring around the nucleus
-    // (the HDR version is darker than the plain stretch in the transition band). A soft knee placed HIGH (0.75-0.80)
-    // compresses only the top of the range, continuously: the inner disc keeps the plain stretch, no seam.
-    ...(!isL ? [[0.80, 0.3], [0.75, 0.3], [0.80, 0.5]].map(([kn, k]) => ({ name: `seti+hdr knee${kn}+colour ${k}`, run: async () => {
-      await setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.6, hdrKnee: kn, hdrHeadroom: Math.max(headroom, 0.12) });
-      await colourPreserveCore(ctx, viewId, lin, k);
-    } })) : []),
-    ...(!isL ? [0.5, 0.3, 1.0].map(k => ({ name: `seti+hdr strong+colour core ${k}`, run: async () => { await setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }); await colourPreserveCore(ctx, viewId, lin, k); } })) : []),
-    { name: 'mas drc0.6', run: () => masStretch(ctx, viewId, { targetBackground: Math.min(0.5, target), dynamicRangeCompression: 0.6, contrastRecovery: true, scaleSeparation: 256, saturationEnabled: false, ...(profileStretch.mas || {}) }) },
-    { name: 'mas drc0.85', run: () => masStretch(ctx, viewId, { targetBackground: Math.min(0.5, target), dynamicRangeCompression: 0.85, contrastRecovery: true, scaleSeparation: 256, saturationEnabled: false }) },
-  ];
+  const tries = coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileStretch, isL, colourCore });
   const results = [];
   let best = null;
   try {
@@ -1122,13 +1147,13 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log(`  MAS stretch RGB (${JSON.stringify(mo)})...`);
     const mr = await masStretch(ctx, targetName, mo);
     noteApplied('MultiscaleAdaptiveStretch', targetName, { ...mr.params, roi: mr.roi });
-  } else if (isGalaxyBrief(brief)) {
-    const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg: brief?.processingProfile?.core_burn, log, profileStretch });
+  } else {
+    // Core guard for every broadband class (galaxies; other classes since 2026-11-20, see coreGuardSettings):
+    // the plain Seti stretch is kept when it already passes, otherwise HDR / MAS candidates are tried.
+    const { coreCfg, colourCore } = coreGuardSettings(brief);
+    const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch });
     result.coreGuard = { rgb: cg };
     noteApplied(cg.method.startsWith('mas') ? 'MultiscaleAdaptiveStretch' : 'SetiStretch', targetName, { targetMedian: rgbTarget, coreGuard: cg.method, coreRelC: cg.relC, tried: cg.results });
-  } else {
-  await setiStretch(ctx, targetName, { targetMedian: rgbTarget, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom });
-  noteApplied('SetiStretch', targetName, { targetMedian: rgbTarget, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom });
   }
 
   // NXT post-stretch (from profile)
