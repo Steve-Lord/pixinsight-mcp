@@ -49,6 +49,49 @@ export const MASKED_GALAXY_DEFAULTS = Object.freeze({
                                                       // core_saturation existed
 });
 
+/**
+ * Frame-filling galaxy recipe on: profile stretch.method 'ghs2' (unless masked_galaxy.enabled === false) or
+ * masked_galaxy.enabled === true. Drives the prompt section and the agent guardrails below.
+ */
+export function maskedGalaxyEnabled(brief) {
+  const p = brief?.processingProfile || {};
+  return p.masked_galaxy?.enabled === true || (p.stretch?.method === 'ghs2' && p.masked_galaxy?.enabled !== false);
+}
+
+/**
+ * Guardrails (2026-11-21, M31 run dfeb4a46): with the recipe on, the agent pushed LHE to 0.55/2.2 and global colour
+ * to 2.0, then stacked a clamp, shell_detail_enhance, three NXT passes and a core graft (blend_regions). Result:
+ * crunchy lanes (dip 0.151 vs the reference 0.140), colour mottling, an orange inner disc (R/G 1.21) and a seam
+ * around the nucleus; critic 5.8 vs 7.0 for run eb61588b, which kept to the recipe. So, in masked mode:
+ *   - the tool caps its strongest settings (MASKED_AGENT_CAPS, reported back when applied);
+ *   - the giga agent does not get the generic detail / lift / clamp / graft tools (MASKED_MODE_WITHHELD);
+ *   - run_nxt: one pass per view, denoise <= MASKED_NXT_MAX.
+ */
+export const MASKED_AGENT_CAPS = Object.freeze({ lhe_amount: 0.42, lhe_slope: 2.0, colour_contrast_local: 2.5, colour_contrast_global: 1.8, lane_warmth: 0.7 });
+export const MASKED_MODE_WITHHELD = Object.freeze(['multi_scale_enhance', 'shell_detail_enhance', 'run_hdrmt', 'lift_dust', 'lift_outer_disc', 'continuous_clamp', 'blend_regions']);
+export const MASKED_NXT_MAX = 0.35;
+
+/** Apply MASKED_AGENT_CAPS to resolved params. Returns { params, capped: ['name from->to', ...] }. Pure. */
+export function capMaskedGalaxyParams(p) {
+  const c = MASKED_AGENT_CAPS, out = { ...p, lhe: p.lhe.map(x => x.slice()) }, capped = [];
+  out.lhe.forEach((x, i) => {
+    if (x[1] > c.lhe_amount) { capped.push(`lhe[${i}] amount ${x[1]}->${c.lhe_amount}`); x[1] = c.lhe_amount; }
+    if (x[2] > c.lhe_slope) { capped.push(`lhe[${i}] slope ${x[2]}->${c.lhe_slope}`); x[2] = c.lhe_slope; }
+  });
+  for (const k of ['colour_contrast_local', 'colour_contrast_global', 'lane_warmth']) if (out[k] > c[k]) { capped.push(`${k} ${out[k]}->${c[k]}`); out[k] = c[k]; }
+  return { params: out, capped };
+}
+
+/** run_nxt guard in masked mode: null when allowed, else the refusal text. Mutates brief._maskedNxt on success. Pure apart from that. */
+export function maskedNxtGuard(brief, input = {}) {
+  const v = input.view_id || '?', d = typeof input.denoise === 'number' ? input.denoise : null;
+  brief._maskedNxt = brief._maskedNxt || {};
+  if (d != null && d > MASKED_NXT_MAX) return `run_nxt REFUSED (frame-filling galaxy recipe): denoise ${d} > ${MASKED_NXT_MAX}. One pass of ~0.30 at the end is enough; heavier NR smears the dust lanes and fine detail (run dfeb4a46).`;
+  if (brief._maskedNxt[v]) return `run_nxt REFUSED (frame-filling galaxy recipe): ${v} already had one NXT pass (${brief._maskedNxt[v]}). Chained / masked NXT passes caused colour mottling and lost fine detail (run dfeb4a46). If grain remains, restore the clone and redo the single pass a little stronger (<= ${MASKED_NXT_MAX}).`;
+  brief._maskedNxt[v] = d ?? 'default';
+  return null;
+}
+
 const LIMITS = {
   scnr: [0, 1], chroma_blur: [0, 12], gal_lo: [0, 0.3], gal_hi: [0.005, 0.5], gal_blur: [0, 40],
   disc_lo: [0, 0.95], disc_hi: [0.01, 1], disc_blur: [0, 40], core_lo: [0, 0.98], core_hi: [0.02, 1], core_blur: [0, 60],
@@ -259,13 +302,14 @@ ${halo}`;
 }
 
 /** Run the masked finish on viewId. Returns { report, params } or { error }. */
-export async function maskedGalaxyFinish(ctx, viewId, input = {}, profileBlock = {}) {
-  const params = resolveMaskedGalaxyParams(input, profileBlock);
+export async function maskedGalaxyFinish(ctx, viewId, input = {}, profileBlock = {}, { capped: capAgent = false } = {}) {
+  let params = resolveMaskedGalaxyParams(input, profileBlock), capped = [];
+  if (capAgent) ({ params, capped } = capMaskedGalaxyParams(params));
   const r = await ctx.pjsr(maskedGalaxyFinishPjsr(viewId, params));
-  if (r.status === 'error') return { error: r.error?.message || 'PJSR error', params };
+  if (r.status === 'error') return { error: r.error?.message || 'PJSR error', params, capped };
   let report;
-  try { report = JSON.parse((r.outputs?.consoleOutput || '').trim()); } catch { return { error: 'unreadable report: ' + (r.outputs?.consoleOutput || '').slice(0, 200), params }; }
-  return { report, params };
+  try { report = JSON.parse((r.outputs?.consoleOutput || '').trim()); } catch { return { error: 'unreadable report: ' + (r.outputs?.consoleOutput || '').slice(0, 200), params, capped }; }
+  return { report, params, capped };
 }
 
 /** One-line text summary for the agent. Pure. */
@@ -283,5 +327,6 @@ export function maskedGalaxyReportText(res) {
     (r.colourStage ? `  colour stage: ${JSON.stringify(r.colourStage)}, galaxy mean ratio ${JSON.stringify(r.galaxyMeanRatio)}${r.MGF_sat != null ? `, satellite mask mean ${r.MGF_sat}` : ''}\n` : '') +
     (r.MGF_halo != null ? `  halo SCNR ${p.halo_scnr} (band mask mean ${r.MGF_halo})\n` : '') +
     `  params: scnr ${p.scnr}, chroma_blur ${p.chroma_blur}, core ${p.core_lo}-${p.core_hi} window x${p.core_window}, disc ${p.disc_lo}-${p.disc_hi}, hdrmt ${p.hdrmt_layers}, lhe ${JSON.stringify(p.lhe)}, sat ${JSON.stringify(p.saturation_curve)}` +
+    (res.capped?.length ? `\n  CAPPED (validated limits for this recipe): ${res.capped.join(', ')}` : '') +
     (warn.length ? `\n  ⚠️ ${warn.join('\n  ⚠️ ')}` : '');
 }
