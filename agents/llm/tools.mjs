@@ -2746,6 +2746,7 @@ export const TOOL_CATALOG = {
       // w = blend weight (0 in dark = pure screen, 1 in bright = pure color-preserving)
       // final = rgb*(1-w) + cp*w
 
+      if (brief) (brief._blendedViews ||= new Set()).add(targetId);
       const coreStart = low;    // where color-preserving mode begins
       const coreEnd = high;     // where it's fully active
       const invRange = (1 - minFrac).toFixed(6);
@@ -2861,7 +2862,14 @@ export const TOOL_CATALOG = {
       await pjsrOrThrow(ctx, `var P = new HistogramTransformation; P.H = [[0,0.5,1,0,1],[0,0.5,1,0,1],[0,0.5,1,0,1],[${sh},${mt},${hi},0,1],[0,0.5,1,0,1]];
         execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'adjust_levels');`, 'adjust_levels');
       const st = await getStats(ctx, input.view_id);
-      return { type: 'text', text: `Levels applied (shadows ${sh}, midtones ${mt}, highlights ${hi}). Stats: median=${st.median.toFixed(5)}, max=${(st.max ?? 0).toFixed(4)}.` };
+      let skyNote = '';
+      if (sh > 0) {
+        try {
+          const bf = await measureBackgroundFloor(ctx, input.view_id);
+          skyNote = skyCrushNote(bf.bgLevel, gateThreshold(brief?.processingProfile || {}, 'background.min_level', null));
+        } catch { /* advisory only */ }
+      }
+      return { type: 'text', text: `Levels applied (shadows ${sh}, midtones ${mt}, highlights ${hi}). Stats: median=${st.median.toFixed(5)}, max=${(st.max ?? 0).toFixed(4)}.${skyNote}` };
     }
   },
 
@@ -4946,7 +4954,7 @@ export const TOOL_CATALOG = {
     category: 'quality_gate',
     definition: {
       name: 'check_tonal_presence',
-      description: 'Deterministic tonal critic: measures whether the subject is tonally impactful relative to background, or merely technically safe but subdued. Returns verdict: subdued (<3× separation), balanced (3-8×), aggressive (>8×). Use BEFORE star blend on composition candidates. Subdued = HARD FAIL if ROI confidence is high/medium.',
+      description: 'Deterministic tonal critic: measures whether the subject is tonally impactful relative to background, or merely technically safe but subdued. Returns verdict: subdued (<3× separation), balanced (3-8×), aggressive (>8×). The finish gate measures the composite WITH stars; the star blend adds ~0.35-0.8× (M17), so a starless reading of 2.5-3× is not a reason to lift the subject. Subdued = HARD FAIL if ROI confidence is high/medium.',
       input_schema: {
         type: 'object',
         properties: {
@@ -4962,7 +4970,10 @@ export const TOOL_CATALOG = {
       const status = result.pass ? (result.tonal_verdict === 'subdued' ? 'ADVISORY' : 'PASS') : 'FAIL';
 
       let guidance = '';
-      if (result.tonal_verdict === 'subdued' && result.roi_confidence !== 'low') {
+      const preStar = preStarTonalNote(brief, input.view_id, result.separation);
+      if (preStar && result.tonal_verdict === 'subdued' && result.roi_confidence !== 'low') {
+        guidance = preStar;
+      } else if (result.tonal_verdict === 'subdued' && result.roi_confidence !== 'low') {
         guidance = '\n\nACTION REQUIRED: Subject is too dim relative to background.\n' +
           '  1. Restore pre-star checkpoint\n' +
           '  2. Apply ONE subject-masked midtone lift (run_curves through luminance mask)\n' +
@@ -5787,6 +5798,37 @@ const HA_ONLY_TOOLS = ['continuum_subtract_ha', 'dynamic_narrowband_blend', 'ext
  * not a cast (Veil run b775abd4: SCNR 0.3 dulled the OIII filaments the previous run kept). Narrowband palettes keep
  * their own SCNR touch. Returns null when allowed, else the refusal text.
  */
+/**
+ * Advisory after a black-point clip: the sky sits within SKY_CRUSH_MARGIN of the class floor. M17 6d2594ac:
+ * levels shadows 0.03 after a toe-lowering curve left the sky at 0.048 before stars (final p10 0.040); the critic
+ * flagged a crushed background on every M17/NGC2024 run. A toe curve holding the sky ~0.07 still passed every gate.
+ */
+/**
+ * check_tonal_presence on a view that has not had star_protected_blend yet. The finish gate measures the composite
+ * WITH stars, and the blend lifts the subject more than the sky: M17 6d2594ac 3.15 -> 3.94, rebuild 2.57 -> 3.09,
+ * 7ff34369 3.19 -> 3.54. Run 7ff34369 read 2.38-2.63 before stars, lifted the nebula with two curves and blew the core
+ * (critic 5.6). Returns guidance replacing the lift instruction when the pre-star reading is >= PRE_STAR_MIN_SEP.
+ */
+export const PRE_STAR_MIN_SEP = 2.3; // 7ff34369 first read 2.38x; +0.35-0.8x from stars reaches ~2.7-3.2x
+export function preStarTonalNote(brief, viewId, separation) {
+  if (!brief || brief.dataDescription?.starless || brief.processingProfile?.stars?.prominence === 'none_if_starless') return '';
+  if (brief._blendedViews?.has?.(viewId) || /star/i.test(String(viewId || ''))) return '';
+  if (typeof separation !== 'number' || separation < PRE_STAR_MIN_SEP || separation >= 3) return '';
+  return `\n\nPRE-STAR READING (${separation.toFixed(2)}x): ${viewId} has no stars blended yet, and the finish gate measures the ` +
+    `composite WITH stars, which typically adds 0.35-0.8x (M17: 2.57 -> 3.09, 3.15 -> 3.94). Do NOT lift the subject yet: blend the ` +
+    `stars on a clone and re-check that composite. Lift the subject (one masked midtone lift) only if the composite is still < 3x. ` +
+    `M17 run 7ff34369 lifted at 2.4-2.6x before stars and blew the core to white.`;
+}
+
+export const SKY_CRUSH_MARGIN = 0.012; // toe-curve recipe measures 0.066 (no advisory), the clipped one 0.047
+export function skyCrushNote(bgLevel, minLevel) {
+  if (typeof bgLevel !== 'number' || typeof minLevel !== 'number' || bgLevel >= minLevel + SKY_CRUSH_MARGIN) return '';
+  return `\n[SKY CRUSH ADVISORY] sky level ${bgLevel.toFixed(4)} is within ${SKY_CRUSH_MARGIN} of the floor ${minLevel}: faint dust and ` +
+    `outer nebulosity go black (critics flagged it on M17 / NGC2024). Prefer restoring the clone and holding the sky with a toe ` +
+    `curve instead of a black-point clip, e.g. [[0,0],[0.1,0.072],[0.25,0.30],[0.55,0.63],[0.85,0.88],[1,1]] (M17: sky 0.066 by this measure, all gates pass). ` +
+    `Only go darker if check_tonal_presence fails at that sky level.`;
+}
+
 export const SCNR_REFUSED_CLASSES = ['supernova_remnant', 'planetary_nebula'];
 export function scnrRefusal(brief) {
   const cls = brief?.target?.classification || '';
