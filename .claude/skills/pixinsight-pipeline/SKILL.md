@@ -261,10 +261,14 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   multi_scale_enhance, shell_detail_enhance, run_hdrmt, lift_dust, lift_outer_disc, continuous_clamp, blend_regions;
   run_nxt allows one pass per view at denoise <= 0.35; run_curves on non-star views refuses raising S curves and any
   curve through an active mask; the arm/subject saturation floors are advisory; MGF_* masks do not count toward the
-  12-window limit; star_protected_blend strength is raised to >= 0.8 and star-layer curves may not cap the top below
-  0.92 (the standard knee-0.65 rolloff tops out at 0.81 — use e.g. [[0,0],[0.7,0.7],[1,0.95]], which also passes the
-  star-integrity max < 0.98). Run dfeb4a46 without them: critic 5.8, crunchy lanes, mottling,
+  12-window limit; the star guards below apply here too. Run dfeb4a46 without them: critic 5.8, crunchy lanes, mottling,
   seam round the nucleus.
+- **Star guards (every broadband giga run, `agents/ops/star-guards.mjs`)**: star-layer RGB/L curves may not cap the top
+  below 0.92; star_protected_blend strength is raised to >= 0.8 (or the class cap, if lower); core thresholds stay the
+  agent's (galaxy runs lower them to keep star light off the core). Rolloff, only when integrity max >= 0.98:
+  `iif($T > 0.8, 0.8 + ($T - 0.8) * 0.7, $T)` (top 0.94). The old knee-0.65 rolloff (top 0.81) plus 0.45-0.8 blends
+  gave grey, dim stars on M33 1a1e827c, M17 21dc51c2 and Veil d95e5db4. The "reduced" star candidate thins the faint
+  end with a toe curve instead of capping the cores. Narrowband/starless runs are exempt.
 - Expect one final NXT ~0.30: M31 sky grain 0.026 -> 0.018 (gate 0.022), lane dip 0.092 (agentic before: 0.014; user
   reference 0.140), all blocking finish gates pass. The user's own m31_final fails 2 gates (bright regions, detail):
   the galaxy_spiral gates are not calibrated for frame-filling targets.

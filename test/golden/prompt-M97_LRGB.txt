@@ -324,18 +324,17 @@ Work on star layer. Stars should be NATURAL, COLORFUL, and appropriately sized f
 - stretch_stars midtone=0.25, iterations=4 (tool-enforced: midtone is a floor, iterations a ceiling; stronger stretches bloat bright-star halos)
 - star_protected_blend defaults for this class: core_threshold_low/high/min_strength_fraction = 0.75/0.95/0.5; blend strength default 1; cap: tool-enforced at that value for this class. Do NOT lower core_threshold_low to brighten stars.
 - Saturation: S channel [[0,0],[0.30,0.55],[0.60,0.85],[1,1]] (apply twice for emission/PNe)
-- Rolloff knee 0.65 with the soft formula below
+- Star layer top >= 0.92, blend strength >= 0.8 (tool-enforced)
 - To make stars more prominent WITHOUT bloat: star-layer luminance curve ~[[0,0],[0.3,0.4],[0.7,0.85],[1,1]] BEFORE the soft rolloff, then re-run check_star_layer_integrity.
 
 Required candidates: stars_target, stars_reduced
 Tools: stretch_stars, run_curves, check_star_layer_integrity, save_variant
 
-**Soft rolloff** (always):
-- Star max must be < 0.98 — apply: `iif($T > knee, knee + ($T - knee) * 0.46, $T)`
+**Soft rolloff** (only if integrity max >= 0.98): `iif($T > 0.8, 0.8 + ($T - 0.8) * 0.7, $T)`
 
 **check_star_layer_integrity** (MANDATORY before blend)
 - Will detect unstretched layers and REFUSE blend
-- The "reduced" candidate should be clearly fainter than target, to see whether the stars compete less.
+- "reduced" candidate: thin the faint stars with a toe curve [[0,0],[0.2,0.1],[0.6,0.55],[1,0.95]]
 - `star_protected_blend` auto-attenuates in bright cores
 - Blend strength: see the star contract block above, when present (a low blend strength erases stars).
 
