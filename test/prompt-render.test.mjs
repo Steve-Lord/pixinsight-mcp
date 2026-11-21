@@ -116,7 +116,7 @@ for (const cls of ['galaxy_edge_on', 'reflection_nebula', 'planetary_nebula']) {
     assert.equal(p.split('Star prominence:').length - 1, 1);
     assert.ok(!p.includes('0.85 max'));
     assert.ok(!p.includes('do NOT go below 0.90'));
-    assert.ok(p.includes(`stretch_stars midtone=${S.stretch_midtone ?? (cls.startsWith('galaxy') ? 0.25 : 0.20)}, iterations=${S.stretch_iterations ?? (cls.startsWith('galaxy') ? 4 : 5)}`));
+    assert.ok(p.includes(`stretch_stars midtone=${S.stretch_midtone ?? 0.25}, iterations=${S.stretch_iterations ?? 4} (tool-enforced`));
     assert.ok(p.includes(`blend strength default ${S.screen_blend_strength ?? 0.95}`));
     assert.ok(p.includes(`**${S.prominence}**`));
   });

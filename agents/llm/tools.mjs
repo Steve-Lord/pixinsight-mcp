@@ -41,6 +41,22 @@ import {
 // ============================================================================
 
 /**
+ * Star-stretch limits, enforced for EVERY class: the profile's stars.stretch_midtone is a floor and
+ * stars.stretch_iterations a ceiling (defaults 0.25 / 4). Each MTF pass multiplies faint values by about
+ * (1-m)/m, so 0.20 x 5 lifts a 0.1 % halo ~1000x: on M42 (2026-11-20) it grew iota Ori's real ~60 px glow
+ * into a 228 px cyan disc; 0.25 x 4 gave 96 px. Galaxies were already capped (profiles set 0.22 / 5).
+ */
+export function resolveStarStretch(brief, input = {}) {
+  const sp = brief?.processingProfile?.stars || {};
+  const floorM = sp.stretch_midtone ?? 0.25, capI = sp.stretch_iterations ?? 4;
+  let midtone = input.midtone ?? floorM, iterations = input.iterations ?? capI;
+  const caps = [];
+  if (midtone < floorM) { caps.push({ param: 'midtone', requested: midtone, applied: floorM, key: 'stars.stretch_midtone' }); midtone = floorM; }
+  if (iterations > capI) { caps.push({ param: 'iterations', requested: iterations, applied: capI, key: 'stars.stretch_iterations' }); iterations = capI; }
+  return { midtone, iterations, caps };
+}
+
+/**
  * WI-14: shared PJSR prelude. PixelMath/process parse failures return executeOn()===false
  * with an 'ok' bridge status, so process-running handlers call execOrThrow() in PJSR.
  * (Plain quotes only: this text is embedded in PJSR source.)
@@ -1934,39 +1950,16 @@ export const TOOL_CATALOG = {
         type: 'object',
         properties: {
           view_id: { type: 'string', description: 'Star image view ID (must be linear)' },
-          midtone: { type: 'number', description: 'MTF midtone (0.15-0.25, default 0.20). Lower = brighter faint stars but risk of bloat.' },
-          iterations: { type: 'integer', description: 'Number of MTF iterations (3-7, default 5). More = brighter faint stars.' }
+          midtone: { type: 'number', description: 'MTF midtone (default and minimum 0.25 unless the class profile sets stars.stretch_midtone). Lower = brighter faint stars but bloated halos around bright stars.' },
+          iterations: { type: 'integer', description: 'Number of MTF iterations (default and maximum 4 unless the class profile sets stars.stretch_iterations). Each pass multiplies faint halo light by ~(1-m)/m.' }
         },
         required: ['view_id']
       }
     },
     handler: async (ctx, _store, brief, input) => {
-      // PROFILE ENFORCEMENT: galaxy targets get conservative star stretch params
-      // to prevent bloated stars (NGC4490: agent used 0.15/6, producing 15-18px FWHM)
       const classification = brief?.target?.classification || '';
-      const starProfile = brief?.processingProfile?.stars || {};
-      const isGalaxy = classification.startsWith('galaxy');
-
-      let midtone = input.midtone ?? 0.20;
-      let iterations = input.iterations ?? 5;
-      const profileCaps = [];
-
-      if (isGalaxy) {
-        const profileMidtone = starProfile.stretch_midtone ?? 0.25;
-        const profileIter = starProfile.stretch_iterations ?? 4;
-        if (midtone < profileMidtone) {
-          const oldMid = midtone;
-          midtone = profileMidtone;
-          profileCaps.push({ param: 'midtone', requested: oldMid, applied: midtone, key: 'stars.stretch_midtone' });
-          process.stderr.write(`[stretch_stars] GALAXY OVERRIDE: midtone ${oldMid} → ${midtone} (profile minimum for ${classification})\n`);
-        }
-        if (iterations > profileIter) {
-          const oldIter = iterations;
-          iterations = profileIter;
-          profileCaps.push({ param: 'iterations', requested: oldIter, applied: iterations, key: 'stars.stretch_iterations' });
-          process.stderr.write(`[stretch_stars] GALAXY OVERRIDE: iterations ${oldIter} → ${iterations} (profile maximum for ${classification})\n`);
-        }
-      }
+      const { midtone, iterations, caps: profileCaps } = resolveStarStretch(brief, input);
+      for (const c of profileCaps) process.stderr.write(`[stretch_stars] PROFILE CAP (${classification}): ${c.param} ${c.requested} -> ${c.applied}\n`);
 
       // Seti star stretch method (proven in scripted pipeline):
       // 1. Check linearity — refuse if already non-linear

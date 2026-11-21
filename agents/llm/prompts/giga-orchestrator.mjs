@@ -97,7 +97,7 @@ export function buildGigaOrchestratorPrompt(brief, config) {
     const twice = (brief.target.classification === 'emission_nebula' || brief.target.classification === 'planetary_nebula') ? 'apply twice for emission/PNe' : 'apply ONCE';
     return `**STAR CONTRACT (one source of truth for this class: ${brief.target.classification})**
 - Star prominence: **${prom}** — finish gate: stars_brightness row of the gate table (BLOCKING)
-- stretch_stars midtone=${S.stretch_midtone ?? (isGalaxy ? 0.25 : 0.20)}, iterations=${S.stretch_iterations ?? (isGalaxy ? 4 : 5)} (${isGalaxy ? 'tool-enforced: midtone is a floor, iterations a ceiling' : 'recommended start; not tool-enforced for this class'})
+- stretch_stars midtone=${S.stretch_midtone ?? 0.25}, iterations=${S.stretch_iterations ?? 4} (tool-enforced: midtone is a floor, iterations a ceiling; stronger stretches bloat bright-star halos)
 - star_protected_blend defaults for this class: core_threshold_low/high/min_strength_fraction = ${low}/${high}/${minFrac}; blend strength default ${S.screen_blend_strength ?? 0.95}; cap: ${capText}. Do NOT lower core_threshold_low to brighten stars.
 - Saturation: S channel [[0,0],[0.30,0.55],[0.60,0.85],[1,1]] (${twice})
 - Rolloff knee 0.65 with the soft formula below
