@@ -580,3 +580,25 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   a gentler second LHE (180/0.08). Export: lane dip 0.109, local contrast 0.0219, inner R/G 1.16 B/G 0.84; critic 7.0
   (5.8 without guardrails). The agent still added a desaturating S curve [[0,0],[0.4,0.3],[1,0.6]] (not covered by the
   caps); the inner disc stays a little orange — next lever is core_saturation / saturation_curve defaults.
+- M33 test (2026-11-21, Canon Full Spectrum DSLR, 3518x2344, galaxy ~1/3 of the width; no agent): prep ghs2 +
+  masked_galaxy_finish defaults + stars + sky 0.12 + NXT 0.30. Old agentic M33_giga failed SUBJECT TOO DIM (0.202) and
+  TONAL PRESENCE (2.46x). With the M31 ghs2 defaults (D1 4, b1 8) the galaxy is transformed (blue arms, pink HII incl.
+  NGC 604, warm core) but sky grain fails the noise gate: bgNoise 0.041 at NXT 0.30, 0.037 at 0.35, 0.029 at 0.50 —
+  denoise cannot fix it; the sky pass lifts this DSLR's noise floor too far. D1 3 b1 6: noise passes, separation 2.84x
+  (< 3x); D1 2.5 b1 4: too dim + white core. D1 3 b1 6 + D2 2.5 (stronger disc pass): 0 blocking gate failures.
+  Lesson: the sky pass (D1/b1) must follow the data's noise; set stretch.ghs2 per target (M33: {D1:3,b1:6,D2:2.5}).
+  Masks are absolute: M33 disc mask mean 0.051, core 0.008 (core radius ~250 px) — still worked, but relative mask
+  thresholds would carry over better.
+- Agentic M33 run 158f2dc9 (2026-11-21, recipe on, ghs2 {D1 3, b1 6, D2 2.5}): 105 turns, no passing finish, recovered
+  fallback exported — over-saturated cyan/orange arms, bloated stars (passes the backtest battery, but looks garish).
+  The agent rebuilt the withheld lifts with run_curves through its own masks (outer-disc RGB lift: burnt core 26 -> 40
+  blocks; S raise through MGF_gal), chased the UNDER-SATURATED ARMS floor (arm sat 0.071), and hit the 12-window limit
+  because the tool's MGF_* masks counted. Fixed: masked-mode run_curves guard, saturation floors advisory in masked
+  mode, MGF_* excluded from the window count. The no-agent chain (M33/masked-test) remained the better image.
+- Agentic M33 run 1a1e827c (with the curves guard): natural colour, no masked lifts (one refused), but grey/dim stars
+  and no passing finish (DETAIL LOST VS PREP 1.617 < 1.782, 5 rejections; the final whole-image NXT smooths the
+  0.7-3 px knots — sky-only NXT through inverted MGF_gal is the untested fix). Stars: rolloff [[0.65,0.65],[1,0.81]]
+  (= the prompt's knee-0.65 formula) + star_protected_blend 0.40-0.45, lowered after a "CLIPPING max=0.98" warning.
+  Re-screening an MTF 0.25x4 + S star layer at 0.8 onto the export: FWHM 9.0 -> 5.7 px, coloured stars, 0 blocking
+  failures. Guard added: blend >= 0.8, star-layer top >= 0.92; verified through the wrapped handlers (refusal, 0.95
+  rolloff passes integrity, 0.45 raised to 0.8, FWHM 5.6 px, 0 blocking failures).
