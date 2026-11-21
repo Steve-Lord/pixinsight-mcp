@@ -485,3 +485,9 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - **Finish**: neutralise disc medians (R/B scaled to G), gain so p99.9 -> 0.90, soft shoulder above 0.8, gamma 0.9
   (`exp(0.9*ln(x))`), Curves S [[0,0],[0.05,0.08],[1,1]] (mild; 0.14 = strong mineral colour).
 - Residual: noise speckles just off the dark-side edge are amplified by deconvolution - zero the sky outside the disc.
+
+
+## SPCC curves for colour masters (2026-11-20)
+- Deterministic prep loads SPCC filter / QE / white-reference curves BY NAME from PixInsight's databases (`library/filters.xspd`, `library/white-references.xspd`) via `agents/ops/spcc-profile.mjs`. The old bundled `scripts/spcc-curves.mjs` (Astronomik Deep Sky + IMX571) is only a fallback for that default mono profile when the database can't be read.
+- Mono: equipment.json `spcc` (config `spcc` overrides). Colour master (`files.RGB`): config `spcc` is required. Use `Canon Full Spectrum` for IR-modified (full-spectrum) Canons and `Canon EOS <model>` for stock ones. QE is `Ideal QE curve` because DSLR/OSC curves already include the sensor.
+- Prep writes the resolved curves + names to `/tmp/spcc-curves-prep.json`; the agent's `run_spcc` tool reuses them, so a manual re-run matches the camera.

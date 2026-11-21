@@ -2092,11 +2092,21 @@ export const TOOL_CATALOG = {
     },
     handler: async (ctx, _store, _brief, input) => {
       const narrowband = input.narrowband_mode ? 'true' : 'false';
-      // IMPORTANT: Do NOT set whiteReferenceSpectrum, filter curves, or QE as string names.
-      // SPCC expects raw spectral data (wavelength,value pairs). The defaults are correct for
-      // broadband imaging. Setting string names like 'Average Spiral Galaxy' causes a parse error.
+      // IMPORTANT: *TrCurve / *Spectrum fields take raw spectral data (wavelength,value pairs), never
+      // names ('Average Spiral Galaxy' there causes a parse error). Deterministic prep writes the run's
+      // resolved curves (PI database data + names, e.g. Canon Full Spectrum for a colour master) to
+      // SPCC_PREP_CURVES; reuse them so a re-run matches the camera. Without it, SPCC defaults apply.
+      const SPCC_PREP_CURVES = '/tmp/spcc-curves-prep.json';
+      const useCurves = !input.narrowband_mode && fs.existsSync(SPCC_PREP_CURVES);
+      let curveNote = 'SPCC default curves';
+      if (useCurves) { try { const n = JSON.parse(fs.readFileSync(SPCC_PREP_CURVES, 'utf-8')).names; if (n) curveNote = `${n.red}/${n.green}/${n.blue}, QE ${n.qe}`; } catch (e) {} }
+      const esc = v => String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const r = await ctx.pjsr(`
         var P = new SpectrophotometricColorCalibration;
+        ${useCurves ? `var c = JSON.parse(File.readLines('${esc(SPCC_PREP_CURVES)}').join(''));
+        P.redFilterTrCurve = c.red; P.greenFilterTrCurve = c.green; P.blueFilterTrCurve = c.blue; P.deviceQECurve = c.qe;
+        if (c.names) { P.redFilterName = c.names.red; P.greenFilterName = c.names.green; P.blueFilterName = c.names.blue; P.deviceQECurveName = c.names.qe; }
+        ${input.white_reference ? '' : 'P.whiteReferenceSpectrum = c.whiteRef; if (c.names) P.whiteReferenceName = c.names.whiteRef;'}` : ''}
         P.applyCalibration = true;
         P.narrowbandMode = ${narrowband};
         P.generateGraphs = false;
@@ -2126,7 +2136,7 @@ export const TOOL_CATALOG = {
         return { type: 'text', text: `SPCC failed: ${out.split('\n')[0] || r.error?.message}.\nPixInsight console tail:\n${tail}\nCheck the console reason first; if it is a missing astrometric solution, use copy_astrometric_solution from an original master after BXT.` };
       }
       const stats = await getStats(ctx, input.view_id);
-      return { type: 'text', text: `SPCC complete. Channels now balanced: R=${stats.perChannel?.R?.median?.toFixed(6)}, G=${stats.perChannel?.G?.median?.toFixed(6)}, B=${stats.perChannel?.B?.median?.toFixed(6)} (median=${stats.median.toFixed(6)})` };
+      return { type: 'text', text: `SPCC complete (${curveNote}). Channels now balanced: R=${stats.perChannel?.R?.median?.toFixed(6)}, G=${stats.perChannel?.G?.median?.toFixed(6)}, B=${stats.perChannel?.B?.median?.toFixed(6)} (median=${stats.median.toFixed(6)})` };
     }
   },
 
