@@ -269,6 +269,11 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   `iif($T > 0.8, 0.8 + ($T - 0.8) * 0.7, $T)` (top 0.94). The old knee-0.65 rolloff (top 0.81) plus 0.45-0.8 blends
   gave grey, dim stars on M33 1a1e827c, M17 21dc51c2 and Veil d95e5db4. The "reduced" star candidate thins the faint
   end with a toe curve instead of capping the cores. Narrowband/starless runs are exempt.
+- **Column pattern removal (prep, linear, after gradient correction)** (`agents/ops/column-pattern.mjs`): per channel,
+  median of each column over sky pixels, high-passed with a 51-column running median, subtracted when column std /
+  pixel noise > 0.10. Undithered Canon stacks all carry it (M17/Veil/NGC281/M42/NGC2024: 0.11-0.35 vs ~0.04 for
+  noise); NGC2024 drizzle 0.23 -> 0.02, ~28 s. Opt out with `config.prep.columnPattern = false`. Dithering fixes it
+  at capture.
 - **SCNR refused on OIII classes** (`scnrRefusal` in `agents/llm/tools.mjs`): run_scnr refuses on broadband
   supernova_remnant and planetary_nebula targets; their teal is OIII signal (Veil b775abd4: SCNR 0.3 dulled it).
   Narrowband palettes keep their SCNR touch; emission/reflection/galaxy classes are unchanged.
