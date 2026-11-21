@@ -631,3 +631,15 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - NGC2024 rerun 3c0cdcf9 with the removal: prep 0.23/0.19/0.15 -> REMOVED; in the FINAL sky patch the column ratio fell
   0.24/0.19/0.16 -> 0.10/0.10/0.09 (floor ~0.08), critic no longer flags streaks (6.8), all blocking gates pass.
   Very faint lines remain at 1:1 (pattern likely varies along the column; a single per-column offset cannot catch it).
+- M17 crushed sky (6d2594ac): RGB curve [0.09->0.065] + adjust_levels shadows 0.03 took the sky 0.10 -> 0.048 (final p10
+  0.040, median 0.059). Rebuilt from variant_03 with a toe curve [[0,0],[0.1,0.072],[0.25,0.30],[0.55,0.63],[0.85,0.88],[1,1]]
+  and no clip, then the same saturation / stars 0.8 / glow / NXT: final p10 0.064, median 0.081, all blocking gates pass
+  (M17/agentic/M17_giga_sky). Sky ~0.08 fails tonal_presence (2.85x); luminance masks barely cover this small nebula, so a
+  masked subject lift does not buy more. Agent memory updated (type emission_nebula M17 recipe; universal black-point rule).
+- M17 rerun 7ff34369 with the updated memory: toe curve applied verbatim, sky p10 0.063 / median 0.082 (= the rebuild).
+  But check_tonal_presence read 2.38x pre-star and the agent lifted the nebula twice (core 0.61 -> 0.79) to 3.19x: core
+  near-white, magenta cast, critic 5.6, 91 turns / 4.0M tokens. The star blend alone adds 0.35-0.8x; the tool and prompt
+  now say to blend first at 2.3-3x.
+- M17 rerun e55c7a51 with both fixes: toe curve, pre-star 2.38x -> blended stars first (no subject lift), dropped the
+  soft glow when it cost separation (2.99x), finished 3.10x. Sky p10 0.062 / median 0.080, core 0.56 (7ff34369: 0.78),
+  critic 6.0 (best agent M17), 44 turns / 1.9M tokens (7ff34369: 91 / 4.0M).

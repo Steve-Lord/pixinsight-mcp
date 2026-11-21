@@ -269,6 +269,13 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   `iif($T > 0.8, 0.8 + ($T - 0.8) * 0.7, $T)` (top 0.94). The old knee-0.65 rolloff (top 0.81) plus 0.45-0.8 blends
   gave grey, dim stars on M33 1a1e827c, M17 21dc51c2 and Veil d95e5db4. The "reduced" star candidate thins the faint
   end with a toe curve instead of capping the cores. Narrowband/starless runs are exempt.
+- **Sky-crush advisory** (`skyCrushNote` in `agents/llm/tools.mjs`): adjust_levels with a shadows clip reports when
+  the sky lands within 0.012 of the class floor (emission 0.05 -> 0.062; the toe-curve recipe measures 0.066) and suggests a toe curve instead. M17 6d2594ac:
+  curve + shadows 0.03 left the sky at 0.048 and every critic called the background crushed; a toe curve holding ~0.07
+  passed every gate (~0.08 fails tonal_presence on that small subject). The agent memory's M17 recipe now uses it.
+- **Pre-star tonal reading** (`preStarTonalNote` in `agents/llm/tools.mjs`): check_tonal_presence at 2.3-3x on a view
+  that has not had star_protected_blend tells the agent to blend stars first and re-check; the blend adds 0.35-0.8x
+  (M17 3.15 -> 3.94, 2.57 -> 3.09, 3.19 -> 3.54). Run 7ff34369 lifted at 2.4-2.6x pre-star and blew the core (critic 5.6).
 - **Column pattern removal (prep, linear, after gradient correction)** (`agents/ops/column-pattern.mjs`): per channel,
   median of each column over sky pixels, high-passed with a 51-column running median, subtracted when column std /
   pixel noise > 0.10. Undithered Canon stacks all carry it (M17/Veil/NGC281/M42/NGC2024: 0.11-0.35 vs ~0.04 for

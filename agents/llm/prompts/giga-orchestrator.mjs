@@ -681,7 +681,7 @@ For each composition:
 ${hasL ? '1. Incorporate L by the decision above' : '1. Start from RGB'}
 ${isNarrowband ? narrowbandCompSteps(isStarless) : `2. Apply IFN shadow-lift if applicable (through an inverted mask for faint structure)
 3. Apply saturation
-4. \`check_tonal_presence\` — if subdued, apply ONE subject-masked midtone lift BEFORE stars (luminance mask → run_curves through mask → re-check). Low ROI confidence = advisory only.
+4. \`check_tonal_presence\` — below 2.3×: ONE subject-masked midtone lift before stars; 2.3-3×: blend stars first (adds 0.35-0.8×), lift only if still < 3×. Low ROI confidence = advisory only.
 5. \`check_star_layer_integrity\` on the star winner (PRECONDITION — blend REFUSES without it)
    - FAIL (max ≥ 0.98): apply the soft rolloff to the star layer first, then re-check
    - The integrity record is INVALIDATED if you modify the star layer after checking
