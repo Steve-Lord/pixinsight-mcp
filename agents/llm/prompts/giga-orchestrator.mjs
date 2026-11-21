@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { buildGateTable, STAR_COUNT_WARN } from '../gate-contract.mjs';
+import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, MASKED_NXT_MAX, MASKED_AGENT_CAPS } from '../../ops/galaxy-finish.mjs';
 
 const TAXONOMY_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../target-taxonomy.json');
 
@@ -15,10 +16,7 @@ const TAXONOMY_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)),
  * Frame-filling galaxy recipe (2026-11-21, M31 Seestar): on when the profile stretch.method is 'ghs2' or
  * masked_galaxy.enabled is true. Branch A then starts from masked_galaxy_finish; the agent only tunes it.
  */
-export function maskedGalaxyEnabled(brief) {
-  const p = brief?.processingProfile || {};
-  return p.masked_galaxy?.enabled === true || (p.stretch?.method === 'ghs2' && p.masked_galaxy?.enabled !== false);
-}
+export { maskedGalaxyEnabled };
 export function maskedGalaxySection(brief) {
   if (!maskedGalaxyEnabled(brief)) return '';
   return `
@@ -39,9 +37,16 @@ path lost the lanes).
    yellow), satellite_saturation (M32/M110 neutral), lane_warmth, halo_scnr. Tune these instead of separate curves.
 3. Bracket ONE axis from the clone (e.g. LHE amounts x0.7 / x1.3, or colour_contrast_global 1.3 / 2.0), save
    each, keep the better by check_highlight_texture + measure_subject_detail + the preview.
+   The tool CAPS its strongest settings at the validated limits (LHE amount <= ${MASKED_AGENT_CAPS.lhe_amount}, slope <=
+   ${MASKED_AGENT_CAPS.lhe_slope}, colour_contrast_global <= ${MASKED_AGENT_CAPS.colour_contrast_global}, local <= ${MASKED_AGENT_CAPS.colour_contrast_local}); the report says when it capped.
+   In this mode you do NOT have ${MASKED_MODE_WITHHELD.join(', ')}: run dfeb4a46 stacked them on top of
+   the recipe and got crunchy lanes, colour mottling and a seam round the nucleus (critic 5.8; the plain recipe got 7.0).
+   Fix problems by re-running masked_galaxy_finish from the clone with different parameters, not by adding tools.
+   This OVERRIDES every other line of this prompt that names those tools (Branch A/B workflows, COMP_champion_merge
+   grafts, the continuous_clamp highlight advice): skip those steps. No Branch B (IFN) is needed for this target.
 4. Then stars (stretch_stars, blend) and the black point (sky ~0.10-0.12) as usual. Masks MGF_gal/MGF_disc/MGF_core stay
    open if a colour touch-up through the galaxy mask is needed.
-5. Expect ONE final run_nxt (denoise ~0.30): the GHS lift leaves sky grain just over the noise gate (M31: bgNoise 0.026
+5. Expect ONE final run_nxt (denoise ~0.30; run_nxt allows one pass per view, <= ${MASKED_NXT_MAX}): the GHS lift leaves sky grain just over the noise gate (M31: bgNoise 0.026
    -> 0.018 after NXT 0.30, lanes kept). Do not answer the noise gate by weakening the LHE.
 `;
 }

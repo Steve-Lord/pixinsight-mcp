@@ -570,3 +570,13 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
     peak detection (local max over +-88 px, >= 0.20 above a 160 px ring median: M32 0.47, M110 0.55, NGC 206 0.13
     excluded) gives mean 0.013; saturation 0.3 there turns M32 from orange-brown to neutral cream.
   K5 (defaults): outer B/G 0.922, inner 1.155/0.842, lane 1.105/0.874; lane dip 0.089; 0 blocking gate failures.
+- Agentic run dfeb4a46 (2026-11-21, new colour defaults, 100 turns / 1219 s): the agent overrode the recipe (LHE
+  80/0.55/2.2 + 180/0.22/1.7, colour_contrast_global 2.0) and stacked continuous_clamp, shell_detail_enhance, three
+  run_nxt passes (incl. a masked 0.6) and a core graft via blend_regions. Gates passed after 9 batteries, but: lane dip
+  0.151 (> reference 0.140), local contrast 0.032, inner R/G 1.21 B/G 0.79 (orange wash), chroma mottling, a seam
+  round the nucleus; critic 5.8 (run eb61588b, which kept to the recipe: 7.0). Guardrails added (see SKILL.md).
+- Agentic run 8241ad05 (2026-11-21, with guardrails): 61 turns / 911 s, caps applied (LHE 0.55 -> 0.42), no withheld
+  tools, one NXT per view; fixed the DETAIL LOST VS PREP gate (1.430 < 1.450) by re-running masked_galaxy_finish with
+  a gentler second LHE (180/0.08). Export: lane dip 0.109, local contrast 0.0219, inner R/G 1.16 B/G 0.84; critic 7.0
+  (5.8 without guardrails). The agent still added a desaturating S curve [[0,0],[0.4,0.3],[1,0.6]] (not covered by the
+  caps); the inner disc stays a little orange — next lever is core_saturation / saturation_curve defaults.

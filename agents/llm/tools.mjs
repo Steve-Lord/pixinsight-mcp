@@ -17,7 +17,7 @@ import {
   extractPseudoOIII, continuumSubtractHa, dynamicNarrowbandBlend, createSyntheticLuminance, createZoneMasks, createAdaptiveZoneMasks, continuousClamp,
 } from '../ops/index.mjs';
 import { nativeBatch } from '../ops/native-metrics.mjs';
-import { maskedGalaxyFinish, maskedGalaxyReportText, MASKED_GALAXY_DEFAULTS } from '../ops/galaxy-finish.mjs';
+import { maskedGalaxyFinish, maskedGalaxyReportText, MASKED_GALAXY_DEFAULTS, maskedGalaxyEnabled, MASKED_MODE_WITHHELD, maskedNxtGuard } from '../ops/galaxy-finish.mjs';
 
 /** True when the run has no Ha data at all (LRGB/RGB): red-restraint tools and Ha-knot gates do not apply. */
 const MAX_SAT_BOOSTS = 3;
@@ -5493,7 +5493,7 @@ export const TOOL_CATALOG = {
       }
     },
     handler: async (ctx, _store, brief, input) => {
-      const res = await maskedGalaxyFinish(ctx, input.view_id, input, brief?.processingProfile?.masked_galaxy || {});
+      const res = await maskedGalaxyFinish(ctx, input.view_id, input, brief?.processingProfile?.masked_galaxy || {}, { capped: true });
       return { type: 'text', text: maskedGalaxyReportText(res) };
     }
   },
@@ -5787,8 +5787,15 @@ export function dataToolExcludes(brief) {
   return out;
 }
 
+/** Tools withheld from the giga agent while the frame-filling galaxy recipe is on (see MASKED_MODE_WITHHELD). */
+export function maskedModeExcludes(agentName, brief) {
+  return (agentName === 'giga_orchestrator' && maskedGalaxyEnabled(brief)) ? new Set(MASKED_MODE_WITHHELD) : new Set();
+}
+
 export function buildToolSet(agentName, extraCategories = [], { brief = null } = {}) {
   const dataExcl = dataToolExcludes(brief);
+  const maskedExcl = maskedModeExcludes(agentName, brief);
+  const maskedNxt = maskedExcl.size > 0;
   // If agent not in the map, give ALL categories (collect unique category values)
   const allCategories = [...new Set(Object.values(TOOL_CATALOG).map(t => t.category))];
   const categories = new Set([
@@ -5803,9 +5810,14 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
     if (tool.hidden && !(tool.visibleTo || []).includes(agentName)) continue;
     if (AGENT_TOOL_EXCLUDES[agentName]?.has(name)) continue;
     if (dataExcl.has(name)) continue;
+    if (maskedExcl.has(name)) continue;
     if (categories.has(tool.category)) {
       definitions.push(tool.definition);
       let h = tool.handler;
+      if (maskedNxt && name === 'run_nxt') {
+        const inner = h;
+        h = async (ctx, store, br, input, an) => { const refuse = maskedNxtGuard(br || brief, input); return refuse ? { type: 'text', text: refuse } : inner(ctx, store, br, input, an); };
+      }
       if (agentName === 'giga_orchestrator' && STAGE_OF_TOOL(name)) h = withAutoCheckpoint(name, h);
       if (agentName === 'giga_orchestrator' && STEP_METRIC_CATEGORIES.has(tool.category)) h = withStepMetrics(name, h);
       handlers.set(name, h);

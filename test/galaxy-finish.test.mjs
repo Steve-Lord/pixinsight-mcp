@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {
   resolveMaskedGalaxyParams, resolveGhs2Params, maskedGalaxyFinishPjsr, maskedGalaxyReportText,
   MASKED_GALAXY_DEFAULTS, GHS2_DEFAULTS, MGF_MASKS,
-  ghsPassExpr, colourStagePjsr,
+  ghsPassExpr, colourStagePjsr, capMaskedGalaxyParams, maskedNxtGuard, MASKED_MODE_WITHHELD, MASKED_NXT_MAX,
 } from '../agents/ops/galaxy-finish.mjs';
 import { computeGHSCoefficients, buildGHSExpr } from '../agents/ops/stretch.mjs';
 import { maskedGalaxyEnabled, maskedGalaxySection } from '../agents/llm/prompts/giga-orchestrator.mjs';
 import { STATE_TOOLS } from '../agents/llm/state-machine.mjs';
-import { buildToolSet } from '../agents/llm/tools.mjs';
+import { buildToolSet, maskedModeExcludes } from '../agents/llm/tools.mjs';
 import { isModifyingTool } from '../agents/llm/repair-policies.mjs';
 
 test('defaults are the M31-validated recipe', () => {
@@ -113,4 +113,41 @@ test('the giga agent gets the tool in generate_candidates and compose, and it co
   assert.ok(STATE_TOOLS.generate_candidates.has('masked_galaxy_finish'));
   assert.ok(STATE_TOOLS.compose.has('masked_galaxy_finish'));
   assert.ok(isModifyingTool('masked_galaxy_finish'));
+});
+
+const maskedBrief = () => ({ target: { classification: 'galaxy_spiral' }, processingProfile: { stretch: { method: 'ghs2' } } });
+
+test('caps: run dfeb4a46 settings are pulled back to the validated limits and reported', () => {
+  const p = resolveMaskedGalaxyParams({ lhe: [[80, 0.55, 2.2], [180, 0.22, 1.7]], colour_contrast_global: 2 });
+  const { params, capped } = capMaskedGalaxyParams(p);
+  assert.deepEqual(params.lhe, [[80, 0.42, 2.0], [180, 0.22, 1.7]]);
+  assert.equal(params.colour_contrast_global, 1.8);
+  assert.equal(capped.length, 3);
+  assert.deepEqual(p.lhe[0], [80, 0.55, 2.2], 'input params not mutated');
+  assert.deepEqual(capMaskedGalaxyParams(resolveMaskedGalaxyParams()).capped, [], 'defaults are inside the caps');
+});
+
+test('masked mode withholds the extra tools from the giga agent only', () => {
+  const masked = buildToolSet('giga_orchestrator', [], { brief: maskedBrief() }).handlers;
+  for (const t of MASKED_MODE_WITHHELD) assert.ok(!masked.has(t), t);
+  assert.ok(masked.has('masked_galaxy_finish') && masked.has('run_nxt'));
+  const plain = buildToolSet('giga_orchestrator', [], { brief: { target: { classification: 'galaxy_spiral' }, processingProfile: {} } }).handlers;
+  assert.ok(plain.has('multi_scale_enhance') && plain.has('lift_dust'));
+  assert.equal(maskedModeExcludes('core_specialist', maskedBrief()).size, 0);
+});
+
+test('masked NXT guard: one pass per view, denoise capped', () => {
+  const b = maskedBrief();
+  assert.match(maskedNxtGuard(b, { view_id: 'A', denoise: MASKED_NXT_MAX + 0.1 }), /REFUSED.*denoise/);
+  assert.equal(maskedNxtGuard(b, { view_id: 'A', denoise: 0.3 }), null);
+  assert.match(maskedNxtGuard(b, { view_id: 'A', denoise: 0.2 }), /already had one NXT pass/);
+  assert.equal(maskedNxtGuard(b, { view_id: 'B', denoise: 0.3 }), null);
+});
+
+test('the wrapped run_nxt refuses a second pass without touching PixInsight', async () => {
+  const b = maskedBrief();
+  const h = buildToolSet('giga_orchestrator', [], { brief: b }).handlers.get('run_nxt');
+  b._maskedNxt = { V: 0.3 };
+  const r = await h(null, null, b, { view_id: 'V', denoise: 0.3 }, 'giga_orchestrator');
+  assert.match(r.text, /REFUSED/);
 });
