@@ -269,6 +269,9 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   `iif($T > 0.8, 0.8 + ($T - 0.8) * 0.7, $T)` (top 0.94). The old knee-0.65 rolloff (top 0.81) plus 0.45-0.8 blends
   gave grey, dim stars on M33 1a1e827c, M17 21dc51c2 and Veil d95e5db4. The "reduced" star candidate thins the faint
   end with a toe curve instead of capping the cores. Narrowband/starless runs are exempt.
+- **SCNR refused on OIII classes** (`scnrRefusal` in `agents/llm/tools.mjs`): run_scnr refuses on broadband
+  supernova_remnant and planetary_nebula targets; their teal is OIII signal (Veil b775abd4: SCNR 0.3 dulled it).
+  Narrowband palettes keep their SCNR touch; emission/reflection/galaxy classes are unchanged.
 - Expect one final NXT ~0.30: M31 sky grain 0.026 -> 0.018 (gate 0.022), lane dip 0.092 (agentic before: 0.014; user
   reference 0.140), all blocking finish gates pass. The user's own m31_final fails 2 gates (bright regions, detail):
   the galaxy_spiral gates are not calibrated for frame-filling targets.
