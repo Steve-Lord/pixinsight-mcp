@@ -17,7 +17,7 @@ import {
   extractPseudoOIII, continuumSubtractHa, dynamicNarrowbandBlend, createSyntheticLuminance, createZoneMasks, createAdaptiveZoneMasks, continuousClamp,
 } from '../ops/index.mjs';
 import { nativeBatch } from '../ops/native-metrics.mjs';
-import { maskedGalaxyFinish, maskedGalaxyReportText, MASKED_GALAXY_DEFAULTS, maskedGalaxyEnabled, MASKED_MODE_WITHHELD, maskedNxtGuard } from '../ops/galaxy-finish.mjs';
+import { maskedGalaxyFinish, maskedGalaxyReportText, MASKED_GALAXY_DEFAULTS, maskedGalaxyEnabled, MASKED_MODE_WITHHELD, maskedNxtGuard, maskedCurvesRefusal, maskedStarBlendInput } from '../ops/galaxy-finish.mjs';
 
 /** True when the run has no Ha data at all (LRGB/RGB): red-restraint tools and Ha-knot gates do not apply. */
 const MAX_SAT_BOOSTS = 3;
@@ -74,7 +74,7 @@ const PJSR_PRELUDE =
 // WI-07b: window-pressure signal (no auto-close). Masks/crop masks do not count toward the limit.
 const WINDOW_LIMIT = 12;
 const WINDOW_WARN_MB = 6000;
-function _isAuxWindow(id) { return /crop_mask/i.test(id) || /mask/i.test(id); }
+function _isAuxWindow(id) { return /crop_mask/i.test(id) || /mask/i.test(id) || /^MGF_/.test(id); }   // MGF_*: masked_galaxy_finish masks (M33 run 158f2dc9 hit the limit on them)
 export function summarizeWindows(imgs) {
   const rows = (imgs || []).map(i => {
     const ch = i.channels || i.numberOfChannels || (i.isColor ? 3 : 1);
@@ -895,13 +895,15 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
       const zs = await measureZoneStructure(ctx, viewId, invS);
       if (zs.armSat != null && zs.armSat < minArm) {
         const msg = `UNDER-SATURATED ARMS: median saturation of the ARM pixels ${zs.armSat.toFixed(3)} < floor ${minArm} (inter-arm gaps ${zs.gapSat?.toFixed(3)}; ${profile.saturation._arm_calibration || 'reference-calibrated'}). Colour the arms (chroma curve through an arm/galaxy mask, AFTER tonal and local-contrast work, which shift saturation by -17%..+20%); tinting the gaps does not count.`;
-        if (isEmergency) warnings.push(`[RELAXED] ${msg}`); else fail('saturation_floor', msg, { metric: 'armSat', value: zs.armSat, limit: minArm });
+        // masked mode (M33 run 158f2dc9): this floor pushed the agent to saturate already-coloured arms (cyan/orange);
+        // the recipe's colour stage owns saturation, so it is advisory there.
+        if (isEmergency) warnings.push(`[RELAXED] ${msg}`); else if (maskedGalaxyEnabled(brief)) warnings.push(`[ADVISORY: frame-filling galaxy recipe] ${msg}`); else fail('saturation_floor', msg, { metric: 'armSat', value: zs.armSat, limit: minArm });
       }
     }
     const minP50 = Number.isFinite(minArm) && invS?.zones ? null : profile?.saturation?.min_p50;
     if (Number.isFinite(minP50) && champSat && champSat.subjectPixelCount > 100 && champSat.medianS < minP50) {
       const msg = `UNDER-SATURATED: subject median saturation ${champSat.medianS.toFixed(3)} < floor ${minP50} (${profile.saturation._floor_calibration || 'reference-calibrated'}). Colour reads washed out. Raise colour at the source (LRGB saturation, colour-saturation curve through the galaxy mask, warmer HII); never a global boost that lifts sky chroma.`;
-      if (isEmergency) warnings.push(`[RELAXED] ${msg}`); else fail('saturation_floor', msg, { metric: 'medianS', value: champSat.medianS, limit: minP50 });
+      if (isEmergency) warnings.push(`[RELAXED] ${msg}`); else if (maskedGalaxyEnabled(brief)) warnings.push(`[ADVISORY: frame-filling galaxy recipe] ${msg}`); else fail('saturation_floor', msg, { metric: 'medianS', value: champSat.medianS, limit: minP50 });
     }
   } catch (e) { warnings.push(`Saturation floor check error: ${e.message}`); }
   const ts = profile?.texture_scale;
@@ -5814,6 +5816,26 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
     if (categories.has(tool.category)) {
       definitions.push(tool.definition);
       let h = tool.handler;
+      if (maskedNxt && name === 'run_curves') {
+        const inner = h;
+        h = async (ctx, store, br, input, an) => {
+          let active = false;
+          if (!/star/i.test(String(input?.view_id || ''))) {
+            try { const r = await ctx.pjsr(`var w=ImageWindow.windowById('${String(input.view_id).replace(/'/g, '')}'); (!w.isNull && !w.mask.isNull && w.maskEnabled) ? 'masked' : 'none';`); active = /masked/.test(r?.outputs?.consoleOutput || ''); } catch { /* unknown: treat as unmasked */ }
+          }
+          const refuse = maskedCurvesRefusal(input, active);
+          return refuse ? { type: 'text', text: refuse } : inner(ctx, store, br, input, an);
+        };
+      }
+      if (maskedNxt && name === 'star_protected_blend') {
+        const inner = h;
+        h = async (ctx, store, br, input, an) => {
+          const { input: inp, note } = maskedStarBlendInput(input);
+          const res = await inner(ctx, store, br, inp, an);
+          if (note && res && res.type === 'text') res.text += note;
+          return res;
+        };
+      }
       if (maskedNxt && name === 'run_nxt') {
         const inner = h;
         h = async (ctx, store, br, input, an) => { const refuse = maskedNxtGuard(br || brief, input); return refuse ? { type: 'text', text: refuse } : inner(ctx, store, br, input, an); };

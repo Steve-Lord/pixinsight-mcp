@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { buildGateTable, STAR_COUNT_WARN } from '../gate-contract.mjs';
-import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, MASKED_NXT_MAX, MASKED_AGENT_CAPS } from '../../ops/galaxy-finish.mjs';
+import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, MASKED_NXT_MAX, MASKED_AGENT_CAPS, MASKED_STAR_MIN_STRENGTH, MASKED_STAR_MIN_TOP } from '../../ops/galaxy-finish.mjs';
 
 const TAXONOMY_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../target-taxonomy.json');
 
@@ -42,9 +42,15 @@ path lost the lanes).
    In this mode you do NOT have ${MASKED_MODE_WITHHELD.join(', ')}: run dfeb4a46 stacked them on top of
    the recipe and got crunchy lanes, colour mottling and a seam round the nucleus (critic 5.8; the plain recipe got 7.0).
    Fix problems by re-running masked_galaxy_finish from the clone with different parameters, not by adding tools.
+   run_curves on the galaxy: no curve through a mask and no raising S curve (both refused; M33 run 158f2dc9 lifted an
+   outer mask by hand and burnt the core, then over-saturated the arms). Star layers are exempt. The arm/subject
+   saturation floors are advisory here: colour comes from the tool's colour stage, not from chasing that number.
    This OVERRIDES every other line of this prompt that names those tools (Branch A/B workflows, COMP_champion_merge
    grafts, the continuous_clamp highlight advice): skip those steps. No Branch B (IFN) is needed for this target.
-4. Then stars (stretch_stars, blend) and the black point (sky ~0.10-0.12) as usual. Masks MGF_gal/MGF_disc/MGF_core stay
+4. Then stars (stretch_stars, blend) and the black point (sky ~0.10-0.12) as usual. Stars: star_protected_blend
+   strength >= ${MASKED_STAR_MIN_STRENGTH} (lower is raised), no rolloff that caps the star layer below ${MASKED_STAR_MIN_TOP}; star-core clipping near
+   0.98 after the blend is normal, not a reason to dim (M33 run 1a1e827c: rolloff to 0.81 + blend 0.45 = grey stars).
+   This REPLACES the Stars branch's "Soft rolloff (always)" step: its knee formula tops out at 0.81, which is refused here. Masks MGF_gal/MGF_disc/MGF_core stay
    open if a colour touch-up through the galaxy mask is needed.
 5. Expect ONE final run_nxt (denoise ~0.30; run_nxt allows one pass per view, <= ${MASKED_NXT_MAX}): the GHS lift leaves sky grain just over the noise gate (M31: bgNoise 0.026
    -> 0.018 after NXT 0.30, lanes kept). Do not answer the noise gate by weakening the LHE.

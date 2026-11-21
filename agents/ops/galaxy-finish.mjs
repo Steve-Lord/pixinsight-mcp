@@ -82,6 +82,14 @@ export function capMaskedGalaxyParams(p) {
   return { params: out, capped };
 }
 
+/** star_protected_blend strength floor in masked mode. Returns { input, note }. Pure. */
+export function maskedStarBlendInput(input = {}) {
+  const s = typeof input.strength === 'number' ? input.strength : null;
+  if (s != null && s < MASKED_STAR_MIN_STRENGTH)
+    return { input: { ...input, strength: MASKED_STAR_MIN_STRENGTH }, note: `\n[frame-filling galaxy recipe] strength ${s} raised to ${MASKED_STAR_MIN_STRENGTH}: lower blends left the stars dim and grey (M33 run 1a1e827c, 0.40-0.45). Star-core clipping near 0.98 after the blend is normal; do not answer it by dimming the stars.` };
+  return { input, note: '' };
+}
+
 /** run_nxt guard in masked mode: null when allowed, else the refusal text. Mutates brief._maskedNxt on success. Pure apart from that. */
 export function maskedNxtGuard(brief, input = {}) {
   const v = input.view_id || '?', d = typeof input.denoise === 'number' ? input.denoise : null;
@@ -89,6 +97,33 @@ export function maskedNxtGuard(brief, input = {}) {
   if (d != null && d > MASKED_NXT_MAX) return `run_nxt REFUSED (frame-filling galaxy recipe): denoise ${d} > ${MASKED_NXT_MAX}. One pass of ~0.30 at the end is enough; heavier NR smears the dust lanes and fine detail (run dfeb4a46).`;
   if (brief._maskedNxt[v]) return `run_nxt REFUSED (frame-filling galaxy recipe): ${v} already had one NXT pass (${brief._maskedNxt[v]}). Chained / masked NXT passes caused colour mottling and lost fine detail (run dfeb4a46). If grain remains, restore the clone and redo the single pass a little stronger (<= ${MASKED_NXT_MAX}).`;
   brief._maskedNxt[v] = d ?? 'default';
+  return null;
+}
+
+/**
+ * run_curves guard in masked mode (M33 run 158f2dc9): with lift_outer_disc withheld, the agent built its own outer mask
+ * and lifted it with an RGB curve (burnt core: 26 -> 40 blocks over 0.95), then pushed saturation through MGF_gal
+ * (cyan/orange arms). Star layers are exempt. Returns null when allowed, else the refusal text. Pure.
+ *   - S curves that RAISE saturation: refused (the tool's colour stage owns saturation; lowering is allowed);
+ *   - any curve while a mask is active on the target: refused (masked lifts are the withheld tools by another name).
+ */
+export const MASKED_STAR_MIN_STRENGTH = 0.8;
+export const MASKED_STAR_MIN_TOP = 0.92;
+
+export function maskedCurvesRefusal(input = {}, maskActive = false) {
+  const v = String(input.view_id || '');
+  const pts = Array.isArray(input.points) ? input.points : [];
+  if (/star/i.test(v)) {
+    // M33 run 1a1e827c: a "rolloff" [[0.65,0.65],[1,0.81]] plus a 0.45 blend left the stars dim and grey.
+    const top = pts.length ? pts.reduce((a, p) => (p[0] >= a[0] ? p : a), pts[0]) : null;
+    if (top && top[0] >= 0.99 && top[1] < MASKED_STAR_MIN_TOP && ['RGB', 'L'].includes(input.channel))
+      return `run_curves REFUSED (frame-filling galaxy recipe): this star-layer curve caps the brightest stars at ${top[1]} (< ${MASKED_STAR_MIN_TOP}). With the recipe, stars are blended at >= ${MASKED_STAR_MIN_STRENGTH} and a hard cap turns them dim and grey (M33 run 1a1e827c). Keep the top at >= ${MASKED_STAR_MIN_TOP}, e.g. [[0,0],[0.7,0.7],[1,0.95]], or skip the rolloff; star cores near 0.98 are normal.`;
+    return null;
+  }
+  if (input.channel === 'S' && pts.some(([x, y]) => y > x + 0.01))
+    return `run_curves REFUSED (frame-filling galaxy recipe): raising saturation on ${v}. Saturation and colour belong to masked_galaxy_finish (saturation_curve, colour_contrast_local/global, core_saturation): re-run it from the clone with new values. Lowering saturation (all points on/below the diagonal) is allowed.`;
+  if (maskActive)
+    return `run_curves REFUSED (frame-filling galaxy recipe): ${v} has a mask applied. Masked tone/colour lifts reproduce the withheld lift tools (M33 run 158f2dc9: an outer-disc lift burnt the core, 40 blocks). Remove the mask; change disc_lo/disc_hi, lhe or contrast_curve in masked_galaxy_finish instead, or use adjust_levels for the black point.`;
   return null;
 }
 

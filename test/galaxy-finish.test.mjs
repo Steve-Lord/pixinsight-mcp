@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {
   resolveMaskedGalaxyParams, resolveGhs2Params, maskedGalaxyFinishPjsr, maskedGalaxyReportText,
   MASKED_GALAXY_DEFAULTS, GHS2_DEFAULTS, MGF_MASKS,
-  ghsPassExpr, colourStagePjsr, capMaskedGalaxyParams, maskedNxtGuard, MASKED_MODE_WITHHELD, MASKED_NXT_MAX,
+  ghsPassExpr, colourStagePjsr, capMaskedGalaxyParams, maskedNxtGuard, maskedCurvesRefusal, maskedStarBlendInput, MASKED_STAR_MIN_STRENGTH, MASKED_MODE_WITHHELD, MASKED_NXT_MAX,
 } from '../agents/ops/galaxy-finish.mjs';
 import { computeGHSCoefficients, buildGHSExpr } from '../agents/ops/stretch.mjs';
 import { maskedGalaxyEnabled, maskedGalaxySection } from '../agents/llm/prompts/giga-orchestrator.mjs';
 import { STATE_TOOLS } from '../agents/llm/state-machine.mjs';
-import { buildToolSet, maskedModeExcludes } from '../agents/llm/tools.mjs';
+import { buildToolSet, maskedModeExcludes, summarizeWindows } from '../agents/llm/tools.mjs';
 import { isModifyingTool } from '../agents/llm/repair-policies.mjs';
 
 test('defaults are the M31-validated recipe', () => {
@@ -150,4 +150,39 @@ test('the wrapped run_nxt refuses a second pass without touching PixInsight', as
   b._maskedNxt = { V: 0.3 };
   const r = await h(null, null, b, { view_id: 'V', denoise: 0.3 }, 'giga_orchestrator');
   assert.match(r.text, /REFUSED/);
+});
+
+test('masked curves guard: no raising S, no curve through a mask, star layers exempt', () => {
+  const up = { view_id: 'M33_d', channel: 'S', points: [[0, 0], [0.3, 0.5], [1, 1]] };
+  const down = { view_id: 'M33_d', channel: 'S', points: [[0, 0], [0.4, 0.3], [1, 0.6]] };
+  const lift = { view_id: 'M33_d', channel: 'RGB', points: [[0, 0], [0.25, 0.36], [1, 1]] };
+  assert.match(maskedCurvesRefusal(up, false), /raising saturation/);
+  assert.equal(maskedCurvesRefusal(down, false), null);
+  assert.equal(maskedCurvesRefusal(lift, false), null);
+  assert.match(maskedCurvesRefusal(lift, true), /mask applied/);
+  assert.equal(maskedCurvesRefusal({ ...up, view_id: 'M33_stars' }, true), null);
+  assert.match(maskedCurvesRefusal({ view_id: 'M33_stars', channel: 'RGB', points: [[0, 0], [0.65, 0.65], [1, 0.81]] }), /caps the brightest stars/);
+  assert.equal(maskedCurvesRefusal({ view_id: 'M33_stars', channel: 'RGB', points: [[0, 0], [0.7, 0.7], [1, 0.95]] }), null);
+});
+
+test('the wrapped run_curves refuses a raising S curve without running PixInsight', async () => {
+  const h = buildToolSet('giga_orchestrator', [], { brief: maskedBrief() }).handlers.get('run_curves');
+  const ctx = { pjsr: async () => ({ status: 'ok', outputs: { consoleOutput: 'none' } }) };
+  const r = await h(ctx, null, maskedBrief(), { view_id: 'V', channel: 'S', points: [[0, 0], [0.5, 0.7], [1, 1]] }, 'giga_orchestrator');
+  assert.match(r.text, /REFUSED/);
+});
+
+test('masked_galaxy_finish masks do not count toward the window limit', () => {
+  const imgs = ['M33', 'M33_stars', 'MGF_gal', 'MGF_disc', 'MGF_core', 'MGF_sat'].map(id => ({ id, width: 10, height: 10, channels: 1 }));
+  assert.equal(summarizeWindows(imgs).count, 2);
+});
+
+test('masked star blend: strength floor with a note, higher values untouched', () => {
+  const lo = maskedStarBlendInput({ target_id: 'T', stars_id: 'S', strength: 0.45 });
+  assert.equal(lo.input.strength, MASKED_STAR_MIN_STRENGTH);
+  assert.match(lo.note, /raised/);
+  const hi = maskedStarBlendInput({ strength: 0.95 });
+  assert.equal(hi.input.strength, 0.95);
+  assert.equal(hi.note, '');
+  assert.equal(maskedStarBlendInput({}).note, '', 'default strength (profile-driven) left alone');
 });
