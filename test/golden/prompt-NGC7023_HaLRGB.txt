@@ -326,7 +326,7 @@ Work on star layer. Stars should be NATURAL, COLORFUL, and appropriately sized f
 
 **STAR CONTRACT (one source of truth for this class: reflection_nebula)**
 - Star prominence: **prominent** — finish gate: stars_brightness row of the gate table (BLOCKING)
-- stretch_stars midtone=0.2, iterations=5 (recommended start; not tool-enforced for this class)
+- stretch_stars midtone=0.25, iterations=4 (tool-enforced: midtone is a floor, iterations a ceiling; stronger stretches bloat bright-star halos)
 - star_protected_blend defaults for this class: core_threshold_low/high/min_strength_fraction = 0.55/0.7/0; blend strength default 1; cap: tool-enforced at that value for this class. Do NOT lower core_threshold_low to brighten stars.
 - Saturation: S channel [[0,0],[0.30,0.55],[0.60,0.85],[1,1]] (apply ONCE)
 - Rolloff knee 0.65 with the soft formula below

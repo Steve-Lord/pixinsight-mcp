@@ -504,3 +504,9 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - An unlicensed BXT/NXT/SXT prints "*** Error: A license is required to use this software" and `executeOn()` returns FALSE without throwing; prep used to continue with the step skipped.
 - `agents/ops/rc-astro.mjs`: `checkRcAstro(ctx)` runs BXT/NXT/SXT on a 256 px synthetic star field at the start of `runDeterministicPrep` (both broadband and narrowband, ~2 s) and throws with each tool's console message; `rcExec(viewExpr, label)` is the checked execute used at every prep RC call site (throws "<tool> on <view> failed").
 - Agent tools already used `execOrThrow` (tools.mjs PJSR_PRELUDE) for run_bxt/run_nxt; `run_sxt` checks only the bridge status.
+
+
+## Bright-star halos (2026-11-20, M42 Canon 10D)
+- Cause: SXT puts a bright star's real diffuse glow (here ~60 px around iota Ori; full-spectrum camera, no IR/UV-cut, so blue/UV focuses off) into the star layer, and `stretch_stars` 0.20 x 5 lifted it ~1000x into a 228 px cyan disc.
+- Measured on the linear M42 star layer (halo = radius with azimuthal-mean L > 0.05; faint = star pixels L 0.15-0.5): 0.20x5 228 px / 17804; 0.25x4 96 px / 3387; 0.25x3 64 px / 1504; 0.30x3 44 px / 801. User chose 0.25x4 as the default for all classes; `resolveStarStretch()` in tools.mjs enforces it (profile can override).
+- Remaining: the halo colour is still cyan (optical, not stellar); desaturating low-luminance star-layer pixels is a possible follow-up.

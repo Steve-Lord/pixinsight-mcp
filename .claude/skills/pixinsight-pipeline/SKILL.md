@@ -269,7 +269,8 @@ produces tight, point-like stars without bloating.
 ```
 
 **Key lessons:**
-- `setiMidtone` 0.20 with 5 iterations is a good starting point
+- Agentic `stretch_stars`: midtone floor 0.25 and iteration ceiling 4 for EVERY class (profile `stars.stretch_midtone/iterations` override; galaxies 0.22/5). Each pass multiplies faint light by ~(1-m)/m, so 0.20x5 (~1000x) turns a real bright-star glow into a huge halo (M42 iota Ori: 228 px vs 96 px at 0.25x4).
+- Scripted pipeline: `setiMidtone` 0.20 with 5 iterations was the original starting point; prefer 0.25 x 4 on fields with bright stars
 - Star saturation must be applied AFTER the Seti stretch (stretch desaturates)
 - Use a very aggressive S-curve — linear stars have low inherent saturation
 - Simple addition at 1.00 strength works well (not screen blend)
