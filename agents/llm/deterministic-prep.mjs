@@ -27,6 +27,7 @@ import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs'
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
 import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
+import { correctReflectionBlue, reflectionBlueReport } from '../ops/reflection-blue.mjs';
 import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -88,6 +89,8 @@ export function computeCacheKey(config, brief) {
   hash.update(fs.readFileSync(__filename, 'utf-8'));
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/column-pattern.mjs'), 'utf-8'));
   hash.update(`colpat:${config.prep?.columnPattern !== false}|`);
+  hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/reflection-blue.mjs'), 'utf-8'));
+  hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   // Hash each input file fingerprint
   const F = config.files;
   for (const key of ['R', 'G', 'B', 'RGB', 'L', 'Ha']) {
@@ -1112,6 +1115,17 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log('  WARNING: SPCC failed. Falling back to background neutralization only. PI console tail:');
     for (const l of tail) log('    | ' + l.replace(/\x1b\[[0-9;]*m/g, ''));
     log('  The agent can run run_spcc or manual color calibration later if needed.');
+  }
+
+  // Reflection nebulae: SPCC can leave the blue reflection cyan (M45 04b4f815: hue ~195 deg; filter curves move it
+  // <= 1 deg). Measure the bright bluish nebula and pull its green excess to hue ~212 (agents/ops/reflection-blue.mjs).
+  // Opt out with config.prep.reflectionBlue = false.
+  if (spccOk && brief?.target?.classification === 'reflection_nebula' && config.prep?.reflectionBlue !== false) {
+    try {
+      const rb = await correctReflectionBlue(ctx, targetName);
+      log(reflectionBlueReport(targetName, rb));
+      if (rb.applied) noteApplied('Reflection hue correction', targetName, { hueBefore: +rb.hueBefore.toFixed(1), hueAfter: +rb.hueAfter.toFixed(1), k: +rb.k.toFixed(3) });
+    } catch (e) { log(`  Reflection hue ${targetName}: skipped (${e.message})`); }
   }
 
   // AUTOCROP (moved here, post-SPCC): SPCC needed a valid WCS on the full-frame
