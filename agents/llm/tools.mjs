@@ -2597,7 +2597,7 @@ export const TOOL_CATALOG = {
           }
         } catch (e) { satLine = ` Saturation: measurement failed (${e.message}).`; }
       }
-      return { type: 'text', text: `Curves (${input.channel}) applied. ${statsLine(stats)}${satLine}${satNote}` };
+      return { type: 'text', text: `Curves (${input.channel}) applied. ${statsLine(stats)}${satLine}${satNote}${lightnessCurveNote(input.channel, input.points)}` };
     }
   },
 
@@ -5770,6 +5770,26 @@ function withAutoCheckpoint(name, handler) {
 // core arrived flat from prep (relC 0.020) or which step moved it. After every image-changing tool on the working
 // colour image, measure the cheap core metric (relContrast + white-clipped share, a few seconds) and report the delta
 // vs the previous measurement of that view, flagging a drop. Full gate sets stay at stage checkpoints.
+/**
+ * Step-metric nucleus colour text. The 0.04-0.22 band is the galaxy nucleus gate (profile core_preservation, galaxies
+ * only). 2026-11-22 (IC1805): printing that band for an emission nebula made the agent hold the Ha core at galaxy-cream
+ * saturation (muted brown Heart) although no gate applies there — so other classes get the value without a band.
+ */
+/**
+ * Advisory for a brightening Lightness curve. CurvesTransformation L works in CIE Lab: the a and b chroma stay fixed while L
+ * rises, so every brightened pixel loses saturation. 2026-11-22 (IC1805, Seestar dual-band): two runs lifted the faint
+ * Ha nebula with masked L curves; linear R:G:B 1:0.45:0.35 ended at 1:0.80:0.75 (brown-grey Heart).
+ */
+export function lightnessCurveNote(channel, points) {
+  if (channel !== 'L' || !Array.isArray(points) || !points.some(([x, y]) => y > x + 0.03)) return '';
+  return ' [NOTE: a raising L (lightness) curve keeps the chroma fixed, so brightened colour pales toward grey. To lift a coloured subject, prefer an RGB curve (keeps the channel ratios) or follow with ONE saturation curve.]';
+}
+export function nucleusSatPart(cp, sat) {
+  if (Number.isFinite(cp?.min_nucleus_sat) || Number.isFinite(cp?.max_nucleus_sat)) {
+    return `nucleus saturation ${sat.toFixed(3)} (band ${cp.min_nucleus_sat ?? 0.04}-${cp.max_nucleus_sat ?? 0.22})`;
+  }
+  return `brightest-region saturation ${sat.toFixed(3)} (no nucleus colour band for this class; the subject P90 saturation gate applies)`;
+}
 const STEP_METRIC_CATEGORIES = new Set(['curves', 'detail', 'stretch', 'denoise', 'sharpen', 'lrgb', 'ha_injection', 'stars', 'narrowband']);
 function withStepMetrics(name, handler) {
   return async (ctx, store, brief, input, agentName) => {
@@ -5784,14 +5804,14 @@ function withStepMetrics(name, handler) {
         const parts = [];
         let amp = null, sat = null;
         if (inv.prepCoreAmp) { const ca = await measureCoreAmp(ctx, vid, inv); amp = Math.max(ca.std600 / inv.prepCoreAmp.std600, ca.std300 / inv.prepCoreAmp.std300); parts.push(`core texture x${amp.toFixed(2)} of prep (limit x${cp.max_core_amp ?? 3})`); }
-        try { const nu = await measureNucleus(ctx, vid, inv); sat = nu.topSat; parts.push(`nucleus saturation ${sat.toFixed(3)} (band ${cp.min_nucleus_sat ?? 0.04}-${cp.max_nucleus_sat ?? 0.22})`); } catch { /* mono */ }
+        try { const nu = await measureNucleus(ctx, vid, inv); sat = nu.topSat; parts.push(nucleusSatPart(cp, sat)); } catch { /* mono */ }
         brief._stepMetrics = brief._stepMetrics || {};
         const prev = brief._stepMetrics[vid];
         brief._stepMetrics[vid] = { amp, sat, after: name };
         const warn = [];
         if (amp != null && amp > (cp.max_core_amp ?? 3)) warn.push(`⚠️ COOKED CORE: this ${name} pushed the core texture to x${amp.toFixed(1)} of prep — undo it or keep it off the core.`);
         else if (amp != null && prev?.amp != null && amp > 1.5 * prev.amp) warn.push(`⚠️ core texture jumped x${(amp / prev.amp).toFixed(1)} with this ${name}.`);
-        if (sat != null && sat < (cp.min_nucleus_sat ?? 0.04)) warn.push(`⚠️ WHITE NUCLEUS: saturation ${sat.toFixed(3)}${prev?.sat != null ? ` (was ${prev.sat.toFixed(3)} after ${prev.after})` : ''} — this ${name} bleached the nucleus; undo it or protect the core.`);
+        if (sat != null && Number.isFinite(cp.min_nucleus_sat) && sat < cp.min_nucleus_sat) warn.push(`⚠️ WHITE NUCLEUS: saturation ${sat.toFixed(3)}${prev?.sat != null ? ` (was ${prev.sat.toFixed(3)} after ${prev.after})` : ''} — this ${name} bleached the nucleus; undo it or protect the core.`);
         if (parts.length) res.text += `\n[STEP METRICS] ${vid}: ${parts.join(', ')}${warn.length ? '\n' + warn.join('\n') : ''}`;
       });
     } catch (e) { /* metrics are advisory; never break the tool */ }
