@@ -667,3 +667,16 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   is largely real reddening toward Sagittarius. Trifid blue lobe was right in hue (206 deg) but faint (0.174 above
   sky vs red 0.298): prep now lifts bluish nebula x2 on the starless linear image for emission fields -> 0.341.
   Target name "M8" alone classifies as mixed_field; "M8_Lagoon_Nebula" gives emission_nebula.
+
+## Seestar dual-band emission nebula: brown Heart (2026-11-22, IC1805 Seestar S50 Pro, LP filter)
+- SPCC with PI's `Seestar-LP-R/G/B` curves works; the linear nebula is a clean Ha red (R:G:B ~1:0.45:0.35) but only
+  20-55 ADU over a ~3400 ADU sky, so the stretched nebula sits just 0.03-0.06 above the sky.
+- Low-coverage edges: WBPP's `_autocrop` master kept a ~135 px noisy band (right, top). Without `files.autoCropBorder`
+  prep did not trim it; the edge noise (a) pushed subject P90 saturation to 0.97 so the agent abandoned RGB curves, and
+  (b) was mistaken for 10k "bluish nebula" pixels by the reflection lift (x2). With the trim: 132/138 px removed, lift
+  correctly skipped (10 px).
+- Brown colour: the agent brightened with masked L (Lab lightness) curves, which hold chroma fixed, so the Heart went
+  1:0.80:0.75. It was steered there by the step-metric line "nucleus saturation 0.233 (band 0.04-0.22)", which printed
+  the galaxy nucleus band for every class. Fixed: the band is printed only for classes with `core_preservation`
+  nucleus limits (`nucleusSatPart`), and a raising L curve gets an advisory to lift colour subjects with RGB curves
+  (`lightnessCurveNote`).

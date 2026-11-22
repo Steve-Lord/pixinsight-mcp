@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scnrRefusal, buildToolSet } from '../agents/llm/tools.mjs';
+import { scnrRefusal, buildToolSet, nucleusSatPart, lightnessCurveNote } from '../agents/llm/tools.mjs';
 
 const brief = (classification, narrowband = false) => ({ target: { classification }, dataDescription: { narrowband } });
 
@@ -43,4 +43,17 @@ test('pre-star tonal note: 2.5-3x on an unblended view says blend stars first', 
   b._blendedViews = new Set(['r7ff_detP']);
   assert.equal(preStarTonalNote(b, 'r7ff_detP', 2.7), '', 'composite with stars: no excuse');
   assert.equal(preStarTonalNote({ dataDescription: { starless: true } }, 'X', 2.7), '', 'starless deliverables get none');
+});
+
+test('nucleus colour band shown only for classes that gate it', () => {
+  assert.match(nucleusSatPart({ min_nucleus_sat: 0.04, max_nucleus_sat: 0.22 }, 0.233), /band 0\.04-0\.22/);
+  const neb = nucleusSatPart({}, 0.233);
+  assert.doesNotMatch(neb, /band 0\.04/);
+  assert.match(neb, /0\.233/);
+});
+
+test('raising L curve gets the chroma advisory; RGB/S/flat L do not', () => {
+  assert.match(lightnessCurveNote('L', [[0, 0], [0.15, 0.3], [1, 1]]), /RGB curve/);
+  assert.equal(lightnessCurveNote('L', [[0, 0], [0.5, 0.51], [1, 1]]), '');
+  assert.equal(lightnessCurveNote('RGB', [[0, 0], [0.15, 0.3], [1, 1]]), '');
 });
