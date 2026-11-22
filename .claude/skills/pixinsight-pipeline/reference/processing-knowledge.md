@@ -643,3 +643,21 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - M17 rerun e55c7a51 with both fixes: toe curve, pre-star 2.38x -> blended stars first (no subject lift), dropped the
   soft glow when it cost separation (2.99x), finished 3.10x. Sky p10 0.062 / median 0.080, core 0.56 (7ff34369: 0.78),
   critic 6.0 (best agent M17), 44 turns / 1.9M tokens (7ff34369: 91 / 4.0M).
+- M45 Pleiades 04b4f815 (Canon full-spectrum, FastIntegration master, reflection_nebula): passed, critic 6.0, but the
+  nebula is cyan (linear after SPCC R:G:B 0.49:0.86:1.00, hue ~195 deg; Pleiades reflection is usually ~210-220 deg).
+  It is set by prep/SPCC, not the agent (prep base 190 deg, final 194 deg). Multiplying the Canon Full Spectrum curves by
+  a broadband filter (Optolong L-Pro, IDAS LPS-D2/P2, Baader Neodymium, generic UV/IR cut) changes the SPCC result by
+  <= 1 deg: SPCC normalises on the stars, so the filter assumption is not the lever (PI's Canon Full Spectrum curves
+  already stop near 690 nm). Fix used: in bluish pixels only, G -= 0.20 * w * max(0, G - sky), w = clamp(2*(B-R)/B)
+  -> hue 212 deg, field stars unchanged, all gates pass (Pleiades/agentic/M45_giga_blue). Bottom-right corner glow =
+  uncompensated amp glow (user).
+  Automated in prep (reflection-blue.mjs, linear after SPCC): an image-wide 3-sigma median read 202 deg (faint outskirts);
+  weighting to > 10 sigma reads the visible nebula (199). The first PixelMath weight used raw values and did almost
+  nothing (linear sky pedestal dominates B and R): the weight must use sky-subtracted values.
+- M45 corner glow = stray light, not amp glow: per calibrated light the bottom-right excess fell 103 -> 15 ADU over
+  23:42-00:28 (darks subtracted unscaled; the master dark's amp glow is top-right). Likely moonset / eyepiece leak.
+  ABE/GC cannot follow it (half-width ~300 px; degree capped for dust fields). Fix: template = mean(5 early debayered
+  lights) - mean(4 late), x16 average + 7x7 median + blur + upsample; fitted to the master's BR-vs-other-corners profile
+  per channel (s 0.85-0.97; a whole-frame plane+template fit gave negative G/B scales) and subtracted: 55 -> ~0 ADU.
+  Rerun e38c58c5 on the fixed master: prep hue 194 -> 212, final 206 deg (agent SCNR 0.3 + saturation), glow gone,
+  gates pass, critic 5.8 (over-saturated / crunchy nebula, dust shadow from flats remains).
