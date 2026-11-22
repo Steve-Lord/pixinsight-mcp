@@ -8,7 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { buildGateTable, STAR_COUNT_WARN } from '../gate-contract.mjs';
 import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, MASKED_NXT_MAX, MASKED_AGENT_CAPS, MASKED_STAR_MIN_STRENGTH, MASKED_STAR_MIN_TOP } from '../../ops/galaxy-finish.mjs';
-import { STAR_MIN_STRENGTH, STAR_MIN_TOP, starRolloffExpr } from '../../ops/star-guards.mjs';
+import { STAR_MIN_STRENGTH, STAR_MIN_STRENGTH_SUBDUED, STAR_MIN_TOP, starRolloffExpr } from '../../ops/star-guards.mjs';
 
 const TAXONOMY_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../target-taxonomy.json');
 
@@ -146,7 +146,7 @@ export function buildGigaOrchestratorPrompt(brief, config) {
 - stretch_stars midtone=${S.stretch_midtone ?? 0.25}, iterations=${S.stretch_iterations ?? 4} (tool-enforced: midtone is a floor, iterations a ceiling; stronger stretches bloat bright-star halos)
 - star_protected_blend defaults for this class: core_threshold_low/high/min_strength_fraction = ${low}/${high}/${minFrac}; blend strength default ${S.screen_blend_strength ?? 0.95}; cap: ${capText}. Do NOT lower core_threshold_low to brighten stars.
 - Saturation: S channel [[0,0],[0.30,0.55],[0.60,0.85],[1,1]] (${twice})
-- Star layer top >= ${STAR_MIN_TOP}, blend strength >= ${STAR_MIN_STRENGTH} (tool-enforced)
+- Star layer top >= ${STAR_MIN_TOP}, blend strength >= ${prom === 'subdued' ? STAR_MIN_STRENGTH_SUBDUED : STAR_MIN_STRENGTH} (tool-enforced)${prom === 'subdued' ? `; dense star field: blend ${STAR_MIN_STRENGTH_SUBDUED}-0.7 with the reduced star layer so the stars sit back` : ''}
 - To make stars more prominent WITHOUT bloat: star-layer luminance curve ~[[0,0],[0.3,0.4],[0.7,0.85],[1,1]] BEFORE the soft rolloff, then re-run check_star_layer_integrity.
 `;
   })();

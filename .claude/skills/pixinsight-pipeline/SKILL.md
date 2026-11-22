@@ -264,7 +264,7 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   12-window limit; the star guards below apply here too. Run dfeb4a46 without them: critic 5.8, crunchy lanes, mottling,
   seam round the nucleus.
 - **Star guards (every broadband giga run, `agents/ops/star-guards.mjs`)**: star-layer RGB/L curves may not cap the top
-  below 0.92; star_protected_blend strength is raised to >= 0.8 (or the class cap, if lower); core thresholds stay the
+  below 0.92; star_protected_blend strength is raised to >= 0.8 (>= 0.6 for `stars.prominence: "subdued"` classes such as supernova_remnant; never above the class cap); core thresholds stay the
   agent's (galaxy runs lower them to keep star light off the core). Rolloff, only when integrity max >= 0.98:
   `iif($T > 0.8, 0.8 + ($T - 0.8) * 0.7, $T)` (top 0.94). The old knee-0.65 rolloff (top 0.81) plus 0.45-0.8 blends
   gave grey, dim stars on M33 1a1e827c, M17 21dc51c2 and Veil d95e5db4. The "reduced" star candidate thins the faint
