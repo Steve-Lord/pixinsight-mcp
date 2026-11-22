@@ -286,3 +286,9 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
 ## executeOn() returning false is a FAILURE, not an exception
 - Unlicensed RC-Astro tools (and rejected PixelMath) make `P.executeOn(view)` return false with the bridge status still 'ok'. Always check it: `rcExec()` (agents/ops/rc-astro.mjs) in prep snippets, `execOrThrow()` (tools.mjs prelude) in agent tools.
 - `UndoFlag_NoSwapFile` is not defined on the V8 runtime; call `view.beginProcess()` without a flag.
+
+
+## Image.median() on colour images
+`img.median()` on an RGB image does NOT return a per-channel or luminance median: it returned the lowest channel's value
+(M8 star layer: R/G/B medians 0.0036/0.0008/0.0000, `median()` 0.0000). For per-channel statistics set
+`img.selectedChannel = c` before each call and `img.resetSelections()` afterwards.

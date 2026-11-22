@@ -27,7 +27,7 @@ import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs'
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
 import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
-import { correctReflectionBlue, reflectionBlueReport } from '../ops/reflection-blue.mjs';
+import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflectionLiftReport } from '../ops/reflection-blue.mjs';
 import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -91,6 +91,7 @@ export function computeCacheKey(config, brief) {
   hash.update(`colpat:${config.prep?.columnPattern !== false}|`);
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/reflection-blue.mjs'), 'utf-8'));
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
+  hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
   // Hash each input file fingerprint
   const F = config.files;
   for (const key of ['R', 'G', 'B', 'RGB', 'L', 'Ha']) {
@@ -1170,6 +1171,17 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   if (starView) {
     result.views.stars = starView.id;
     log(`  Stars extracted: ${starView.id}`);
+  }
+
+  // Emission fields with a blue reflection component (M8/M20 8e51e505: the Trifid's blue lobe was right in colour but
+  // faint): lift the bluish nebula on the STARLESS linear image before the stretch (agents/ops/reflection-blue.mjs).
+  // Opt out with config.prep.reflectionLift = false.
+  if (brief?.target?.classification === 'emission_nebula' && config.prep?.reflectionLift !== false) {
+    try {
+      const rl = await liftReflection(ctx, targetName);
+      log(reflectionLiftReport(targetName, rl));
+      if (rl.applied) noteApplied('Reflection lift', targetName, { gain: rl.gain, n: rl.n });
+    } catch (e) { log(`  Reflection lift ${targetName}: skipped (${e.message})`); }
   }
 
   // Seti stretch RGB (target from processing profile)

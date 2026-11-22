@@ -274,6 +274,12 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   in bluish pixels (sky-subtracted weight) so the median lands on 212 deg (k capped 0.30). M45 04b4f815: SPCC left the
   Pleiades cyan (195-199 deg), filter curves moved it <= 1 deg; correction 199 -> 212 (boxes 195 -> 207, 201 -> 210).
   Opt out with `config.prep.reflectionBlue = false`.
+- **Reflection lift (prep, emission_nebula, starless linear after SXT)** (`liftReflection` in reflection-blue.mjs): bluish
+  nebula light x2 (sky-subtracted weight; red emission and sky untouched). M8/M20: Trifid blue lobe x1.7, red <= +3%.
+  Opt out with `config.prep.reflectionLift = false`.
+- **stretch_stars clips each channel by its own median**: `Image.median()` on a colour image returned the lowest
+  channel (~0), leaving red/green pedestals (M8 0.0036/0.0008/0) under faint stars -> orange speckle (49% of faint stars
+  orange/yellow, 11% white).
 - **Sky-crush advisory** (`skyCrushNote` in `agents/llm/tools.mjs`): adjust_levels with a shadows clip reports when
   the sky lands within 0.012 of the class floor (emission 0.05 -> 0.062; the toe-curve recipe measures 0.066) and suggests a toe curve instead. M17 6d2594ac:
   curve + shadows 0.03 left the sky at 0.048 and every critic called the background crushed; a toe curve holding ~0.07

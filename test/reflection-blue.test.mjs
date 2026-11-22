@@ -36,3 +36,23 @@ test('report line and prep wiring (reflection class, after SPCC, opt-out, cache 
   assert.match(src, /classification === 'reflection_nebula' && config\.prep\?\.reflectionBlue !== false/);
   assert.match(src, /reflection-blue\.mjs'\), 'utf-8'\)/);
 });
+
+import { reflectionLiftPjsr, reflectionLiftReport } from '../agents/ops/reflection-blue.mjs';
+
+test('reflection lift: valid PJSR, every channel lifted by the same sky-subtracted weight', () => {
+  const p = reflectionLiftPjsr('M8', 2, [0.001, 0.002, 0.003]);
+  assert.doesNotThrow(() => new Function(p));
+  for (const [ch, sky] of [['expression ', '0.00100000'], ['expression1', '0.00200000'], ['expression2', '0.00300000']])
+    assert.ok(p.includes(`$T + 1.0000*w*max(0, $T-${sky})`), ch);
+  assert.match(reflectionLiftReport('M8', { applied: true, rgb: [0.64, 0.66, 1], n: 17959, gain: 2 }), /hue 237 deg, n=17959 -> x2/);
+  const src = fs.readFileSync(new URL('../agents/llm/deterministic-prep.mjs', import.meta.url), 'utf8');
+  const at = src.indexOf('liftReflection(ctx, targetName)');
+  assert.ok(at > src.indexOf("noteApplied('SXT linear', targetName") && at < src.indexOf('Seti stretch RGB'), 'after SXT, before the stretch');
+  assert.match(src, /classification === 'emission_nebula' && config\.prep\?\.reflectionLift !== false/);
+});
+
+test('stretch_stars clips each colour channel by its own median', () => {
+  const src = fs.readFileSync(new URL('../agents/llm/tools.mjs', import.meta.url), 'utf8');
+  assert.match(src, /v\.image\.selectedChannel = ch; meds\.push\(v\.image\.median\(\)\)/);
+  assert.match(src, /P\.expression = clipExpr\(meds\[0\]\); P\.expression1 = clipExpr\(meds\[1\]\); P\.expression2 = clipExpr\(meds\[2\]\)/);
+});

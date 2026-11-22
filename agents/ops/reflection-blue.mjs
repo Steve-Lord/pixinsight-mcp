@@ -94,3 +94,46 @@ export function reflectionBlueReport(viewId, res) {
   if (!res.applied) return `  Reflection hue ${viewId}: ${res.reason}${c ? ` (nebula ${c})` : ''} -> left`;
   return `  Reflection hue ${viewId}: nebula ${c} hue ${res.hueBefore.toFixed(0)} -> ${res.hueAfter.toFixed(0)} deg (green excess x${(1 - res.k).toFixed(2)} in bluish pixels, n=${res.n})`;
 }
+
+// ============================================================================
+// Reflection LIFT for emission fields (2026-11-22, M8/M20 8e51e505): the Trifid's blue reflection lobe came out the right
+// colour (hue 206 deg) but faint — emission-nebula processing lifts the scene as a whole, which the bright red emission
+// dominates. On the LINEAR starless image (after SXT, before the stretch), multiply the sky-subtracted light of bluish
+// pixels by `gain`: X' = X + (gain - 1) * w * max(0, X - skyX) for every channel, with the same sky-subtracted weight w as
+// above (red/pink emission and neutral sky get w = 0). Skipped when too few bluish nebula pixels exist.
+// ============================================================================
+export const REFLECTION_LIFT_DEFAULTS = { gain: 2.0, minPixels: 1500, sigmaMin: 5 };
+
+/** PJSR: apply the lift with `gain` and sky = [R, G, B]. */
+export function reflectionLiftPjsr(viewId, gain, sky) {
+  const [sr, sg, sb] = sky.map(v => v.toFixed(8));
+  const w = `eb = max($T[2]-${sb}, 0); w = iif(eb > 0, max(0, min(1, 2*(eb - max($T[0]-${sr}, 0))/max(eb, 0.000001))), 0)`;
+  const g = (gain - 1).toFixed(4);
+  return `
+var P = new PixelMath; P.useSingleExpression = false;
+P.expression = '${w}; $T + ${g}*w*max(0, $T-${sr})';
+P.expression1 = '${w}; $T + ${g}*w*max(0, $T-${sg})';
+P.expression2 = '${w}; $T + ${g}*w*max(0, $T-${sb})';
+P.symbols = 'eb, w'; P.createNewImage = false; P.truncate = true; P.truncateLower = 0; P.truncateUpper = 1;
+P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+'ok';`;
+}
+
+/** Measure bluish nebula on the starless linear view and lift it. Returns a result object for logging. */
+export async function liftReflection(ctx, viewId, opts = {}) {
+  const o = { ...REFLECTION_LIFT_DEFAULTS, ...opts };
+  const r = await ctx.pjsr(reflectionBlueMeasurePjsr(viewId, o.sigmaMin));
+  if (r.status === 'error') throw new Error(`reflectionLift(${viewId}): ${r.error?.message || r.error}`);
+  const m = JSON.parse(r.outputs?.consoleOutput || '{}');
+  if (!(m.n >= o.minPixels)) return { applied: false, reason: `only ${m.n} bluish nebula pixels`, ...m };
+  const a = await ctx.pjsr(reflectionLiftPjsr(viewId, o.gain, m.sky));
+  if (a.status === 'error') throw new Error(`reflectionLift apply(${viewId}): ${a.error?.message || a.error}`);
+  return { applied: true, gain: o.gain, ...m };
+}
+
+export function reflectionLiftReport(viewId, res) {
+  const c = (res.rgb || []).length ? res.rgb.map(v => (v / Math.max(...res.rgb)).toFixed(2)).join(':') : '';
+  return res.applied
+    ? `  Reflection lift ${viewId}: bluish nebula ${c} hue ${hueOf(res.rgb).toFixed(0)} deg, n=${res.n} -> x${res.gain} (starless, linear)`
+    : `  Reflection lift ${viewId}: ${res.reason} -> left`;
+}
