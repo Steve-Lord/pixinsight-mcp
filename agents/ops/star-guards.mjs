@@ -10,6 +10,11 @@
 
 export const STAR_MIN_TOP = 0.92;        // a star-layer curve may not cap the brightest stars below this
 export const STAR_MIN_STRENGTH = 0.8;    // star_protected_blend strength floor (or the profile cap, if lower)
+// Profiles whose stars should sit back (stars.prominence 'subdued', e.g. supernova_remnant): the 0.8 floor kept the
+// dense Cygnus field over the Eastern Veil (16253fe9) at full strength against a 'subdued' brief, burying the faint
+// filaments. The grey-star failure the floor guards against came from the 0.81 rolloff cap (now refused, top >= 0.92),
+// so a 0.6 blend of a full-top star layer still gives white cores.
+export const STAR_MIN_STRENGTH_SUBDUED = 0.6;
 export const STAR_ROLLOFF = { knee: 0.80, slope: 0.70 }; // iif($T > 0.80, 0.80 + ($T-0.80)*0.70, $T) -> top 0.94
 
 export function starRolloffExpr() {
@@ -45,12 +50,14 @@ export function starCurveRefusal(input = {}) {
 export function starBlendInput(input = {}, starProfile = {}) {
   const out = { ...input }, notes = [];
   const cap = typeof starProfile.screen_blend_strength === 'number' ? starProfile.screen_blend_strength : 1;
-  const floor = Math.min(STAR_MIN_STRENGTH, cap);
+  const subdued = starProfile.prominence === 'subdued';
+  const floor = Math.min(subdued ? STAR_MIN_STRENGTH_SUBDUED : STAR_MIN_STRENGTH, cap);
   if (typeof out.strength === 'number' && out.strength < floor) { notes.push(`strength ${out.strength} -> ${floor}`); out.strength = floor; }
   if (!notes.length) return { input, note: '' };
   return {
     input: out,
     note: `\n[star guard] raised ${notes.join(', ')}: weaker blends left the stars dim and grey ` +
-      `(M33 1a1e827c, M17 21dc51c2). Star cores near 0.98 after the blend are normal; do not answer them by dimming the stars.`,
+      `(M33 1a1e827c, M17 21dc51c2). Star cores near 0.98 after the blend are normal; do not answer them by dimming the stars.` +
+      (subdued ? ` For a dense field, thin the faint stars with the "reduced" toe curve on the star layer instead.` : ''),
   };
 }

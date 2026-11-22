@@ -56,3 +56,11 @@ test('giga toolset (M17) refuses a capping star curve', async () => {
   const r = await H.get('run_curves')(null, null, brief, { view_id: 'M17_stars', channel: 'RGB', points: [[0, 0], [0.65, 0.65], [1, 0.81]] }, 'giga_orchestrator');
   assert.match(r.text, /REFUSED \(star guard\)/);
 });
+
+test('subdued star profiles (SNR) get the lower 0.6 floor', () => {
+  const snr = { screen_blend_strength: 0.8, prominence: 'subdued' };
+  assert.equal(starBlendInput({ strength: 0.6 }, snr).input.strength, 0.6);
+  assert.equal(starBlendInput({ strength: 0.45 }, snr).input.strength, 0.6);
+  assert.match(starBlendInput({ strength: 0.45 }, snr).note, /reduced/);
+  assert.equal(starBlendInput({ strength: 0.6 }, { screen_blend_strength: 0.95, prominence: 'balanced' }).input.strength, 0.8);
+});
