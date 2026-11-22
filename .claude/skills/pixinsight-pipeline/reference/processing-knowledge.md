@@ -661,3 +661,9 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   per channel (s 0.85-0.97; a whole-frame plane+template fit gave negative G/B scales) and subtracted: 55 -> ~0 ADU.
   Rerun e38c58c5 on the fixed master: prep hue 194 -> 212, final 206 deg (agent SCNR 0.3 + saturation), glow gone,
   gates pass, critic 5.8 (over-saturated / crunchy nebula, dust shadow from flats remains).
+- M8/M20 (8e51e505 -> da90f2b9, Canon drizzle): faint stars were 49% orange/yellow, 11% white (peak sat 0.35):
+  stretch_stars clipped one background value (Image.median() = lowest channel) so R/G pedestals (0.0036/0.0008/0)
+  were stretched into every faint star. Per-channel clip: 41% orange/yellow, 15% white, 19% blue, sat 0.29; the rest
+  is largely real reddening toward Sagittarius. Trifid blue lobe was right in hue (206 deg) but faint (0.174 above
+  sky vs red 0.298): prep now lifts bluish nebula x2 on the starless linear image for emission fields -> 0.341.
+  Target name "M8" alone classifies as mixed_field; "M8_Lagoon_Nebula" gives emission_nebula.

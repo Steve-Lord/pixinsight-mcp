@@ -2003,10 +2003,22 @@ export const TOOL_CATALOG = {
         } else {
 
         // Step 1: Clip background pedestal
+        // Per-channel background clip (M8 8e51e505): Image.median() on a colour image returned the LOWEST channel's
+        // level (~0), so red/green pedestals (0.0036/0.0008 vs blue 0) stayed under every faint star and the MTF passes
+        // turned them orange (49% of faint stars orange/yellow, 11% white). Each channel now loses its own median.
+        var meds = [];
+        if (v.image.isColor) {
+          for (var ch = 0; ch < 3; ch++) { v.image.selectedChannel = ch; meds.push(v.image.median()); }
+          v.image.resetSelections();
+        } else meds.push(med);
+        med = Math.max.apply(null, meds);
         if (med > 0.00001) {
           var P = new PixelMath;
-          P.expression = 'max(0, ($T - ' + med + ') / (1 - ' + med + '))';
-          P.useSingleExpression = true;
+          var clipExpr = function (m) { return 'max(0, ($T - ' + m + ') / (1 - ' + m + '))'; };
+          if (meds.length === 3) {
+            P.useSingleExpression = false;
+            P.expression = clipExpr(meds[0]); P.expression1 = clipExpr(meds[1]); P.expression2 = clipExpr(meds[2]);
+          } else { P.expression = clipExpr(meds[0]); P.useSingleExpression = true; }
           P.createNewImage = false;
           P.use64BitWorkingImage = true;
           P.truncate = true; P.truncateLower = 0; P.truncateUpper = 1;
@@ -2032,7 +2044,7 @@ export const TOOL_CATALOG = {
 
         var finalMed = v.image.median();
         var finalMax = v.image.maximum();
-        JSON.stringify({ bgClip: med, midtone: m, iterations: ${iterations}, finalMedian: finalMed, finalMax: finalMax });
+        JSON.stringify({ bgClip: med, bgClipPerChannel: meds, midtone: m, iterations: ${iterations}, finalMedian: finalMed, finalMax: finalMax });
 
         } // end else (linearity guard)
       `);
