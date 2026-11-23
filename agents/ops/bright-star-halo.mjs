@@ -10,12 +10,15 @@
 //
 // Fix, both keyed to a weight map built from the LINEAR star layer: luminance blurred at sigma 25 px, relative to
 // the layer's brightest pixel. A normal saturated star (FWHM ~6 px) blurs to ~1% of white; Alnitak 18%, the next
-// brightest star on the NGC2024 frame 3.3%. core = ramp(blur, t0, t1); W = min(1, k * blur_spread(core)) so the
-// weight covers the whole halo (a weight confined to the core left a bright ring at r 45-60).
-//  - stretch_stars: out = (1-W) * MTF^n(x) + W * MTF^haloIterations(x). Same white point, never brighter, and stars
+// brightest star on the NGC2024 frame 3.3%. core = ramp(blur, t0, t1); W = soften(circular grey dilation of core) so
+// each star's weight covers its whole halo at the star's own strength (a weight confined to the core left a bright
+// ring at r 45-60; a blur-spread core diluted the medium M45 stars to W 0.2-0.6, leaving bright halo discs).
+//  - stretch_stars: out = (1-W) * MTF^n(x) + W * logCurve(x) (slope-matched, see below). Same white point, and stars
 //    outside any footprint are bit-identical (NGC2024: max change 0.0045 more than 250 px from Alnitak).
-//  - prep: inside footprint F = ramp(W, fillLow, fillHigh) the linear starless image is replaced by its own
-//    surroundings (normalized convolution: blur(S*(1-F)) / blur(1-F)), before the stretch.
+//  - prep: inside footprint F (own stricter core fillT0-fillT1: only the biggest stars leave an SXT ring) the linear
+//    starless image is replaced by its own surroundings (normalized convolution: blur(S*(1-F)) / blur(1-F)) plus its
+//    own high-pass below fillTexture px, so grain and fine nebula survive (M45 run 7ffae97f, flat fill: critic
+//    "flat, smooth halo discs ... like an artificial ring-fill").
 // Result on NGC2024 (same agent curves): r(L >= 0.8) 38 -> 5 px; no disc, no ring.
 // ============================================================================
 
@@ -23,12 +26,26 @@ export const BRIGHT_STAR_HALO_DEFAULTS = {
   sigma: 25,          // px, detection blur on the linear star luminance
   t0: 0.025,          // blurred flux / brightest pixel where the core ramp starts (normal saturated star ~0.01)
   t1: 0.10,           // ... and reaches 1
-  spread: 40,         // px, blur that spreads the core over the halo
-  k: 2,               // gain on the spread core (clipped to 1)
-  haloIterations: 2,  // MTF passes used inside the footprint (instead of the full count)
-  fillLow: 0.15,      // W where the starless fill starts ...
-  fillHigh: 0.40,     // ... and is complete
+  dilate: 60,         // px, the core is dilated this far so its weight covers the halo at full strength
+  soften: 20,         // px, Gaussian blur on the dilated core (soft footprint edge)
+  // Inside the footprint the star layer gets a log curve ln(1+a x)/ln(1+a) whose slope at 0 equals the full MTF
+  // stretch: faint halo tails come out the same, so the footprint edge cannot ring (a 2-pass MTF there left a dark
+  // moat at r 60-90 and a brighter 4-pass tail outside it on Alnitak), while halo levels are compressed
+  // (0.25 x 4: 0.01 -> 0.29 instead of 0.50, 0.05 -> 0.53 instead of 0.85).
+  // logAScale < 1 trades a little faint-end match for more compression: slope-matched (a=504) left Alcyone's SXT
+  // shell (linear 0.046 at r=45) a 0.5 disc; a x 0.2 (~100) gives a compact glow and Alnitak's tail rises only 0.003
+  // where the footprint ends (r 90 -> 130).
+  logAScale: 0.2,
+  // Starless fill: SXT leaves a ring only around the very biggest stars (M45: Alcyone 0.113 clear ring, the next star
+  // 0.076 a faint smudge, Merope 0.058 clean nebula), so the fill has its own, stricter core and a tighter footprint.
+  fillT0: 0.08,       // blurred flux / brightest pixel where the fill core starts ...
+  fillT1: 0.11,       // ... and reaches 1
+  fillDilate: 50,     // px, fill footprint radius beyond the core (Alnitak ring r 45-60)
+  fillSoften: 10,     // px
+  fillLow: 0.30,      // footprint weight where the fill starts ...
+  fillHigh: 0.70,     // ... and is complete
   fillSigma: 50,      // px, normalized-convolution blur for the fill
+  fillTexture: 4,     // px, the starless high-pass below this scale is kept (grain + fine nebula), 0 = flat fill
   minWeight: 0.05,    // below this weight maximum nothing is changed
 };
 
@@ -54,7 +71,21 @@ var __bshRef = Math.max(__bshWv.image.maximum(), 1e-6);
 __bshCv(${p.sigma});
 __bshPx('max(0, min(1, ($T/' + __bshRef + ' - ${num(p.t0)}) / (${num(p.t1)} - ${num(p.t0)})))');
 var __bshCoreMax = __bshWv.image.maximum();
-if (__bshCoreMax > 0) { __bshCv(${p.spread}); __bshPx('min(1, ${num(p.k)}*$T)'); }
+if (__bshCoreMax > 0) {
+  // Circular grey dilation by ${p.dilate} px on a 4x-downsampled grid (MorphologicalTransformation grows only 1 px
+  // per pass with a square kernel): every core cell stamps its value over a disc; max wins.
+  var __bI = __bshWv.image, __bW = __bI.width, __bH = __bI.height, __bA = new Float32Array(__bW * __bH);
+  __bI.getSamples(__bA, new Rect(0, 0, __bW, __bH), 0);
+  var __bq = 4, __gw = Math.ceil(__bW / __bq), __gh = Math.ceil(__bH / __bq), __g = new Float32Array(__gw * __gh), __o = new Float32Array(__gw * __gh);
+  for (var y = 0; y < __bH; y++) for (var x = 0; x < __bW; x++) { var v = __bA[y * __bW + x], gi = ((y / __bq) | 0) * __gw + ((x / __bq) | 0); if (v > __g[gi]) __g[gi] = v; }
+  var __R = Math.max(1, Math.round(${p.dilate} / __bq)), __disc = [];
+  for (var dy = -__R; dy <= __R; dy++) for (var dx = -__R; dx <= __R; dx++) if (dx * dx + dy * dy <= __R * __R) __disc.push([dx, dy]);
+  for (var gy = 0; gy < __gh; gy++) for (var gx = 0; gx < __gw; gx++) { var c = __g[gy * __gw + gx]; if (c <= 0) continue;
+    for (var d = 0; d < __disc.length; d++) { var xx = gx + __disc[d][0], yy = gy + __disc[d][1]; if (xx < 0 || yy < 0 || xx >= __gw || yy >= __gh) continue; var k = yy * __gw + xx; if (c > __o[k]) __o[k] = c; } }
+  for (var y = 0; y < __bH; y++) for (var x = 0; x < __bW; x++) __bA[y * __bW + x] = __o[((y / __bq) | 0) * __gw + ((x / __bq) | 0)];
+  __bshWv.beginProcess(); __bI.setSamples(__bA, new Rect(0, 0, __bW, __bH), 0); __bshWv.endProcess();
+  __bshCv(${p.soften});
+}
 var __bshMax = __bshWv.image.maximum(), __bshMean = __bshWv.image.mean();
 `;
 }
@@ -65,36 +96,49 @@ export function mtfN(x, m, n) {
   return x;
 }
 
+/** a such that ln(1+a x)/ln(1+a) has the slope ((1-m)/m)^n of n MTF passes at x=0 (bisection; pure). */
+export function logCurveA(m, n) {
+  const target = Math.pow((1 - m) / m, n);
+  if (!(target > 1)) return 1e-6;
+  let lo = 1e-6, hi = 1e9;
+  for (let i = 0; i < 200; i++) { const mid = Math.sqrt(lo * hi); if (mid / Math.log1p(mid) < target) lo = mid; else hi = mid; }
+  return Math.sqrt(lo * hi);
+}
+
+export const logCurve = (x, a) => Math.log1p(a * x) / Math.log1p(a);
+
 /** Star value after the halo-aware stretch for a linear x and weight w (pure; documents the blend). */
-export function haloAwareValue(x, w, m, n, haloIterations = BRIGHT_STAR_HALO_DEFAULTS.haloIterations) {
-  return (1 - w) * mtfN(x, m, n) + w * mtfN(x, m, Math.min(n, haloIterations));
+export function haloAwareValue(x, w, m, n, logAScale = BRIGHT_STAR_HALO_DEFAULTS.logAScale) {
+  return (1 - w) * mtfN(x, m, n) + w * logCurve(x, logCurveA(m, n) * logAScale);
 }
 
 /**
  * PJSR body for stretch_stars after the background clip: runs `iterations` MTF passes on view `v` (already in scope
- * as a View), and when a bright-star footprint exists blends in a `haloIterations` copy through the weight map.
+ * as a View), and when a bright-star footprint exists blends in a slope-matched log-curve copy through the weight map.
  * Leaves `var __bsh = {...}` with the report.
  */
 export function haloAwareStretchPjsr(viewId, midtone, iterations, o = {}) {
   const p = { ...BRIGHT_STAR_HALO_DEFAULTS, ...o };
-  const hi = Math.min(iterations, p.haloIterations);
+  const a = p.logA ?? logCurveA(midtone, iterations) * p.logAScale;
   const wId = `${viewId}__bshw`, gId = `${viewId}__bshg`;
   return `
 ${haloWeightPjsr(viewId, wId, p)}
-var __bsh = { applied: false, weightMax: __bshMax, weightMean: __bshMean, haloIterations: ${hi} };
+var __bsh = { applied: false, weightMax: __bshMax, weightMean: __bshMean, logA: ${a.toFixed(3)} };
 function __bshMtf(view, n) {
   var m = ${num(midtone)};
   var e = '(' + (1 - m).toFixed(6) + '*$T)/((' + (1 - 2 * m).toFixed(6) + ')*$T+' + m.toFixed(6) + ')';
   for (var i = 0; i < n; i++) { var P = new PixelMath; P.expression = e; P.useSingleExpression = true; P.createNewImage = false; P.use64BitWorkingImage = true; P.truncate = true; P.truncateLower = 0; P.truncateUpper = 1; P.executeOn(view); processEvents(); }
 }
-var __bshDo = __bshMax >= ${num(p.minWeight)} && ${hi} < ${iterations};
+var __bshDo = __bshMax >= ${num(p.minWeight)} && ${iterations} > 1;
 var __bshGw = null;
 if (__bshDo) {
   var __bshSrc = ImageWindow.windowById('${viewId}').mainView;
   var __bshOldG = ImageWindow.windowById('${gId}'); if (!__bshOldG.isNull) __bshOldG.forceClose();
   __bshGw = new ImageWindow(__bshSrc.image.width, __bshSrc.image.height, __bshSrc.image.numberOfChannels, 32, true, __bshSrc.image.isColor, '${gId}');
   __bshGw.mainView.beginProcess(); __bshGw.mainView.image.assign(__bshSrc.image); __bshGw.mainView.endProcess();
-  __bshMtf(__bshGw.mainView, ${hi});
+  var PL = new PixelMath; PL.expression = 'ln(1+${a.toFixed(6)}*$T)/${Math.log1p(a).toFixed(9)}'; PL.useSingleExpression = true; PL.createNewImage = false;
+  PL.use64BitWorkingImage = true; PL.truncate = true; PL.truncateLower = 0; PL.truncateUpper = 1;
+  if (!PL.executeOn(__bshGw.mainView)) throw new Error('bright-star halo: log curve rejected');
 }
 __bshMtf(ImageWindow.windowById('${viewId}').mainView, ${iterations});
 if (__bshDo) {
@@ -117,7 +161,7 @@ export function fillBrightStarResidualsPjsr(starlessId, starsId, o = {}, exclude
   const fId = `${starlessId}__bshf`, nId = `${starlessId}__bshn`, dId = `${starlessId}__bshd`;
   const ex = exclude.filter(b => Array.isArray(b) && b.length === 4).map(b => b.map(v => Math.round(v)));
   return `
-${haloWeightPjsr(starsId, fId, p)}
+${haloWeightPjsr(starsId, fId, { ...p, t0: p.fillT0, t1: p.fillT1, dilate: p.fillDilate, soften: p.fillSoften })}
 var __bshRes = { applied: false, weightMax: __bshMax, footprintPx: 0, excluded: ${ex.length} };
 if (__bshMax >= ${num(p.minWeight)}) {
   __bshPx('max(0, min(1, ($T - ${num(p.fillLow)}) / (${num(p.fillHigh)} - ${num(p.fillLow)})))');
@@ -139,10 +183,14 @@ if (__bshMax >= ${num(p.minWeight)}) {
     var nw = __mk('${nId}', nc), dw = __mk('${dId}', 1);
     __pm(nw.mainView, '${starlessId}*(1-${fId})'); __cv(nw.mainView);
     __pm(dw.mainView, '1-${fId}'); __cv(dw.mainView);
-    var PF = new PixelMath; PF.expression = '$T*(1-${fId}) + ${fId}*${nId}/max(${dId},0.02)'; PF.useSingleExpression = true; PF.createNewImage = false;
+    var __tex = '0';${p.fillTexture > 0 ? `
+    var hw = __mk('${starlessId}__bsht', nc); __pm(hw.mainView, '${starlessId}');
+    var CH = new Convolution; CH.mode = Convolution.prototype.Parametric; CH.sigma = ${p.fillTexture}; CH.shape = 2; CH.aspectRatio = 1; CH.rotationAngle = 0; CH.executeOn(hw.mainView);
+    __pm(hw.mainView, '${starlessId}-$T'); __tex = '${starlessId}__bsht';` : ''}
+    var PF = new PixelMath; PF.expression = '$T*(1-${fId}) + ${fId}*(${nId}/max(${dId},0.02) + ' + __tex + ')'; PF.useSingleExpression = true; PF.createNewImage = false;
     PF.use64BitWorkingImage = true; PF.truncate = true; PF.truncateLower = 0; PF.truncateUpper = 1;
     if (!PF.executeOn(tw.mainView)) throw new Error('bright-star fill: blend rejected');
-    nw.forceClose(); dw.forceClose();
+    nw.forceClose(); dw.forceClose(); if (__tex !== '0') ImageWindow.windowById(__tex).forceClose();
     __bshRes.applied = true;
   }
 }
