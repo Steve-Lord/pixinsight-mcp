@@ -5608,6 +5608,7 @@ export const TOOL_CATALOG = {
           medium_amount: { type: 'number', description: 'Filament boost strength (default 1.0, range 0.3-2.5)' },
           large_sigma: { type: 'number', description: 'Regional tonal gradient sigma (default 55, range 35-80)' },
           large_amount: { type: 'number', description: 'Regional boost strength (default 0.5, range 0.0-1.5)' },
+          fine_sigma: { type: 'number', description: 'Band-pass lower edge in px (default 1.5): the detail layer is (smoothed at fine_sigma - blurred), so single-pixel noise is not amplified. 0.5 approaches the old high-pass behaviour.' },
           protect_knee: { type: 'number', description: 'Luminance above which enhancement attenuates (default 0.80)' },
           protect_softness: { type: 'number', description: 'Attenuation rate — higher=steeper rolloff (default 4.0)' },
           auto_zone: { type: 'boolean', description: 'Auto-create adaptive shell zone mask (default true)' }
@@ -5622,6 +5623,7 @@ export const TOOL_CATALOG = {
         mediumAmount: input.medium_amount,
         largeSigma: input.large_sigma,
         largeAmount: input.large_amount,
+        fineSigma: input.fine_sigma,
         protectKnee: input.protect_knee,
         protectSoftness: input.protect_softness,
         autoZone: input.auto_zone,
@@ -5633,9 +5635,9 @@ export const TOOL_CATALOG = {
         text: `[SHELL DETAIL ENHANCE] ${result.details}\n` +
           `  Before: gradient=${result.before?.gradientEnergy?.toFixed(6)}, localStdDev=${result.before?.shellLocalStdDev?.toFixed(4)}\n` +
           `  After:  gradient=${result.after?.gradientEnergy?.toFixed(6)}, localStdDev=${result.after?.shellLocalStdDev?.toFixed(4)}\n` +
-          `  Improvement: gradient=${result.improvement?.toFixed(1)}%, stddev=${result.stddevImprovement?.toFixed(1)}%\n` +
+          `  Improvement: gradient=${result.improvement?.toFixed(1)}%, stddev=${result.stddevImprovement?.toFixed(1)}% (pixel-scale energy: more is NOT better; judge structure vs grain at 1:1)\n` +
           `  Max after: ${result.maxAfter?.toFixed(4)}, protection engaged: ${result.protectionEngaged}\n` +
-          `  Params: medium=${result.params?.mediumSigma}/${result.params?.mediumAmount} large=${result.params?.largeSigma}/${result.params?.largeAmount} knee=${result.params?.protectKnee}`
+          `  Params: medium=${result.params?.mediumSigma}/${result.params?.mediumAmount} large=${result.params?.largeSigma}/${result.params?.largeAmount} fine=${result.params?.fineSigma} knee=${result.params?.protectKnee}`
       };
     }
   },

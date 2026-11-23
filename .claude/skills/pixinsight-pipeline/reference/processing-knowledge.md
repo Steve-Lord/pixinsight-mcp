@@ -520,6 +520,23 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   The new lift keeps the brightening at no grain cost.
 - PJSR on V8: `UndoFlag_NoSwapFile` is undefined in the watcher. Clone with plain `beginProcess()` + `image.assign()` (see image-mgmt.mjs).
 
+## shell_detail_enhance is band-pass; detail push is the boundary (2026-11-23, NGC7000_2 / NGC2024)
+- Grain at each step of NGC7000_2 run c665eea5, faint dust (7x7 high-pass std of L): prep 0.0050 -> tone curve 0.0172 (x3.4: its slope is ~3 exactly at the dust level 0.15) -> shell_detail 1.0/0.5 0.0287 -> 1.5/0.8 0.0364 -> NXT 0.3 / colour 0.95 0.0305. NXT and its colour denoise REDUCED grain and blotching, so they are not the cause.
+- Cause: the detail layer was ($T - blur(sigma)), which includes single-pixel noise. The prompt always asked for a 1.5/0.8 push and said "keep whichever is stronger". The tool's "gradient improvement" is pixel-scale Sobel energy, so noise raised it (+280%) and the push always looked best.
+- Fix: detail = fine-smoothed(`fine_sigma`, default 1.5 px) - blur(sigma), at both scales. The prompt now treats the push as the boundary and picks the winner by structure vs grain at 1:1, and the tool output says the gradient % is not a target.
+- Same input (variant_02), faint dust, grain / band structure (3x3 mean - 17x17 mean):
+
+  | Version | Grain | Band structure |
+  |---|---|---|
+  | Input | 0.0172 | 0.0104 |
+  | Old 1.0 | 0.0288 | 0.0176 |
+  | Old 1.5 | 0.0365 | 0.0224 |
+  | New 1.0 | 0.0187 | 0.0142 |
+  | New 1.5 | 0.0197 | 0.0168 |
+
+  The new push gives +62 % structure for +15 % grain; the old one gave +115 % for +112 %. Tool-reported gradient: old +141 % / +280 %, new +20 % / +35 %.
+- Still open: steep tone curves amplify faint-dust noise (x3.4 here). The curve is the agent's per-image choice, made to pass tonal_presence >= 3.
+
 ## RC-Astro failures are no longer silent (2026-11-20)
 - An unlicensed BXT/NXT/SXT prints "*** Error: A license is required to use this software" and `executeOn()` returns FALSE without throwing; prep used to continue with the step skipped.
 - `agents/ops/rc-astro.mjs`: `checkRcAstro(ctx)` runs BXT/NXT/SXT on a 256 px synthetic star field at the start of `runDeterministicPrep` (both broadband and narrowband, ~2 s) and throws with each tool's console message; `rcExec(viewExpr, label)` is the checked execute used at every prep RC call site (throws "<tool> on <view> failed").

@@ -278,15 +278,17 @@ The reason: LHE (inside multi_scale_enhance) equalizes local histograms, pushing
 pixels toward clipping. This forces destructive clamping that collapses shell texture.
 
 **Your Branch A detail tool is `shell_detail_enhance`.**
-It extracts detail at filament and regional scales via high-pass decomposition
-and amplifies texture while PRESERVING the smooth brightness component.
-Brightness-neutral by design — no subsequent clamping needed.
+It boosts a band of scales (filament and regional structure) while PRESERVING the smooth brightness
+component and leaving single-pixel noise alone. Brightness-neutral by design — no subsequent clamping needed.
 
 **WORKFLOW:**
 1. Clone baseline → `create_adaptive_zone_masks` to get shell zone mask
 2. Clone → `shell_detail_enhance` target (medium_amount=1.0, large_amount=0.5)
 3. Check improvement: `measure_subject_detail` + `check_highlight_texture`
-4. Clone → push (medium_amount=1.5, large_amount=0.8); keep whichever is stronger without artifacts
+4. Clone → push (medium_amount 1.3-1.5, large_amount 0.6-0.8) to mark the boundary.
+5. Pick the winner by VISIBLE structure vs GRAIN in the faint nebula at 1:1, not by the gradient %: that
+   number is pixel-scale (Sobel) energy and rises with noise. Keep the gentler candidate unless the push shows
+   clearly more filament structure without extra grain/blotching. The push is the boundary, rarely the winner.
 
 **Tuning `shell_detail_enhance`:**
 - medium_sigma (10-30): filament-scale detail. Default 18. Lower = finer structure.
@@ -301,7 +303,7 @@ The shell_detail_enhance tool should NOT create burns (it is brightness-neutral)
 but verify anyway. If burns appear, the params are too aggressive — reduce amounts.
 
 Required candidates: detail_target, detail_push
-At least one must be clearly too aggressive to mark the boundary.
+detail_push marks the boundary (too strong); the winner is usually detail_target.
 
 Tools: shell_detail_enhance (PRIMARY), create_adaptive_zone_masks, clone_image, restore_from_clone,
 measure_subject_detail, check_highlight_texture, save_variant
