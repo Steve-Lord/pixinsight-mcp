@@ -102,20 +102,35 @@ export function reflectionBlueReport(viewId, res) {
 // pixels by `gain`: X' = X + (gain - 1) * w * max(0, X - skyX) for every channel, with the same sky-subtracted weight w as
 // above (red/pink emission and neutral sky get w = 0). Skipped when too few bluish nebula pixels exist.
 // ============================================================================
-export const REFLECTION_LIFT_DEFAULTS = { gain: 2.0, minPixels: 1500, sigmaMin: 5 };
+export const REFLECTION_LIFT_DEFAULTS = { gain: 2.0, minPixels: 1500, sigmaMin: 5, smoothSigma: 3.0 };
 
-/** PJSR: apply the lift with `gain` and sky = [R, G, B]. */
-export function reflectionLiftPjsr(viewId, gain, sky) {
+/**
+ * PJSR: apply the lift with `gain` and sky = [R, G, B]. The weight and the added light both come from a Gaussian-smoothed
+ * copy (sigma `smoothSigma` px): only large-scale nebula light is lifted, so pixel noise is not amplified and the colour
+ * weight does not flicker pixel to pixel. 2026-11-23 NGC2024: the per-pixel lift raised grain in Alnitak's blue glow
+ * from 0.034 to 0.056 (stretched, 7x7 high-pass std); the user saw it as an overstretched, grainy blue.
+ */
+export function reflectionLiftPjsr(viewId, gain, sky, smoothSigma = REFLECTION_LIFT_DEFAULTS.smoothSigma) {
   const [sr, sg, sb] = sky.map(v => v.toFixed(8));
-  const w = `eb = max($T[2]-${sb}, 0); w = iif(eb > 0, max(0, min(1, 2*(eb - max($T[0]-${sr}, 0))/max(eb, 0.000001))), 0)`;
+  const sm = `${viewId}__liftsm`;
+  const w = `eb = max(${sm}[2]-${sb}, 0); w = iif(eb > 0, max(0, min(1, 2*(eb - max(${sm}[0]-${sr}, 0))/max(eb, 0.000001))), 0)`;
   const g = (gain - 1).toFixed(4);
   return `
+var src = ImageWindow.windowById('${viewId}'); if (src.isNull) throw new Error('reflectionLift: view not found: ${viewId}');
+var old = ImageWindow.windowById('${sm}'); if (!old.isNull) old.forceClose();
+var im = src.mainView.image;
+var smw = new ImageWindow(im.width, im.height, im.numberOfChannels, 32, true, im.isColor, '${sm}');
+smw.mainView.beginProcess(); smw.mainView.image.assign(im); smw.mainView.endProcess();
+var C = new Convolution; C.mode = Convolution.prototype.Parametric; C.sigma = ${smoothSigma.toFixed(2)}; C.shape = 2.00; C.aspectRatio = 1.00; C.rotationAngle = 0.00;
+C.executeOn(smw.mainView);
 var P = new PixelMath; P.useSingleExpression = false;
-P.expression = '${w}; $T + ${g}*w*max(0, $T-${sr})';
-P.expression1 = '${w}; $T + ${g}*w*max(0, $T-${sg})';
-P.expression2 = '${w}; $T + ${g}*w*max(0, $T-${sb})';
+P.expression = '${w}; $T + ${g}*w*max(0, ${sm}-${sr})';
+P.expression1 = '${w}; $T + ${g}*w*max(0, ${sm}-${sg})';
+P.expression2 = '${w}; $T + ${g}*w*max(0, ${sm}-${sb})';
 P.symbols = 'eb, w'; P.createNewImage = false; P.truncate = true; P.truncateLower = 0; P.truncateUpper = 1;
-P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+var ok = P.executeOn(src.mainView);
+smw.forceClose();
+if (!ok) throw new Error('reflectionLift: PixelMath failed');
 'ok';`;
 }
 
@@ -126,14 +141,14 @@ export async function liftReflection(ctx, viewId, opts = {}) {
   if (r.status === 'error') throw new Error(`reflectionLift(${viewId}): ${r.error?.message || r.error}`);
   const m = JSON.parse(r.outputs?.consoleOutput || '{}');
   if (!(m.n >= o.minPixels)) return { applied: false, reason: `only ${m.n} bluish nebula pixels`, ...m };
-  const a = await ctx.pjsr(reflectionLiftPjsr(viewId, o.gain, m.sky));
+  const a = await ctx.pjsr(reflectionLiftPjsr(viewId, o.gain, m.sky, o.smoothSigma));
   if (a.status === 'error') throw new Error(`reflectionLift apply(${viewId}): ${a.error?.message || a.error}`);
-  return { applied: true, gain: o.gain, ...m };
+  return { applied: true, gain: o.gain, smoothSigma: o.smoothSigma, ...m };
 }
 
 export function reflectionLiftReport(viewId, res) {
   const c = (res.rgb || []).length ? res.rgb.map(v => (v / Math.max(...res.rgb)).toFixed(2)).join(':') : '';
   return res.applied
-    ? `  Reflection lift ${viewId}: bluish nebula ${c} hue ${hueOf(res.rgb).toFixed(0)} deg, n=${res.n} -> x${res.gain} (starless, linear)`
+    ? `  Reflection lift ${viewId}: bluish nebula ${c} hue ${hueOf(res.rgb).toFixed(0)} deg, n=${res.n} -> x${res.gain} on the ${res.smoothSigma ?? REFLECTION_LIFT_DEFAULTS.smoothSigma} px-smoothed light (starless, linear)`
     : `  Reflection lift ${viewId}: ${res.reason} -> left`;
 }

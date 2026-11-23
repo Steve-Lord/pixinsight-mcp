@@ -39,11 +39,17 @@ test('report line and prep wiring (reflection class, after SPCC, opt-out, cache 
 
 import { reflectionLiftPjsr, reflectionLiftReport } from '../agents/ops/reflection-blue.mjs';
 
-test('reflection lift: valid PJSR, every channel lifted by the same sky-subtracted weight', () => {
+test('reflection lift: valid PJSR, every channel lifted by the same weight, both from a smoothed copy (no grain gain)', () => {
   const p = reflectionLiftPjsr('M8', 2, [0.001, 0.002, 0.003]);
   assert.doesNotThrow(() => new Function(p));
+  // 2026-11-23 NGC2024: lifting each pixel's own value doubled the noise in Alnitak's glow (grain 0.034 -> 0.056).
+  // The added light and the weight now come from a Gaussian-smoothed copy, so only large-scale signal is lifted.
+  assert.match(p, /new Convolution/);
+  assert.match(p, /C\.sigma = 3\.00;/);
+  assert.match(p, /eb = max\(M8__liftsm\[2\]-0\.00300000, 0\)/);
   for (const [ch, sky] of [['expression ', '0.00100000'], ['expression1', '0.00200000'], ['expression2', '0.00300000']])
-    assert.ok(p.includes(`$T + 1.0000*w*max(0, $T-${sky})`), ch);
+    assert.ok(p.includes(`$T + 1.0000*w*max(0, M8__liftsm-${sky})`), ch);
+  assert.match(p, /forceClose/);
   assert.match(reflectionLiftReport('M8', { applied: true, rgb: [0.64, 0.66, 1], n: 17959, gain: 2 }), /hue 237 deg, n=17959 -> x2/);
   const src = fs.readFileSync(new URL('../agents/llm/deterministic-prep.mjs', import.meta.url), 'utf8');
   const at = src.indexOf('liftReflection(ctx, targetName)');
