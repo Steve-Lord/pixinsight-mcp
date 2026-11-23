@@ -30,6 +30,7 @@ import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.
 import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflectionLiftReport } from '../ops/reflection-blue.mjs';
 import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
+import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 /**
@@ -1189,6 +1190,18 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   if (starView) {
     result.views.stars = starView.id;
     log(`  Stars extracted: ${starView.id}`);
+    // SXT leaves a ring in the starless layer around a star with an extended halo (NGC2024 Alnitak: bright annulus
+    // r 45-60 that later lifts turned into a flat grey disc). Fill those footprints from their surroundings while
+    // still linear (agents/ops/bright-star-halo.mjs). A sensor-clipped nebula core (M42 Trapezium) is excluded so its
+    // nebula is never replaced. Opt out with config.prep.brightStarFill = false.
+    if (config.prep?.brightStarFill !== false) {
+      try {
+        const bb = clippedCore?.clipped && clippedCore.bbox ? [[clippedCore.bbox[0] - 100, clippedCore.bbox[1] - 100, clippedCore.bbox[2] + 100, clippedCore.bbox[3] + 100]] : [];
+        const bf = await fillBrightStarResiduals(ctx, targetName, starView.id, {}, bb);
+        log(brightStarFillReport(targetName, bf));
+        if (bf.applied) noteApplied('Bright-star residual fill', targetName, { footprintPx: bf.footprintPx, weightMax: +bf.weightMax.toFixed(3), excluded: bf.excluded });
+      } catch (e) { log(`  Bright-star residual fill ${targetName}: skipped (${e.message})`); }
+    }
   }
 
   // Emission fields with a blue reflection component (M8/M20 8e51e505: the Trifid's blue lobe was right in colour but
