@@ -537,6 +537,11 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   The new push gives +62 % structure for +15 % grain; the old one gave +115 % for +112 %. Tool-reported gradient: old +141 % / +280 %, new +20 % / +35 %.
 - Still open: steep tone curves amplify faint-dust noise (x3.4 here). The curve is the agent's per-image choice, made to pass tonal_presence >= 3.
 
+## No denoise after the star blend (2026-11-23, Veil run 928ea181)
+- The agent ran `run_nxt` three times on the starred composition: the brightest star's core (star layer 0.89) became a soft grey blob (0.61); critic "stars look pasted on, synthetic". NXT smears star cores.
+- `run_nxt` now REFUSES a view that holds blended stars (`brief._starsBlended`, set by `star_protected_blend`; follows `clone_image`, `restore_from_clone`, `save_variant`/`load_variant` (`params.starsBlended`), cleared by `close_image` or restoring a pre-star clone). The prompt puts the final NXT on the STARLESS composition right before the blend; a late denoise = restore the pre-star checkpoint, NXT, re-blend. The masked-galaxy path (M31/M33) now denoises before stars too.
+- Veil black point (same runs): `adjust_levels` shadows 0.10 / midtones 0.33 (memory from NGC6992) took the sky 0.125 -> 0.056 but the mid filaments 0.174 -> 0.152; the user's preferred Nov 21 version kept them at 0.178 ("lost a lot of brightness from nebula filaments"). Prefer shadows <= 0.09. A blocking filament floor (final vs prep in the [P93,P99.5] band; preferred 1.11, dim 0.89/0.93) was tried and dropped: the agent repaired it with steep masked lift curves and blew the filaments to white (ea74e3b3, critic 4.8). The agent memory entries were corrected instead.
+
 ## RC-Astro failures are no longer silent (2026-11-20)
 - An unlicensed BXT/NXT/SXT prints "*** Error: A license is required to use this software" and `executeOn()` returns FALSE without throwing; prep used to continue with the step skipped.
 - `agents/ops/rc-astro.mjs`: `checkRcAstro(ctx)` runs BXT/NXT/SXT on a 256 px synthetic star field at the start of `runDeterministicPrep` (both broadband and narrowband, ~2 s) and throws with each tool's console message; `rcExec(viewExpr, label)` is the checked execute used at every prep RC call site (throws "<tool> on <view> failed").

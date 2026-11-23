@@ -196,7 +196,7 @@ No extended region of the image may lose detail — cores, bright nebula, nothin
 ### 4. NOISE — gentle linear pass + ONE real final pass (do BOTH, don't skip the final)
 The correct pattern is a gentle linear NXT in prep PLUS a final NXT after the heavy non-linear work. The faint-IFN reveal (lift_dust / inject_l_ifn) AMPLIFIES dust grain, and that grain lands on the dust band — exactly where the dark-sky noise metric is blind. So a final pass is REQUIRED for dust/reflection targets, not optional.
 - Prep applies a GENTLE linear NXT from the profile (e.g. 0.15 for reflection, to preserve faint L IFN). It does NOT clean the grain the later dust-lift adds.
-- **MANDATORY final NXT for reflection/IFN/dust targets**: after the last lift_dust / inject_l_ifn and curves, run `run_nxt` denoise=0.30, detail=0.10 on the composition before finish. `check_noise` reports BOTH dark-sky bgNoise AND dust-band dustNoise (noise_bg / noise_dust rows) — the finish WILL reject grainy dust. run_nxt is allowed in finalize.
+- **MANDATORY final NXT for reflection/IFN/dust targets**: after the last lift_dust / inject_l_ifn and curves, run `run_nxt` denoise=0.30, detail=0.10 on the STARLESS composition, right before `star_protected_blend` (run_nxt refuses starred views: it smears star cores). `check_noise` reports BOTH dark-sky bgNoise AND dust-band dustNoise (noise_bg / noise_dust rows) — the finish WILL reject grainy dust. run_nxt is allowed in finalize.
   **run_nxt's result line IS the noise measurement** (`bgNoise=… dustNoise=… PASS/FAIL`): no separate check_noise is needed right after it; call check_noise only after blend_images, lift_outer_disc, lift_dust, inject_l_ifn or lrgb_combine.
 - Branch-level passes: 0.25-0.35 through masks (post-LHE/HDRMT cleanup).
 - **Avoid PLASTIC over-smoothing** — one well-placed final pass at 0.30, not repeated global denoising. The failure is BOTH extremes: grainy dust AND plastic mush.
@@ -387,7 +387,7 @@ For each composition:
 2. Apply IFN shadow-lift if applicable (through an inverted mask for faint structure)
 3. Apply saturation
 4. `check_tonal_presence` — below 2.3×: ONE subject-masked midtone lift before stars; 2.3-3×: blend stars first (adds 0.35-0.8×), lift only if still < 3×. Low ROI confidence = advisory only.
-5. `check_star_layer_integrity` on the star winner (PRECONDITION — blend REFUSES without it)
+5. Final `run_nxt` if needed, then `check_star_layer_integrity` on the star winner (PRECONDITION — blend REFUSES without it)
    - FAIL (max ≥ 0.98): apply the soft rolloff to the star layer first, then re-check
    - The integrity record is INVALIDATED if you modify the star layer after checking
 6. `star_protected_blend` (auto core attenuation — reduces star contribution smoothly in bright areas)
@@ -443,7 +443,7 @@ Guardrail mode: do NOT water down the art unless technically broken.
 
 After the gates pass, apply SUBTLE finishing touches:
 
-1. **Final denoise**: run_nxt denoise=0.15 MAX on the composition. Goal: smooth background WITHOUT losing galaxy detail or IFN. If the background is already clean, SKIP this step. Over-denoising is worse than slight noise.
+1. **Final denoise**: run_nxt denoise=0.15 MAX on the pre-star checkpoint, then re-blend. Goal: smooth background WITHOUT losing galaxy detail or IFN. If the background is already clean, SKIP this step. Over-denoising is worse than slight noise.
 
 2. **Soft glow**: Clone the image, create a luminance mask (blur=3, clip_low=0.15), apply a gentle shadow-lift curve through the mask to add warmth/glow to the subject. The target should have a subtle luminous quality, not harsh edges.
    - Alternatively: `soft_glow` (amount 0.05-0.10)
