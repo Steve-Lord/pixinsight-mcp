@@ -507,6 +507,19 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Calibration (largest blob in the linear master): M42 3008; Pleiades 171, NGC2024 169, M17 118, M31 72, Crescent 56, M8/M20 47 (saturated stars only).
 - White-burn, desaturated, struct and halo core gates stay blocking. The JS and Rust gates print the reason instead of "structured core". Opt out with `config.prep.clippedCoreCheck: false`. `--base-run` warm starts skip prep, so they don't get the flag.
 
+## Reflection lift must not lift noise (2026-11-23, NGC2024 Canon 10D)
+- The user preferred the 21 Nov NGC2024 (made before the lift existed) to today's rerun: "more blue, but at the cost of considerable graininess which seems overstretched". Cause: `liftReflection` added (gain-1) x each pixel's OWN sky-subtracted value, with a weight computed from that same noisy pixel, so noise was doubled with the signal. In the final image, Alnitak's glow grain went 0.034 -> 0.056 (7x7 high-pass std of L); with the lift off it was 0.035.
+- Fix: build a 3 px Gaussian-smoothed copy (`Convolution`, `smoothSigma`) and take both the weight and the added light from it. Prep-only A/B, stretched prep view, brightness / grain:
+
+  | Region | Lift off | Old lift | New lift |
+  |---|---|---|---|
+  | NGC 2023 | 0.249 / 0.0075 | 0.327 / 0.0128 | 0.331 / 0.0062 |
+  | Alnitak glow | 0.129 / 0.0052 | 0.143 / 0.0100 | 0.147 / 0.0050 |
+  | Trifid blue lobe | 0.203 / 0.0063 | 0.247 / 0.0142 | 0.260 / 0.0059 |
+
+  The new lift keeps the brightening at no grain cost.
+- PJSR on V8: `UndoFlag_NoSwapFile` is undefined in the watcher. Clone with plain `beginProcess()` + `image.assign()` (see image-mgmt.mjs).
+
 ## RC-Astro failures are no longer silent (2026-11-20)
 - An unlicensed BXT/NXT/SXT prints "*** Error: A license is required to use this software" and `executeOn()` returns FALSE without throwing; prep used to continue with the step skipped.
 - `agents/ops/rc-astro.mjs`: `checkRcAstro(ctx)` runs BXT/NXT/SXT on a 256 px synthetic star field at the start of `runDeterministicPrep` (both broadband and narrowband, ~2 s) and throws with each tool's console message; `rcExec(viewExpr, label)` is the checked execute used at every prep RC call site (throws "<tool> on <view> failed").
