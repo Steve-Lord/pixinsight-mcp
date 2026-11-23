@@ -548,6 +548,13 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Measured on the linear M42 star layer (halo = radius with azimuthal-mean L > 0.05; faint = star pixels L 0.15-0.5): 0.20x5 228 px / 17804; 0.25x4 96 px / 3387; 0.25x3 64 px / 1504; 0.30x3 44 px / 801. User chose 0.25x4 as the default for all classes; `resolveStarStretch()` in tools.mjs enforces it (profile can override).
 - Remaining: the halo colour is still cyan (optical, not stellar); desaturating low-luminance star-layer pixels is a possible follow-up.
 
+### Halo-aware star stretch + starless ring fill (2026-11-23, NGC2024 Alnitak, run 97032a17)
+- Check the raws first: the linear master clipped only Alnitak's core (flat top ~950 px, r ~17 px). The final showed L >= 0.8 out to r=38: the pipeline more than doubled it.
+- Two causes, measured layer by layer: (1) `stretch_stars` 0.25 x 4 lifted the real optical halo (linear 0.078 of white at r=30, 0.015 at r=60) to 0.83 / 0.57; the star layer alone was white to r=34. (2) SXT left a ring in the STARLESS layer (bright annulus r 45-60, cyan rim); the agent's masked lifts turned it into a flat grey disc (0.54) of r ~65.
+- Fix (`agents/ops/bright-star-halo.mjs`): weight from the linear star luminance blurred sigma 25 px relative to the brightest pixel (normal saturated star ~1%, Alnitak 18%, next star 3.3%), core ramp 0.025-0.10, spread sigma 40 x2. `stretch_stars` blends a 2-pass stretch through it (same white point, never brighter; `halo_aware:false` or profile `stars.halo_aware:false` to opt out). Prep fills the starless footprint (W ramp 0.15-0.40) from its surroundings by normalized convolution (sigma 50) while linear, skipping a sensor-clipped core bbox + 100 px (M42 Trapezium nebula); opt out `config.prep.brightStarFill:false`.
+- A weight confined to the core (no spread) left a bright ring at r 45-60 where the full stretch took over again.
+- Result with the same agent curves: r(L >= 0.8) 38 -> 5 px; stars > 250 px from Alnitak unchanged (max diff 0.0045); two faint stars inside the halo 6-11% dimmer.
+
 ## Frame-filling galaxy: flat disc / missing dust lanes (2026-11-20, M31 Seestar S50 Pro)
 - Agentic run 856cb982 delivered a flat M31: deepest dust-lane dip 0.014 vs 0.140 in the user's own `m31_final`
   (Workflow.pdf, made WITHOUT RC tools). Causes: (1) the prep Seti stretch (galaxy target 0.08 + core guard) put the

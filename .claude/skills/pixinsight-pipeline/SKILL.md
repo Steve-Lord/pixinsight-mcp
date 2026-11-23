@@ -280,6 +280,10 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   The weight and the added light come from a 3 px Gaussian-smoothed copy (`smoothSigma`), so grain is NOT doubled
   (2026-11-23: the per-pixel version doubled stretched grain in NGC 2023 / Alnitak's glow / the Trifid lobe; user: "grainy, overstretched").
   Opt out with `config.prep.reflectionLift = false`.
+- **Bright-star halos** (`agents/ops/bright-star-halo.mjs`, 2026-11-23 NGC2024 Alnitak): prep fills the SXT ring left in the
+  linear starless layer around a star with an extended halo (opt out `config.prep.brightStarFill = false`; a sensor-clipped
+  core bbox is excluded), and `stretch_stars` uses 2 MTF passes inside that star's footprint (`halo_aware: false` to opt out).
+  Before blaming the pipeline for a blown star, measure the clipped plateau on the linear master.
 - **stretch_stars clips each channel by its own median**: `Image.median()` on a colour image returned the lowest
   channel (~0), leaving red/green pedestals (M8 0.0036/0.0008/0) under faint stars -> orange speckle (49% of faint stars
   orange/yellow, 11% white).

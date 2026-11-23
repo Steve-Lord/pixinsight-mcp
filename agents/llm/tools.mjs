@@ -33,6 +33,7 @@ import { jpegToContentBlock, renderCropJpeg } from './vision.mjs';
 import { critiqueAesthetic } from './aesthetic-critic.mjs';
 import { parseGateFailure, generateRepairGuidance, findRepairPolicy } from './repair-policies.mjs';
 import { getChampions, recordChampions, scoreVariantDimensions, ledgerKey } from '../ledger.mjs';
+import { haloAwareStretchPjsr } from '../ops/bright-star-halo.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
   saturationLimits, STAR_COUNT_WARN, REF_COLOR_EMD, REF_COVERAGE_DELTA, REF_PALETTE_L1, REF_LAB_EMD, gateThreshold, contrastGateFor, starMinContrast,
@@ -1957,7 +1958,8 @@ export const TOOL_CATALOG = {
         properties: {
           view_id: { type: 'string', description: 'Star image view ID (must be linear)' },
           midtone: { type: 'number', description: 'MTF midtone (default and minimum 0.25 unless the class profile sets stars.stretch_midtone). Lower = brighter faint stars but bloated halos around bright stars.' },
-          iterations: { type: 'integer', description: 'Number of MTF iterations (default and maximum 4 unless the class profile sets stars.stretch_iterations). Each pass multiplies faint halo light by ~(1-m)/m.' }
+          iterations: { type: 'integer', description: 'Number of MTF iterations (default and maximum 4 unless the class profile sets stars.stretch_iterations). Each pass multiplies faint halo light by ~(1-m)/m.' },
+          halo_aware: { type: 'boolean', description: 'Default true: stars with an extended halo (e.g. Alnitak) get 2 passes inside their footprint so the halo is not lifted into a white disc; all other stars are unchanged. false = one curve for every star.' }
         },
         required: ['view_id']
       }
@@ -1965,6 +1967,7 @@ export const TOOL_CATALOG = {
     handler: async (ctx, _store, brief, input) => {
       const classification = brief?.target?.classification || '';
       const { midtone, iterations, caps: profileCaps } = resolveStarStretch(brief, input);
+      const haloAware = input.halo_aware !== false && brief?.processingProfile?.stars?.halo_aware !== false;
       for (const c of profileCaps) process.stderr.write(`[stretch_stars] PROFILE CAP (${classification}): ${c.param} ${c.requested} -> ${c.applied}\n`);
 
       // Seti star stretch method (proven in scripted pipeline):
@@ -2025,12 +2028,12 @@ export const TOOL_CATALOG = {
           P.executeOn(v);
         }
 
-        // Step 2: Seti MTF stretch — N iterations
-        // MTF(m, x) = (1-m)*x / ((1-2*m)*x + m)
+        // Step 2: Seti MTF stretch — N iterations, MTF(m, x) = (1-m)*x / ((1-2*m)*x + m).
+        // Halo-aware (agents/ops/bright-star-halo.mjs): inside the footprint of a star with an extended halo
+        // (Alnitak) the blend uses fewer passes, so its halo is not lifted into a white disc.
         var m = ${midtone};
-        var a = (1 - m).toFixed(6);
-        var b = (1 - 2*m).toFixed(6);
-        var mtfExpr = '(' + a + '*$T)/((' + b + ')*$T+' + m.toFixed(6) + ')';
+        ${haloAware ? haloAwareStretchPjsr(input.view_id, midtone, iterations) : `
+        var mtfExpr = '(' + (1 - m).toFixed(6) + '*$T)/((' + (1 - 2*m).toFixed(6) + ')*$T+' + m.toFixed(6) + ')';
         for (var i = 0; i < ${iterations}; i++) {
           var P2 = new PixelMath;
           P2.expression = mtfExpr;
@@ -2041,10 +2044,11 @@ export const TOOL_CATALOG = {
           P2.executeOn(v);
           processEvents();
         }
-
+        var __bsh = null;`}
+        v = ImageWindow.windowById('${input.view_id}').mainView;
         var finalMed = v.image.median();
         var finalMax = v.image.maximum();
-        JSON.stringify({ bgClip: med, bgClipPerChannel: meds, midtone: m, iterations: ${iterations}, finalMedian: finalMed, finalMax: finalMax });
+        JSON.stringify({ bgClip: med, bgClipPerChannel: meds, midtone: m, iterations: ${iterations}, finalMedian: finalMed, finalMax: finalMax, halo: __bsh });
 
         } // end else (linearity guard)
       `);
@@ -2058,7 +2062,8 @@ export const TOOL_CATALOG = {
       const capPrefix = profileCaps.length
         ? 'PROFILE CAP (' + classification + '): ' + profileCaps.map(c => `${c.param} requested ${c.requested} → applied ${c.applied}`).join('; ') + '\n'
         : '';
-      return { type: 'text', profileCaps: profileCaps.length ? profileCaps : undefined, text: capPrefix + `Stars stretched (Seti method): bgClip=${result.bgClip?.toFixed(6)}, midtone=${midtone}, ${iterations} iterations. Final: median=${result.finalMedian?.toFixed(4)}, max=${result.finalMax?.toFixed(4)}` };
+      return { type: 'text', profileCaps: profileCaps.length ? profileCaps : undefined, text: capPrefix + `Stars stretched (Seti method): bgClip=${result.bgClip?.toFixed(6)}, midtone=${midtone}, ${iterations} iterations. Final: median=${result.finalMedian?.toFixed(4)}, max=${result.finalMax?.toFixed(4)}` +
+        (result.halo?.applied ? `\nBright-star halo: footprint weight max ${result.halo.weightMax.toFixed(2)} (${(result.halo.weightMean * 100).toFixed(2)}% of frame) stretched with ${result.halo.haloIterations} passes; other stars unchanged.` : '') };
     }
   },
 
