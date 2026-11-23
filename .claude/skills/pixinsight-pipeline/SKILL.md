@@ -285,6 +285,8 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   sensor-clipped core bbox is excluded), and `stretch_stars` gives every extended-halo star's footprint a monotone log curve
   that compresses halo levels (`halo_aware: false` to opt out).
   Before blaming the pipeline for a blown star, measure the clipped plateau on the linear master.
+- **Denoise before the stars**: `run_nxt` refuses any view with stars blended in (NXT smears star cores; Veil 928ea181). The final
+  NXT goes on the starless composition right before `star_protected_blend`; later = restore the pre-star checkpoint, NXT, re-blend.
 - **stretch_stars clips each channel by its own median**: `Image.median()` on a colour image returned the lowest
   channel (~0), leaving red/green pedestals (M8 0.0036/0.0008/0) under faint stars -> orange speckle (49% of faint stars
   orange/yellow, 11% white).

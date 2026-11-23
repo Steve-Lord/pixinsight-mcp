@@ -1834,7 +1834,7 @@ export const TOOL_CATALOG = {
     category: 'denoise',
     definition: {
       name: 'run_nxt',
-      description: 'Run NoiseXTerminator. Use multiple light passes (0.15-0.25) rather than one heavy pass. denoise=0.15 is very gentle, 0.35 is moderate.',
+      description: 'Run NoiseXTerminator. Use multiple light passes (0.15-0.25) rather than one heavy pass. denoise=0.15 is very gentle, 0.35 is moderate. REFUSED on a view that already has stars blended in (it smears star cores): denoise the starless composition right before star_protected_blend.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5677,6 +5677,55 @@ export const TOOL_CATALOG = {
     }
   }
 };
+
+// ============================================================================
+// No denoise after the star blend (2026-11-23, Veil run 928ea181: run_nxt x3 on the starred composition turned the
+// brightest star's point core (star layer 0.89) into a soft grey blob (0.61); critic "stars look pasted on").
+// NXT on stars smears the cores; denoise the STARLESS composition right before star_protected_blend instead.
+// Views that hold blended stars are tracked on the brief and the flag follows clones, restores and saved variants.
+// ============================================================================
+export function starsBlendedIn(brief, viewId) { return !!(viewId && brief?._starsBlended?.[viewId]); }
+export function markStarsBlended(brief, viewId, on) {
+  if (!brief || !viewId) return;
+  if (!brief._starsBlended) brief._starsBlended = {};
+  if (on) brief._starsBlended[viewId] = true; else delete brief._starsBlended[viewId];
+}
+const _refused = (r) => /^REFUSED/.test(r?.text || '');
+function wrapHandler(name, after) {
+  const h = TOOL_CATALOG[name].handler;
+  TOOL_CATALOG[name].handler = async (ctx, store, brief, input, agentName) => {
+    const r = await h(ctx, store, brief, input, agentName);
+    if (!_refused(r)) after(brief, input || {}, r);
+    return r;
+  };
+}
+wrapHandler('star_protected_blend', (b, i) => markStarsBlended(b, i.target_id, true));
+wrapHandler('clone_image', (b, i) => markStarsBlended(b, i.clone_id, starsBlendedIn(b, i.source_id)));
+wrapHandler('restore_from_clone', (b, i) => markStarsBlended(b, i.target_id, starsBlendedIn(b, i.clone_id)));
+wrapHandler('close_image', (b, i) => markStarsBlended(b, i.view_id, false));
+{
+  const save = TOOL_CATALOG.save_variant.handler;
+  TOOL_CATALOG.save_variant.handler = (ctx, store, brief, input, agentName) =>
+    save(ctx, store, brief, starsBlendedIn(brief, input?.view_id) ? { ...input, params: { ...(input.params || {}), starsBlended: true } } : input, agentName);
+  const load = TOOL_CATALOG.load_variant.handler;
+  TOOL_CATALOG.load_variant.handler = async (ctx, store, brief, input, agentName) => {
+    let meta = null;
+    let wrapped = store;
+    if (store) { wrapped = Object.create(store); wrapped.loadVariant = async (...a) => (meta = await store.loadVariant(...a)); }
+    const r = await load(ctx, wrapped, brief, input, agentName);
+    if (meta) markStarsBlended(brief, meta.loadedViewId || meta.viewId, !!meta.params?.starsBlended);
+    return r;
+  };
+  const nxt = TOOL_CATALOG.run_nxt.handler;
+  TOOL_CATALOG.run_nxt.handler = (ctx, store, brief, input, agentName) => {
+    if (starsBlendedIn(brief, input?.view_id)) {
+      return { type: 'text', text: `REFUSED: "${input.view_id}" already has the stars blended in. NoiseXTerminator on stars smears their cores into soft blobs ` +
+        `(Veil 928ea181: brightest star core 0.89 -> 0.61). Denoise the STARLESS composition instead: restore_from_clone(target_id="${input.view_id}", clone_id=<your pre-star checkpoint>), ` +
+        `run_nxt on it, then star_protected_blend again.` };
+    }
+    return nxt(ctx, store, brief, input, agentName);
+  };
+}
 
 // ============================================================================
 // Tool set builder — agents get different subsets
