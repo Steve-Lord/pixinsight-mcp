@@ -5158,7 +5158,8 @@ export const TOOL_CATALOG = {
           `  Core white-clipped fraction: ${((result.coreWhiteFraction ?? 0)*100).toFixed(1)}% (HARD GATE: <${(whiteHard*100).toFixed(0)}%) | core saturation: ${typeof result.coreSat==='number' && result.coreSat>=0 ? result.coreSat.toFixed(3)+' (min 0.10)' : 'n/a (mono)'}\n` +
           `  Shell relContrast: ${result.shellRelContrast?.toFixed(3) ?? 'N/A'} | core/shell ratio: ${(result.ratio ?? 0).toFixed(2)} (diagnostic)\n` +
           `  Core mean lum: ${result.coreLum?.toFixed(3) ?? 'N/A'} | core fraction: ${((result.coreFraction ?? 0)*100).toFixed(2)}%\n` +
-          (result.relAdvisory ? `  ADVISORY: relContrast ${result.coreRelContrast?.toFixed(3)} < ${relHard} but the core is structured (struct ${((result.coreStructFrac ?? 0)*100).toFixed(0)}% >= ${((typeof cb.min_struct_frac === 'number' ? cb.min_struct_frac : 0.80)*100).toFixed(0)}%, halo ${((result.haloFrac ?? 0)*100).toFixed(1)}% <= ${((typeof cb.max_halo_frac === 'number' ? cb.max_halo_frac : 0.03)*100).toFixed(0)}%, not white-burnt) -> warning only\n` : '') +
+          (result.relAdvisory && !result.structuredCore && cb.rel_contrast_blocking === false ? `  ADVISORY: relContrast ${result.coreRelContrast?.toFixed(3)} < ${relHard} but ${cb.rel_advisory_reason || 'core_burn.rel_contrast_blocking=false'} -> warning only\n` : '') +
+          (result.relAdvisory && result.structuredCore ? `  ADVISORY: relContrast ${result.coreRelContrast?.toFixed(3)} < ${relHard} but the core is structured (struct ${((result.coreStructFrac ?? 0)*100).toFixed(0)}% >= ${((typeof cb.min_struct_frac === 'number' ? cb.min_struct_frac : 0.80)*100).toFixed(0)}%, halo ${((result.haloFrac ?? 0)*100).toFixed(1)}% <= ${((typeof cb.max_halo_frac === 'number' ? cb.max_halo_frac : 0.03)*100).toFixed(0)}%, not white-burnt) -> warning only\n` : '') +
           `  ${result.pass ? 'PASS' : 'FAIL — bright core is perceptually flat/white-burnt/desaturated'}`
       };
     }

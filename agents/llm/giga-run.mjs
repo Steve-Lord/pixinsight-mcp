@@ -414,6 +414,8 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
     }
   }
   if (prepResult.inventory) brief._inventory = prepResult.inventory;
+  // Prep's sensor-clipped-core flag edits brief.processingProfile.core_burn: persist it so --resume-agent keeps it.
+  if (brief.sensorClippedCore) { try { store.saveBrief(brief); } catch { /* */ } }
   const inventoryText = (() => {
     const v = prepResult.inventory; if (!v) return '';
     const z = v.zones;
@@ -475,9 +477,12 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
   const dustNote = brief.processingProfile?.ifn
     ? '\n### Dust gate\nFinish Gate 3e will reject greyed/crushed dust — Branch B must run inject_l_ifn + lift_dust and verify with measure_dust_coverage.\n'
     : '';
+  const clippedCoreNote = brief.sensorClippedCore
+    ? `\n### Sensor-clipped core (data limit)\nThe linear core is saturated in the subs (${brief.sensorClippedCore.largestBlobPx} px plateau at [${(brief.sensorClippedCore.bbox || []).join(',')}]). Its internal structure is NOT in the data, so the finish core relContrast check is ADVISORY for this run: do not spend turns chasing relC. The white-burn, desaturated-core and cooked-core gates still block: keep the core coloured and not blown.\n`
+    : '';
   const initialText = `## DETERMINISTIC PREP COMPLETE — it has been done for you.
 
-${prepRecipe}
+${prepRecipe}${clippedCoreNote}
 ### Working assets ready in PixInsight:
 ${viewsList}
 
