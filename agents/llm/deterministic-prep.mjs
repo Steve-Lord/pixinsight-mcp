@@ -29,6 +29,7 @@ import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
 import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
 import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflectionLiftReport } from '../ops/reflection-blue.mjs';
 import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
+import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 /**
@@ -575,6 +576,19 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log(`[PREP] Disk space check skipped: ${e.message}`);
   }
 
+  // Sensor-clipped linear core (M42 Trapezium, 2026-11-23): scan the INPUT master(s) before any processing (BXT /
+  // SPCC / NXT break the plateau up). When found, the finish relC check becomes advisory via
+  // brief.processingProfile.core_burn (agents/ops/clipped-core.mjs). Opt out with config.prep.clippedCoreCheck = false.
+  let clippedCore = null;
+  if (config.prep?.clippedCoreCheck !== false && brief) {
+    try {
+      const m = await measureClippedCoreMasters(ctx, F);
+      const v = clippedCoreVerdict(m);
+      log(clippedCoreReport(m?.file || targetName, v));
+      clippedCore = { ...v, file: m?.file, flagged: applyClippedCoreToBrief(brief, v) };
+    } catch (e) { log(`  Clipped-core scan: skipped (${e.message})`); }
+  }
+
   // ========================================================================
   // PHASE 1 CACHE — only the deterministic open/align/combine is cached.
   // Gradient correction (agentic, via opts.onAfterCombine) + SPCC/stretch/etc
@@ -669,6 +683,10 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     applied: [],   // WI-23 provenance: {step, view, params}
   };
   const noteApplied = (step, view, params) => result.applied.push({ step, view, params });
+  if (clippedCore) {
+    result.clippedCore = clippedCore;
+    if (clippedCore.flagged) noteApplied('Sensor-clipped core flag', clippedCore.file, { blobPx: clippedCore.largestBlobPx, bbox: clippedCore.bbox, relC: 'advisory' });
+  }
 
   // ===== PHASE 1 (cacheable): open / align / combine RGB =====
   if (!phase1FromCache) {

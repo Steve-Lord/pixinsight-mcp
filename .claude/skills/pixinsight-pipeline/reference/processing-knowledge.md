@@ -500,6 +500,13 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - A `recovered` run status (no passing finish) means the exported image is unverified: check the prep core-guard log lines first when a core looks blown.
 
 
+## Sensor-clipped core: relC advisory (2026-11-23, M42 Canon 10D)
+- The M42 rerun (c7aa4fea) never called finish: every core-guard stretch gives relC 0.018-0.044 against the 0.22 hard gate, so the agent spent its retry and stopped. Not a regression: prep from run-1-era code gives the same 0.044, and switching off the reflection lift changes nothing. The unclipped shoulder of the core is flat too (HDR compression), not just the clipped plateau. Run 1's 0.286 came from agent behaviour that later runs don't reproduce; the memory curve gives 0.04 on today's prep.
+- `agents/ops/clipped-core.mjs`: at the start of broadband prep, scan the INPUT master(s) (files.RGB, else R/G/B). Use pixels >= 0.92 x the per-channel top-300 level (robust to hot pixels above the plateau) and take the largest 4-connected blob. If it is >= 1000 px, `applyClippedCoreToBrief` sets `core_burn.rel_contrast_blocking=false` plus `rel_advisory_reason` on a COPY of the brief's profile, and records `brief.sensorClippedCore`. giga-run re-saves brief.json and adds a "Sensor-clipped core" note to the agent's opening message.
+- Scan the master, not the processed view: column-pattern removal, BXT, SPCC and NXT break the plateau up (M42 view just before SXT: 51 px; master: 3008 px).
+- Calibration (largest blob in the linear master): M42 3008; Pleiades 171, NGC2024 169, M17 118, M31 72, Crescent 56, M8/M20 47 (saturated stars only).
+- White-burn, desaturated, struct and halo core gates stay blocking. The JS and Rust gates print the reason instead of "structured core". Opt out with `config.prep.clippedCoreCheck: false`. `--base-run` warm starts skip prep, so they don't get the flag.
+
 ## RC-Astro failures are no longer silent (2026-11-20)
 - An unlicensed BXT/NXT/SXT prints "*** Error: A license is required to use this software" and `executeOn()` returns FALSE without throwing; prep used to continue with the step skipped.
 - `agents/ops/rc-astro.mjs`: `checkRcAstro(ctx)` runs BXT/NXT/SXT on a 256 px synthetic star field at the start of `runDeterministicPrep` (both broadband and narrowband, ~2 s) and throws with each tool's console message; `rcExec(viewExpr, label)` is the checked execute used at every prep RC call site (throws "<tool> on <view> failed").

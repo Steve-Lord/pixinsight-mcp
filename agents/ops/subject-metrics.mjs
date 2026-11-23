@@ -492,8 +492,11 @@ export async function measureCoreContrastPjsr(ctx, viewId, classification, coreB
   } else if (desatBurnt) {
     msgs.push(`*** FAILS CORE GATE (DESATURATED) *** Core saturation collapsed to ${coreSat.toFixed(3)} (min ${SAT_LOW}) — a colored object's bright core should keep hue, not go grey/white. Restore core color (often a sign of SCNR/clamp over-processing or missing color calibration).`);
   }
-  if (relAdvisory) {
+  if (relAdvisory && structuredCore) {
     msgs.push(`relC advisory: structured core (struct ${(coreStructFrac*100).toFixed(0)}%, halo ${(haloFrac*100).toFixed(1)}%) — relContrast=${cr.toFixed(3)} is below ${HARD} but the core has real structure, so this is a warning, not a failure.`);
+  } else if (relAdvisory) {
+    // rel_contrast_blocking=false: class profile, or prep's sensor-clipped-core flag (agents/ops/clipped-core.mjs).
+    msgs.push(`relC advisory: ${cb.rel_advisory_reason || 'core_burn.rel_contrast_blocking=false'} — relContrast=${cr.toFixed(3)} is below ${HARD}; warning only (white/desaturated core gates still block).`);
   } else if (cr < HARD) {
     msgs.push(`*** FAILS CORE-CONTRAST GATE *** Bright core is FLAT/perceptually burnt: relContrast=${cr.toFixed(3)} (hard gate ${HARD}, goal ${GOAL}). Core mean lum=${(d.coreLum||0).toFixed(3)} but structure is washed out vs brightness. Recover local contrast (HDRMT/LHE into the center; compress the bright pedestal).`);
   } else if (cr < GOAL) {
