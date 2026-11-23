@@ -499,6 +499,9 @@ export async function shellDetailEnhance(ctx, viewId, opts = {}) {
   const medAmount = opts.mediumAmount ?? 1.0;
   const lgSigma = opts.largeSigma ?? 55;
   const lgAmount = opts.largeAmount ?? 0.5;
+  // 2026-11-23: band-pass, not high-pass. The detail layer is (fine-smoothed - blur), so pixel-scale noise is NOT
+  // amplified. NGC7000_2 c665eea5 faint dust: the old ($T - blur) layer doubled grain at 1.5/0.8 (0.0172 -> 0.0364).
+  const fineSigma = opts.fineSigma ?? 1.5;
   const knee = opts.protectKnee ?? 0.80;
   const softness = opts.protectSoftness ?? 4.0;
   const maskId = opts.maskId || null;
@@ -617,10 +620,25 @@ ${native ? '' : `
       var oldB1 = ImageWindow.windowById(blurId1);
       if (!oldB1.isNull) oldB1.forceClose();
 
-      // Clone view for blur
+      // Fine-smoothed copy (band-pass lower edge): detail = fine - blur, so pixel noise is not boosted
+      var fineId1 = '__shell_fine1';
+      var oldF1 = ImageWindow.windowById(fineId1);
+      if (!oldF1.isNull) oldF1.forceClose();
+      var fineW1 = new ImageWindow(W, H, isColor ? 3 : 1, 32, true, isColor, fineId1);
+      fineW1.mainView.beginProcess();
+      fineW1.mainView.image.assign(w.mainView.image);
+      fineW1.mainView.endProcess();
+      var convF1 = new Convolution;
+      convF1.mode = Convolution.prototype.Parametric;
+      convF1.sigma = ${fineSigma};
+      convF1.shape = 2;
+      convF1.aspectRatio = 1;
+      convF1.rotationAngle = 0;
+      convF1.executeOn(fineW1.mainView);
+
       var blurW1 = new ImageWindow(W, H, isColor ? 3 : 1, 32, true, isColor, blurId1);
       blurW1.mainView.beginProcess();
-      blurW1.mainView.image.assign(img);
+      blurW1.mainView.image.assign(fineW1.mainView.image);
       blurW1.mainView.endProcess();
       blurW1.show();
 
@@ -638,13 +656,13 @@ ${native ? '' : `
       var PM1 = new PixelMath;
       var protExpr = 'exp(-${softness} * max(0, (0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]) - ${knee}) / ${oneMinusKnee})';
       ${imageIsColor ? `
-      var expr1 = '$T + ${medAmount} * ($T - ' + blurId1 + ') * ' + protExpr;
+      var expr1 = '$T + ${medAmount} * (' + fineId1 + ' - ' + blurId1 + ') * ' + protExpr;
       PM1.expression = expr1;
       PM1.expression1 = expr1;
       PM1.expression2 = expr1;
       PM1.useSingleExpression = false;` : `
       var protMono = 'exp(-${softness} * max(0, $T - ${knee}) / ${oneMinusKnee})';
-      PM1.expression = '$T + ${medAmount} * ($T - ' + blurId1 + ') * ' + protMono;
+      PM1.expression = '$T + ${medAmount} * (' + fineId1 + ' - ' + blurId1 + ') * ' + protMono;
       PM1.useSingleExpression = true;`}
       PM1.use64BitWorkingImage = true;
       PM1.truncate = true;
@@ -654,6 +672,7 @@ ${native ? '' : `
       PM1.executeOn(w.mainView);
 
       blurW1.forceClose();
+      fineW1.forceClose();
     }
 
     // Scale 2: large (regional tonal gradients)
@@ -662,9 +681,25 @@ ${native ? '' : `
       var oldB2 = ImageWindow.windowById(blurId2);
       if (!oldB2.isNull) oldB2.forceClose();
 
+      // Fine-smoothed copy (band-pass lower edge): detail = fine - blur, so pixel noise is not boosted
+      var fineId2 = '__shell_fine2';
+      var oldF2 = ImageWindow.windowById(fineId2);
+      if (!oldF2.isNull) oldF2.forceClose();
+      var fineW2 = new ImageWindow(W, H, isColor ? 3 : 1, 32, true, isColor, fineId2);
+      fineW2.mainView.beginProcess();
+      fineW2.mainView.image.assign(w.mainView.image);
+      fineW2.mainView.endProcess();
+      var convF2 = new Convolution;
+      convF2.mode = Convolution.prototype.Parametric;
+      convF2.sigma = ${fineSigma};
+      convF2.shape = 2;
+      convF2.aspectRatio = 1;
+      convF2.rotationAngle = 0;
+      convF2.executeOn(fineW2.mainView);
+
       var blurW2 = new ImageWindow(W, H, isColor ? 3 : 1, 32, true, isColor, blurId2);
       blurW2.mainView.beginProcess();
-      blurW2.mainView.image.assign(img);
+      blurW2.mainView.image.assign(fineW2.mainView.image);
       blurW2.mainView.endProcess();
       blurW2.show();
 
@@ -679,13 +714,13 @@ ${native ? '' : `
       var PM2 = new PixelMath;
       var protExpr2 = 'exp(-${softness} * max(0, (0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]) - ${knee}) / ${oneMinusKnee})';
       ${imageIsColor ? `
-      var expr2 = '$T + ${lgAmount} * ($T - ' + blurId2 + ') * ' + protExpr2;
+      var expr2 = '$T + ${lgAmount} * (' + fineId2 + ' - ' + blurId2 + ') * ' + protExpr2;
       PM2.expression = expr2;
       PM2.expression1 = expr2;
       PM2.expression2 = expr2;
       PM2.useSingleExpression = false;` : `
       var protMono2 = 'exp(-${softness} * max(0, $T - ${knee}) / ${oneMinusKnee})';
-      PM2.expression = '$T + ${lgAmount} * ($T - ' + blurId2 + ') * ' + protMono2;
+      PM2.expression = '$T + ${lgAmount} * (' + fineId2 + ' - ' + blurId2 + ') * ' + protMono2;
       PM2.useSingleExpression = true;`}
       PM2.use64BitWorkingImage = true;
       PM2.truncate = true;
@@ -695,6 +730,7 @@ ${native ? '' : `
       PM2.executeOn(w.mainView);
 
       blurW2.forceClose();
+      fineW2.forceClose();
     }
 
     // Remove mask
@@ -802,7 +838,7 @@ ${native ? '' : `
       before: { gradientEnergy: bG, shellLocalStdDev: bS }, after: { gradientEnergy: aG, shellLocalStdDev: aS },
       improvement: bG > 0 ? (aG - bG) / bG * 100 : 0, stddevImprovement: bS > 0 ? (aS - bS) / bS * 100 : 0,
       maxAfter: na.maxLum, protectionEngaged: na.count > 0 ? na.protEngaged / na.count * 100 : 0,
-      params: { mediumSigma: medSigma, mediumAmount: medAmount, largeSigma: lgSigma, largeAmount: lgAmount, protectKnee: knee, protectSoftness: softness, hasMask },
+      params: { mediumSigma: medSigma, mediumAmount: medAmount, largeSigma: lgSigma, largeAmount: lgAmount, fineSigma, protectKnee: knee, protectSoftness: softness, hasMask },
     };
   }
 
@@ -813,7 +849,7 @@ ${native ? '' : `
     stddevImprovement: data.stddevImprovement,
     maxAfter: data.maxAfter,
     protectionEngaged: data.protectionEngaged?.toFixed(1) + '%',
-    params: data.params,
+    params: { ...(data.params || {}), fineSigma },
     details: `Shell detail: gradient ${data.improvement > 0 ? '+' : ''}${data.improvement?.toFixed(1)}%, ` +
       `stddev ${data.stddevImprovement > 0 ? '+' : ''}${data.stddevImprovement?.toFixed(1)}%, ` +
       `max=${data.maxAfter?.toFixed(4)}, protection engaged on ${data.protectionEngaged?.toFixed(1)}% of pixels`
