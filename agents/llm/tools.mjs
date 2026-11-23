@@ -1959,7 +1959,7 @@ export const TOOL_CATALOG = {
           view_id: { type: 'string', description: 'Star image view ID (must be linear)' },
           midtone: { type: 'number', description: 'MTF midtone (default and minimum 0.25 unless the class profile sets stars.stretch_midtone). Lower = brighter faint stars but bloated halos around bright stars.' },
           iterations: { type: 'integer', description: 'Number of MTF iterations (default and maximum 4 unless the class profile sets stars.stretch_iterations). Each pass multiplies faint halo light by ~(1-m)/m.' },
-          halo_aware: { type: 'boolean', description: 'Default true: stars with an extended halo (e.g. Alnitak) get 2 passes inside their footprint so the halo is not lifted into a white disc; all other stars are unchanged. false = one curve for every star.' }
+          halo_aware: { type: 'boolean', description: 'Default true: inside the footprint of a star with an extended halo (Alnitak, Alcyone) a log curve with the same faint-end slope replaces the MTF passes, so the halo is not lifted into a white disc; all other stars are unchanged. false = one curve for every star.' }
         },
         required: ['view_id']
       }
@@ -2063,7 +2063,7 @@ export const TOOL_CATALOG = {
         ? 'PROFILE CAP (' + classification + '): ' + profileCaps.map(c => `${c.param} requested ${c.requested} → applied ${c.applied}`).join('; ') + '\n'
         : '';
       return { type: 'text', profileCaps: profileCaps.length ? profileCaps : undefined, text: capPrefix + `Stars stretched (Seti method): bgClip=${result.bgClip?.toFixed(6)}, midtone=${midtone}, ${iterations} iterations. Final: median=${result.finalMedian?.toFixed(4)}, max=${result.finalMax?.toFixed(4)}` +
-        (result.halo?.applied ? `\nBright-star halo: footprint weight max ${result.halo.weightMax.toFixed(2)} (${(result.halo.weightMean * 100).toFixed(2)}% of frame) stretched with ${result.halo.haloIterations} passes; other stars unchanged.` : '') };
+        (result.halo?.applied ? `\nBright-star halo: footprint weight max ${result.halo.weightMax.toFixed(2)} (${(result.halo.weightMean * 100).toFixed(2)}% of frame) got a slope-matched log curve (a=${result.halo.logA}) that compresses halo levels; other stars unchanged.` : '') };
     }
   },
 

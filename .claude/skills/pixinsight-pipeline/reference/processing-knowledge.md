@@ -555,6 +555,11 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - A weight confined to the core (no spread) left a bright ring at r 45-60 where the full stretch took over again.
 - Result with the same agent curves: r(L >= 0.8) 38 -> 5 px; stars > 250 px from Alnitak unchanged (max diff 0.0045); two faint stars inside the halo 6-11% dimmer.
 
+### Refinement after the Pleiades (2026-11-23, M45 run 7ffae97f, critic: "flat, smooth halo discs ... artificial ring-fill")
+- M45 has six medium-halo stars (blur score 0.05-0.11; Alcyone 0.113). The blur-spread weight diluted them to W 0.2-0.6, so their halos kept most of the 4-pass stretch -> bright glow discs from the STAR layer. Now: circular grey dilation (60 px, on a 4x-downsampled grid in script; MorphologicalTransformation ignores `structureSize` without a way table, grows 1 px per pass, max 10 passes) + sigma 20 soften.
+- A 2-pass MTF inside a wider footprint left a dark moat at r 60-90 on Alnitak with the faint 4-pass tail brighter outside: any curve switch rings where the faint tail still differs. Inside the footprint the star layer now gets ln(1+a x)/ln(1+a), a = 0.2 x the value whose slope at 0 equals ((1-m)/m)^n (~100 for 0.25 x 4): monotone, faint end close to the full stretch, halo levels compressed.
+- SXT leaves a ring only around the very biggest stars (Alnitak 0.18, Alcyone 0.113 clear ring; 0.076 faint smudge; Merope 0.058 clean nebula). The fill has its own core ramp 0.08-0.11 + 50 px dilation and keeps the starless high-pass below 4 px (flat fill looked plastic). Merope's nebula is no longer touched.
+
 ## Frame-filling galaxy: flat disc / missing dust lanes (2026-11-20, M31 Seestar S50 Pro)
 - Agentic run 856cb982 delivered a flat M31: deepest dust-lane dip 0.014 vs 0.140 in the user's own `m31_final`
   (Workflow.pdf, made WITHOUT RC tools). Causes: (1) the prep Seti stretch (galaxy target 0.08 + core guard) put the
