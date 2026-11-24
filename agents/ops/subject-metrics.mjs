@@ -279,10 +279,23 @@ export { pickDetail as summarizeDetail };
  * L when present), builds {rgb, l, max} (max = element-wise max of rgb and l), and writes prep-metrics.json
  * into runDir. Best effort: never throws.
  */
-export async function measureDetailBaseline(ctx, views, { runDir, log = console.log } = {}) {
+export async function measureDetailBaseline(ctx, views, { runDir, log = console.log, inventory = null } = {}) {
   const out = { rgb: null, l: null, max: null };
-  try { if (views?.rgb) out.rgb = pickDetail(await measureSubjectDetail(ctx, views.rgb)); } catch (e) { log(`  [baseline] rgb detail failed: ${e.message}`); }
-  try { if (views?.l) out.l = pickDetail(await measureSubjectDetail(ctx, views.l)); } catch (e) { log(`  [baseline] L detail failed: ${e.message}`); }
+  const raw = {};
+  const measure = async (key, opts) => {
+    try { if (views?.[key]) raw[key] = await measureSubjectDetail(ctx, views[key], opts); } catch (e) { log(`  [baseline] ${key === 'l' ? 'L' : key} detail failed: ${e.message}`); }
+  };
+  await measure('rgb', {}); await measure('l', {});
+  // ROI fallback (2026-11-24, Crescent): no subject block cleared the whole-image 8-sigma threshold, so the plain
+  // baseline is 0 and the detail-vs-prep comparison is off. Re-measure every view inside the inventory box and
+  // record it; the finish comparison (measureComparableDetail) then measures inside the same box.
+  const roi = inventoryROI(inventory);
+  if (roi && ['rgb', 'l'].some(k => views?.[k] && detailNeedsROI(raw[k]))) {
+    out.roi = roi;
+    await measure('rgb', { roi }); await measure('l', { roi });
+    log(`  [baseline] no usable subject blocks in the whole frame -> measured inside the inventory box x${roi.x} y${roi.y} ${roi.w}x${roi.h}`);
+  }
+  out.rgb = pickDetail(raw.rgb); out.l = pickDetail(raw.l);
   // Scale-band baseline (fine-detail retention advisory): L when present (that is what the detail rides on), else RGB.
   try { const sv = views?.l || views?.rgb; if (sv) { const sb = await measureScaleBands(ctx, sv); if (!sb.error) out.scale = sb; } } catch (e) { log(`  [baseline] scale bands failed: ${e.message}`); }
   const cands = [out.rgb, out.l].filter(Boolean);
@@ -294,10 +307,34 @@ export async function measureDetailBaseline(ctx, views, { runDir, log = console.
     };
   }
   if (runDir) {
-    try { fs.mkdirSync(runDir, { recursive: true }); fs.writeFileSync(path.join(runDir, 'prep-metrics.json'), JSON.stringify({ baselineDetail: out }, null, 2)); } catch { /* */ }
+    // merge: prep now writes the signal inventory into the same file first
+    try { fs.mkdirSync(runDir, { recursive: true }); const pm = path.join(runDir, 'prep-metrics.json'); let j = {}; try { j = JSON.parse(fs.readFileSync(pm, 'utf8')); } catch { /* */ }
+      j.baselineDetail = out; fs.writeFileSync(pm, JSON.stringify(j, null, 2)); } catch { /* */ }
   }
   log(`  [baseline] detail: rgb weber=${out.rgb?.weber?.toExponential?.(3)} credible=${out.rgb?.credible?.toExponential?.(3)}${out.l ? ` | L weber=${out.l.weber?.toExponential?.(3)}` : ''}`);
   return out;
+}
+
+/** Box centre +- rDet from a signal inventory, clamped to the frame; null when the inventory is unusable. */
+export function inventoryROI(inv) {
+  const c = inv?.centre, r = inv?.rDet, W = inv?.frameW, H = inv?.frameH;
+  if (!Array.isArray(c) || !(r > 0) || !(W > 0) || !(H > 0)) return null;
+  const x0 = Math.max(0, Math.round(c[0] - r)), y0 = Math.max(0, Math.round(c[1] - r));
+  const x1 = Math.min(W, Math.round(c[0] + r)), y1 = Math.min(H, Math.round(c[1] + r));
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+/** True when a measureSubjectDetail result has no usable subject blocks (a 0 baseline). */
+export function detailNeedsROI(d) { return !d || !((d.raw?.blocksUsed ?? d.blocksUsed ?? 0) > 0) || !(d.detailWeber > 0); }
+
+/**
+ * Detail summary comparable with the prep baseline: inside the baseline's ROI when prep had to fall back to one,
+ * else the caller's plain measurement (`plain`, measured here when not given). Returns pickDetail() shape.
+ */
+export async function measureComparableDetail(ctx, viewId, brief, plain = null) {
+  const roi = brief?._baselineDetail?.roi;
+  if (roi) return pickDetail(await measureSubjectDetail(ctx, viewId, { roi }));
+  return pickDetail(plain || await measureSubjectDetail(ctx, viewId));
 }
 
 /** Read prep-metrics.json baselineDetail from a run dir (null when absent). */

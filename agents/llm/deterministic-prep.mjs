@@ -1478,13 +1478,6 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     }
   }
 
-  // Detail baseline for the finish detail-gain advisory (best effort, never fatal).
-  try {
-    log('\n[PREP] Measuring detail baseline (credible/weber) on final prep views...');
-    result.baselineDetail = await measureDetailBaseline(ctx, { rgb: result.views.rgb, l: result.views.l }, { runDir: opts.runDir, log });
-    if (brief) { brief._baselineDetail = result.baselineDetail; brief._hasL = !!result.views.l; }
-  } catch (e) { log(`  [PREP] baseline detail failed: ${e.message}`); }
-
   // Signal inventory (2026-11-07): what the deepest starless channel actually holds — detection radius, zone
   // geometry for the finish gates, prep core/disc index, hard-stretched preview for the agents. Never fatal.
   try {
@@ -1513,6 +1506,14 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       }
     } else log(`  [inventory] skipped: ${inv?.error}`);
   } catch (e) { log(`  [PREP] signal inventory failed: ${e.message}`); }
+
+  // Detail baseline for the finish detail-gain advisory (best effort, never fatal). After the inventory
+  // (2026-11-24): when no subject block clears the whole-frame threshold it measures inside the inventory box.
+  try {
+    log('\n[PREP] Measuring detail baseline (credible/weber) on final prep views...');
+    result.baselineDetail = await measureDetailBaseline(ctx, { rgb: result.views.rgb, l: result.views.l }, { runDir: opts.runDir, log, inventory: result.inventory });
+    if (brief) { brief._baselineDetail = result.baselineDetail; brief._hasL = !!result.views.l; }
+  } catch (e) { log(`  [PREP] baseline detail failed: ${e.message}`); }
 
   // WI-26 C: deterministic highlight-texture baseline on the SXT-starless stretched RGB / L / Ha
   // (one locateSubjectROI; stores brief._roi + brief._baselineTexture, writes baseline-texture.json).

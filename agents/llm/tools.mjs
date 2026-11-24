@@ -12,7 +12,7 @@ import {
   setiStretch,
   createLumMask, applyMask, removeMask, closeMask, shapeMask, measureMask, maskStatsText,
   checkStarQuality, measureStarField, checkRinging, checkSharpness, assessBurn, scanBurntRegions, checkSaturation, checkTonalPresence, checkStarLayerIntegrity, checkBrightChroma, checkHighlightTexture, measureShellTexture, measurePsfField,
-  measureSubjectDetail, evaluateDetailGain, summarizeDetail, locateSubjectROI, measureCoreContrast, measureBackgroundNoise, measureChromaNoise, measureDustCoverage, compareToReference, measureBackgroundFloor, measureScaleBands, measureDiscMottle, measureOuterArms, measureInventoryZones, measureZoneStructure, measureEnvelopeSectors, compareEnvelopeSectors, measureSectorProfiles, measureCoreSpectrum, edgeSteepening, measureArmGapDepth, measureHaKnotColour, measureNucleus, measureCoreAmp, measurePalettePurity, measureOuterZone,
+  measureSubjectDetail, measureComparableDetail, evaluateDetailGain, summarizeDetail, locateSubjectROI, measureCoreContrast, measureBackgroundNoise, measureChromaNoise, measureDustCoverage, compareToReference, measureBackgroundFloor, measureScaleBands, measureDiscMottle, measureOuterArms, measureInventoryZones, measureZoneStructure, measureEnvelopeSectors, compareEnvelopeSectors, measureSectorProfiles, measureCoreSpectrum, edgeSteepening, measureArmGapDepth, measureHaKnotColour, measureNucleus, measureCoreAmp, measurePalettePurity, measureOuterZone,
   multiScaleEnhance, shellDetailEnhance,
   extractPseudoOIII, continuumSubtractHa, dynamicNarrowbandBlend, createSyntheticLuminance, createZoneMasks, createAdaptiveZoneMasks, continuousClamp,
 } from '../ops/index.mjs';
@@ -213,14 +213,14 @@ function statsLine(stats, label = 'Stats') {
 }
 
 /** One-line prep-baseline comparison for measure_subject_detail output ('' when no baseline). */
-function detailBaselineLine(brief, result) {
+function detailBaselineLine(brief, result, comparable = null) {
   const b = brief?._baselineDetail;
   if (!b) return '';
   const hasL = !!brief?._hasL;
-  const ev = evaluateDetailGain(summarizeDetail(result), b, hasL, brief?.processingProfile);
+  const ev = evaluateDetailGain(comparable || summarizeDetail(result), b, hasL, brief?.processingProfile);
   const base = hasL ? (b.max || b.rgb) : b.rgb;
   if (ev.gain == null) return '';
-  return `  Detail gain vs prep baseline (${hasL ? 'max(RGB,L)' : 'RGB'}, weber ${base.weber?.toExponential?.(3)}): x${ev.gain.toFixed(2)}${ev.maxGain != null ? ` (profile detail.max_gain ${ev.maxGain}, ADVISORY${ev.exceeded ? ' - EXCEEDED' : ''})` : ''}\n`;
+  return `  Detail gain vs prep baseline (${hasL ? 'max(RGB,L)' : 'RGB'}${b.roi ? `, inside the prep ROI x${b.roi.x} y${b.roi.y} ${b.roi.w}x${b.roi.h}` : ''}, weber ${base.weber?.toExponential?.(3)}): x${ev.gain.toFixed(2)}${ev.maxGain != null ? ` (profile detail.max_gain ${ev.maxGain}, ADVISORY${ev.exceeded ? ' - EXCEEDED' : ''})` : ''}\n`;
 }
 
 /** Compact numeric summary of a finish-gate metrics object (for JSON persistence). */
@@ -815,7 +815,7 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
     // Detail gain / noise dominance: ADVISORY only (profile detail.max_gain is PROVISIONAL).
     try {
       const sc = brief?._lastStarlessComposite;
-      const measured = (sc && sc.detail) ? sc.detail : summarizeDetail(detailResult);
+      const measured = (sc && sc.detail) ? sc.detail : await measureComparableDetail(ctx, viewId, brief, detailResult);
       const ev = evaluateDetailGain(measured, brief?._baselineDetail, !!brief?._hasL, profile);
       if (ev.message) warnings.push(`[ADVISORY detail] ${ev.message}${sc && sc.detail ? ' (measured on the pre-star-blend starless composite)' : ' (star-rejected sampling on the final)'}.`);
     } catch (e) { /* advisory only */ }
@@ -2738,8 +2738,8 @@ export const TOOL_CATALOG = {
       // Record the pre-blend STARLESS composition's detail for the finish detail-gain advisory
       // (the blend modifies targetId in place, so measure now). Best effort.
       try {
-        const sd = await measureSubjectDetail(ctx, targetId);
-        if (brief) brief._lastStarlessComposite = { starlessId: targetId, outputId: targetId, detail: summarizeDetail(sd) };
+        // inside the baseline ROI when prep fell back to one (2026-11-24), so the gain compares like with like
+        if (brief) brief._lastStarlessComposite = { starlessId: targetId, outputId: targetId, detail: await measureComparableDetail(ctx, targetId, brief) };
       } catch { /* advisory only */ }
 
       // WI-26 C: measure the STARLESS input's shell texture now (the blend modifies targetId in place)
@@ -5133,7 +5133,7 @@ export const TOOL_CATALOG = {
           `  Brightness: ${result.subjectBrightness?.toFixed(4) || 'N/A'} (HARD GATE: 0.25, goal: >0.35)\n` +
           `  Detail score (raw): ${result.detailScore?.toFixed(6) || 'N/A'} (HARD GATE: 0.001, goal: >0.005)\n` +
           `  detailCredible: ${result.detailCredible?.toFixed(6) ?? 'N/A'} | detailWeber: ${result.detailWeber?.toExponential(3) ?? 'N/A'} | noiseDominated: ${result.noiseDominated ? 'YES (raw/credible > 2.5)' : 'no'}\n` +
-          detailBaselineLine(brief, result) +
+          detailBaselineLine(brief, result, brief?._baselineDetail?.roi ? await measureComparableDetail(ctx, input.view_id, brief, result) : null) +
           `  Contrast ratio: ${result.contrastRatio?.toFixed(1) || 'N/A'}× (HARD GATE: 3×, goal: >5×)\n` +
           `  Subject regions: ${result.subjectCount || 0} / Background median: ${result.backgroundMedian?.toFixed(4) || 'N/A'}`
       };
