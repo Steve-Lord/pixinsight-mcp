@@ -33,6 +33,7 @@ export function buildGradientAgentPrompt(brief) {
   const isGalaxy = cls.startsWith('galaxy');
   const isNebula = cls.includes('nebula');
   const fc = brief?.target?.fieldCharacteristics || {};
+  const maxDeg = brief?.gradient?.maxPolyDegree || 2;   // config.gradient.maxPolyDegree (per-target override)
   const hasFaint = !!fc.hasIFN || !!fc.hasDust || isGalaxy || /reflection|dark_nebula|mixed_field/.test(cls) || !!brief?.processingProfile?.ifn;
 
   return `You are the GRADIENT Agent of an autonomous astrophotography processing system.
@@ -95,7 +96,10 @@ A green cast is a COLOR gradient too — \`run_per_channel_abe\` removes it spat
 
 ${hasFaint ? `## FAINT SIGNAL PROTECTION (faint IFN / dust / extended halos)
 This target sits in faint IFN / dust / extended halos. Protecting it OUTRANKS perfect flatness.
-- NEVER use poly_degree > 2 on the combined RGB. Cap run_per_channel_abe escalation at poly_degree 2.
+- NEVER use poly_degree > ${maxDeg} on the combined RGB. Cap run_per_channel_abe escalation at poly_degree ${maxDeg}.${maxDeg > 2 ? `
+- The config raises this target's cap to ${maxDeg} (a smooth light-pollution dome that degree 2 cannot fit). Go above 2 only
+  while the score is still > 0.015 after degree 2, and keep it only if subject_detail held and the preview still shows the
+  Milky Way / faint structure; otherwise restore_from_clone to the degree-2 result.` : ''}
 - Before keeping ANY per-channel pass, run measure_subject_detail AND a preview; restore_from_clone if detail dropped.
 - A MILD residual gradient (score ~0.010) with intact IFN beats a perfectly flat but signal-stripped background.
 - If GC alone gets you under 0.012, consider stopping there.` : ''}

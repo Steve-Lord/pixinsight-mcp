@@ -31,3 +31,17 @@ test('gradientHash is salted by prompt version', () => {
   assert.equal(GRADIENT_PROMPT_VERSION, 5);
   assert.match(gradientHash({ a: 1 }, { median: 1 }), /^[0-9a-f]{40}$/);
 });
+
+test('config.gradient.maxPolyDegree raises the faint-field cap for one target and re-keys the cache', async () => {
+  const { gradientOverride } = await import('../agents/classifier.mjs');
+  assert.deepEqual(gradientOverride({ gradient: { maxPolyDegree: 3 } }), { maxPolyDegree: 3 });
+  for (const bad of [undefined, {}, { gradient: { maxPolyDegree: 7 } }, { gradient: { maxPolyDegree: 2.5 } }]) assert.equal(gradientOverride(bad), null);
+  const base = mk('mixed_field');
+  assert.match(buildGradientAgentPrompt(base), /NEVER use poly_degree > 2 /);
+  assert.doesNotMatch(buildGradientAgentPrompt(base), /raises this target's cap/);
+  const wide = buildGradientAgentPrompt({ ...base, gradient: { maxPolyDegree: 3 } });
+  assert.match(wide, /NEVER use poly_degree > 3 /);
+  assert.match(wide, /raises this target's cap to 3/);
+  assert.equal(gradientHash({ a: 1 }, { median: 1 }), gradientHash({ a: 1 }, { median: 1 }, null), 'unset keeps existing cache keys');
+  assert.notEqual(gradientHash({ a: 1 }, { median: 1 }), gradientHash({ a: 1 }, { median: 1 }, { maxPolyDegree: 3 }));
+});

@@ -217,6 +217,13 @@ function applyProfileOverrides(profile, ov) {
   return p;
 }
 
+
+/** Sanitized config.gradient ({ maxPolyDegree: integer 1-4 }) or null. */
+export function gradientOverride(config) {
+  const d = Number(config?.gradient?.maxPolyDegree);
+  return Number.isInteger(d) && d >= 1 && d <= 4 ? { maxPolyDegree: d } : null;
+}
+
 export function generateBrief(config, opts = {}) {
   const targetName = config.files?.targetName || config.name || 'Unknown';
   const classification = opts.classification || classifyFromName(targetName);
@@ -278,6 +285,9 @@ export function generateBrief(config, opts = {}) {
     briefId: `brief_${crypto.randomUUID().slice(0, 8)}`,
     createdAt: new Date().toISOString(),
     // B2b: optional user-supplied reference image for compare_to_reference / Gate 12.
+    // Per-target gradient-agent override (2026-11-24): { maxPolyDegree: 1-4 } lifts the faint-field degree-2 cap,
+    // e.g. a 17 mm widefield whose light dome a degree-2 surface cannot fit. Keyed into the gradient cache hash.
+    ...(gradientOverride(config) ? { gradient: gradientOverride(config) } : {}),
     reference_path: (config.files?.referencePath || opts.referencePath || '').trim() || pickRegistryReference(targetName, classification) || undefined,
     target: {
       name: targetName,
