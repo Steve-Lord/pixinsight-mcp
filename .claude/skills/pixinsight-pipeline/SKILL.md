@@ -290,6 +290,10 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   broadband -> no palette-finish tools; starless -> no star tools). The prompt and repair guidance read the same list
   (`withheldTools`) and never name a withheld tool; `test/tool-scope.test.mjs` checks every config. Add a rule there when a
   new tool only applies to some data; a NEW lesson should prefer a tool refusal / gate message over prompt prose.
+- **Tool description budget** (2026-11-23): definitions are re-sent every turn. A description says what the tool does,
+  when to use it and its limits; run history, provenance ("validated on M31", "calibrated on NGC 7023 iter03") and
+  parameter lists the schema already carries go in `reference/processing-knowledge.md`. `test/tool-definition-size.test.mjs`
+  caps one description at 650 chars and the full giga set at 75k chars (82.8k -> 74.4k after the trim; descriptions 35.4k -> 27.0k).
 - **Denoise before the stars**: `run_nxt` refuses any view with stars blended in (NXT smears star cores; Veil 928ea181). The final
   NXT goes on the starless composition right before `star_protected_blend`; later = restore the pre-star checkpoint, NXT, re-blend.
 - **stretch_stars clips each channel by its own median**: `Image.median()` on a colour image returned the lowest

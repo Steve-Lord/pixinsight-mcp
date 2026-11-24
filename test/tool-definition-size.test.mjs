@@ -1,0 +1,28 @@
+// Tool definitions are re-sent on every agent turn (~2/3 of the fixed per-turn context before 2026-11-23).
+// Ratchet, like the prompt-size one in prompt-render.test.mjs: a description says what the tool does, when to use it
+// and its limits. Run history, provenance and parameter lists the schema already carries belong in
+// reference/processing-knowledge.md. Lower the ceilings when definitions shrink; raise them only deliberately.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-size-'));
+process.env.PIXINSIGHT_MCP_NATIVE = '0';
+const { buildToolSet } = await import('../agents/llm/tools.mjs');
+
+const MAX_DESCRIPTION = 650;          // chars, any single tool
+const MAX_GIGA_DEFINITIONS = 75000;   // chars, JSON of the full (unscoped) giga tool set; 82806 before the trim
+
+test('no tool description exceeds the per-tool cap', () => {
+  const long = buildToolSet('giga_orchestrator').definitions
+    .filter(d => d.description.length > MAX_DESCRIPTION)
+    .map(d => `${d.name}: ${d.description.length}`);
+  assert.deepEqual(long, [], `trim these descriptions to <= ${MAX_DESCRIPTION} chars`);
+});
+
+test('giga tool definitions stay under the size ceiling', () => {
+  const size = JSON.stringify(buildToolSet('giga_orchestrator').definitions).length;
+  assert.ok(size <= MAX_GIGA_DEFINITIONS, `giga tool definitions are ${size} chars (ceiling ${MAX_GIGA_DEFINITIONS})`);
+});

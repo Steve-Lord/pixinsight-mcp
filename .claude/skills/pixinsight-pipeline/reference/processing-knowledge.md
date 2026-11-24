@@ -734,3 +734,11 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   the galaxy nucleus band for every class. Fixed: the band is printed only for classes with `core_preservation`
   nucleus limits (`nucleusSatPart`), and a raising L curve gets an advisory to lift colour subjects with RGB curves
   (`lightnessCurveNote`).
+
+### Provenance moved out of tool descriptions (2026-11-23)
+- Dust gate (`measure_dust_coverage`): calibrated on NGC 7023 iter03 (good) vs the giga output (bad).
+- `masked_galaxy_finish`: validated on M31 (lane depth x7, colour matched to the user reference).
+- `lift_faint_halo`: user-approved on PACMAN ("really perfect"). `compress_outer_haze`: user-approved on the NGC6992 Veil ("haze75"; the lifted fog was "way too much").
+- `measure_psf_field`: a full-resolution scan aborted PixInsight on a 60 MP channel, hence stride 2 above 30 MP and never automatic in prep.
+- `check_tonal_presence`: the star blend adds ~0.35-0.8x separation (measured on M17).
+- `dynamic_narrowband_blend`: weights green by f=(OIII*Ha)^(1-OIII*Ha).
