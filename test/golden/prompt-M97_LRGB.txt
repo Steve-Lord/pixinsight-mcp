@@ -80,7 +80,7 @@ The tool server runs a state machine. A call outside the current state's toolset
 
 - **assess** (start, max 15 turns): measurement, previews, `save_variant`, clone/rename/close. Moves to generate_candidates on your first `clone_image` (or after 15 turns).
 - **generate_candidates** (max 100 turns): the creative toolset — detail (`multi_scale_enhance`, `shell_detail_enhance`, `run_hdrmt`), colour (`run_curves`, `adjust_levels`, `restrain_red_hue`, `run_scnr`), faint structure (`inject_l_ifn`, `lift_dust`), luminance (`lrgb_combine`, `inject_luminance`), masks (`create_luminance_mask`, `create_zone_masks`), stars (`stretch_stars`). Moves to compose on `begin_composition` (needs at least 2 saved variants) or on your first `lrgb_combine` / `star_protected_blend`.
-- **compose** (max 50 turns): compositions, star blend and `finish`, with `lift_dust`, `inject_l_ifn`, `run_nxt`, `run_scnr`, `run_hdrmt`, `inject_luminance` and `create_zone_masks` still available.
+- **compose** (max 50 turns): compositions, star blend and `finish`, with `lift_dust`, `inject_l_ifn`, `run_nxt`, `run_scnr`, `run_hdrmt`, `inject_luminance`, `create_zone_masks` still available.
 - **repair**: may engage on ANY gate FAIL. A repair policy lists allowed and forbidden tools and the fix order; follow it. You return to the state you came from.
 - **finalize**: entered ONLY by a `finish` whose gates all pass, or forced when 15 or fewer turns remain, or when compose runs out of budget. Superset of compose.
 
@@ -289,21 +289,9 @@ Required candidates: color_target, color_bold
 Tools: run_curves (S channel), chroma_smooth, create_luminance_mask, apply_mask, remove_mask, close_mask, save_variant
 
 
-**NARROWBAND-STYLE COLOR PROCESSING (preferred for emission objects):**
-This target emits in Ha (red, 656nm) and OIII (teal, 496+501nm). Even without dedicated OIII filter data,
-the B channel captures significant OIII signal. Use the narrowband tools for richer dual-zone color:
-
-1. **Extract pseudo-OIII**: `extract_pseudo_oiii` from RGB (B - factor*R). Start with continuum_factor=0.25, adjust if result is too dim or has continuum residuals.
-2. **Clean Ha** (optional): `continuum_subtract_ha` removes broadband continuum from Ha, isolating pure emission. Reduces star artifacts. continuum_factor=0.28 is a good start. Also build SYNTH_L now (`create_synthetic_luminance`, Ha/pseudo-OIII 50/50 or 60/40) — composition may use it as the L source.
-3. **Dynamic narrowband blend**: `dynamic_narrowband_blend` injects Ha and pseudo-OIII simultaneously with the community formula. This naturally separates Ha-dominant regions (red/pink) from OIII-dominant regions (teal/blue-green) with smooth transitions.
-   - ha_strength=0.30-0.40 (red emission)
-   - oiii_strength=0.30-0.50 (teal/blue emission — push HARD for PNe)
-   - max_output=0.85-0.90 (prevents burning)
-4. **Selective OIII saturation boost**: After the blend, boost teal/cyan specifically. The OIII zones should be VIVID teal, not pale blue.
-
-This approach replaces separate ha_inject_red + ha_inject_luminance calls with a single unified blend.
-The dynamic formula gives you natural zone separation that manual injection cannot match.
-The blend is automatically masked to protect the background from blue contamination. If background still shows color cast after blend, run run_background_neutralization.
+**TWO-STAGE saturation:**
+1. **Global S-curve**: S channel [[0,0],[0.50,midpoint],[1,1]] with midpoint from 0.65 → 0.75 → 0.85
+2. **MASKED subject boost**: Create luminance mask (clipLow=0.10, blur=5), apply mask, then push S-curve on the subject only: midpoint 0.80-0.85.
 
 **HUE-SELECTIVE saturation (critical):**
 - Blue/teal: push HARD — OIII emission is the signature color for PNe

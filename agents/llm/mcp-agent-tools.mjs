@@ -21,6 +21,7 @@ import { buildToolSet, isLDerived } from './tools.mjs';
 import { getStats, measureUniformity } from '../ops/index.mjs';
 import { createStateMachine, createCounterBudget, checkBudgetExhausted, checkBranchCompleteness } from './state-machine.mjs';
 import { checkRepairToolAccess, createRepairTracker } from './repair-policies.mjs';
+import { withheldTools } from './tool-scope.mjs';
 import { FATAL_TEXT, writeCrashFile, isCrashed, countTraceLines, saveAgentState, restoreAgentState } from './agent-state.mjs';
 
 // Parse arguments
@@ -36,6 +37,7 @@ export const AGENT_MODEL = process.argv[6] || 'inherit';
 let _briefForTools = null;
 try { if (briefPath && fs.existsSync(briefPath)) _briefForTools = JSON.parse(fs.readFileSync(briefPath, 'utf-8')); } catch {}
 const { definitions, handlers } = buildToolSet(agentName, [], { brief: _briefForTools });
+const _withheldTools = withheldTools(agentName, _briefForTools);   // repair guidance never names a tool this agent lacks
 
 // Create bridge context
 // WI-07b: crash sentinel at the producer. The bridge calls onCrash when the PI process is gone; CRASH.json is
@@ -338,7 +340,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
     // === REPAIR ENGINE (WI-06): exit on verify PASS / accepted finish, engage on trigger failures ===
     const category = brief?.target?.classification || 'unknown';
-    const rep = repairTracker.onResult({ name, args: args || {}, resultText, seq, viewId: viewId || args?.view_id || null, category });
+    const rep = repairTracker.onResult({ name, args: args || {}, resultText, seq, viewId: viewId || args?.view_id || null, category, withheld: _withheldTools });
     if (rep.failedGates?.length) {
       traceEntry.failedGates = rep.failedGates.map(g => ({
         gate: g.gate, tool: g.tool, failedMetrics: g.failedMetrics || [], reason: (g.reason || '').slice(0, 200),

@@ -34,6 +34,8 @@ import { critiqueAesthetic } from './aesthetic-critic.mjs';
 import { parseGateFailure, generateRepairGuidance, findRepairPolicy } from './repair-policies.mjs';
 import { getChampions, recordChampions, scoreVariantDimensions, ledgerKey } from '../ledger.mjs';
 import { haloAwareStretchPjsr } from '../ops/bright-star-halo.mjs';
+import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
+export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
   saturationLimits, STAR_COUNT_WARN, REF_COLOR_EMD, REF_COVERAGE_DELTA, REF_PALETTE_L1, REF_LAB_EMD, gateThreshold, contrastGateFor, starMinContrast,
@@ -366,7 +368,7 @@ function upstreamHint(msg, gateKey, brief, viewId) {
     .replace(/ and\/or compress the (core|bright) pedestal( with continuous_clamp)?/gi, '')
     .replace(/; compress the bright pedestal\)?\.?/gi, '.')
     .replace(/Apply continuous_clamp \(min_clamp=0\.75, max_clamp=0\.90\) to recover detail in bright areas\./, 'Fix it upstream of the last composition (' + lc.tool + ').');
-  return stripped + '\n' + generateRepairGuidance(policy, lc);
+  return stripped + '\n' + generateRepairGuidance(policy, lc, withheldTools('giga_orchestrator', brief));
 }
 
 function verifyToolsForGates(failedGates) {
@@ -5877,11 +5879,6 @@ function withStepMetrics(name, handler) {
 }
 
 
-// False-colour palette tools (2026-11-10): an LRGB run used sho_hue_saturation (magenta -0.6, blue +0.2) to twist M74's
-// hues — free-form hue editing through the back door. Hidden when the data has no SII/OIII; the Ha-specific ones are
-// hidden as well when there is no Ha. General tools of the same family (chroma_smooth, zone masks, haze/halo) stay.
-const PALETTE_ONLY_TOOLS = ['sho_combine', 'sho_hue_shift', 'sho_hue_saturation', 'reload_narrowband_channel', 'measure_palette_balance', 'neutralize_palette_background', 'suggest_narrowband_balance', 'create_synthetic_luminance'];
-const HA_ONLY_TOOLS = ['continuum_subtract_ha', 'dynamic_narrowband_blend', 'extract_pseudo_oiii'];
 /**
  * run_scnr is refused on broadband supernova remnants and planetary nebulae: their teal/green is real OIII signal,
  * not a cast (Veil run b775abd4: SCNR 0.3 dulled the OIII filaments the previous run kept). Narrowband palettes keep
@@ -5927,14 +5924,6 @@ export function scnrRefusal(brief) {
     `run_gradient_correction or a curve through an inverted subject mask instead.`;
 }
 
-export function dataToolExcludes(brief) {
-  const c = brief?.dataDescription?.channels;
-  if (!c) return new Set();
-  const out = new Set();
-  if (!c.S && !c.O) PALETTE_ONLY_TOOLS.forEach(t => out.add(t));
-  if (!c.S && !c.O && !c.Ha) HA_ONLY_TOOLS.forEach(t => out.add(t));
-  return out;
-}
 
 /** Tools withheld from the giga agent while the frame-filling galaxy recipe is on (see MASKED_MODE_WITHHELD). */
 export function maskedModeExcludes(agentName, brief) {
@@ -5943,6 +5932,7 @@ export function maskedModeExcludes(agentName, brief) {
 
 export function buildToolSet(agentName, extraCategories = [], { brief = null } = {}) {
   const dataExcl = dataToolExcludes(brief);
+  const scopeExcl = scopedToolExcludes(agentName, brief).excludes;   // per-target scoping (agents/llm/tool-scope.mjs)
   const maskedExcl = maskedModeExcludes(agentName, brief);
   const maskedNxt = maskedExcl.size > 0;
   const starGuards = agentName === 'giga_orchestrator' && starGuardsEnabled(brief);
@@ -5960,6 +5950,7 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
     if (tool.hidden && !(tool.visibleTo || []).includes(agentName)) continue;
     if (AGENT_TOOL_EXCLUDES[agentName]?.has(name)) continue;
     if (dataExcl.has(name)) continue;
+    if (scopeExcl.has(name)) continue;
     if (maskedExcl.has(name)) continue;
     if (categories.has(tool.category)) {
       definitions.push(tool.definition);
