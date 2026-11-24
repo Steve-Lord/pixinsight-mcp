@@ -1483,17 +1483,54 @@ export async function measureScaleBandsPjsr(ctx, viewId, { rDisc = null } = {}) 
  * master are comparable. Python prototype on the user's references (M101 x2, M83): mid 0.07-0.10,
  * outer 0.12-0.21; M74 v2 (user: "mottled") mid 0.15, outer 0.25.
  */
+// Subject component on the block grid: the largest 4-connected component of blocks > sky + 0.02, UNLESS it is an
+// edge glow — it touches the frame edge and its brightest block lies within EDGE_MARGIN of the edge (Crescent
+// 2026-11-24: a broad Ha glow down the right edge beat the compact nebula, inventory centre (3036,228)). Then the
+// interior components (not touching the edge), grouped across gaps of <= GROUP_GAP blocks, give the subject: the
+// group with the most bright blocks wins if it has >= MIN_SUBJECT_BLOCKS (the callers' floor); else the glow is kept.
+// A frame-filling or edge-cut galaxy (M31) touches the edge but peaks at its interior nucleus, so it is kept.
+// Mirrored in native/pixmetrics (zones.rs galaxy_block_mask; texture.rs calls it).
+const MIN_SUBJECT_BLOCKS = 20, GROUP_GAP = 2;
+export function edgeMarginBlocks(w, h) { return Math.max(2, Math.floor(0.05 * Math.min(w, h))); }
 export function galaxyBlockMask(grid, w, h) {
   const n = w * h; const sorted = Array.from(grid).sort((a, b) => a - b); const sky = sorted[Math.floor(n / 2)];
   const core = new Uint8Array(n); for (let i = 0; i < n; i++) core[i] = grid[i] - sky > 0.02 ? 1 : 0;
-  const lab = new Int32Array(n); let next = 0, best = 0, bestN = 0; const st = [];
-  for (let s = 0; s < n; s++) { if (!core[s] || lab[s]) continue; next++; let cnt = 0; lab[s] = next; st.push(s);
-    while (st.length) { const p = st.pop(), x = p % w, y = (p - x) / w; cnt++;
+  const lab = new Int32Array(n); let next = 0; const st = [], comps = [0]; // comps[k] = { n, edge, peak }
+  for (let s = 0; s < n; s++) { if (!core[s] || lab[s]) continue; next++; const c = { n: 0, edge: false, peak: s }; lab[s] = next; st.push(s);
+    while (st.length) { const p = st.pop(), x = p % w, y = (p - x) / w; c.n++;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) c.edge = true;
+      if (grid[p] > grid[c.peak]) c.peak = p;
       for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1])
         if (q >= 0 && core[q] && !lab[q]) { lab[q] = next; st.push(q); } }
-    if (cnt > bestN) { bestN = cnt; best = next; } }
-  let bits = ''; for (let i = 0; i < n; i++) bits += lab[i] === best ? '1' : '0';
-  return { bits, blocks: bestN, sky };
+    comps.push(c); }
+  let best = 0; for (let k = 1; k <= next; k++) if (comps[k].n > (comps[best]?.n || 0)) best = k; // first-found wins ties
+  let pick = i => best && lab[i] === best, blocks = best ? comps[best].n : 0;
+  if (best) {
+    const c = comps[best], m = edgeMarginBlocks(w, h), px = c.peak % w, py = (c.peak - px) / w;
+    if (c.edge && (px < m || py < m || px >= w - m || py >= h - m)) {
+      // Alternative: interior components grouped across gaps of <= GROUP_GAP blocks (a thin shell such as the
+      // Crescent breaks into 12 + 12 + 8 blocks at 24 px), the group with the most bright blocks, if >= the floor.
+      const inner = i => core[i] && !comps[lab[i]].edge, grp = groupBlocks(inner, w, h, GROUP_GAP);
+      const cnt = new Map(); for (let i = 0; i < n; i++) if (inner(i)) cnt.set(grp[i], (cnt.get(grp[i]) || 0) + 1);
+      let gBest = 0, gN = 0; for (const [gid, k] of cnt) if (k > gN || (k === gN && gid < gBest)) { gBest = gid; gN = k; }
+      if (gN >= MIN_SUBJECT_BLOCKS) { pick = i => inner(i) && grp[i] === gBest; blocks = gN; }
+    }
+  }
+  let bits = ''; for (let i = 0; i < n; i++) bits += pick(i) ? '1' : '0';
+  return { bits, blocks, sky };
+}
+
+/** Group label per block: 4-connected components of the selected blocks dilated by `gap` blocks (Chebyshev); 0 = none. */
+function groupBlocks(sel, w, h, gap) {
+  const n = w * h, dil = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (sel(i)) { const x = i % w, y = (i - x) / w;
+    for (let dy = -gap; dy <= gap; dy++) for (let dx = -gap; dx <= gap; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h) dil[yy * w + xx] = 1; } }
+  const g = new Int32Array(n); let k = 0; const st = [];
+  for (let s = 0; s < n; s++) { if (!dil[s] || g[s]) continue; k++; g[s] = k; st.push(s);
+    while (st.length) { const p = st.pop(), x = p % w, y = (p - x) / w;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1])
+        if (q >= 0 && dil[q] && !g[q]) { g[q] = k; st.push(q); } } }
+  return g;
 }
 
 export async function measureDiscMottlePjsr(ctx, viewId, { radius = null } = {}) {

@@ -159,17 +159,72 @@ fn label(mask: &[bool], w: usize, h: usize) -> (Vec<i32>, i32) {
     (lab, next)
 }
 
-/// galaxyBlockMask(grid, w, h): largest 4-connected component of blocks 0.02 above the median block.
-fn galaxy_block_mask(g: &[f64], w: usize, h: usize) -> (Vec<bool>, usize, Option<f64>) {
+/// galaxyBlockMask(grid, w, h): largest 4-connected component of blocks 0.02 above the median block, unless it is an
+/// edge glow (touches the frame edge AND its brightest block is within edge_margin of the edge); then the interior
+/// components grouped across gaps of <= 2 blocks give the subject (largest group by bright blocks, if >= 20), else
+/// the glow is kept. Frame-filling galaxies peak at an interior nucleus and are kept. Mirrors agents/ops/subject-metrics.mjs galaxyBlockMask (Crescent 2026-11-24).
+pub(crate) fn galaxy_block_mask(g: &[f64], w: usize, h: usize) -> (Vec<bool>, usize, Option<f64>) {
     let n = w * h;
     if n == 0 || g.len() < n { return (vec![false; n], 0, None); }
     let mut s = g[..n].to_vec(); sortd(&mut s); let sky = s[n / 2];
     let core: Vec<bool> = g[..n].iter().map(|&v| v - sky > 0.02).collect();
     let (lab, count) = label(&core, w, h);
-    let mut sizes = vec![0usize; count as usize + 1]; for &l in &lab { sizes[l as usize] += 1; }
-    let (mut best, mut best_n) = (0i32, 0usize);
-    for k in 1..=count { if sizes[k as usize] > best_n { best_n = sizes[k as usize]; best = k; } }
-    (lab.iter().map(|&l| best != 0 && l == best).collect(), best_n, Some(sky))
+    let k = count as usize + 1;
+    let (mut sizes, mut edge, mut peak) = (vec![0usize; k], vec![false; k], vec![usize::MAX; k]);
+    for (p, &l) in lab.iter().enumerate() {
+        if l == 0 { continue; } let l = l as usize; sizes[l] += 1;
+        let (x, y) = (p % w, p / w);
+        if x == 0 || y == 0 || x == w - 1 || y == h - 1 { edge[l] = true; }
+        if peak[l] == usize::MAX || g[p] > g[peak[l]] { peak[l] = p; }
+    }
+    let (mut best, mut best_n) = (0usize, 0usize);
+    for c in 1..k { if sizes[c] > best_n { best_n = sizes[c]; best = c; } }
+    let mut bits: Vec<bool> = lab.iter().map(|&l| best != 0 && l as usize == best).collect();
+    if best != 0 && edge[best] {
+        let m = edge_margin_blocks(w, h); let (px, py) = (peak[best] % w, peak[best] / w);
+        if px < m || py < m || px >= w - m || py >= h - m {
+            // interior components grouped across gaps of <= GROUP_GAP blocks (thin shells fragment at 24 px)
+            const GROUP_GAP: usize = 2;
+            let inner: Vec<bool> = lab.iter().map(|&l| l != 0 && !edge[l as usize]).collect();
+            let mut dil = vec![false; n];
+            for i in 0..n { if !inner[i] { continue; } let (x, y) = (i % w, i / w);
+                for yy in y.saturating_sub(GROUP_GAP)..=(y + GROUP_GAP).min(h - 1) { for xx in x.saturating_sub(GROUP_GAP)..=(x + GROUP_GAP).min(w - 1) { dil[yy * w + xx] = true; } } }
+            let (grp, gcount) = label(&dil, w, h);
+            let mut cnt = vec![0usize; gcount as usize + 1]; for i in 0..n { if inner[i] { cnt[grp[i] as usize] += 1; } }
+            let (mut g_best, mut g_n) = (0usize, 0usize);
+            for gid in 1..cnt.len() { if cnt[gid] > g_n { g_n = cnt[gid]; g_best = gid; } }
+            if g_n >= 20 { bits = (0..n).map(|i| inner[i] && grp[i] as usize == g_best).collect(); best_n = g_n; }
+        }
+    }
+    (bits, best_n, Some(sky))
+}
+
+/// Edge band (blocks) in which a component's peak marks it as an edge glow: max(2, floor(0.05 * min(w, h))).
+fn edge_margin_blocks(w: usize, h: usize) -> usize { ((0.05 * w.min(h) as f64).floor() as usize).max(2) }
+
+#[cfg(test)]
+mod block_mask_tests {
+    use super::galaxy_block_mask;
+    const W: usize = 40; const H: usize = 30;
+    fn fill(g: &mut [f64], x0: usize, y0: usize, x1: usize, y1: usize, v: f64) { for y in y0..=y1 { for x in x0..=x1 { g[y * W + x] = v; } } }
+    fn glow(g: &mut [f64]) { for y in 0..H { for x in 35..W { g[y * W + x] = 0.13 + 0.02 * (x - 35) as f64; } } g[2 * W + 39] = 0.25; }
+    #[test] fn interior_subject_beats_edge_glow() {
+        let mut g = vec![0.1; W * H]; fill(&mut g, 15, 12, 20, 17, 0.3); glow(&mut g);
+        let (bits, n, _) = galaxy_block_mask(&g, W, H); assert!(bits[14 * W + 17]); assert!(!bits[2 * W + 39]); assert_eq!(n, 36);
+    }
+    #[test] fn fragmented_shell_grouped_over_glow() {
+        let mut g = vec![0.1; W * H]; fill(&mut g, 15, 10, 17, 13, 0.27); fill(&mut g, 13, 15, 15, 18, 0.26); fill(&mut g, 10, 16, 11, 19, 0.2); glow(&mut g);
+        let (bits, n, _) = galaxy_block_mask(&g, W, H);
+        assert!(bits[11 * W + 16] && bits[16 * W + 14] && bits[17 * W + 10]); assert!(!bits[2 * W + 39]); assert_eq!(n, 32);
+    }
+    #[test] fn frame_filling_galaxy_kept() {
+        let mut g = vec![0.1; W * H]; fill(&mut g, 0, 9, W - 1, 20, 0.18); fill(&mut g, 18, 13, 21, 16, 0.6); fill(&mut g, 30, 2, 34, 6, 0.3);
+        let (bits, n, _) = galaxy_block_mask(&g, W, H); assert!(bits[14 * W + 19]); assert_eq!(n, 480);
+    }
+    #[test] fn glow_kept_without_big_interior_component() {
+        let mut g = vec![0.1; W * H]; glow(&mut g); fill(&mut g, 15, 12, 17, 14, 0.3);
+        let (bits, n, _) = galaxy_block_mask(&g, W, H); assert!(bits[10 * W + 39]); assert_eq!(n, 150);
+    }
 }
 
 /// brightest block inside the component -> pixel centre (bx*B + B/2, by*B + B/2)

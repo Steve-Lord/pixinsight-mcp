@@ -144,23 +144,10 @@ pub fn scale_bands(ctx: &Ctx, p: &Value) -> Result<Value, String> {
 
 // ---------------------------------------------------------------------------------------------- disc_mottle
 
-/// galaxyBlockMask: largest 4-connected component of blocks > sky + 0.02 (first-found wins ties).
+/// galaxyBlockMask: the shared subject-component rule in zones.rs (edge-glow aware, 2026-11-24).
 fn galaxy_block_mask(grid: &[f64], w: usize, h: usize) -> (Vec<bool>, usize, f64) {
-    let n = w * h; let mut s = grid.to_vec(); sort64(&mut s); let sky = s[n / 2];
-    let core: Vec<bool> = grid.iter().map(|v| v - sky > 0.02).collect();
-    let mut lab = vec![0u32; n]; let (mut next, mut best, mut best_n) = (0u32, 0u32, 0usize); let mut st = Vec::new();
-    for s0 in 0..n {
-        if !core[s0] || lab[s0] != 0 { continue; }
-        next += 1; let mut cnt = 0; lab[s0] = next; st.push(s0);
-        while let Some(p) = st.pop() {
-            let (x, y) = (p % w, p / w); cnt += 1;
-            let mut nb = [usize::MAX; 4];
-            if x > 0 { nb[0] = p - 1; } if x + 1 < w { nb[1] = p + 1; } if y > 0 { nb[2] = p - w; } if y + 1 < h { nb[3] = p + w; }
-            for q in nb { if q != usize::MAX && core[q] && lab[q] == 0 { lab[q] = next; st.push(q); } }
-        }
-        if cnt > best_n { best_n = cnt; best = next; }
-    }
-    (lab.iter().map(|&l| best != 0 && l == best).collect(), best_n, sky)
+    let (bits, n, sky) = super::zones::galaxy_block_mask(grid, w, h);
+    (bits, n, sky.unwrap_or(0.0))
 }
 
 /// JS (+x.toFixed(d)) — parse the formatted string back.
