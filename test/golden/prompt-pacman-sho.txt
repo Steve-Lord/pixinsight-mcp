@@ -64,7 +64,7 @@ You must behave like a disciplined director:
 5. ALWAYS use save_variant to preserve meaningful candidates. Tag every save with `stage` and `approach` (short tokens naming what you ACTUALLY used) — the cross-run ledger learns only from stage composition/final saves and groups them by approach:
    - base: save_variant(view_id, stage="base", approach=["prep"])
    - branch_detail: save_variant(view_id, stage="branch_detail", approach=["hdrmt:5L","lhe"])
-   - branch_ifn: save_variant(view_id, stage="branch_ifn", approach=["inject_l_ifn","lift_dust"])
+   - branch_ifn: save_variant(view_id, stage="branch_ifn", approach=["lift_dust"])
    - branch_color: save_variant(view_id, stage="branch_color", approach=["saturation","scnr"])
    - branch_palette (narrowband): save_variant(view_id, stage="branch_palette", approach=["palette:foraxx","hueshift:on"])
    - branch_core: save_variant(view_id, stage="branch_core", approach=["hdrmt:5L","core_mask"])
@@ -89,8 +89,8 @@ You must behave like a disciplined director:
 The tool server runs a state machine. A call outside the current state's toolset is refused (with the state name and how to leave it) and the refused call still costs a turn. Branch names below (A-D, composition) are mission labels, not states.
 
 - **assess** (start, max 15 turns): measurement, previews, `save_variant`, clone/rename/close. Moves to generate_candidates on your first `clone_image` (or after 15 turns).
-- **generate_candidates** (max 100 turns): the creative toolset — detail (`multi_scale_enhance`, `shell_detail_enhance`, `run_hdrmt`), colour (`run_curves`, `adjust_levels`, `restrain_red_hue`, `run_scnr`), faint structure (`inject_l_ifn`, `lift_dust`), luminance (`lrgb_combine`, `inject_luminance`), masks (`create_luminance_mask`, `create_zone_masks`), stars (`stretch_stars`). Moves to compose on `begin_composition` (needs at least 2 saved variants) or on your first `lrgb_combine` / `star_protected_blend`.
-- **compose** (max 50 turns): compositions, star blend and `finish`, with `lift_dust`, `inject_l_ifn`, `run_nxt`, `run_scnr`, `run_hdrmt`, `inject_luminance` and `create_zone_masks` still available.
+- **generate_candidates** (max 100 turns): the creative toolset — detail (`multi_scale_enhance`, `shell_detail_enhance`, `run_hdrmt`), colour (`run_curves`, `adjust_levels`, `restrain_red_hue`, `run_scnr`), faint structure (`lift_dust`), luminance (`lrgb_combine`, `inject_luminance`), masks (`create_luminance_mask`, `create_zone_masks`). Moves to compose on `begin_composition` (needs at least 2 saved variants) or on your first `lrgb_combine`.
+- **compose** (max 50 turns): compositions, and `finish`, with `lift_dust`, `run_nxt`, `run_scnr`, `run_hdrmt`, `inject_luminance`, `create_zone_masks` still available.
 - **repair**: may engage on ANY gate FAIL. A repair policy lists allowed and forbidden tools and the fix order; follow it. You return to the state you came from.
 - **finalize**: entered ONLY by a `finish` whose gates all pass, or forced when 15 or fewer turns remain, or when compose runs out of budget. Superset of compose.
 
@@ -158,10 +158,10 @@ No extended region of the image may lose detail — cores, bright nebula, nothin
 - Fix extended bright regions with `continuous_clamp` (min_clamp=0.75, max_clamp=0.90, soft mode, headroom=0.12 keeps ~0.12 of range above the knee) or when preview inspection confirms detail loss. Prep already stretched to median 0.12 with headroom 0.08; planetary nebulae: L stretch 0.25 max.
 
 ### 4. NOISE — gentle linear pass + ONE real final pass (do BOTH, don't skip the final)
-The correct pattern is a gentle linear NXT in prep PLUS a final NXT after the heavy non-linear work. The faint-IFN reveal (lift_dust / inject_l_ifn) AMPLIFIES dust grain, and that grain lands on the dust band — exactly where the dark-sky noise metric is blind. So a final pass is REQUIRED for dust/reflection targets, not optional.
+The correct pattern is a gentle linear NXT in prep PLUS a final NXT after the heavy non-linear work. The faint-IFN reveal (lift_dust) AMPLIFIES dust grain, and that grain lands on the dust band — exactly where the dark-sky noise metric is blind. So a final pass is REQUIRED for dust/reflection targets, not optional.
 - Prep applies a GENTLE linear NXT from the profile (e.g. 0.15 for reflection, to preserve faint L IFN). It does NOT clean the grain the later dust-lift adds.
-- **MANDATORY final NXT for reflection/IFN/dust targets**: after the last lift_dust / inject_l_ifn and curves, run `run_nxt` denoise=0.30, detail=0.10 on the STARLESS composition, right before `star_protected_blend` (run_nxt refuses starred views: it smears star cores). `check_noise` reports BOTH dark-sky bgNoise AND dust-band dustNoise (noise_bg / noise_dust rows) — the finish WILL reject grainy dust. run_nxt is allowed in finalize.
-  **run_nxt's result line IS the noise measurement** (`bgNoise=… dustNoise=… PASS/FAIL`): no separate check_noise is needed right after it; call check_noise only after blend_images, lift_outer_disc, lift_dust, inject_l_ifn or lrgb_combine.
+- **MANDATORY final NXT for reflection/IFN/dust targets**: after the last lift_dust and curves, run `run_nxt` denoise=0.30, detail=0.10 on the STARLESS composition, before finish. `check_noise` reports BOTH dark-sky bgNoise AND dust-band dustNoise (noise_bg / noise_dust rows) — the finish WILL reject grainy dust. run_nxt is allowed in finalize.
+  **run_nxt's result line IS the noise measurement** (`bgNoise=… dustNoise=… PASS/FAIL`): no separate check_noise is needed right after it; call check_noise only after blend_images, lift_outer_disc, lift_dust or lrgb_combine.
 - Branch-level passes: 0.25-0.35 through masks (post-LHE/HDRMT cleanup).
 - **Avoid PLASTIC over-smoothing** — one well-placed final pass at 0.30, not repeated global denoising. The failure is BOTH extremes: grainy dust AND plastic mush.
 

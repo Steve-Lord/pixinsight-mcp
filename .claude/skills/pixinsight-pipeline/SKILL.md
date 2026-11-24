@@ -285,6 +285,11 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   sensor-clipped core bbox is excluded), and `stretch_stars` gives every extended-halo star's footprint a monotone log curve
   that compresses halo levels (`halo_aware: false` to opt out).
   Before blaming the pipeline for a blown star, measure the clipped plateau on the linear master.
+- **Per-target tool scoping** (`agents/llm/tool-scope.mjs`, 2026-11-23): the giga agent only gets tools that can apply to the
+  brief (no L -> no lrgb/L-injection/IFN-from-L tools; no Ha -> no Ha injection; non-galaxy -> no masked_galaxy_finish;
+  broadband -> no palette-finish tools; starless -> no star tools). The prompt and repair guidance read the same list
+  (`withheldTools`) and never name a withheld tool; `test/tool-scope.test.mjs` checks every config. Add a rule there when a
+  new tool only applies to some data; a NEW lesson should prefer a tool refusal / gate message over prompt prose.
 - **Denoise before the stars**: `run_nxt` refuses any view with stars blended in (NXT smears star cores; Veil 928ea181). The final
   NXT goes on the starless composition right before `star_protected_blend`; later = restore the pre-star checkpoint, NXT, re-blend.
 - **stretch_stars clips each channel by its own median**: `Image.median()` on a colour image returned the lowest

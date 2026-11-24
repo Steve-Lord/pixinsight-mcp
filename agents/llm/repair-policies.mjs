@@ -749,12 +749,13 @@ const POLICIES = [
   },
   {
     id: 'finish_dust',
-    description: 'Finish gate: IFN/dust greyed and crushed. Lift the dust selectively (inject_l_ifn / lift_dust), not globally.',
+    description: 'Finish gate: IFN/dust greyed and crushed. Lift the dust selectively (lift_dust; inject_l_ifn when there is L data), not globally.',
     failureGate: 'finish:dust',
     blocking: true,
     matches(gateName) { return gateName === 'finish:dust'; },
     requiredActions: [
-      { tool: 'inject_l_ifn', params: { note: 'or lift_dust (selective, masked)' } },
+      { tool: 'inject_l_ifn', params: { note: 'L data: pull the dust structure from L (through an outer-field mask)' } },
+      { tool: 'lift_dust', params: { note: 'selective, masked (mask_view_id = outer-field mask)' } },
       { tool: 'run_scnr', params: { note: 'amount <= 0.30 if a green cast appears' } },
       { tool: 'measure_dust_coverage', params: { note: 'verify' } },
     ],
@@ -1011,7 +1012,8 @@ export function checkRepairToolAccess(toolName, args, policy, prov, ctx) {
  * @param {object} provenance - current provenance ({ tool, params, seq })
  * @returns {string} multi-line guidance text
  */
-export function generateRepairGuidance(policy, provenance) {
+/** withheld: tools this run's agent does not have (agents/llm/tool-scope.mjs); fix steps naming them are dropped. */
+export function generateRepairGuidance(policy, provenance, withheld = null) {
   if (!policy) {
     return 'No specific repair policy matched. Use your best judgement to fix the issue.';
   }
@@ -1034,10 +1036,11 @@ export function generateRepairGuidance(policy, provenance) {
   }
 
   // ---- Required actions ----
-  if (policy.requiredActions?.length) {
+  const actions = (policy.requiredActions || []).filter(a => !(withheld && typeof a === 'object' && withheld.has(a.tool)));
+  if (actions.length) {
     lines.push('REQUIRED ACTIONS (execute in order):');
-    for (let i = 0; i < policy.requiredActions.length; i++) {
-      const action = policy.requiredActions[i];
+    for (let i = 0; i < actions.length; i++) {
+      const action = actions[i];
       if (typeof action === 'string') { lines.push(`  ${i + 1}. ${action}`); continue; }
       const parts = [`  ${i + 1}. ${action.tool}`];
       if (action.params) {
@@ -1298,7 +1301,7 @@ export function createRepairTracker() {
    * when a trigger tool failed.
    * @returns {{events:Object[], guidance:string, failedGates:Object[], engaged:(object|null)}}
    */
-  function onResult({ name, args, resultText, seq, viewId, category }) {
+  function onResult({ name, args, resultText, seq, viewId, category, withheld = null }) {
     const events = [];
     let guidance = '';
     let failedGates = [];
@@ -1337,7 +1340,7 @@ export function createRepairTracker() {
         engaged = _engage(resolvedView, policy, g.gate || g.tool, seq);
         const live = active.get(resolvedView);
         if (engaged) events.push(engaged);
-        guidance = '\n\n' + generateRepairGuidance(live.policy, p);
+        guidance = '\n\n' + generateRepairGuidance(live.policy, p, withheld);
         break;
       }
     }

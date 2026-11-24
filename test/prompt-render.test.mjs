@@ -19,7 +19,7 @@ const GOLDEN = path.join(ROOT, 'test/golden/prompt-emission-vivid.txt');
 function fixture(cls, sat, workflow = 'HaLRGB') {
   return {
     target: { name: 'T', classification: cls, fieldCharacteristics: {} },
-    dataDescription: { workflow, channels: {}, narrowband: false, starless: false },
+    dataDescription: { workflow, channels: { L: true, R: true, G: true, B: true, Ha: true }, narrowband: false, starless: false },   // matches cfg.files below (tool scoping reads it)
     aestheticIntent: { style: 'enhanced_natural', colorSaturation: sat, starProminence: 'balanced' },
     processingProfile: profileFor(cls, false, workflow),
     runLabel: 'r',

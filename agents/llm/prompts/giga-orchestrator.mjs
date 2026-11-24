@@ -9,6 +9,7 @@ import { fileURLToPath } from 'url';
 import { buildGateTable, STAR_COUNT_WARN } from '../gate-contract.mjs';
 import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, MASKED_NXT_MAX, MASKED_AGENT_CAPS, MASKED_STAR_MIN_STRENGTH, MASKED_STAR_MIN_TOP } from '../../ops/galaxy-finish.mjs';
 import { STAR_MIN_STRENGTH, STAR_MIN_STRENGTH_SUBDUED, STAR_MIN_TOP, starRolloffExpr } from '../../ops/star-guards.mjs';
+import { withheldTools } from '../tool-scope.mjs';
 
 const TAXONOMY_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../target-taxonomy.json');
 
@@ -116,6 +117,10 @@ export function buildGigaOrchestratorPrompt(brief, config) {
   // In SHO/HOO, Ha is a palette channel — the broadband Ha-injection sections do not apply.
   const hasHa = !!(F.Ha?.trim()) && !isNarrowband;
   const isGalaxy = brief.target.classification.startsWith('galaxy');
+  // Tools withheld for this brief (agents/llm/tool-scope.mjs): the prompt never names a tool the agent does not have.
+  const withheld = withheldTools('giga_orchestrator', brief);
+  const has = (t) => !withheld.has(t);
+  const tl = (names, fmt = (n) => '\`' + n + '\`') => names.filter(has).map(fmt).join(', ');
   const fc = brief.target.fieldCharacteristics || {};
   const hasIFN = fc.hasIFN || false;
   const hasHIIRegions = fc.hasHIIRegions || false;
@@ -206,7 +211,7 @@ You must behave like a disciplined director:
 5. ALWAYS use save_variant to preserve meaningful candidates. Tag every save with \`stage\` and \`approach\` (short tokens naming what you ACTUALLY used) — the cross-run ledger learns only from stage composition/final saves and groups them by approach:
    - base: save_variant(view_id, stage="base", approach=["prep"])
    - branch_detail: save_variant(view_id, stage="branch_detail", approach=["hdrmt:5L","lhe"])
-   - branch_ifn: save_variant(view_id, stage="branch_ifn", approach=["inject_l_ifn","lift_dust"])
+   - branch_ifn: save_variant(view_id, stage="branch_ifn", approach=${has('inject_l_ifn') ? '["inject_l_ifn","lift_dust"]' : '["lift_dust"]'})
    - branch_color: save_variant(view_id, stage="branch_color", approach=["saturation","scnr"])
 ${isStarless ? '' : '   - branch_stars: save_variant(view_id, stage="branch_stars", approach=["stretch_stars","rolloff"])\n'}   - branch_palette (narrowband): save_variant(view_id, stage="branch_palette", approach=${isHOO ? '["palette:hoo","ogain:on"]' : '["palette:foraxx","hueshift:on"]'})
    - branch_core: save_variant(view_id, stage="branch_core", approach=["hdrmt:5L","core_mask"])
@@ -231,8 +236,8 @@ ${isStarless ? '' : '   - branch_stars: save_variant(view_id, stage="branch_star
 The tool server runs a state machine. A call outside the current state's toolset is refused (with the state name and how to leave it) and the refused call still costs a turn. Branch names below (A-D, composition) are mission labels, not states.
 
 - **assess** (start, max 15 turns): measurement, previews, \`save_variant\`, clone/rename/close. Moves to generate_candidates on your first \`clone_image\` (or after 15 turns).
-- **generate_candidates** (max 100 turns): the creative toolset — detail (\`multi_scale_enhance\`, \`shell_detail_enhance\`, \`run_hdrmt\`), colour (\`run_curves\`, \`adjust_levels\`, \`restrain_red_hue\`, \`run_scnr\`), faint structure (\`inject_l_ifn\`, \`lift_dust\`), luminance (\`lrgb_combine\`, \`inject_luminance\`), masks (\`create_luminance_mask\`, \`create_zone_masks\`), stars (\`stretch_stars\`). Moves to compose on \`begin_composition\` (needs at least 2 saved variants) or on your first \`lrgb_combine\` / \`star_protected_blend\`.
-- **compose** (max 50 turns): compositions, star blend and \`finish\`, with \`lift_dust\`, \`inject_l_ifn\`, \`run_nxt\`, \`run_scnr\`, \`run_hdrmt\`, \`inject_luminance\` and \`create_zone_masks\` still available.
+- **generate_candidates** (max 100 turns): the creative toolset — detail (\`multi_scale_enhance\`, \`shell_detail_enhance\`, \`run_hdrmt\`), colour (\`run_curves\`, \`adjust_levels\`, \`restrain_red_hue\`, \`run_scnr\`), faint structure (${tl(['inject_l_ifn', 'lift_dust'])})${has('lrgb_combine') ? `, luminance (${tl(['lrgb_combine', 'inject_luminance'])})` : ''}, masks (\`create_luminance_mask\`, \`create_zone_masks\`)${has('stretch_stars') ? ', stars (`stretch_stars`)' : ''}. Moves to compose on \`begin_composition\` (needs at least 2 saved variants) or on your first ${tl(['lrgb_combine', 'star_protected_blend']).replace(', ', ' / ') || '`begin_composition`'}.
+- **compose** (max 50 turns): compositions, ${has('star_protected_blend') ? 'star blend ' : ''}and \`finish\`, with ${tl(['lift_dust', 'inject_l_ifn', 'run_nxt', 'run_scnr', 'run_hdrmt', 'inject_luminance', 'create_zone_masks'])} still available.
 - **repair**: may engage on ANY gate FAIL. A repair policy lists allowed and forbidden tools and the fix order; follow it. You return to the state you came from.
 - **finalize**: entered ONLY by a \`finish\` whose gates all pass, or forced when 15 or fewer turns remain, or when compose runs out of budget. Superset of compose.
 
@@ -257,8 +262,7 @@ ${isStarless ? '' : '- check_star_layer_integrity BEFORE any star blend (precond
 - Masks for LHE always; HDRMT only through a donut mask (PNe and galaxies; never global, never through small-blur zone masks)
 - star_protected_blend for star reintegration (auto core protection)
 - check_star_layer_integrity BEFORE any star blend (precondition)
-- lrgb_combine for L+RGB merge
-`}
+${has('lrgb_combine') ? '- lrgb_combine for L+RGB merge\n' : ''}`}
 ${isGalaxy ? `## GALAXY PROCESSING RULES
 - IFN (Integrated Flux Nebula): if present in field, revealing it is a primary goal. Make it DRAMATIC.
 - Prep stretched to median ${stretchMedian} with headroom ${stretchHeadroom} (profile); that headroom is what leaves room for HDRMT and L injection without core clipping.
@@ -272,9 +276,9 @@ This happens even when no pixel exceeds 0.95. The fix is TEXTURE MONITORING afte
 1. After HDRMT on L: \`check_highlight_texture\` against pre-HDRMT clone.
    If core texture retention < 60%: reduce HDRMT layers or iterations.
 2. After clamp on L: \`check_highlight_texture\` again. If retention < 60%: raise knee.
-3. **L injection weight MUST be ≤ 0.25 for galaxies** (\`inject_luminance\` caps it; lrgb_combine lightness is capped at 0.50).
+${has('inject_luminance') ? `3. **L injection weight MUST be ≤ 0.25 for galaxies** (\`inject_luminance\` caps it; lrgb_combine lightness is capped at 0.50).
    Do NOT use inject_luminance weight > 0.25.
-   The L channel adds structure, not brightness. High weight (0.40+) floods the core.
+   The L channel adds structure, not brightness. High weight (0.40+) floods the core.` : ''}
 4. After LRGB combine: \`check_highlight_texture\` on the composition.
 5. **Tonal curves through INVERTED core mask:**
    Do NOT apply global S-curves to force the tonal presence gate on small galaxies.
@@ -325,21 +329,20 @@ ${isStarless ? '' : `- **Pre-star clamp** (if needed): blocks above 0.95 BEFORE 
 - **If star blend causes burns**: restore pre-star checkpoint → reduce blend strength or lower core_threshold_high → re-blend. Do NOT enter a clamp→blend→burn→clamp cycle.
 `}
 ### 4. NOISE — gentle linear pass + ONE real final pass (do BOTH, don't skip the final)
-The correct pattern is a gentle linear NXT in prep PLUS a final NXT after the heavy non-linear work. The faint-IFN reveal (lift_dust / inject_l_ifn) AMPLIFIES dust grain, and that grain lands on the dust band — exactly where the dark-sky noise metric is blind. So a final pass is REQUIRED for dust/reflection targets, not optional.
+The correct pattern is a gentle linear NXT in prep PLUS a final NXT after the heavy non-linear work. The faint-IFN reveal (${has('inject_l_ifn') ? 'lift_dust / inject_l_ifn' : 'lift_dust'}) AMPLIFIES dust grain, and that grain lands on the dust band — exactly where the dark-sky noise metric is blind. So a final pass is REQUIRED for dust/reflection targets, not optional.
 - Prep applies a GENTLE linear NXT from the profile (e.g. 0.15 for reflection, to preserve faint L IFN). It does NOT clean the grain the later dust-lift adds.
-- **MANDATORY final NXT for reflection/IFN/dust targets**: after the last lift_dust / inject_l_ifn and curves, run \`run_nxt\` denoise=0.30, detail=0.10 on the STARLESS composition, right before \`star_protected_blend\` (run_nxt refuses starred views: it smears star cores). \`check_noise\` reports BOTH dark-sky bgNoise AND dust-band dustNoise (noise_bg / noise_dust rows) — the finish WILL reject grainy dust. run_nxt is allowed in finalize.
-  **run_nxt's result line IS the noise measurement** (\`bgNoise=… dustNoise=… PASS/FAIL\`): no separate check_noise is needed right after it; call check_noise only after blend_images, lift_outer_disc, lift_dust, inject_l_ifn or lrgb_combine.
+- **MANDATORY final NXT for reflection/IFN/dust targets**: after the last ${has('inject_l_ifn') ? 'lift_dust / inject_l_ifn' : 'lift_dust'} and curves, run \`run_nxt\` denoise=0.30, detail=0.10 on the STARLESS composition, ${has('star_protected_blend') ? 'right before \`star_protected_blend\` (run_nxt refuses starred views: it smears star cores)' : 'before finish'}. \`check_noise\` reports BOTH dark-sky bgNoise AND dust-band dustNoise (noise_bg / noise_dust rows) — the finish WILL reject grainy dust. run_nxt is allowed in finalize.
+  **run_nxt's result line IS the noise measurement** (\`bgNoise=… dustNoise=… PASS/FAIL\`): no separate check_noise is needed right after it; call check_noise only after ${['blend_images', 'lift_outer_disc', 'lift_dust', 'inject_l_ifn', 'lrgb_combine'].filter(has).join(', ').replace(/, ([^,]*)$/, ' or $1')}.
 - Branch-level passes: 0.25-0.35 through masks (post-LHE/HDRMT cleanup).
 - **Avoid PLASTIC over-smoothing** — one well-placed final pass at 0.30, not repeated global denoising. The failure is BOTH extremes: grainy dust AND plastic mush.
 
 ### 5. SATURATION — NATURAL COLOR, NEITHER WASHED NOR SYNTHETIC
 Saturation must match the object type. Broadband galaxies: warm, muted, subtle gradients. Emission objects: vivid is natural. Over-saturation looks synthetic. Limit: saturation row of the gate table (profile max_p90 = ${maxP90}: dial back above it; FAIL beyond the table limit).
-- run_curves on channel S/RGB and inject_luminance already return the subject P90 saturation vs the profile limits in their result line — that IS the saturation measurement. A separate \`check_saturation\` is only needed after blend_images or lrgb_combine.
+- run_curves on channel S/RGB${has('inject_luminance') ? ' and inject_luminance' : ''} already return the subject P90 saturation vs the profile limits in their result line — that IS the saturation measurement. A separate \`check_saturation\` is only needed after blend_images${has('lrgb_combine') ? ' or lrgb_combine' : ''}.
 - Use \`check_saturation\` after EVERY saturation boost, curves, ${isNarrowband ? '' : 'Ha injection, '}hue_boost
-- **\`check_saturation\` IMMEDIATELY after lrgb_combine** — LRGB often amplifies saturation dramatically
-- Check on the STARLESS composite BEFORE star blend — this is where you fix it
+${has('lrgb_combine') ? '- **`check_saturation` IMMEDIATELY after lrgb_combine** — LRGB often amplifies saturation dramatically\n' : ''}- Check on the STARLESS composite BEFORE star blend — this is where you fix it
 - Dust lanes are ABSORPTION features — they should be dark/muted, not vivid red/orange
-- **FIX SATURATION UPSTREAM, NEVER DOWNSTREAM:** if \`check_saturation\` fails after \`lrgb_combine\`, do NOT desaturate the combined result (post-hoc desaturation kills the colour gradients of the original channels). Restore from backup, reduce the LRGB \`saturation\` parameter (e.g. 0.80 → 0.60 → 0.40) and re-combine. This applies to ANY composition step: when a quality gate fails, adjust the upstream parameters, not the downstream result.
+- **FIX SATURATION UPSTREAM, NEVER DOWNSTREAM:** ${has('lrgb_combine') ? 'if \`check_saturation\` fails after \`lrgb_combine\`, do NOT desaturate the combined result (post-hoc desaturation kills the colour gradients of the original channels). Restore from backup, reduce the LRGB \`saturation\` parameter (e.g. 0.80 → 0.60 → 0.40) and re-combine. This applies to ANY composition step: w' : 'w'}hen a quality gate fails, adjust the upstream parameters, not the downstream result.
 ${hasHa ? `
 ### 6. Ha INJECTION (MANDATORY for HaLRGB/HaRGB)
 This target has Ha data. Ha injection is NOT optional.
@@ -497,22 +500,23 @@ ${isPN ? `
 ${hasDustField ? `
 **Faint dust / IFN is the #1 differentiator for this image.** Work from starless L or starless RGB; the goal is to make the faint structure OBVIOUSLY visible, because conservative workflows routinely lose it.
 
-**Where the signal lives:** the frame-filling dust is overwhelmingly in the DEEP L channel (longest exposure). The shorter per-channel RGB barely shows it, and lrgb_combine LinearFits L *down*, so working only on the combined RGB cannot recover dust that is not there.
+${has('inject_l_ifn') ? `**Where the signal lives:** the frame-filling dust is overwhelmingly in the DEEP L channel (longest exposure). The shorter per-channel RGB barely shows it, and lrgb_combine LinearFits L *down*, so working only on the combined RGB cannot recover dust that is not there.` : `**Where the signal lives:** there is no L channel; the dust is only in the RGB, so \`lift_dust\` through an outer-field mask is the lever.`}
 
 **Contract** ${dustCfg ? `(rendered from this class's profile.ifn): dustMeanSat >= ${dustCfg.min_dust_mean_sat ?? 0.24} AND fieldP95 >= ${dustCfg.min_field_p95 ?? 0.15}; GOAL dustCoverage >= ${dustCfg.min_dust_coverage ?? 0.24}. Finish Gate 3e FAILS only when the dust is greyed AND crushed AND warmDustFraction >= ${dustCfg.min_warm_fraction ?? 0.35}; a single shortfall is advisory, but a global additive lift greys the field and is PROHIBITED.` : `: this class declares no profile.ifn block, so there is no finish dust gate. Track dustMeanSat / fieldP95 / dustCoverage with measure_dust_coverage and aim for a visibly filled frame. A global additive lift greys the field and is PROHIBITED.`}
 
 **Order (all in generate_candidates):**
 1. \`run_scnr\` — reflection/dust fields carry no green signal; run it BEFORE the reveal so the dust is not built on a green base (preserveLightness keeps dust from greying; amount auto-capped to 0.30).
-2. \`inject_l_ifn\` (strength 0.4-0.6, warm 0.10-0.18) with mask_view_id = an OUTER-FIELD mask: \`create_luminance_mask\` of the nebula, then \`mask_ops\` (invert=true, dilate_px / blur_sigma for a soft edge, output_id="OUTER_FIELD"). It pulls L's above-background dust structure into the luminance (hue-preserving, core-protected) and warm-tints it brown.
-3. \`lift_dust\` — brighten and saturate the dust band.
+${has('inject_l_ifn') ? `2. \`inject_l_ifn\` (strength 0.4-0.6, warm 0.10-0.18) with mask_view_id = an OUTER-FIELD mask: \`create_luminance_mask\` of the nebula, then \`mask_ops\` (invert=true, dilate_px / blur_sigma for a soft edge, output_id="OUTER_FIELD"). It pulls L's above-background dust structure into the luminance (hue-preserving, core-protected) and warm-tints it brown.
+3. \`lift_dust\` — brighten and saturate the dust band.` : `2. OUTER-FIELD mask: \`create_luminance_mask\` of the nebula, then \`mask_ops\` (invert=true, dilate_px / blur_sigma for a soft edge, output_id="OUTER_FIELD").
+3. \`lift_dust\` with mask_view_id="OUTER_FIELD" — brighten and saturate the dust band.`}
 4. \`run_nxt\` (denoise 0.30, detail 0.10) — the reveal amplifies dust grain (see gate 4).
 5. \`measure_dust_coverage\` + \`check_noise\` on the result.
 
 Required candidates: IFN_target, IFN_push (skip the branch if dustCoverage < 5% on the base)
 
 Also available: apply_mask, run_curves, adjust_levels, zone_mask, save_variant
-- Shadow-lifting curves through an INVERTED mask can supplement, but inject_l_ifn is the lever that fills the frame.
-- If dustCoverage stays below the goal, you have NOT pushed inject_l_ifn / lift_dust enough.
+- Shadow-lifting curves through an INVERTED mask can supplement, but ${has('inject_l_ifn') ? 'inject_l_ifn' : 'lift_dust'} is the lever that fills the frame.
+- If dustCoverage stays below the goal, you have NOT pushed ${has('inject_l_ifn') ? 'inject_l_ifn / lift_dust' : 'lift_dust'} enough.
 - A brighter background WITH visible brown dust beats a dark background WITHOUT it.
 - In composition the reveal MUST be preserved. If a composition darkens it, REJECT that composition.
 ` : `IFN not expected for this target type.
@@ -544,13 +548,13 @@ Required candidates: color_target, color_bold
 
 Tools: run_curves (S channel), ${hasHa || isNarrowband ? 'restrain_red_hue, ha_inject_red, ha_inject_luminance, extract_pseudo_oiii, continuum_subtract_ha, dynamic_narrowband_blend' : 'chroma_smooth'}, create_luminance_mask, apply_mask, remove_mask, close_mask, save_variant
 
-${brief.target.classification === 'planetary_nebula' || brief.target.fieldCharacteristics?.colorZonation === 'zoned' ? `
+${(brief.target.classification === 'planetary_nebula' || brief.target.fieldCharacteristics?.colorZonation === 'zoned') && has('dynamic_narrowband_blend') ? `
 **NARROWBAND-STYLE COLOR PROCESSING (preferred for emission objects):**
 This target emits in Ha (red, 656nm) and OIII (teal, 496+501nm). Even without dedicated OIII filter data,
 the B channel captures significant OIII signal. Use the narrowband tools for richer dual-zone color:
 
 1. **Extract pseudo-OIII**: \`extract_pseudo_oiii\` from RGB (B - factor*R). Start with continuum_factor=0.25, adjust if result is too dim or has continuum residuals.
-2. **Clean Ha** (optional): \`continuum_subtract_ha\` removes broadband continuum from Ha, isolating pure emission. Reduces star artifacts. continuum_factor=0.28 is a good start. Also build SYNTH_L now (\`create_synthetic_luminance\`, Ha/pseudo-OIII 50/50 or 60/40) — composition may use it as the L source.
+2. **Clean Ha** (optional): \`continuum_subtract_ha\` removes broadband continuum from Ha, isolating pure emission. Reduces star artifacts. continuum_factor=0.28 is a good start.${has('create_synthetic_luminance') ? ' Also build SYNTH_L now (`create_synthetic_luminance`, Ha/pseudo-OIII 50/50 or 60/40) — composition may use it as the L source.' : ''}
 3. **Dynamic narrowband blend**: \`dynamic_narrowband_blend\` injects Ha and pseudo-OIII simultaneously with the community formula. This naturally separates Ha-dominant regions (red/pink) from OIII-dominant regions (teal/blue-green) with smooth transitions.
    - ha_strength=0.30-0.40 (red emission)
    - oiii_strength=0.30-0.50 (teal/blue emission — push HARD for PNe)
@@ -639,7 +643,7 @@ Never say only "looks good." Say things like:
 
 Combine branch winners into final compositions.
 
-${isNarrowband ? `Tools: sho_combine, sho_hue_saturation, ${brief.processingProfile?.faint_halo?.lift === false ? 'compress_outer_haze' : 'lift_faint_halo, body_edge_contrast'}, shell_detail_enhance, run_curves, adjust_levels, blend_images, lrgb_combine (FILTER_Ha as L), check_tonal_presence, create_luminance_mask, create_zone_masks, mask_ops, apply_mask, neutralize_palette_background, measure_palette_balance, save_variant, get_image_stats, measure_subject_detail${isStarless ? '' : ', stretch_stars, check_star_layer_integrity, star_protected_blend'}` : `Tools: lrgb_combine, inject_luminance, run_curves, adjust_levels, blend_images, zone_mask, lift_outer_disc, lift_dust, inject_l_ifn, star_protected_blend, check_star_layer_integrity, check_tonal_presence, create_luminance_mask, create_zone_masks, mask_ops, apply_mask, save_variant, get_image_stats, measure_subject_detail`}
+${isNarrowband ? `Tools: sho_combine, sho_hue_saturation, ${brief.processingProfile?.faint_halo?.lift === false ? 'compress_outer_haze' : 'lift_faint_halo, body_edge_contrast'}, shell_detail_enhance, run_curves, adjust_levels, blend_images, lrgb_combine (FILTER_Ha as L), check_tonal_presence, create_luminance_mask, create_zone_masks, mask_ops, apply_mask, neutralize_palette_background, measure_palette_balance, save_variant, get_image_stats, measure_subject_detail${isStarless ? '' : ', stretch_stars, check_star_layer_integrity, star_protected_blend'}` : `Tools: ${tl(['lrgb_combine', 'inject_luminance', 'run_curves', 'adjust_levels', 'blend_images', 'zone_mask', 'lift_outer_disc', 'lift_dust', 'inject_l_ifn', 'star_protected_blend', 'check_star_layer_integrity', 'check_tonal_presence', 'create_luminance_mask', 'create_zone_masks', 'mask_ops', 'apply_mask', 'save_variant', 'get_image_stats', 'measure_subject_detail'], (n) => n)}`}
 
 Required: at least 2 composition variants (balanced + the one that best serves the intent; a third only if both fail):
 - COMP_balanced — safe combination of all branch winners

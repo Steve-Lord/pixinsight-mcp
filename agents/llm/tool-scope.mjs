@@ -1,0 +1,84 @@
+// ============================================================================
+// Per-target tool scoping for the giga orchestrator (2026-11-23).
+//
+// Every tool definition is re-read on every turn: 86 tools were ~18k tokens of a ~27k fixed context, x 60-90 turns
+// per run. Tools that cannot apply to the brief's data / class / deliverable are withheld, each by a rule whose reason
+// is stated below. Only data-, class- or workflow-determined tools are scoped; nothing is withheld because it merely
+// was unused (usage over 42 runs was the hint, the rule is the reason).
+// ============================================================================
+
+// False-colour palette tools (2026-11-10): an LRGB run used sho_hue_saturation (magenta -0.6, blue +0.2) to twist M74's
+// hues — free-form hue editing through the back door. Hidden when the data has no SII/OIII; the Ha-specific ones are
+// hidden as well when there is no Ha. General tools of the same family (chroma_smooth, zone masks, haze/halo) stay.
+export const PALETTE_ONLY_TOOLS = ['sho_combine', 'sho_hue_shift', 'sho_hue_saturation', 'reload_narrowband_channel', 'measure_palette_balance', 'neutralize_palette_background', 'suggest_narrowband_balance', 'create_synthetic_luminance'];
+export const HA_ONLY_TOOLS = ['continuum_subtract_ha', 'dynamic_narrowband_blend', 'extract_pseudo_oiii'];
+
+export function dataToolExcludes(brief) {
+  const c = brief?.dataDescription?.channels;
+  if (!c) return new Set();
+  const out = new Set();
+  if (!c.S && !c.O) PALETTE_ONLY_TOOLS.forEach(t => out.add(t));
+  if (!c.S && !c.O && !c.Ha) HA_ONLY_TOOLS.forEach(t => out.add(t));
+  return out;
+}
+
+const RULES = [
+  {
+    id: 'no_L',
+    reason: 'no L channel: there is no luminance to combine or mine for IFN',
+    when: (b) => !ch(b).L && !b?.dataDescription?.narrowband,   // narrowband uses FILTER_Ha as L in lrgb_combine
+    tools: ['lrgb_combine', 'inject_luminance', 'inject_l_ifn'],
+  },
+  {
+    id: 'no_L_nb',
+    reason: 'no L channel: no IFN to mine (narrowband keeps lrgb_combine / inject_luminance for Ha as L)',
+    when: (b) => !ch(b).L && !!b?.dataDescription?.narrowband,
+    tools: ['inject_l_ifn'],
+  },
+  {
+    id: 'no_Ha',
+    reason: 'no Ha data: nothing to inject',
+    when: (b) => !ch(b).Ha && !b?.dataDescription?.narrowband,
+    tools: ['ha_inject_red', 'ha_inject_luminance'],
+  },
+  {
+    id: 'not_galaxy',
+    reason: 'the frame-filling galaxy recipe only applies to galaxy classes',
+    when: (b) => !String(b?.target?.classification || '').startsWith('galaxy'),
+    tools: ['masked_galaxy_finish'],
+  },
+  {
+    id: 'broadband',
+    reason: 'palette-finish and mono-starless repair tools are narrowband-only',
+    when: (b) => !b?.dataDescription?.narrowband,
+    tools: ['lift_faint_halo', 'body_edge_contrast', 'repair_star_residuals'],
+  },
+  {
+    id: 'starless',
+    reason: 'starless deliverable: the user adds the stars later',
+    when: (b) => !!b?.dataDescription?.starless,
+    tools: ['stretch_stars', 'star_protected_blend', 'restore_star_color', 'check_star_layer_integrity'],
+  },
+];
+
+function ch(brief) { return brief?.dataDescription?.channels || {}; }
+
+/** { excludes: Set<tool>, applied: [{id, reason, tools}] } for the giga orchestrator; empty for other agents. */
+export function scopedToolExcludes(agentName, brief) {
+  const excludes = new Set(), applied = [];
+  if (agentName !== 'giga_orchestrator' || !brief?.dataDescription) return { excludes, applied };
+  for (const r of RULES) {
+    if (!r.when(brief)) continue;
+    r.tools.forEach(t => excludes.add(t));
+    applied.push({ id: r.id, reason: r.reason, tools: r.tools });
+  }
+  return { excludes, applied };
+}
+
+export const TOOL_SCOPE_RULES = RULES.map(({ id, reason, tools }) => ({ id, reason, tools }));
+
+/** Every tool the giga orchestrator will NOT see for this brief (data filter + per-target scoping). The prompt uses
+ *  it so it never names a tool the agent does not have. */
+export function withheldTools(agentName, brief) {
+  return new Set([...dataToolExcludes(brief), ...scopedToolExcludes(agentName, brief).excludes]);
+}

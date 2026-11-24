@@ -67,7 +67,7 @@ test('star_protected_blend marks its target; a refused blend does not', async ()
 
 test('prompt puts the final run_nxt before the star blend', () => {
   const src = fs.readFileSync(new URL('../agents/llm/prompts/giga-orchestrator.mjs', import.meta.url), 'utf8');
-  assert.match(src, /on the STARLESS composition, right before \\`star_protected_blend\\`/);
+  assert.ok(src.includes("on the STARLESS composition, ${has('star_protected_blend') ? 'right before \\`star_protected_blend\\` (run_nxt refuses starred views"), 'final NXT goes right before the star blend');
   assert.doesNotMatch(src, /denoise=0\.30, detail=0\.10 on the composition before finish/);
   assert.match(src, /4\. Expect ONE final run_nxt .* on the STARLESS composition, before/);
 });
