@@ -1319,7 +1319,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'compare_to_reference',
-      description: 'Compare a view against a user-supplied reference image (opened, measured, closed; the target is never modified). Returns: bg_cast_delta (dE on a*b* between the two dark-cell background colours; lower=closer cast), palette_l1 (0..2, L1 distance of hue-family fractions over saturated subject pixels; >0.35 = palette differs), lab_emd (chroma-only sliced-Wasserstein distance of subject a*b* distributions, a*b* units; >12 = chroma differs; L* ignored so a differently stretched reference does not dominate), lum_cdf_dist (geometry-free subject luminance decile distance), ms_ssim (multiscale luminance structure similarity 0..1 at ~1500 px; null when aspect ratios differ >1%), and coverage_delta (reference faint-signal fraction minus yours; >0.30 = reference shows substantially MORE faint nebulosity/IFN, i.e. you are under-stretched or over-denoised). palette_l1 and lab_emd are advisory; color_emd is a deprecated alias of bg_cast_delta/100. Use to steer toward the reference palette and faint-structure depth.',
+      description: 'Compare a view against a user-supplied reference image (read-only). Returns bg_cast_delta (dE between background colours; lower = closer), palette_l1 (0..2; >0.35 = palette differs), lab_emd (subject chroma distance, L* ignored; >12 = chroma differs), lum_cdf_dist (subject luminance decile distance), ms_ssim (structure similarity 0..1; null if aspect ratios differ) and coverage_delta (reference faint-signal fraction minus yours; >0.30 = you are under-stretched or over-denoised). palette_l1 and lab_emd are advisory. Use to steer toward the reference palette and faint-structure depth.',
       input_schema: {
         type: 'object',
         properties: {
@@ -1363,7 +1363,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'measure_color_gradient',
-      description: 'Measure the residual COLOR gradient across the background — what measure_uniformity (a single luminance number over 4 corners) misses. Grids the whole frame, rejects subject cells (galaxies/bright stars), and reports the chrominance peak-to-peak across background cells plus the worst cell\'s location and dominant cast. Use this to drive gradient-correction scale: correct, re-measure, adjust scale until flat — but watch faint signal (measure_subject_detail) so you do not over-correct. On LINEAR data set linear=true so it measures on a temporary STF-stretched clone (chrominance is invisible on un-stretched linear data). Verdict thresholds (stretched units): score < 0.008 = FLAT (pass), 0.008-0.015 = MILD, > 0.015 = VISIBLE COLOR GRADIENT (keep correcting).',
+      description: 'Measure the residual COLOUR gradient across the background (measure_uniformity only sees luminance at 4 corners): grids the frame, rejects subject cells, reports chrominance peak-to-peak plus the worst cell and its cast. Use it to drive gradient-correction scale (correct, re-measure, adjust), watching measure_subject_detail so faint signal is not over-corrected. On LINEAR data set linear=true. Verdict: < 0.008 FLAT, 0.008-0.015 MILD, > 0.015 VISIBLE (keep correcting).',
       input_schema: {
         type: 'object',
         properties: {
@@ -1481,7 +1481,7 @@ export const TOOL_CATALOG = {
     category: 'preview',
     definition: {
       name: 'save_and_show_preview',
-      description: 'Save a JPEG preview and return it as an image so you can see the current state. Always use this after significant operations to visually assess the result. Full frame is ~0.2x on 60 MP \u2014 noise, star shape and mottle can only be judged with a 1:1 crop: pass region="subject" (centred on the detected subject), "center", "corner_tl|tr|bl|br" or {x,y,w,h}. Crops are native resolution (scale 1.0), crop_size default 1024, saved as <label>__<region>_1to1.jpg; the result reports the crop rect in full-image coordinates and the median/MAD measured INSIDE the crop.',
+      description: 'Save a JPEG preview and return it as an image. Use after significant operations. The full frame is ~0.2x on 60 MP: judge noise, star shape and mottle on a 1:1 crop with region="subject", "center", "corner_tl|tr|bl|br" or {x,y,w,h} (crop_size default 1024). The result reports the crop rect and the median/MAD inside it.',
       input_schema: {
         type: 'object',
         properties: {
@@ -1578,7 +1578,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'vision_aesthetic_critic',
-      description: 'Render the view to a JPEG and have a FRESH, independent Claude judge score it 0-10 on a competition rubric (natural-vs-cooked, core integrity, IFN/faint structure, stars, color) and list flaws. COST GUARD: only runs at the composition-critic stage or at finish — pass phase="composition_critic" (judging a candidate before finish) or phase="finish". Cached by rendered-image hash, so identical pixels never re-judge. Use on your best composition candidate to get an unbiased aesthetic read before committing.',
+      description: 'Have a FRESH, independent Claude judge score the rendered view 0-10 on a competition rubric and list flaws. Only runs with phase="composition_critic" (a candidate before finish) or phase="finish". Cached by image hash. Use on your best composition candidate before committing.',
       input_schema: {
         type: 'object',
         properties: {
@@ -1714,7 +1714,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'measure_lum_tilt',
-      description: 'Measure the large-scale LUMINANCE tilt of a view (mono L or colour): robust sky-plane fit over a 12x8 grid of cell medians (subject cells rejected), judged in AUTO-STRETCHED units (target 0.10) because the stretch amplifies a linear tilt ~10-20x. Verdict: ppStretched < 0.008 FLAT, 0.008-0.015 MILD, > 0.015 VISIBLE TILT. measure_uniformity (absolute corner stddev) calls a 2%-of-sky linear tilt "flat"; use this instead on L. Pass stretched=true on non-linear data.',
+      description: 'Measure the large-scale LUMINANCE tilt (mono L or colour) by a sky-plane fit over cell medians, judged in auto-stretched units because the stretch amplifies a tilt ~10-20x. Verdict: < 0.008 FLAT, 0.008-0.015 MILD, > 0.015 VISIBLE. Use this instead of measure_uniformity on L. Pass stretched=true on non-linear data.',
       input_schema: { type: 'object', properties: { view_id: { type: 'string' }, stretched: { type: 'boolean', description: 'View is already non-linear (default false)' } }, required: ['view_id'] }
     },
     handler: async (ctx, _store, _brief, input) => {
@@ -2457,7 +2457,7 @@ export const TOOL_CATALOG = {
     category: 'masks',
     definition: {
       name: 'mask_ops',
-      description: 'Shape an existing MONO mask with PixInsight processes (no pixel loops). Operations apply in this fixed order: invert -> dilate/erode -> blur -> range (clip_low/clip_high) -> gamma -> multiply_with. Typical outer-field mask: create_luminance_mask(...) of the nebula, then mask_ops(invert=true, dilate_px=8, blur_sigma=20, output_id="OUTER_FIELD") -> 1 in the dusty outskirts, 0 over the nebula, soft edge. dilate_px/erode_px = number of 3x3 morphological iterations (each grows/shrinks the mask edge by ~1 px; on 60 MP keep <= ~16 and use blur_sigma + clip_low/clip_high for larger soft growth). Without output_id the mask is modified IN PLACE. Returns mean, coverage (fraction > 0.5), min, max; mean<0.01 is flagged EMPTY and >0.95 FULL.',
+      description: 'Shape an existing MONO mask. Operations apply in this order: invert -> dilate/erode -> blur -> range (clip_low/clip_high) -> gamma -> multiply_with. Outer-field mask: create_luminance_mask of the nebula, then mask_ops(invert=true, dilate_px=8, blur_sigma=20, output_id="OUTER_FIELD"). dilate_px/erode_px grow/shrink the edge ~1 px per step; on 60 MP keep <= ~16 and use blur_sigma + clip_low/clip_high for larger soft growth. Without output_id the mask is modified IN PLACE. Returns mean, coverage, min, max; flags EMPTY (mean < 0.01) and FULL (> 0.95).',
       input_schema: {
         type: 'object',
         properties: {
@@ -2920,7 +2920,7 @@ export const TOOL_CATALOG = {
     category: 'masks',
     definition: {
       name: 'zone_mask',
-      description: 'Geometric zone mask from the PREP-MEASURED subject centre and detection radius rDet (signal inventory): nucleus (r < 0.05 rDet), core (< 0.22), disc (0.22-0.8), outer (0.8-1.05), galaxy (< 1.05), sky (> 1.15). Feathered edges. Replaces hand-written radial masks with hard-coded centres. Combine with luminance masks via mask_ops (multiply_with).',
+      description: 'Geometric zone mask from the prep-measured subject centre and radius rDet: nucleus (< 0.05 rDet), core (< 0.22), disc (0.22-0.8), outer (0.8-1.05), galaxy (< 1.05), sky (> 1.15), feathered. Use instead of hand-written radial masks; combine with luminance masks via mask_ops(multiply_with).',
       input_schema: { type: 'object', properties: {
         zone: { type: 'string', enum: ['nucleus', 'core', 'disc', 'outer', 'galaxy', 'sky'] },
         output_id: { type: 'string', description: 'New mask view id (default ZONE_<zone>)' },
@@ -2955,7 +2955,7 @@ export const TOOL_CATALOG = {
     category: 'detail',
     definition: {
       name: 'lift_outer_disc',
-      description: 'Reveal the faint outer disc/arms WITHOUT a mask edge: the lift follows the galaxy\'s own large-scale light E (smoothed luminance above the sky): add = strength * E * (1 - E/E_disc), clamped >= 0 — zero at the sky, largest at the faint levels, zero again at the bright disc. Hue-preserving (RGB scaled by the new/old luminance). E_disc = the measured disc-zone level. Use instead of thresholded-mask lifts (they draw a plateau and a cliff — edge_softness gate).',
+      description: 'Reveal the faint outer disc/arms WITHOUT a mask edge: the lift follows the galaxy\'s own smoothed light above the sky, zero at the sky, largest at faint levels, zero again at the bright disc. Hue-preserving. Use instead of thresholded-mask lifts, which draw a plateau and a cliff (edge_softness gate).',
       input_schema: { type: 'object', properties: {
         view_id: { type: 'string' },
         strength: { type: 'number', description: '0..1.5 (default 0.4)' },
@@ -3036,7 +3036,7 @@ export const TOOL_CATALOG = {
     category: 'stars',
     definition: {
       name: 'blend_regions',
-      description: 'Region-graft: blend donor_view into base_view weighted by a grayscale mask_view (mask 1 = full donor, 0 = keep base). Per-channel PixelMath; base_view is modified IN PLACE. Use to graft a recalled CHAMPION region (recall_champion donor) into your composition — e.g. donate strong IFN nebulosity or a clean core. base, donor and mask MUST be the same dimensions (champions are cross-run — this tool refuses on geometry mismatch; resample/align first).',
+      description: 'Region graft: blend donor_view into base_view (IN PLACE) weighted by a mono mask_view (1 = donor, 0 = base). Use to graft a recalled champion region (strong IFN, clean core) into your composition. All three views must have the same dimensions (refuses otherwise; resample/align first).',
       input_schema: {
         type: 'object',
         properties: {
@@ -3109,7 +3109,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'compare_to_champions',
-      description: 'PARETO SIGNAL (advisory): compares the current view against recorded cross-run CHAMPIONS for this target classification, per quality dimension (ifn_visibility, core_integrity, color_richness, detail, star_quality). Reports ahead/behind/tied per dimension and names the WEAKEST — use it to decide which recall_champion + blend_regions graft is worth attempting. Does not modify the image.',
+      description: 'Advisory: compare the current view against cross-run champions for this target class per dimension (ifn_visibility, core_integrity, color_richness, detail, star_quality); reports ahead/behind/tied and names the WEAKEST, to decide which recall_champion + blend_regions graft is worth trying. Read-only.',
       input_schema: {
         type: 'object',
         properties: { view_id: { type: 'string', description: 'View to evaluate (your current best composition).' } },
@@ -3338,7 +3338,7 @@ export const TOOL_CATALOG = {
     category: 'artifacts',
     definition: {
       name: 'recall_champion',
-      description: 'Open the cross-run CHAMPION image for a quality dimension and the current target classification. Dimensions: ifn_visibility, core_integrity, color_richness, star_quality, detail. The champion is a finished image from a PRIOR run that scored best on that dimension for this target class. Returns the opened view ID so you can graft its strong region into your composition (via blend_regions / star_protected_blend). NOTE: a champion may have a different crop/geometry — align/resample before per-pixel blending. Returns a "no champion" message if none recorded yet.',
+      description: 'Open the cross-run CHAMPION image (a prior run\'s finished image that scored best on one dimension for this target class: ifn_visibility, core_integrity, color_richness, star_quality, detail). Returns the view ID so you can graft its strong region via blend_regions / star_protected_blend. A champion may have different geometry: align/resample before per-pixel blending.',
       input_schema: {
         type: 'object',
         properties: {
@@ -3543,7 +3543,7 @@ export const TOOL_CATALOG = {
     category: 'lrgb',
     definition: {
       name: 'inject_luminance',
-      description: 'Inject a processed L channel into the RGB luminance via a CIE-Y ratio blend (PixelMath): Yn = w*L + (1-w)*Y; the RGB is scaled by Yn/Y (ratio capped at 3), hue preserved. Use INSTEAD of lrgb_combine when the L/RGB median ratio is large (>2x: LinearFit would crush L dynamic range; prep deliberately produces ~3x). weight 0.20-0.30 for 2-3x, 0.15-0.20 for >3x. Optional mask_view_id limits the injection (masked-out pixels are unchanged). Returns the L/RGB median ratio, pre/post stats and subject saturation P90. Galaxy profiles cap the weight (default 0.25; tools.LRGB.max_inject_weight).',
+      description: 'Inject a processed L channel into the RGB luminance by a hue-preserving CIE-Y ratio blend (Yn = w*L + (1-w)*Y, ratio capped at 3). Use INSTEAD of lrgb_combine when the L/RGB median ratio is > 2x (LinearFit would crush L; prep produces ~3x). weight 0.20-0.30 for 2-3x, 0.15-0.20 for > 3x; galaxy profiles cap it (default 0.25). Optional mask_view_id limits the injection. Returns the L/RGB ratio, pre/post stats and subject saturation P90.',
       input_schema: {
         type: 'object',
         properties: {
@@ -3742,7 +3742,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'dynamic_narrowband_blend',
-      description: 'Inject Ha and OIII (real or pseudo) into RGB using dynamic weighting formula. Creates natural dual-zone color: Ha-dominant regions become red/pink, OIII-dominant regions become teal/blue, with smooth transitions. The community-proven formula f=(OIII*Ha)^(1-OIII*Ha) weights the green channel dynamically. Includes soft-clamp to prevent burning. Applied through a luminance mask to protect background from blue contamination (OIII noise residuals in B-R subtraction).',
+      description: 'Inject Ha and OIII (real or pseudo) into RGB with a dynamic weighting: Ha-dominant regions go red/pink, OIII-dominant regions teal/blue, with smooth transitions. Soft-clamped against burning and applied through a luminance mask so OIII noise does not tint the background blue.',
       input_schema: {
         type: 'object',
         properties: {
@@ -3801,7 +3801,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'sho_combine',
-      description: 'Build an RGB palette image from STRETCHED, STARLESS mono narrowband views (S, Ha, O). Palettes: "foraxx" (dynamic SHO — gold/blue directly, little green; best default), "sho" (classic Hubble R=S G=H B=O — Ha reads green, follow with sho_hue_shift), "hue_screen" (tint each channel with an HSV hue and screen-blend; hues in degrees, default S=0 red, H=35 gold, O=195 cyan — Jürgen Bätz NarrowbandHueCombination method), "hoo" (bicolor, no S; the only palette buildable without SII, and the default for HOO datasets). Gains scale each channel\'s signal ABOVE its own background (background level unchanged) — they are the normalization knob: SII/OIII are much weaker than Ha. If s_gain/o_gain are omitted they are auto-balanced (S span → 70% of H, O span → 85% of H). Creates/overwrites output_id; inputs untouched, so you can bracket palettes and gains freely.',
+      description: 'Build an RGB palette from STRETCHED, STARLESS mono narrowband views (S, Ha, O). Palettes: "foraxx" (dynamic SHO, gold/blue, little green; best default), "sho" (classic Hubble; Ha reads green, follow with sho_hue_shift), "hue_screen" (tint each channel with an HSV hue and screen-blend), "hoo" (bicolor, no S; default for HOO data). Gains scale each channel\'s signal above its own background and are the normalization knob (SII/OIII are much weaker than Ha); omitted s_gain/o_gain are auto-balanced. Writes output_id; inputs untouched, so bracket palettes and gains freely.',
       input_schema: {
         type: 'object',
         properties: {
@@ -3836,7 +3836,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'reload_narrowband_channel',
-      description: 'Rebuild ONE narrowband channel (FILTER_S / FILTER_Ha / FILTER_O) from the prep\'s saved LINEAR STARLESS snapshot (after BXT + linear NXT + SXT, before any stretch). Force-closes the existing FILTER_<ch> view, reopens the snapshot, re-stretches it (Seti) at stretch_target (default: the prep target) and applies NXT at nxt_post (0 = none; omit = no post-stretch NXT). Use when a channel looks over-smoothed, grainy, or needs a different stretch depth than the prep gave — rebracket instead of stacking more denoise on an already-denoised channel. Rebuild palettes afterwards with sho_combine. The prep\'s own applied values are listed in the initial message (NXT post / stretch target).',
+      description: 'Rebuild ONE narrowband channel (FILTER_S / FILTER_Ha / FILTER_O) from prep\'s saved linear starless snapshot: re-stretch at stretch_target and optionally NXT at nxt_post. Use when a channel looks over-smoothed, grainy or needs a different stretch depth: rebracket instead of stacking more denoise. Rebuild palettes afterwards with sho_combine. Prep\'s own values are in the initial message.',
       input_schema: {
         type: 'object',
         properties: {
@@ -3880,7 +3880,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'measure_background_grid',
-      description: 'Background flatness of a MONO view: 8x8 grid of cell medians in units of the image\'s pixel sigma; returns the border-ring spread (edgeSpread = max-min of border cells), edgeMin and edgeMax in sigma. The narrowband prep applies gradient correction only when edgeSpread exceeds 1.5 sigma; use this to verify a channel is flat (or to see whether GC is warranted).',
+      description: 'Background flatness of a MONO view: 8x8 grid of cell medians in sigma units; returns edgeSpread (border-cell max-min), edgeMin, edgeMax. Narrowband prep applies gradient correction only above 1.5 sigma; use to verify a channel is flat or whether GC is warranted.',
       input_schema: {
         type: 'object',
         properties: { view_id: { type: 'string', description: 'Mono view ID (e.g. FILTER_S, FILTER_Ha, FILTER_O)' } },
@@ -3900,7 +3900,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'sho_hue_shift',
-      description: 'Hubble-palette hue rotation (CurvesTransformation hue→hue). Folds the GREEN band (Ha-dominated pixels) toward gold/orange while keeping reds and cyan/blue fixed — this is how classic SHO turns green into the Hubble gold WITHOUT greying it (SCNR removes green by desaturating; this re-hues it). Optional magenta fold (to_red or to_blue). Run measure_palette_balance after; iterate strength. Modifies view in place.',
+      description: 'Hubble-palette hue rotation: folds the green band (Ha-dominated pixels) toward gold/orange while keeping reds and cyan/blue fixed, re-hueing green instead of greying it as SCNR does. Optional magenta fold (to_red or to_blue). Run measure_palette_balance after and iterate strength. In place.',
       input_schema: {
         type: 'object',
         properties: {
@@ -3981,7 +3981,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'lift_faint_halo',
-      description: 'USER-APPROVED finish step for emission palettes (PACMAN "really perfect"): reveal the faint outer nebulosity that the stretch/contrast curve crushed to black. Mask = view luminance band just above the sky and below the body (body excluded so it keeps contrast) × Ha guard (no sky-noise lift). Through it: lift curve, gold hue fold, LHE r250 (shapes in the cloud), NXT 0.25, halo colour (palette gold). Also builds BODY_EDGE for body_edge_contrast. Run AFTER the palette finish (curve/saturation/detail/chroma/neutralize), on a clone. Check 1:1 that revealed structure is real, not noise: save_and_show_preview(view_id, label, region="subject").',
+      description: 'User-approved finish step for emission palettes: reveal faint outer nebulosity the stretch crushed to black. Mask = luminance band just above the sky and below the body, times an Ha guard. Through it: lift curve, gold hue fold, LHE r250, NXT 0.25, palette-gold halo colour. Also builds BODY_EDGE for body_edge_contrast. Run AFTER the palette finish, on a clone. Check at 1:1 that the revealed structure is real: save_and_show_preview(view_id, label, region="subject").',
       input_schema: {
         type: 'object',
         properties: {
@@ -4023,7 +4023,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'compress_outer_haze',
-      description: 'The opposite of lift_faint_halo, USER-APPROVED on the NGC6992 Veil ("haze75"; the lifted grey-pink fog was "way too much"): compress the faint outer haze toward the per-channel sky, X\' = sky + (X - sky)(1 - strength*mask). Mask = faint luminance outside a grown bright-filament body, so filaments and core are untouched and the arc keeps a soft edge. Run on a clone, on the finished palette view, before stars. Verify at 1:1 that no mask edge shows: save_and_show_preview(view_id, label, region="subject").',
+      description: 'The opposite of lift_faint_halo (user-approved where a lifted fog was too much): compress the faint outer haze toward the per-channel sky through a mask of faint luminance outside the grown bright-filament body, so filaments and core are untouched. Run on a clone of the finished palette view, before stars. Verify at 1:1 that no mask edge shows: save_and_show_preview(view_id, label, region="subject").',
       input_schema: {
         type: 'object',
         properties: {
@@ -4045,7 +4045,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'chroma_smooth',
-      description: 'Chroma-only noise reduction: blur CIE Lab a/b channels, keep lightness untouched. Use on palette images when 1:1 crops show orange/blue COLOR MOTTLE (blotches 30-80px) from weak gained channels (SII). Luminance detail is unaffected. sigma 6-10. Inspect the mottle with save_and_show_preview(view_id, label, region="subject") (1:1 crop) before and after.',
+      description: 'Chroma-only noise reduction (blur Lab a/b, lightness untouched). Use on palette images when 1:1 crops show colour mottle (30-80 px blotches) from weakly gained channels. sigma 6-10. Check at 1:1 before and after: save_and_show_preview(view_id, label, region="subject").',
       input_schema: { type: 'object', properties: { view_id: { type: 'string' }, sigma: { type: 'number', description: 'Gaussian sigma px (default 8)' } }, required: ['view_id'] }
     },
     handler: async (ctx, _store, _brief, input) => {
@@ -4059,7 +4059,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'repair_star_residuals',
-      description: 'Flatten SXT residuals (halo/comatic wings left beside aberrated edge stars) in STARLESS mono views, using the saved linear star layers to locate stars. Only pixels near stars AND outside the Ha nebula envelope are replaced by the large-scale background — the nebula/center is never touched. Already run by narrowband prep; use again only if residuals are still visible in the outer field.',
+      description: 'Flatten SXT residuals (halo/comatic wings beside aberrated edge stars) in STARLESS mono views, using the saved linear star layers: only pixels near stars and outside the Ha envelope are replaced by the large-scale background. Narrowband prep already runs it; use again only if residuals are still visible in the outer field.',
       input_schema: {
         type: 'object',
         properties: {
@@ -4132,7 +4132,7 @@ export const TOOL_CATALOG = {
     category: 'narrowband',
     definition: {
       name: 'continuous_clamp',
-      description: 'Apply smooth brightness control that varies by brightness — bright cores compressed harder, faint regions barely affected. Uses a single smooth luminance mask with large blur. ZERO mask boundary artifacts.\n\nDefault mode is SOFT COMPRESSION (exponential saturation): values above the per-pixel knee are smoothly compressed, preserving relative brightness. A pixel at 0.90 and one at 0.85 remain distinguishable — gradients and detail are preserved. Hard mode (legacy) flattens everything above knee to a single value, destroying internal detail.\n\nCore (brightest) gets knee near min_clamp (default 0.80), shell (~0.5 brightness) near midpoint, background (faint) near max_clamp (default 0.95).',
+      description: 'Smooth brightness compression that varies with brightness through one heavily blurred luminance mask (no mask edges): the core\'s knee sits near min_clamp, the shell\'s near the midpoint, the background\'s near max_clamp. Default soft mode compresses values above the knee while keeping them distinguishable, so detail survives; hard mode (legacy) flattens everything above the knee.',
       input_schema: {
         type: 'object',
         properties: {
@@ -4195,7 +4195,7 @@ export const TOOL_CATALOG = {
     category: 'memory',
     definition: {
       name: 'save_memory',
-      description: 'Save a lesson or insight to hierarchical memory. Specify the level: "universal" (applies to all), "trait" (applies to targets with a specific trait like core_halo), "type" (applies to a target classification), "data_class" (applies to similar data), "target" (applies to this specific target). Include param name and value for quantitative memories so the optimizer can track and promote them.',
+      description: 'Save a lesson to hierarchical memory at a level: "universal", "trait" (e.g. core_halo), "type" (target classification), "data_class" or "target". Include the param name and value for quantitative lessons so the optimizer can track and promote them.',
       input_schema: {
         type: 'object',
         properties: {
@@ -4405,7 +4405,7 @@ export const TOOL_CATALOG = {
     category: 'star_removal',
     definition: {
       name: 'run_sxt',
-      description: 'Run StarXTerminator to separate stars from the image. On LINEAR data: use stars=true, unscreen=false — creates a star image via subtraction. On NON-LINEAR (stretched) data: use stars=true, unscreen=true — creates screen-blend-compatible stars. WARNING for galaxies: SXT leaves residuals on HII regions, spiral knots. Consider skipping for large spirals.',
+      description: 'StarXTerminator. LINEAR data: stars=true, unscreen=false. NON-LINEAR data: stars=true, unscreen=true (screen-blend-compatible stars). Galaxies: SXT leaves residuals on HII regions and knots; consider skipping for large spirals.',
       input_schema: {
         type: 'object',
         properties: {
@@ -4707,7 +4707,7 @@ export const TOOL_CATALOG = {
     category: 'quality_gate',
     definition: {
       name: 'run_quality_gates',
-      description: 'Run the FULL finish gate battery on a view WITHOUT finishing (read-only, no state change). Returns [GATE BATTERY: PASS|FAIL] with the exact failure/warning texts finish would produce, plus one metric line per dimension. Use it to see every blocking problem at once before calling finish. The aesthetic critic is skipped unless include_aesthetic=true. If variant_id is given the result is stored in that variant\'s metadata.',
+      description: 'Run the full finish gate battery on a view WITHOUT finishing (read-only). Returns [GATE BATTERY: PASS|FAIL] with the exact texts finish would produce, plus one metric line per dimension: every blocking problem at once. The aesthetic critic is skipped unless include_aesthetic=true. With variant_id the result is stored on that variant.',
       input_schema: {
         type: 'object',
         properties: {
@@ -4762,7 +4762,7 @@ export const TOOL_CATALOG = {
     category: 'quality_gate',
     definition: {
       name: 'check_star_quality',
-      description: 'Automated quality gate: measures star FWHM and color diversity using StarDetector + pixel sampling. PASS: median FWHM within the contract limit (FWHM_HARD; advisory for galaxies) AND color diversity > 0.05 AND star/background contrast above the prominence minimum for the profile. FAIL: bloated or colorless stars. Run this on the final composite (with stars reintegrated).',
+      description: 'Star gate: PASS when median FWHM is within the contract limit (advisory for galaxies), colour diversity > 0.05 and star/background contrast is above the profile minimum. FAIL = bloated or colourless stars. Run on the final composite with stars.',
       input_schema: {
         type: 'object',
         properties: {
@@ -4883,7 +4883,7 @@ export const TOOL_CATALOG = {
     category: 'quality_gate',
     definition: {
       name: 'scan_burnt_regions',
-      description: `Global burn scanner (one pass): tiles the ENTIRE image in 50x50 blocks; a block is burnt when >3% of its sampled pixels exceed ${BURN_CLIP} (PASS = ZERO burnt blocks, this is the finish burn_clip gate). The same pass also reports the fraction of blocks above ${BRIGHT_BLOCK_LEVEL} (the bright_blocks gate; per-profile limit, default 3%), per-channel exceedance (R/G/B) and the white fraction inside bright blocks, so you can preview both gates before finish. Catches burnt regions ANYWHERE, not just the brightest core.`,
+      description: `Global burn scan in 50x50 blocks: a block is burnt when > 3% of its pixels exceed ${BURN_CLIP} (PASS = zero burnt blocks; the finish burn_clip gate). Also reports the fraction of blocks above ${BRIGHT_BLOCK_LEVEL} (bright_blocks gate, default limit 3%), per-channel exceedance and the white fraction in bright blocks, so you can preview both gates before finish.`,
       input_schema: {
         type: 'object',
         properties: {
@@ -4956,7 +4956,7 @@ export const TOOL_CATALOG = {
     category: 'quality_gate',
     definition: {
       name: 'stage_checkpoint',
-      description: 'Measure the metrics of ONE processing stage on a view and record them (cheap, partial finish check). Recommended order — operations that move many metrics first: tone (core/disc vs prep, outer zone, sky, separation) -> local_contrast (mottle, core structure) -> detail_noise (fine detail vs prep, grain; sharpen and denoise judged together) -> colour (arm saturation floor, P90; colour tools move nothing else) -> stars. Call it when you finish a stage; if a later finish gate fails on a metric that passed here, the failure names the stage that drifted.',
+      description: 'Record the metrics of ONE processing stage on a view (cheap, partial finish check). Order: tone -> local_contrast -> detail_noise (sharpen and denoise judged together) -> colour -> stars. Call it when you finish a stage; if a later finish gate fails on a metric that passed here, the failure names the stage that drifted.',
       input_schema: { type: 'object', properties: { view_id: { type: 'string' }, stage: { type: 'string', enum: ['tone', 'local_contrast', 'detail_noise', 'colour'] } }, required: ['view_id', 'stage'] }
     },
     handler: async (ctx, _store, brief, input) => {
@@ -4973,7 +4973,7 @@ export const TOOL_CATALOG = {
     category: 'quality_gate',
     definition: {
       name: 'check_tonal_presence',
-      description: 'Deterministic tonal critic: measures whether the subject is tonally impactful relative to background, or merely technically safe but subdued. Returns verdict: subdued (<3× separation), balanced (3-8×), aggressive (>8×). The finish gate measures the composite WITH stars; the star blend adds ~0.35-0.8× (M17), so a starless reading of 2.5-3× is not a reason to lift the subject. Subdued = HARD FAIL if ROI confidence is high/medium.',
+      description: 'Tonal critic: subject-to-background separation. Verdict: subdued (< 3x), balanced (3-8x), aggressive (> 8x). The finish gate measures the composite WITH stars, and the star blend adds ~0.35-0.8x, so a starless 2.5-3x is not a reason to lift the subject. Subdued = HARD FAIL when ROI confidence is high/medium.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5116,7 +5116,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'measure_subject_detail',
-      description: 'Measure subject brightness, detail and contrast ratio. HARD GATES: subjectBrightness >= 0.25 (goal: >0.35), detailScore (= detailRaw) >= 0.001, contrastRatio >= 3x (goal: >5x). finish WILL REJECT if a hard gate fails. Detail is sampled over ALL subject blocks with star windows rejected; detailCredible = detail above the image\'s own noise floor (the number to optimise), detailWeber = brightness-normalised detail (used for gain vs the prep baseline), noiseDominated = detailRaw/detailCredible > 2.5 (grain, not structure). detailCredible should rise modestly over the prep baseline (profile detail.max_gain is an ADVISORY ceiling); more is not better once noiseDominated.',
+      description: 'Measure subject brightness, detail and contrast. HARD GATES (finish rejects): subjectBrightness >= 0.25 (goal > 0.35), detailScore >= 0.001, contrastRatio >= 3x (goal > 5x). detailCredible = detail above the image\'s own noise floor (the number to optimise); noiseDominated = grain, not structure. detailCredible should rise modestly over the prep baseline (profile detail.max_gain is an advisory ceiling); more is not better once noiseDominated.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5144,7 +5144,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'check_core_contrast',
-      description: 'Measure RELATIVE local contrast in the BRIGHT CORE vs the surrounding shell — catches a PERCEPTUAL burn that the clipping gates miss: a bright core that is NOT clipped (peak < 0.85) but reads as a flat washed-out white blob because its structure is tiny relative to its brightness. HARD GATE (finish WILL REJECT for extended-core targets): coreRelContrast >= 0.22 (goal: >0.30). relContrast = mean|local gradient| / mean luminance, in the brightest ~top-40%-of-dynamic-range region. If it fails, recover local contrast in the center (HDRMT/LHE reaching the core — shrink the donut hole — and/or compress the core pedestal with continuous_clamp so existing structure shows). Use after core/HDR/curve steps to verify the bright center is not flat.',
+      description: 'Measure relative local contrast in the BRIGHT CORE: catches a core that is not clipped but reads as a flat white blob. HARD GATE for extended-core targets: coreRelContrast >= 0.22 (goal > 0.30). If it fails, recover local contrast in the centre (HDRMT/LHE reaching the core, shrink the donut hole) and/or compress the core pedestal with continuous_clamp. Use after core/HDR/curve steps.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5176,7 +5176,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'measure_psf_field',
-      description: 'Field-dependent PSF map on a LINEAR view (read-only). HEAVY: a script-side pixel scan; above 30 MP it runs with stride 2 and is never run automatically by prep (a full scan aborted PixInsight on a 60 MP channel). Call it at most once per run on large frames. Reports: per grid cell star count, median FWHM, ellipticity, orientation relative to the radial direction (0 = radial elongation) and radial skew. Reports best/worst cell, centre FWHM, left/right and top/bottom asymmetry ratios, a verdict (uniform | radial coma | asymmetric — check tilt/backfocus when a ratio >= 1.5) and a suggested crop_box (largest rectangle of contiguous cells with FWHM <= 1.5x best and ellipticity <= 0.3). The crop_box is advice for the USER\'s crop of the stack; NEVER crop the starless deliverable. Uses one temporary 2x-binned window (closed afterwards). Not a gate. Result cached in brief._psf[view_id]. Prep already records the before/after-BXT maps (see the prep summary).',
+      description: 'Field-dependent PSF map on a LINEAR view (read-only, not a gate). HEAVY: call at most once per run on large frames (strided above 30 MP). Per grid cell: star count, FWHM, ellipticity, orientation vs radial; plus best/worst cell, left/right and top/bottom asymmetry, a verdict (uniform | radial coma | asymmetric; check tilt/backfocus when a ratio >= 1.5) and a suggested crop_box. The crop_box is advice for the USER\'s crop of the stack; NEVER crop the starless deliverable. Prep already records the before/after-BXT maps.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5202,7 +5202,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'measure_chroma_noise',
-      description: 'Measure CHROMA noise and colour MOTTLE in the background (the surface a lift_dust / lift_faint_halo / inject_l_ifn amplifies). Same 6x6 patch grid as check_noise (darkest 12 = clean sky, next 12 = dust band). Reports chromaNoise (1.4826*MAD of Ca=R-L, Cb=B-L minus the mean of 4 distance-2 neighbours), chromaToLumNoise, and mottle16/mottle48 (the same on 16 px and 48 px box means; large-scale blotchiness that survives NXT). ADVISORY: no pass/fail unless the profile sets noise.max_chroma_to_lum / noise.max_mottle48. Remedy: chroma_smooth sigma 6-8 through the halo/dust mask, or reduce lift/inject strength upstream; never global desaturation. Colour images only.',
+      description: 'Measure chroma noise and colour MOTTLE in the background (what lift_dust / lift_faint_halo / inject_l_ifn amplify), on the check_noise patch grid. Reports chromaNoise, chromaToLumNoise, and mottle16/mottle48 (large-scale blotchiness that survives NXT). Advisory unless the profile sets noise.max_chroma_to_lum / noise.max_mottle48. Remedy: chroma_smooth sigma 6-8 through the halo/dust mask, or less lift/inject upstream; never global desaturation. Colour images only.',
       input_schema: { type: 'object', properties: { view_id: { type: 'string', description: 'Colour view ID to measure' } }, required: ['view_id'] }
     },
     handler: async (ctx, _store, brief, input) => {
@@ -5239,7 +5239,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'check_noise',
-      description: 'Measure background high-frequency (pixel-scale) GRAIN — the noise that aggressive LHE/stretching amplifies. HARD GATE (finish WILL REJECT): bgNoise <= 0.022 (goal <= 0.015). Estimated as MAD of (pixel - mean of dist-2 neighbors) over the cleanest background patches. If it fails, apply ONE light NoiseXTerminator pass (denoise 0.20-0.30) — just enough to smooth grain without over-smoothing (the core-contrast gate still needs resolved detail). Use as a FINAL evaluation before finish.',
+      description: 'Measure background pixel-scale GRAIN. HARD GATE: bgNoise <= 0.022 (goal <= 0.015). If it fails, apply ONE light NXT pass (denoise 0.20-0.30), not more (the core-contrast gate still needs resolved detail). Use as a final check before finish.',
       input_schema: { type: 'object', properties: { view_id: { type: 'string', description: 'View ID to measure' } }, required: ['view_id'] }
     },
     handler: async (ctx, _store, brief, input) => {
@@ -5255,7 +5255,7 @@ export const TOOL_CATALOG = {
     category: 'measurement',
     definition: {
       name: 'measure_dust_coverage',
-      description: 'Measure faint brown-IFN / DUST presence in the FIELD (everything below the bright core). Distinguishes a frame FILLED with dust from an EMPTY black field even when their medians are IDENTICAL — the median is blind to dust distribution. Reports dustCoverage (fraction of field that is faint dust), warmDustFraction (brown lean), dustMeanSat (dust color richness) and fieldP90/P95 (dust peak brightness). HARD GATE for reflection/dusty profiles (finish WILL REJECT): fails when the dust is BOTH greyed (dustMeanSat < min) AND crushed (fieldP95 < min). If it fails, use lift_dust (NOT a global additive lift). Calibrated on NGC 7023 iter03 (good) vs giga (bad).',
+      description: 'Measure faint brown-IFN / dust presence in the field below the core (the median is blind to how dust is distributed). Reports dustCoverage, warmDustFraction, dustMeanSat and fieldP90/P95. HARD GATE for reflection/dusty profiles: fails when the dust is BOTH greyed (dustMeanSat < min) AND crushed (fieldP95 < min). If it fails, use lift_dust, not a global additive lift.',
       input_schema: { type: 'object', properties: { view_id: { type: 'string', description: 'View ID to measure' } }, required: ['view_id'] }
     },
     handler: async (ctx, _store, brief, input) => {
@@ -5274,7 +5274,7 @@ export const TOOL_CATALOG = {
     category: 'detail',
     definition: {
       name: 'lift_dust',
-      description: 'SELECTIVE brown-IFN / dust recovery for reflection nebulae and dusty fields. Pass 1 is a hue-preserving brightness+contrast lift of the faint DUST band (just above background, below the core); pass 2 boosts its warm saturation (chroma expansion in the dust band only). Brightens the dust WITHOUT raising the background noise floor or touching the bright core. This is how you make the brown LDN-type dust fill the frame. CRITICAL: do NOT use a global additive lift ($T + k*(1-$T)) for this — it greys the whole field uniformly and FAILS the IFN/dust gate. Run measure_dust_coverage before and after to confirm dustMeanSat and fieldP95 rose. Params: lift_amount (0.3-0.9 dust brightness/contrast gain), sat_boost (0.2-0.6 dust warm color), core_taper_low/high (luminance band where the lift tapers off to protect the bright core).',
+      description: 'Selective brown-IFN / dust recovery for reflection nebulae and dusty fields: a hue-preserving brightness+contrast lift of the faint dust band (above background, below the core), then a warm-saturation boost in that band only. Brightens dust without raising the noise floor or touching the core. Do NOT use a global additive lift ($T + k*(1-$T)) for this: it greys the field and FAILS the dust gate. Run measure_dust_coverage before and after to confirm dustMeanSat and fieldP95 rose.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5353,7 +5353,7 @@ export const TOOL_CATALOG = {
     category: 'detail',
     definition: {
       name: 'inject_l_ifn',
-      description: 'Inject the faint IFN/DUST STRUCTURE from the deep L channel into the combined RGB luminance, so the frame-filling dust that lives in L (the longest exposure) actually reaches the final. For reflection/dust targets where the IFN is in L but the shallower per-channel RGB barely shows it (lrgb_combine LinearFits L down and loses it). Adds L\'s above-background dust signal to the combined luminance through a FIELD mask (hue-preserving, tapered off in the bright core), then gently WARM-TINTS the injected dust so it reads brown. CORE PROTECTION: by default the injection tapers off above core_taper_low luminance; for a structured bright nebula whose mid-brightness parts overlap the dust luminance, ALSO pass mask_view_id = an OUTER-FIELD mask (an inverted, dilated bright-nebula/luminance mask: 1 in the dusty outskirts, 0 over the nebula) so the dust fills AROUND the nebula and never flattens its blue core. This is the lever for "brown dust filling the frame WITHOUT washing the center". Run measure_dust_coverage before and after. Params: l_view_id (default FILTER_L), strength (0.2-0.7), warm (0-0.3), core_taper_low/high, mask_view_id (optional outer-field mask).',
+      description: 'Inject the faint IFN/dust structure from the deep L channel into the combined RGB luminance (lrgb_combine LinearFits L down and loses it), through a field mask that tapers off in the bright core, then warm-tint the injected dust so it reads brown. Hue-preserving. When the nebula\'s mid-tones overlap the dust luminance, also pass mask_view_id = an OUTER-FIELD mask (1 in the outskirts, 0 over the nebula) so the dust fills around the nebula without flattening its core. Run measure_dust_coverage before and after.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5426,7 +5426,7 @@ export const TOOL_CATALOG = {
     category: 'detail',
     definition: {
       name: 'multi_scale_enhance',
-      description: 'COMPOUND TOOL: applies 3-scale masked LHE + optional HDRMT in ONE call with before/after metrics. Much faster than individual LHE calls. Returns detail score improvement %. Use this INSTEAD of individual run_lhe calls for detail enhancement. Call multiple times with different params to bracket. If improvement < 5%, adjust mask (softer clipLow) or increase amounts.',
+      description: '3-scale masked LHE + optional HDRMT in ONE call with before/after detail metrics. Use INSTEAD of individual run_lhe calls; call again with different params to bracket. If improvement < 5%, soften the mask (lower clipLow) or raise amounts.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5493,12 +5493,7 @@ export const TOOL_CATALOG = {
     category: 'detail',
     definition: {
       name: 'masked_galaxy_finish',
-      description: 'FRAME-FILLING GALAXY RECIPE (one call, on the stretched STARLESS colour image): colour-noise blur (SCNR optional, off by default: prep keeps the calibrated colour), ' +
-        'then three masks from the starless luminance — galaxy (sky+gal_lo..sky+gal_hi), disc (disc_lo..disc_hi), core (core_lo..core_hi, limited to a circle around the nucleus so a satellite galaxy is left out) — ' +
-        'HDRMT through the core mask, two LHE passes through the disc mask (dust lanes), contrast + saturation curves through the galaxy mask, ' +
-        'then a luminance-neutral colour stage: local + global colour contrast, brown lane tint, pale-yellow bulge, neutral satellites (M32/M110 auto-detected, mask MGF_sat), halo-band SCNR. ' +
-        'Validated on M31 (lane depth x7, colour matched to the user reference). Clone the view first; tune by re-running from the clone. ' +
-        'Masks MGF_gal / MGF_disc / MGF_core stay open for follow-up curves. Stars are NOT touched (blend them afterwards).',
+      description: 'FRAME-FILLING GALAXY RECIPE in one call, on the stretched STARLESS colour image: colour-noise blur (SCNR optional, off by default), galaxy/disc/core masks from the starless luminance, HDRMT through the core mask, two LHE passes through the disc mask (dust lanes), contrast + saturation curves through the galaxy mask, then a luminance-neutral colour stage (local/global colour contrast, brown lanes, pale-yellow bulge, neutral auto-detected satellites, halo-band SCNR). Clone the view first and tune by re-running from the clone. Masks MGF_gal / MGF_disc / MGF_core / MGF_sat stay open for follow-up curves. Stars are not touched.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5605,7 +5600,7 @@ export const TOOL_CATALOG = {
     category: 'detail',
     definition: {
       name: 'shell_detail_enhance',
-      description: 'EMISSION SHELL DETAIL TOOL: Enhances texture/filament detail in bright emission shells WITHOUT increasing peak brightness. Uses multi-scale high-pass decomposition with soft protection factor — brightness-neutral by design, no subsequent clamping needed. Use this INSTEAD of multi_scale_enhance on bright emission shells (LHE pushes brightness, causing the clamp→flatten cycle). Returns before/after shell texture metrics.',
+      description: 'Enhance texture/filament detail in bright emission shells WITHOUT raising peak brightness (brightness-neutral multi-scale high-pass, no clamp needed afterwards). Use INSTEAD of multi_scale_enhance on bright shells, where LHE pushes brightness into a clamp-flatten cycle. Returns before/after shell texture.',
       input_schema: {
         type: 'object',
         properties: {
