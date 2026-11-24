@@ -164,6 +164,7 @@ Gives HDRMT working room in bright galaxy cores. L headroom=0.10, RGB headroom=0
 | What to adjust | Parameter | Range | Notes |
 |----------------|-----------|-------|-------|
 | Background brightness | `stretch.targetBg` | 0.10-0.25 | 0.10 for galaxies, 0.25 for nebulae |
+| Agentic stretch target | `files.profileOverrides.stretch.target_median` | 0.10-0.20 | Per-target override of the profile's prep stretch (keyed into the prep cache). Widefield_2 Aquila: 0.12 -> 0.18 only lifted the final median 0.070 -> 0.080, because the agent darkens with its own curves |
 | Ha strength | `ha_inject.injectionStrength` | 0.3-0.8 | Higher = more Ha in red channel |
 | Ha structure | `ha_inject.detailLayer` | 0.3-0.7 | Higher = more filament detail |
 | Ha luminance | `ha_inject.lumBoost` | 0.3-0.7 | Adds Ha brightness to all channels |
