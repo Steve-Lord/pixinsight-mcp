@@ -321,7 +321,7 @@ async function main() {
       let gHash = null;
       try {
         const rgbStats0 = await getStats(ctx, targetName);
-        gHash = gradientHash(config.files, rgbStats0);
+        gHash = gradientHash(config.files, rgbStats0, brief.gradient || null);
         if (hasGradientSolution(gHash, hasL)) {
           console.log(`\n--- Phase 1.5: Gradient solution CACHE HIT (${gHash.slice(0, 12)}) — replaying snapshot ---`);
           await replayGradientSolution(ctx, gHash, targetName, hasL);

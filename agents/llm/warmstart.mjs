@@ -90,12 +90,14 @@ export async function loadBaseRunAsPrep(ctx, baseRunId, targetName, opts = {}) {
  * the L path). Do NOT trim this to stats-only, or an RGB-only cache entry could replay
  * over an L run and skip L gradient correction.
  */
-export function gradientHash(configFiles, rgbStats) {
+export function gradientHash(configFiles, rgbStats, gradientOpts = null) {
   const sig = {
     promptVersion: GRADIENT_PROMPT_VERSION,
     files: configFiles || {},
     stats: { median: rgbStats?.median ?? null, max: rgbStats?.max ?? null, mean: rgbStats?.mean ?? null },
   };
+  // Only present when set, so existing cache entries keep their hashes.
+  if (gradientOpts) sig.gradient = gradientOpts;
   return crypto.createHash('sha1').update(JSON.stringify(sig)).digest('hex');
 }
 
