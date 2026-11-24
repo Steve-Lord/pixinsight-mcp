@@ -717,6 +717,24 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   per channel (s 0.85-0.97; a whole-frame plane+template fit gave negative G/B scales) and subtracted: 55 -> ~0 ADU.
   Rerun e38c58c5 on the fixed master: prep hue 194 -> 212, final 206 deg (agent SCNR 0.3 + saturation), glow gone,
   gates pass, critic 5.8 (over-saturated / crunchy nebula, dust shadow from flats remains).
+- M45 #2 (2026-11-24, Canon 10D 543 mm Newtonian-style spikes, 19 x 300 s ISO400, drizzle 1x autocrop):
+  - Diffraction spikes (4 arms at ~22/112 deg, up to ~250 px on the brightest stars) need no special handling: SXT puts
+    them in the star layer, they come back intact, no step at the halo-aware footprint edge, no starless remnants. The
+    split/parallel spike lines and rainbow fringing are in the master (spike angle varies between subs), not the pipeline.
+  - Edge glow: the red-dominant right edge (R +10 %, G/B +4 % of sky, ~280 px wide, strongest at the corners) and a
+    ~1 % warm left edge are invisible linear, but the stretch + saturation turned them into a brick-red band (run
+    aadc0c4e, critic 5.8). The gradient agent's GC + sky plane cannot follow a band that narrow and its colour score
+    blamed the nebula. Fix on the master (scratch m45-glowfix.mjs): 32 px blocks, 25th percentile per channel; exclude
+    nebula blocks (B/med - R/med > 0.015, dilated 3) and stars as ISOLATED outliers vs the 5x5 block median (rejecting
+    vs the smooth model also rejects the glow itself); normalized-convolution model sigma 3 blocks, sigma 12/30 fallback
+    inside the masked nebula; subtract model - p5 pedestal. Edges flat to +-1 %, nebula blocks unchanged. Rerun
+    14f2dd81: critic 7.2 (best M45), only a thin reddish sliver in the last ~70 px on the right (the block grid is
+    too coarse for the steepest part of the ramp).
+  - Second pass (scratch m45-edgefine.mjs) on the outer 192 px of the right edge only: 4 px columns x 64 px row
+    bands, 25th percentile minus a reference strip 192-256 px in on the same rows, smoothed along y (and 3-tap across
+    columns), subtract the positive excess with a 48 px taper. Residual R 2-3 % -> within +-0.3 %. Rerun 82040106:
+    no red band at the edge, critic 7.0 (agent variance vs 7.2); the remaining critic points are look choices
+    (near-black background with no brown dust, grey-blue nebula, streaky spikes from the data).
 - M8/M20 (8e51e505 -> da90f2b9, Canon drizzle): faint stars were 49% orange/yellow, 11% white (peak sat 0.35):
   stretch_stars clipped one background value (Image.median() = lowest channel) so R/G pedestals (0.0036/0.0008/0)
   were stretched into every faint star. Per-channel clip: 41% orange/yellow, 15% white, 19% blue, sat 0.29; the rest
