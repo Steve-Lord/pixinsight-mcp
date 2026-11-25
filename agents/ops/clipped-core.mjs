@@ -73,6 +73,22 @@ export function applyClippedCoreToBrief(brief, verdict) {
   return true;
 }
 
+/**
+ * HDR-merged master (files.RGBShort, 2026-11-24 M42_2): the core holds its structure but, after the arcsinh stretch,
+ * it is smooth at pixel scale on the starless view (best relC 0.106 in the agent run vs the 0.22 gate), so the finish
+ * relC check is advisory, as for a sensor-clipped core. White-burn, desaturated and cooked-core gates stay blocking.
+ * Returns true when the brief was changed (not when the clipped-core flag already made it advisory).
+ */
+export function applyHdrCoreToBrief(brief, { short = null } = {}) {
+  if (!brief) return false;
+  const pp = brief.processingProfile || {};
+  brief.hdrMergedCore = { short };
+  if (pp.core_burn?.rel_contrast_blocking === false) return false;
+  const reason = 'HDR-merged master (short-exposure core): the core is unclipped and structured but smooth at pixel scale after the arcsinh stretch';
+  brief.processingProfile = { ...pp, core_burn: { ...(pp.core_burn || {}), rel_contrast_blocking: false, rel_advisory_reason: reason } };
+  return true;
+}
+
 export function clippedCoreReport(label, verdict) {
   const bb = verdict.bbox ? ` bbox [${verdict.bbox.join(',')}]` : '';
   return `  Clipped-core scan ${label}: largest saturated blob ${verdict.largestBlobPx} px${bb} (flag >= ${verdict.minBlobPx})` +

@@ -50,3 +50,20 @@ test('finish core-contrast: flat clipped core passes as advisory and names the r
   // white burn still blocks
   assert.ok(!(await measureCoreContrast(mk({ coreWhiteFraction: 0.3 }), 'x', 'emission_nebula', cb)).pass);
 });
+
+test('HDR-merged master makes relC advisory without mutating the shared profile', async () => {
+  const { applyHdrCoreToBrief } = await import('../agents/ops/clipped-core.mjs');
+  const shared = { core_burn: { rel_contrast_hard: 0.22, white_hard: 0.15 } };
+  const brief = { processingProfile: shared };
+  assert.strictEqual(applyHdrCoreToBrief(brief, { short: 'm30s.xisf' }), true);
+  assert.strictEqual(brief.processingProfile.core_burn.rel_contrast_blocking, false);
+  assert.match(brief.processingProfile.core_burn.rel_advisory_reason, /HDR-merged/);
+  assert.strictEqual(brief.processingProfile.core_burn.white_hard, 0.15, 'white gate untouched');
+  assert.strictEqual(shared.core_burn.rel_contrast_blocking, undefined);
+  assert.deepStrictEqual(brief.hdrMergedCore, { short: 'm30s.xisf' });
+  // already advisory (sensor-clipped core): keeps that reason
+  const b2 = { processingProfile: { core_burn: { rel_contrast_blocking: false, rel_advisory_reason: 'sensor-clipped' } } };
+  assert.strictEqual(applyHdrCoreToBrief(b2), false);
+  assert.strictEqual(b2.processingProfile.core_burn.rel_advisory_reason, 'sensor-clipped');
+  assert.strictEqual(applyHdrCoreToBrief(null), false);
+});

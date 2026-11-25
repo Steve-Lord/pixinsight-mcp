@@ -15,7 +15,7 @@ import os from 'os';
 import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
 import { getStats, measureUniformity } from '../ops/stats.mjs';
-import { setiStretch, masStretch } from '../ops/stretch.mjs';
+import { setiStretch, masStretch, asinhStretch, maskedCoreHdrmt } from '../ops/stretch.mjs';
 import { ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
 import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp } from '../ops/subject-metrics.mjs';
 import { runGC } from '../ops/gradient.mjs';
@@ -29,7 +29,7 @@ import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
 import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
 import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflectionLiftReport } from '../ops/reflection-blue.mjs';
 import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
-import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
+import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -407,8 +407,15 @@ async function nucleusZoneBlend(ctx, viewId, aId, { lo = 0.60, hi = 0.85, sigma 
  * Stretch candidates tried by stretchWithCoreGuard, in order. colourCore=false (non-galaxy targets) drops the
  * galaxy-nucleus colour blends: they are tuned to a galaxy nucleus' saturation band, not a nebula core.
  */
-function coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileStretch = {}, isL = false, colourCore = true }) {
+function coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileStretch = {}, isL = false, colourCore = true, hdrInput = false }) {
   return [
+    // HDR-merged master (files.RGBShort, 2026-11-24 M42_2): arcsinh on luminance first; the Seti knee maps the merged
+    // core back to white (relC 0.026-0.036). Not for L (no colour) and not for ordinary masters.
+    ...(hdrInput && !isL ? [1, 0.7].map(f => ({ name: f === 1 ? 'hdr asinh' : `hdr asinh x${f}`, run: () => asinhStretch(ctx, viewId, { targetMedian: target * f }) })) : []),
+    // asinh keeps the core unclipped but smooth (starless prep view: relC ~0.03); HDRMT through a core mask adds the
+    // local contrast. Small layer counts lift the fine structure the relC gradient measures.
+    ...(hdrInput && !isL ? [[5, 2], [6, 3], [7, 2]].map(([L, it]) => ({ name: `hdr asinh x0.7+hdrmt${L}x${it}`, run: async () => {
+      await asinhStretch(ctx, viewId, { targetMedian: target * 0.7 }); await maskedCoreHdrmt(ctx, viewId, { layers: L, iterations: it }); } })) : []),
     { name: 'seti', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom }) },
     { name: 'seti+hdr', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: hdrOpts.hdrAmount ?? 0.25, hdrKnee: hdrOpts.hdrKnee ?? 0.35, hdrHeadroom: Math.max(headroom, 0.10) }) },
     { name: 'seti+hdr strong', run: () => setiStretch(ctx, viewId, { targetMedian: target, hdrCompress: true, hdrAmount: 0.5, hdrKnee: 0.30, hdrHeadroom: Math.max(headroom, 0.12) }) },
@@ -428,8 +435,8 @@ function coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileSt
 }
 
 /** Candidate names, in order (pure; for tests and logs). */
-export function coreGuardCandidateNames({ isL = false, colourCore = true } = {}) {
-  return coreGuardTries(null, 'v', 'v__lin', { target: 0.1, headroom: 0.05, hdrOpts: {}, isL, colourCore }).map(t => t.name);
+export function coreGuardCandidateNames({ isL = false, colourCore = true, hdrInput = false } = {}) {
+  return coreGuardTries(null, 'v', 'v__lin', { target: 0.1, headroom: 0.05, hdrOpts: {}, isL, colourCore, hdrInput }).map(t => t.name);
 }
 
 /**
@@ -445,7 +452,7 @@ export function coreGuardSettings(brief) {
 }
 
 export async function stretchWithCoreGuard(ctx, viewId, o) {
-  const { target, headroom, hdrOpts, coreCfg, log, force = false, profileStretch = {}, isL = false, nucInv = null, colourCore = true } = o;
+  const { target, headroom, hdrOpts, coreCfg, log, force = false, profileStretch = {}, isL = false, nucInv = null, colourCore = true, hdrInput = false } = o;
   const NUC_MIN = 0.04;   // nucleus colour floor (refs 0.066-0.176); colour candidates only for RGB
   const hard = coreCfg?.rel_contrast_hard ?? 0.10;
   const lin = `${viewId}__lin`;
@@ -463,7 +470,7 @@ export async function stretchWithCoreGuard(ctx, viewId, o) {
     } catch { /* colour probe skipped */ }
   }
   const restore = async () => ctx.pjsr(`var s=ImageWindow.windowById('${lin}'), d=ImageWindow.windowById('${viewId}'); d.mainView.beginProcess(); d.mainView.image.assign(s.mainView.image); d.mainView.endProcess(); 'ok';`);
-  const tries = coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileStretch, isL, colourCore });
+  const tries = coreGuardTries(ctx, viewId, lin, { target, headroom, hdrOpts, profileStretch, isL, colourCore, hdrInput });
   const results = [];
   let best = null;
   try {
@@ -588,6 +595,11 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       log(clippedCoreReport(m?.file || targetName, v));
       clippedCore = { ...v, file: m?.file, flagged: applyClippedCoreToBrief(brief, v) };
     } catch (e) { log(`  Clipped-core scan: skipped (${e.message})`); }
+  }
+  // HDR-merged master: relC advisory too (opt out with config.prep.hdrCoreAdvisory = false).
+  if (brief && F.RGBShort?.trim?.() && config.prep?.hdrCoreAdvisory !== false) {
+    const changed = applyHdrCoreToBrief(brief, { short: path.basename(F.RGBShort) });
+    log(`  HDR-merged master: finish relC check is advisory${changed ? '' : ' (already advisory)'}; white/desaturated/cooked-core gates stay blocking`);
   }
 
   // ========================================================================
@@ -1237,7 +1249,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     // Core guard for every broadband class (galaxies; other classes since 2026-11-20, see coreGuardSettings):
     // the plain Seti stretch is kept when it already passes, otherwise HDR / MAS candidates are tried.
     const { coreCfg, colourCore } = coreGuardSettings(brief);
-    const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch });
+    const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch, hdrInput: !!F.RGBShort?.trim?.() });
     result.coreGuard = { rgb: cg };
     noteApplied(cg.method.startsWith('mas') ? 'MultiscaleAdaptiveStretch' : 'SetiStretch', targetName, { targetMedian: rgbTarget, coreGuard: cg.method, coreRelC: cg.relC, tried: cg.results });
   }

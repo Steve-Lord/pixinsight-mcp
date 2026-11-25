@@ -350,3 +350,68 @@ export async function masStretch(ctx, viewId, o = {}) {
   ctx.log?.(`    MAS: ROI ${JSON.stringify(out.roi)} -> median ${out.median?.toFixed(4)}`);
   return { ...out, params: p };
 }
+
+// ============================================================================
+// Arcsinh stretch for HDR-merged masters (2026-11-24, M42_2 30 x 300 s + 10 x 30 s)
+// An HDR merge divides the image by the merged maximum, so the sky sits ~3000x below the core. The Seti stretch
+// (and its knee compression of the top 10-12 %) maps that core back to white: core relC 0.026-0.036 on M42_2.
+// asinh is linear in the faint range and logarithmic above it, so the extra decades in the core keep their
+// structure. Applied to luminance; RGB are scaled by y(L)/L, so colour ratios are kept (a channel pushed past 1 is
+// scaled back with the others to keep the hue).
+// ============================================================================
+
+/** k such that asinh(k*m)/asinh(k) = target (bisection on log k; the ratio rises monotonically from m to 1). */
+export function asinhK(m, target) {
+  if (!(m > 0) || !(target > m) || target >= 1) throw new Error(`asinhK: need 0 < m (${m}) < target (${target}) < 1`);
+  const f = k => Math.asinh(k * m) / Math.asinh(k);
+  let lo = 1e-6, hi = 1e12;
+  for (let i = 0; i < 200; i++) { const mid = Math.sqrt(lo * hi); if (f(mid) < target) lo = mid; else hi = mid; }
+  return Math.sqrt(lo * hi);
+}
+
+/** PixelMath channel expression (c = 0/1/2) for the luminance arcsinh stretch with black point BP and slope k. */
+export function asinhExpr(c, BP, k) {
+  const A = Math.asinh(k);
+  const x = i => `max(0,($T[${i}]-${BP})/(1-${BP}))`;
+  return `x0=${x(0)}; x1=${x(1)}; x2=${x(2)}; L=max(1e-9,0.2126*x0+0.7152*x1+0.0722*x2); ` +
+    `kL=${k}*L; s=ln(kL+sqrt(kL*kL+1))/${A}/L; mx=max(x0,max(x1,x2))*s; x${c}*s/max(1,mx)`;
+}
+
+export async function asinhStretch(ctx, viewId, { targetMedian = 0.1, blackpointSigma = 5 } = {}) {
+  const r = await ctx.pjsr(`var img = ImageWindow.windowById('${viewId}').mainView.image, m = [], d = [], mn = [];
+    for (var c = 0; c < 3; c++) { img.selectedChannel = c; m.push(img.median()); d.push(img.MAD()); mn.push(img.minimum()); }
+    img.resetChannelSelection(); JSON.stringify({ m: m, d: d, mn: mn, color: img.isColor });`);
+  const s = JSON.parse(r.outputs?.consoleOutput?.trim() || '{}');
+  if (!s.color) throw new Error('asinhStretch: colour image required');
+  const w = [0.2126, 0.7152, 0.0722];
+  const Med = w.reduce((a, wi, i) => a + wi * s.m[i], 0), Sig = 1.4826 * w.reduce((a, wi, i) => a + wi * s.d[i], 0);
+  const BP = Math.max(Math.min(...s.mn), Med - blackpointSigma * Sig);
+  const m = (Med - BP) / (1 - BP);
+  const k = asinhK(m, targetMedian);
+  ctx.log(`    asinh stretch: target=${targetMedian}, BP=${BP.toExponential(3)}, sky(rescaled)=${m.toExponential(3)}, k=${k.toExponential(3)}`);
+  const ex = [0, 1, 2].map(c => asinhExpr(c, BP, k));
+  const q = await ctx.pjsr(`var P = new PixelMath; P.expression = ${JSON.stringify(ex[0])}; P.expression1 = ${JSON.stringify(ex[1])}; P.expression2 = ${JSON.stringify(ex[2])};
+    P.useSingleExpression = false; P.symbols = 'x0,x1,x2,L,kL,s,mx'; P.use64BitWorkingImage = true; P.truncate = true; P.truncateLower = 0; P.truncateUpper = 1;
+    P.rescale = false; P.createNewImage = false; P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+    var im = ImageWindow.windowById('${viewId}').mainView.image; JSON.stringify({ median: im.median(), max: im.maximum() });`);
+  if (q.status === 'error') throw new Error('asinhStretch: ' + (q.error?.message || 'PixelMath failed'));
+  const o = JSON.parse(q.outputs?.consoleOutput?.trim() || '{}');
+  ctx.log(`    asinh stretch: median=${(o.median ?? 0).toFixed(4)}, max=${(o.max ?? 0).toFixed(4)}`);
+  return { k, BP, ...o };
+}
+
+/** HDRMultiscaleTransform through a soft core mask (stretched luminance lo..hi, blurred) — local core contrast after
+ *  the asinh stretch of an HDR master. Outside the mask the image is untouched. */
+export async function maskedCoreHdrmt(ctx, viewId, { layers = 6, iterations = 2, lo = 0.45, hi = 0.70, sigma = 8 } = {}) {
+  const r = await ctx.pjsr(`var w = ImageWindow.windowById('${viewId}'), v = w.mainView, o = ImageWindow.windowById('${viewId}_HM'); if (!o.isNull) o.forceClose();
+    var m = new ImageWindow(v.image.width, v.image.height, 1, 32, true, false, '${viewId}_HM');
+    var P = new PixelMath; P.expression = 'L = 0.2126*${viewId}[0]+0.7152*${viewId}[1]+0.0722*${viewId}[2]; min(1, max(0, (L-${lo})/${(hi - lo).toFixed(4)}))';
+    P.symbols = 'L'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; P.executeOn(m.mainView);
+    var C = new Convolution; C.mode = Convolution.prototype.Parametric; C.sigma = ${sigma}; C.shape = 2; C.aspectRatio = 1; C.rotationAngle = 0; C.executeOn(m.mainView);
+    var cov = m.mainView.image.mean();
+    w.mask = m; w.maskVisible = false; w.maskInverted = false;
+    var H = new HDRMultiscaleTransform; H.numberOfLayers = ${layers}; H.numberOfIterations = ${iterations}; H.invertedIterations = false; H.overdrive = 0; H.medianTransform = false; H.toLightness = true; H.preserveHue = true; H.luminanceMask = true;
+    var ok = H.executeOn(v); w.removeMask(); m.forceClose(); if (!ok) throw new Error('HDRMT failed'); JSON.stringify({ maskMean: cov });`);
+  if (r.status === 'error') throw new Error('maskedCoreHdrmt: ' + (r.error?.message || 'PJSR error'));
+  return JSON.parse(r.outputs?.consoleOutput?.trim() || '{}');
+}
