@@ -62,6 +62,27 @@ export function resolveStarStretch(brief, input = {}) {
 }
 
 /**
+ * Star reduction on the STRETCHED star layer before the blend (2026-11-25, IC1396 dense Milky Way field: the
+ * critic flagged "small, uniform discs ... the dense field competes with the nebula"; fewer stretch passes and a
+ * lower blend strength barely changed it). A luminance gamma L' = L^g, RGB scaled by L'/L (star colour kept): the
+ * faint wings and the faint stars drop much more than the cores (g 1.5: 0.3 -> 0.16, 0.9 -> 0.85), so discs shrink
+ * and the field thins out. No morphological erosion (artifacts, see CLAUDE.md).
+ * input.reduction > profile stars.reduction_gamma > 1 (off); clamped to 1..2.5.
+ */
+export function resolveStarReduction(brief, input = {}) {
+  const prof = brief?.processingProfile?.stars?.reduction_gamma;
+  const raw = input.reduction ?? prof ?? 1;
+  const gamma = Math.min(2.5, Math.max(1, Number(raw) || 1));
+  return { gamma, source: input.reduction != null ? 'agent' : (prof != null ? 'profile' : 'default') };
+}
+
+/** PixelMath channel expressions for the luminance-gamma star reduction (symbols L,k). */
+export function starReductionExprs(gamma) {
+  const pre = `L = max(1e-6, 0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]); k = exp(${gamma}*ln(L))/L; `;
+  return [0, 1, 2].map(c => pre + `$T[${c}]*k`);
+}
+
+/**
  * WI-14: shared PJSR prelude. PixelMath/process parse failures return executeOn()===false
  * with an 'ok' bridge status, so process-running handlers call execOrThrow() in PJSR.
  * (Plain quotes only: this text is embedded in PJSR source.)
@@ -2664,7 +2685,8 @@ export const TOOL_CATALOG = {
           core_threshold_low: { type: 'number', description: 'Luminance below which pure screen blend applies (default: profile-driven per target class, else 0.60)' },
           core_threshold_high: { type: 'number', description: 'Luminance above which pure color-preserving mode applies (default: profile-driven per target class, else 0.82)' },
           min_strength_fraction: { type: 'number', description: 'Minimum star strength fraction in brightest cores (default: profile-driven per target class, else 0.10)' },
-          pre_star_id: { type: 'string', description: 'Optional: pre-star view ID for post-blend color restoration. If provided, bright-area color ratios are restored from this reference after blending.' }
+          pre_star_id: { type: 'string', description: 'Optional: pre-star view ID for post-blend color restoration. If provided, bright-area color ratios are restored from this reference after blending.' },
+          reduction: { type: 'number', description: 'Star reduction gamma applied to a temporary copy of the stretched star layer before blending (1 = off, 1.3-2.0 typical; default: profile stars.reduction_gamma, else 1). Shrinks discs and thins dense fields; the star layer itself is not modified.' }
         },
         required: ['target_id', 'stars_id']
       }
@@ -2772,19 +2794,33 @@ export const TOOL_CATALOG = {
       const range = (coreEnd - coreStart).toFixed(6);
 
       // Build per-channel expressions (R=0, G=1, B=2)
+      // Star reduction on a temporary copy (never in place, so repeated blends do not compound).
+      const red = resolveStarReduction(brief, input);
+      let blendStars = starsId;
+      if (red.gamma > 1) {
+        blendStars = `${starsId}__red`;
+        const ex = starReductionExprs(red.gamma);
+        await pjsrOrThrow(ctx, `
+          var s = ImageWindow.windowById('${starsId}'), o = ImageWindow.windowById('${blendStars}'); if (!o.isNull) o.forceClose();
+          var r = new ImageWindow(s.mainView.image.width, s.mainView.image.height, s.mainView.image.numberOfChannels, 32, true, s.mainView.image.isColor, '${blendStars}');
+          r.mainView.beginProcess(); r.mainView.image.assign(s.mainView.image); r.mainView.endProcess();
+          var P = new PixelMath; P.expression = ${JSON.stringify(ex[0])}; P.expression1 = ${JSON.stringify(ex[1])}; P.expression2 = ${JSON.stringify(ex[2])};
+          P.symbols = 'L,k'; P.useSingleExpression = false; P.createNewImage = false; P.rescale = false; P.truncate = true;
+          if (!P.executeOn(r.mainView)) throw new Error('star reduction PixelMath failed'); 'ok';`);
+      }
       const channelExprs = [0, 1, 2].map(c => {
         // All expressions share the same symbols but produce channel-specific output
         return [
           // L = target luminance (simple average for robustness)
           `L = (${targetId}[0] + ${targetId}[1] + ${targetId}[2]) / 3`,
           // SL = star luminance
-          `SL = (${starsId}[0] + ${starsId}[1] + ${starsId}[2]) / 3`,
+          `SL = (${blendStars}[0] + ${blendStars}[1] + ${blendStars}[2]) / 3`,
           // protection ramp
           `prot = iif(L < ${coreStart}, 1.0, iif(L > ${coreEnd}, ${minFrac}, 1.0 - ${invRange} * (L - ${coreStart}) / ${range}))`,
           // effective star strength
           `k = ${str} * prot`,
           // normal RGB screen blend for this channel
-          `rgb = 1 - (1 - $T) * (1 - ${starsId}[${c}] * k)`,
+          `rgb = 1 - (1 - $T) * (1 - ${blendStars}[${c}] * k)`,
           // luminance-only screen (same brightness but preserves color ratios)
           `Lrgb = 1 - (1 - L) * (1 - SL * k)`,
           // color-preserving: scale original channel by lum ratio
@@ -2844,6 +2880,7 @@ export const TOOL_CATALOG = {
         restorationNote = ` + color restoration from ${preId}`;
       }
 
+      if (blendStars !== starsId) await ctx.pjsr(`var o = ImageWindow.windowById('${blendStars}'); if (!o.isNull) o.forceClose(); 'ok';`).catch(() => {});
       const postStat = await getStats(ctx, targetId);
       const staleNote = integrityRecord.turnsAgo > 15
         ? ' (NOTE: star integrity check is stale — consider re-checking)'
@@ -2851,7 +2888,7 @@ export const TOOL_CATALOG = {
       return {
         type: 'text',
         profileCaps: profileCaps.length ? profileCaps : undefined,
-        text: capPrefix + `Stars blended (HYBRID color-preserving, strength=${str}, core=[${low},${high}], min_frac=${minFrac}${restorationNote}). ` +
+        text: capPrefix + `Stars blended (HYBRID color-preserving, strength=${str}, core=[${low},${high}], min_frac=${minFrac}${restorationNote}${red.gamma > 1 ? `, star reduction gamma ${red.gamma} (${red.source})` : ''}). ` +
           `Pre: median=${preStat.median.toFixed(4)}, max=${(preStat.max ?? 0).toFixed(4)} → ` +
           `Post: ${statsLine(postStat)}${staleNote}\nThreshold sources: ${thresholdSources}`
       };
