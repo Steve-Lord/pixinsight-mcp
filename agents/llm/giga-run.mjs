@@ -22,6 +22,7 @@ if (fs.existsSync(envPath)) {
 import { execSync } from 'child_process';
 
 import { createBridgeContext } from '../ops/bridge.mjs';
+import { ensureHdrMaster } from '../ops/hdr-merge.mjs';
 import { getStats, measureUniformity, measureLumTilt, subtractSkyPlane } from '../ops/stats.mjs';
 import { ArtifactStore, getBestVariant } from '../artifact-store.mjs';
 import { generateBrief } from '../classifier.mjs';
@@ -130,6 +131,15 @@ async function main() {
     try { cleanOrphanSwap({ log: console.log }); } catch (e) { console.log(`  orphan swap cleanup skipped: ${e.message}`); }
   }
   checkDiskSpace();
+
+  // HDR merge: files.RGBShort (a short-exposure master on the same registration reference) is merged into
+  // files.RGB before anything reads it; files.RGB then points at the merged master (cached via a sidecar json).
+  if (config.files?.RGBShort) {
+    try {
+      const hdr = await ensureHdrMaster(createBridgeContext({ log: () => {} }), config.files, { log: console.log, dryRun: opts.dryRun });
+      if (hdr && !hdr.dryRun) { config.files.RGBLong = config.files.RGB; config.files.RGB = hdr.path; }
+    } catch (e) { console.error(`\n  HDR MERGE ERROR: ${e.message}`); process.exit(1); }
+  }
 
   // Classification
   console.log('\n--- Classification ---');
@@ -415,7 +425,7 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
   }
   if (prepResult.inventory) brief._inventory = prepResult.inventory;
   // Prep's sensor-clipped-core flag edits brief.processingProfile.core_burn: persist it so --resume-agent keeps it.
-  if (brief.sensorClippedCore) { try { store.saveBrief(brief); } catch { /* */ } }
+  if (brief.sensorClippedCore || brief.hdrMergedCore) { try { store.saveBrief(brief); } catch { /* */ } }
   const inventoryText = (() => {
     const v = prepResult.inventory; if (!v) return '';
     const z = v.zones;
@@ -480,9 +490,12 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
   const clippedCoreNote = brief.sensorClippedCore
     ? `\n### Sensor-clipped core (data limit)\nThe linear core is saturated in the subs (${brief.sensorClippedCore.largestBlobPx} px plateau at [${(brief.sensorClippedCore.bbox || []).join(',')}]). Its internal structure is NOT in the data, so the finish core relContrast check is ADVISORY for this run: do not spend turns chasing relC. The white-burn, desaturated-core and cooked-core gates still block: keep the core coloured and not blown.\n`
     : '';
+  const hdrCoreNote = brief.hdrMergedCore && !brief.sensorClippedCore
+    ? `\n### HDR-merged core\nThe RGB master is an HDR merge (short-exposure core: ${brief.hdrMergedCore.short || 'files.RGBShort'}), stretched with an arcsinh curve: the core is unclipped and structured but smooth at pixel scale, so the finish core relContrast check is ADVISORY for this run: do not spend turns chasing relC. The white-burn, desaturated-core and cooked-core gates still block: keep the core coloured and not blown.\n`
+    : '';
   const initialText = `## DETERMINISTIC PREP COMPLETE — it has been done for you.
 
-${prepRecipe}${clippedCoreNote}
+${prepRecipe}${clippedCoreNote}${hdrCoreNote}
 ### Working assets ready in PixInsight:
 ${viewsList}
 
