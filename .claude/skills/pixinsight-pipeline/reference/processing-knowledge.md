@@ -735,6 +735,17 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
     columns), subtract the positive excess with a 48 px taper. Residual R 2-3 % -> within +-0.3 %. Rerun 82040106:
     no red band at the edge, critic 7.0 (agent variance vs 7.2); the remaining critic points are look choices
     (near-black background with no brown dust, grey-blue nebula, streaky spikes from the data).
+- NGC884/869 Double Cluster (2026-11-24, same Canon 10D 543 mm, 14 x 300 s ISO400, drizzle 1x autocrop, 3081 px wide):
+  - The same right-edge amp glow, weaker (R +2 %, G/B +1 % of sky, wider ramp): m45-edgefine.mjs with EW 384 alone
+    flattened it to +-0.4 %; no block-model pass (a dense star field / unresolved cluster light would bias a 96 px
+    sky model). Check every Canon 10D master's edges before running (cheap: 4 px column strips vs an inner strip).
+  - targetName "NGC884" -> star_cluster_open (no SXT, stars are the subject). Run 70605e3d: 103 s, all gates pass,
+    critic 6.3 (crushed background median 0.060, faint stars slightly hard-edged, cluster tonal presence 3.14 / 3).
+  - Post-fix that helped: soften faint stars by blending a sigma 0.8 px blur with weight 0.6*(1 - min(1, L/0.5)),
+    then a shadow curves lift [[0,0],[0.04,0.06],[0.08,0.14],[0.20,0.32],[0.50,0.64],[1,1]] -> median 0.102; the
+    faint Milky Way star field appears, bright members and red supergiants unchanged. The lifted sky reads warm.
+  - Raw XISF readers: take width/offset from each master's header (autocrop widths differ: M45 3078, NGC884 3081);
+    a wrong stride renders every star as a short colour-fringed diagonal streak.
 - M8/M20 (8e51e505 -> da90f2b9, Canon drizzle): faint stars were 49% orange/yellow, 11% white (peak sat 0.35):
   stretch_stars clipped one background value (Image.median() = lowest channel) so R/G pedestals (0.0036/0.0008/0)
   were stretched into every faint star. Per-channel clip: 41% orange/yellow, 15% white, 19% blue, sat 0.29; the rest
