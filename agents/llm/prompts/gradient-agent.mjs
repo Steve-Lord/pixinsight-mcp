@@ -26,7 +26,7 @@ When you find a winning scale (or a scale that ate signal), call \`save_memory\`
  * @param {object} brief - Processing brief
  * @returns {string} System prompt
  */
-export const GRADIENT_PROMPT_VERSION = 6; // 6: run_graxpert_bge (AI background model) when GraXpert is installed. 5: post-gradient tilt net advisory only. 4: // 4: tilt ignores empty footprint cells; net respects tool=none. 3: // 3: L judged by measure_lum_tilt (stretched units) + subtract_sky_plane
+export const GRADIENT_PROMPT_VERSION = 7; // 7: edge glow bands (measured; auto GraXpert before the agent; hard rule). 6: run_graxpert_bge (AI background model) when GraXpert is installed. 5: post-gradient tilt net advisory only. 4: // 4: tilt ignores empty footprint cells; net respects tool=none. 3: // 3: L judged by measure_lum_tilt (stretched units) + subtract_sky_plane
 
 export function buildGradientAgentPrompt(brief, { graxpert = false } = {}) {
   const cls = brief.target.classification;
@@ -81,7 +81,11 @@ Tools, from safest to most aggressive:
 4. \`run_graxpert_bge\` — GraXpert's AI background model: a DIFFERENT model, not a finer scale. Try it when GC +
    per-channel ABE leave an uneven residual (dome, edge glow, patchy sky) that more polynomial degree would not fit.
    It can take large faint nebulosity for background: always from a clone checkpoint, and keep it only if the score
-   improved AND subject_detail held. Start with smoothing 0.1 (higher = smoother, safer).` : ''}
+   improved AND subject_detail held. Start with smoothing 0.1 (higher = smoother, safer).
+   **EDGE GLOW BAND rule:** when measure_color_gradient (linear) prints "EDGE GLOW BAND", the band is amp glow or stray
+   light along that edge. The colour score barely sees it and GC/ABE cannot follow it, but the stretch turns it into a
+   brick-red stripe (M45). Run \`run_graxpert_bge\` from a clone and keep it if the edge excess drops below 4 % —
+   do not skip this on the strength of memory or a "nebulosity" reading of the score.` : ''}
 A green cast is a COLOR gradient too — \`run_per_channel_abe\` removes it spatially, and SPCC (next phase) neutralizes any residual global green. SCNR is intentionally unavailable to you: global green is SPCC's job in the next phase.
 
 ## THE LOOP (per view: RGB first, then L if present)

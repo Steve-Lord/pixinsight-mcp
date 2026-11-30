@@ -743,6 +743,14 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
     columns), subtract the positive excess with a 48 px taper. Residual R 2-3 % -> within +-0.3 %. Rerun 82040106:
     no red band at the edge, critic 7.0 (agent variance vs 7.2); the remaining critic points are look choices
     (near-black background with no brown dust, grey-blue nebula, streaky spikes from the data).
+- M45 #2 without the hand fix (2026-11-30, GraXpert): on the UNFIXED master GraXpert BGE took the right-edge glow
+  9.9 -> 1.6 % (R) with the nebula kept (G/B signal 0.99-1.01 of the hand-fixed master); GC + per-channel ABE left
+  9.2 %. Offered as an agent tool only, the gradient agent never tried it (run e002aaa4: GC + sky plane, memory said
+  ABE hurts M45; the colour score cannot see an edge band) -> red stripe back, critic 6.3. With Phase 1.5a (automatic
+  GraXpert on a measured edge band, signal guard) run 76608838: stripe gone, finish colour score 0.0166 (e002aaa4
+  0.0618), critic 6.3 for look choices (mottled reddish "dust", milky vivid blue, median 0.110) and a faint right-edge
+  tint; the hand-fixed run 82040106 stays best (7.0). Every Canon 10D master with edge glow can skip the scratch
+  m45-glowfix/edgefine passes now; check the edge reading in the log (Phase 1.5a).
 - NGC884/869 Double Cluster (2026-11-24, same Canon 10D 543 mm, 14 x 300 s ISO400, drizzle 1x autocrop, 3081 px wide):
   - The same right-edge amp glow, weaker (R +2 %, G/B +1 % of sky, wider ramp): m45-edgefine.mjs with EW 384 alone
     flattened it to +-0.4 %; no block-model pass (a dense star field / unresolved cluster light would bias a 96 px

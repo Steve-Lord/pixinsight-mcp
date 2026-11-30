@@ -35,6 +35,7 @@ import { parseGateFailure, generateRepairGuidance, findRepairPolicy } from './re
 import { getChampions, recordChampions, scoreVariantDimensions, ledgerKey } from '../ledger.mjs';
 import { haloAwareStretchPjsr } from '../ops/bright-star-halo.mjs';
 import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
+import { measureEdgeBands, edgeBandsText, hasEdgeBand } from '../ops/edge-bands.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
@@ -1414,6 +1415,12 @@ export const TOOL_CATALOG = {
       } finally {
         if (input.linear) await closeImage(ctx, tempId).catch(() => {});
       }
+      // Edge glow bands (2026-11-30, M45): invisible to the score and the column/row band fit; measured on the linear view.
+      let edgeLine = '';
+      if (input.linear) {
+        try { const eb = await measureEdgeBands(ctx, input.view_id); edgeLine = `  Edges: ${edgeBandsText(eb)}${hasEdgeBand(eb) ? ' — GC/ABE cannot follow an edge band: use run_graxpert_bge (from a clone).' : ''}\n`; }
+        catch (e) { edgeLine = `  Edges: measurement failed (${e.message})\n`; }
+      }
       if (!cg || typeof cg.score !== 'number') {
         return { type: 'text', text: `[COLOR GRADIENT: measurement failed] ${cg?.error || 'no result'} — retry, or check the view is open.` };
       }
@@ -1425,6 +1432,7 @@ export const TOOL_CATALOG = {
         (cg.band?.insufficientBg ? `  Banding: insufficient background cells (${cg.band.bgCells}) - skipped.\n`
           : cg.band?.axis ? `  Banding (localized step, not a ramp): strongest ${cg.band.axis} ${cg.band.index} channel ${cg.band.channel} amp=${cg.band.amp.toFixed(4)} stepMax=${(cg.band.stepMax || 0).toFixed(4)}. A ramp scores amp~0; amp well above the colour score = a band.\n` : '') +
         (cg.cornerLumDelta != null ? `  Corners: lumDelta=${cg.cornerLumDelta.toFixed(4)} chromaSpread=${(cg.cornerChroma ?? 0).toFixed(4)} (4-corner medians)\n` : '') +
+        edgeLine +
         JSON.stringify(cg);
       return { type: 'text', text };
     }
