@@ -43,7 +43,7 @@ import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scop
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
-  saturationLimits, STAR_COUNT_WARN, REF_COLOR_EMD, REF_COVERAGE_DELTA, REF_PALETTE_L1, REF_LAB_EMD, gateThreshold, contrastGateFor, starMinContrast,
+  saturationLimits, STAR_COUNT_WARN, REF_COLOR_EMD, REF_COVERAGE_DELTA, REF_PALETTE_L1, REF_LAB_EMD, gateThreshold, contrastGateFor, subjectGatesAdvisory, starMinContrast,
 } from './gate-contract.mjs';
 
 // ============================================================================
@@ -818,8 +818,10 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
   try {
     const detailResult = await measureSubjectDetail(ctx, viewId, { profile, faintStructureGoal: brief?.target?.fieldCharacteristics?.faintStructureGoal });
     champDetail = detailResult;
+    // no compact bright subject (block-scale fallback): these two gates warn instead of blocking (gate-contract)
+    const subjFail = (gate, msg) => (subjectGatesAdvisory(detailResult) ? warnings.push(`(advisory, no compact bright subject) ${msg}`) : fail(gate, msg));
     if (detailResult.subjectBrightness < SUBJECT_MIN) {
-      fail('subject_brightness', `SUBJECT TOO DIM: brightness=${detailResult.subjectBrightness.toFixed(3)} (minimum: ${SUBJECT_MIN}). Subjects must be clearly visible and impactful. Stretch harder, apply shadow-lifting curves, boost through masks. For PNe: outer halo must be visible.`);
+      subjFail('subject_brightness', `SUBJECT TOO DIM: brightness=${detailResult.subjectBrightness.toFixed(3)} (minimum: ${SUBJECT_MIN}). Subjects must be clearly visible and impactful. Stretch harder, apply shadow-lifting curves, boost through masks. For PNe: outer halo must be visible.`);
     } else if (detailResult.subjectBrightness < 0.30) {
       warnings.push(`Subjects could be brighter (brightness=${detailResult.subjectBrightness.toFixed(3)}, goal: >0.35). Consider shadow-lift curves or masked brightness boost.`);
     }
@@ -828,7 +830,7 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
     const contrastGate = contrastGateFor(brief?.target?.fieldCharacteristics?.faintStructureGoal);
     const contrastGoal = contrastGate * 1.5;
     if (detailResult.contrastRatio < contrastGate) {
-      fail('subject_contrast', `CONTRAST TOO LOW: ratio=${detailResult.contrastRatio.toFixed(1)}× (minimum: ${contrastGate}×). Subjects don't separate from background. Use masked curves/LHE to boost subjects selectively.`);
+      subjFail('subject_contrast', `CONTRAST TOO LOW: ratio=${detailResult.contrastRatio.toFixed(1)}× (minimum: ${contrastGate}×). Subjects don't separate from background. Use masked curves/LHE to boost subjects selectively.`);
     } else if (detailResult.contrastRatio < contrastGoal) {
       warnings.push(`Moderate contrast (ratio=${detailResult.contrastRatio.toFixed(1)}×, goal: >${contrastGoal}×). Could improve with masked luminance boost.`);
     }
