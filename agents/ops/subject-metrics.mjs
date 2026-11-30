@@ -75,6 +75,10 @@ export function blockSobelEnergy(getLum, x0, y0, size, step, blockMedian) {
  * @param {string} viewId - View ID to measure
  * @returns {object} { subjectBrightness, detailScore, detailRaw, detailCredible, detailWeber, noiseDominated, contrastRatio, subjectCount, backgroundMedian, details }
  */
+/** Shown when no block passed the pixel-noise threshold and the block-scale fallback was used. Same text in
+ * native/pixmetrics texture.rs. */
+export const SUBJECT_FALLBACK_NOTE = 'NOTE: no 32 px block reached the pixel-noise subject threshold (flat or noisy data); the subject is every block clearly above the darkest 10 % (block-scale noise), so on a frame-filling nebula it is most of the frame.';
+
 export async function measureSubjectDetailPjsr(ctx, viewId, opts = {}) {
   const roi = opts.roi && opts.roi.w > 0 && opts.roi.h > 0 ? opts.roi : null;
   const r = await ctx.pjsr(`
@@ -140,6 +144,24 @@ export async function measureSubjectDetailPjsr(ctx, viewId, opts = {}) {
     }
     img.resetSelections();
     if (roi && subjectBlocks.length === 0) subjectBlocks = roiBlocks;
+    // Fallback (2026-11-30, IC1805 Seestar): strongThreshold is pixel-noise based (8 x 1.4826 x pixel MAD) but is compared
+    // with 32 px block medians, which average that noise away; on flat or noisy data (or after a curve that amplifies
+    // the noise) no block passes and every metric read 0. Then the threshold is put on the block scale: sky = the
+    // darkest 10 % of block medians, block noise = 1.2533 x 1.4826 x pixel MAD / 32 (noise of a median of 32x32
+    // samples), subject = blocks more than 8 block-noise units above the sky. A frame-filling nebula is then most of
+    // the frame (IC1805: 32-66 %), not its brightest knots.
+    var subjectFallback = false;
+    if (!roi && subjectSamples.length === 0 && bgBlocks.length >= 20) {
+      var sm = bgSamples.slice().sort(function(a, b) { return a - b; });
+      var skyB = sm[Math.floor(0.1 * (sm.length - 1))];
+      var cut = skyB + 8 * 1.2533 * 1.4826 * bgMAD / blockSize;
+      var keepB = [], keepS = [];
+      for (var t = 0; t < bgBlocks.length; t++) {
+        var bb = bgBlocks[t];
+        if (bb.med > cut) { subjectBlocks.push(bb); subjectSamples.push(bb.med); } else { keepB.push(bb); keepS.push(bb.med); }
+      }
+      if (subjectBlocks.length > 0) { bgBlocks = keepB; bgSamples = keepS; subjectFallback = true; }
+    }
 
     // Subject brightness: median of subject block medians
     subjectSamples.sort(function(a, b) { return a - b; });
@@ -206,6 +228,7 @@ export async function measureSubjectDetailPjsr(ctx, viewId, opts = {}) {
       subjectCount: subjectBlocks.length,
       backgroundMedian: bgMed,
       subjectThreshold: subjectThreshold,
+      subjectFallback: subjectFallback,
       totalBlocks: Math.floor((img.width / blockSize) * (img.height / blockSize))
     });
   `);
@@ -228,7 +251,10 @@ export async function measureSubjectDetailPjsr(ctx, viewId, opts = {}) {
   const contrastMin = contrastGateFor(opts.faintStructureGoal);
   const detailMin = gateThreshold(opts.profile, 'detail.min_detail', DETAIL_MIN);
   const assessments = [];
-  if (data.subjectBrightness < SUBJECT_MIN) {
+  if (data.subjectFallback) assessments.push(SUBJECT_FALLBACK_NOTE);
+  if (data.subjectBrightness < SUBJECT_MIN && data.subjectFallback) {
+    assessments.push('Subject dim (brightness=' + data.subjectBrightness.toFixed(3) + ', compact-subject gate ' + SUBJECT_MIN + ', ADVISORY: no compact bright subject): lift the faint nebulosity selectively; do not crush the sky to raise it.');
+  } else if (data.subjectBrightness < SUBJECT_MIN) {
     assessments.push('*** WILL FAIL GATE *** SUBJECTS TOO DIM (brightness=' + data.subjectBrightness.toFixed(3) + ', HARD GATE: ' + SUBJECT_MIN + ', goal: >0.35). Stretch harder, apply shadow-lifting curves, boost through masks. For PNe: outer halo must be visible.');
   } else if (data.subjectBrightness < 0.35) {
     assessments.push('Subjects moderately bright (' + data.subjectBrightness.toFixed(3) + ', passes gate ' + SUBJECT_MIN + ', goal: >0.35). Push harder — shadow-lift or masked boost.');
@@ -236,7 +262,9 @@ export async function measureSubjectDetailPjsr(ctx, viewId, opts = {}) {
     assessments.push('Subject brightness GOOD (' + data.subjectBrightness.toFixed(3) + ').');
   }
 
-  if (data.contrastRatio < contrastMin) {
+  if (data.contrastRatio < contrastMin && data.subjectFallback) {
+    assessments.push('Subject/background contrast ' + data.contrastRatio.toFixed(1) + '× (compact-subject gate ' + contrastMin + '×, ADVISORY: no compact bright subject): separate structure with masked curves; do not crush the sky between the filaments.');
+  } else if (data.contrastRatio < contrastMin) {
     assessments.push('*** WILL FAIL GATE *** LOW CONTRAST (ratio=' + data.contrastRatio.toFixed(1) + '×, HARD GATE: ' + contrastMin + '×, goal: >5×). Use masked curves/LHE to boost subjects selectively.');
   } else if (data.contrastRatio < 5.0) {
     assessments.push('Moderate contrast (' + data.contrastRatio.toFixed(1) + '×, passes gate ' + contrastMin + '×, goal: >5×). Could improve.');
@@ -262,6 +290,7 @@ export async function measureSubjectDetailPjsr(ctx, viewId, opts = {}) {
     noiseEnergy: data.noiseEnergy,
     contrastRatio: data.contrastRatio,
     subjectCount: data.subjectCount,
+    subjectFallback: !!data.subjectFallback,
     backgroundMedian: data.backgroundMedian,
     details: assessments.join(' ') + (data.noiseDominated ? ' NOISE-DOMINATED detail (raw/credible > 2.5): the energy is mostly grain, not structure.' : ''),
     raw: data

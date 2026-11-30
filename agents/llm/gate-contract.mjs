@@ -103,6 +103,18 @@ export function validateProfileCalibration(profile) {
   return problems;
 }
 
+/**
+ * Subject brightness / contrast gates assume a compact bright subject. When measure_subject_detail finds none (no
+ * 32 px block above the pixel-noise threshold, so it used the block-scale fallback: `subjectFallback`), the two gates
+ * warn instead of blocking. IC1805 Seestar prep (2026-11-30): every metric read 0, the hard fail pushed the agent to
+ * crush the sky between the filaments. Measured per image: the brief's subjectScale is a class default (every
+ * emission nebula is 'field_filling', the Bubble and M42 included), so it cannot decide this.
+ */
+export function subjectGatesAdvisory(detail) {
+  return !!detail?.subjectFallback;
+}
+export const SUBJECT_GATE_NOTE = 'Advisory if no compact subject (fallback NOTE).';
+
 /** Contrast gate minimum for a faintStructureGoal value. */
 export function contrastGateFor(faintStructureGoal) {
   return faintStructureGoal === 'outer_halo' ? CONTRAST_GATE_OUTER_HALO : CONTRAST_GATE;
@@ -165,9 +177,9 @@ export function buildGateTable(brief) {
   const nd = gateThreshold(profile, 'noise.dust_hard', NOISE_DUST_HARD);
   add('noise_bg', 'check_noise', nbg, `dark-sky grain <= ${nbg}`, 'BLOCKING', emergency, 'noise.bg_hard', NOISE_BG_HARD);
   add('noise_dust', 'check_noise', nd, `dust-band grain <= ${nd}`, 'BLOCKING', emergency, 'noise.dust_hard', NOISE_DUST_HARD);
-  add('subject_brightness', 'measure_subject_detail', SUBJECT_MIN, `subject brightness >= ${SUBJECT_MIN}`, 'BLOCKING', 'Not relaxed.');
+  add('subject_brightness', 'measure_subject_detail', SUBJECT_MIN, `subject brightness >= ${SUBJECT_MIN}`, 'BLOCKING', SUBJECT_GATE_NOTE);
   const cg = contrastGateFor(faint);
-  add('subject_contrast', 'measure_subject_detail', cg, `contrast ratio >= ${cg}x`, 'BLOCKING', 'Not relaxed.');
+  add('subject_contrast', 'measure_subject_detail', cg, `contrast ratio >= ${cg}x`, 'BLOCKING', SUBJECT_GATE_NOTE);
   const dmin = gateThreshold(profile, 'detail.min_detail', DETAIL_MIN);
   add('subject_detail', 'measure_subject_detail', dmin, `detail score >= ${dmin}`, 'BLOCKING', 'Not relaxed.', 'detail.min_detail', DETAIL_MIN);
   const tgt = profile?.stretch?.target_median || 0.15;

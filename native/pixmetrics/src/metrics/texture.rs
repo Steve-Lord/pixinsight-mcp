@@ -284,6 +284,8 @@ fn block_sobel_energy(img: &Image, x0: usize, y0: usize, size: usize, step: usiz
 }
 
 /// measureSubjectDetail: subject brightness / contrast / star-rejected Sobel detail over 32 px blocks.
+const SUBJECT_FALLBACK_NOTE: &str = "NOTE: no 32 px block reached the pixel-noise subject threshold (flat or noisy data); the subject is every block clearly above the darkest 10 % (block-scale noise), so on a frame-filling nebula it is most of the frame.";
+
 pub fn subject_detail(ctx: &Ctx, p: &Value) -> Result<Value, String> {
     let img = ctx.img; let (w, h) = (img.w, img.h);
     let roi = opt(p, "roi").and_then(|r| {
@@ -305,6 +307,18 @@ pub fn subject_detail(ctx: &Ctx, p: &Value) -> Result<Value, String> {
         if roi.is_some() && in_roi { roib.push((bx, by, m)); }
     }
     if roi.is_some() && subj.is_empty() { subj = roib; }
+    // Fallback (2026-11-30, IC1805 Seestar): the pixel-noise threshold is compared with 32 px block medians; on flat or
+    // noisy data no block passes. Then the threshold goes on the block scale (same as the PJSR version): sky = darkest
+    // 10 % of block medians, subject = blocks > sky + 8 x 1.2533 x 1.4826 x pixel MAD / 32.
+    let mut subject_fallback = false;
+    if roi.is_none() && subj_s.is_empty() && bgb.len() >= 20 {
+        let mut sm = bg_s.clone(); sort64(&mut sm);
+        let sky = sm[((0.1 * (sm.len() - 1) as f64).floor()) as usize];
+        let cut = sky + 8.0 * 1.2533 * 1.4826 * bg_mad / BS as f64;
+        let (mut kb, mut ks) = (Vec::new(), Vec::new());
+        for &(bx, by, m) in &bgb { if m > cut { subj.push((bx, by, m)); subj_s.push(m); } else { kb.push((bx, by, m)); ks.push(m); } }
+        if !subj.is_empty() { bgb = kb; bg_s = ks; subject_fallback = true; }
+    }
     sort64(&mut subj_s); let subject_brightness = if subj_s.is_empty() { 0.0 } else { subj_s[subj_s.len() / 2] };
     sort64(&mut bg_s); let bg_med = if bg_s.is_empty() { bg_median } else { bg_s[bg_s.len() / 2] };
     let contrast_ratio = if bg_med > 0.001 { subject_brightness / bg_med } else { 0.0 };
@@ -336,7 +350,7 @@ pub fn subject_detail(ctx: &Ctx, p: &Value) -> Result<Value, String> {
         "subjectBrightness": subject_brightness, "detailScore": detail_raw, "detailRaw": detail_raw, "detailCredible": detail_credible,
         "detailWeber": detail_weber, "noiseEnergy": noise_energy, "noiseDominated": noise_dominated, "blocksUsed": used,
         "starBlocksSkipped": star_blocks, "starWindowFraction": if total_win > 0 { skipped_win as f64 / total_win as f64 } else { 0.0 },
-        "contrastRatio": contrast_ratio, "subjectCount": subj.len(), "backgroundMedian": bg_med, "subjectThreshold": subject_threshold,
+        "contrastRatio": contrast_ratio, "subjectCount": subj.len(), "backgroundMedian": bg_med, "subjectThreshold": subject_threshold, "subjectFallback": subject_fallback,
         "totalBlocks": ((w as f64 / BS as f64) * (h as f64 / BS as f64)).floor() as i64
     });
     // Assessment text (thresholds from gate-contract.mjs, same as the JS wrapper).
@@ -344,10 +358,14 @@ pub fn subject_detail(ctx: &Ctx, p: &Value) -> Result<Value, String> {
     let profile = opt(p, "profile");
     let detail_min = gate_threshold(profile, "detail.min_detail", 0.001); const SUBJECT_MIN: f64 = 0.25;
     let mut a = Vec::new();
-    if subject_brightness < SUBJECT_MIN { a.push(format!("*** WILL FAIL GATE *** SUBJECTS TOO DIM (brightness={}, HARD GATE: {}, goal: >0.35). Stretch harder, apply shadow-lifting curves, boost through masks. For PNe: outer halo must be visible.", fx(subject_brightness, 3), SUBJECT_MIN)); }
+    if subject_fallback { a.push(SUBJECT_FALLBACK_NOTE.to_string()); }
+    let ff = subject_fallback;
+    if subject_brightness < SUBJECT_MIN && ff { a.push(format!("Subject dim (brightness={}, compact-subject gate {}, ADVISORY: no compact bright subject): lift the faint nebulosity selectively; do not crush the sky to raise it.", fx(subject_brightness, 3), SUBJECT_MIN)); }
+    else if subject_brightness < SUBJECT_MIN { a.push(format!("*** WILL FAIL GATE *** SUBJECTS TOO DIM (brightness={}, HARD GATE: {}, goal: >0.35). Stretch harder, apply shadow-lifting curves, boost through masks. For PNe: outer halo must be visible.", fx(subject_brightness, 3), SUBJECT_MIN)); }
     else if subject_brightness < 0.35 { a.push(format!("Subjects moderately bright ({}, passes gate {}, goal: >0.35). Push harder — shadow-lift or masked boost.", fx(subject_brightness, 3), SUBJECT_MIN)); }
     else { a.push(format!("Subject brightness GOOD ({}).", fx(subject_brightness, 3))); }
-    if contrast_ratio < contrast_min { a.push(format!("*** WILL FAIL GATE *** LOW CONTRAST (ratio={}×, HARD GATE: {}×, goal: >5×). Use masked curves/LHE to boost subjects selectively.", fx(contrast_ratio, 1), contrast_min)); }
+    if contrast_ratio < contrast_min && ff { a.push(format!("Subject/background contrast {}× (compact-subject gate {}×, ADVISORY: no compact bright subject): separate structure with masked curves; do not crush the sky between the filaments.", fx(contrast_ratio, 1), contrast_min)); }
+    else if contrast_ratio < contrast_min { a.push(format!("*** WILL FAIL GATE *** LOW CONTRAST (ratio={}×, HARD GATE: {}×, goal: >5×). Use masked curves/LHE to boost subjects selectively.", fx(contrast_ratio, 1), contrast_min)); }
     else if contrast_ratio < 5.0 { a.push(format!("Moderate contrast ({}×, passes gate {}×, goal: >5×). Could improve.", fx(contrast_ratio, 1), contrast_min)); }
     else { a.push(format!("Contrast GOOD ({}×).", fx(contrast_ratio, 1))); }
     if detail_raw < detail_min { a.push(format!("*** WILL FAIL GATE *** VERY LOW DETAIL (score={}, HARD GATE: {}, goal: >0.005). Subjects look like smooth blobs. Apply LHE (r=32-128) through luminance masks.", fx(detail_raw, 6), detail_min)); }
@@ -357,7 +375,7 @@ pub fn subject_detail(ctx: &Ctx, p: &Value) -> Result<Value, String> {
     Ok(json!({
         "subjectBrightness": subject_brightness, "detailScore": detail_raw, "detailRaw": detail_raw, "detailCredible": detail_credible,
         "detailWeber": detail_weber, "noiseDominated": noise_dominated, "noiseEnergy": noise_energy, "contrastRatio": contrast_ratio,
-        "subjectCount": subj.len(), "backgroundMedian": bg_med, "details": details, "raw": raw
+        "subjectCount": subj.len(), "subjectFallback": subject_fallback, "backgroundMedian": bg_med, "details": details, "raw": raw
     }))
 }
 
@@ -543,4 +561,41 @@ pub fn sobel_texture(ctx: &Ctx, p: &Value) -> Result<Value, String> {
     }
     Ok(json!({ "gradientEnergy": if count > 0 { energy / count as f64 } else { 0.0 }, "count": count, "maxLum": maxl, "protEngaged": prot,
                "localStd": local_std, "median": num(median), "mad": num(mad), "threshold": thr }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    // Noisy flat sky (pixel sd ~0.02) with a faint patch: block medians differ by far less than 12 pixel MADs.
+    fn scene(patch: f32) -> Image {
+        let (w, h) = (320usize, 320usize);
+        let mut img = Image::new(w, h, 3);
+        let mut s: u64 = 12345;
+        for y in 0..h { for x in 0..w {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let n = ((s >> 33) as f32 / (1u64 << 31) as f32 - 0.5) * 0.07;
+            let base = if (96..224).contains(&x) && (96..224).contains(&y) { patch } else { 0.1 };
+            for c in 0..3 { img.ch[c][y * w + x] = (base + n).clamp(0.0, 1.0); }
+        } }
+        img
+    }
+    #[test] fn flat_noisy_field_falls_back_to_brightest_blocks() {
+        let img = scene(0.12); let ctx = Ctx::new(&img);
+        let r = subject_detail(&ctx, &json!({})).unwrap();
+        assert_eq!(r["subjectFallback"], json!(true));
+        let b = r["subjectBrightness"].as_f64().unwrap();
+        assert!(b > 0.11 && b < 0.13, "brightness {b}");
+        // the whole 128x128 patch (16 of ~81 blocks), not just its brightest tenth
+        let n = r["subjectCount"].as_u64().unwrap(); assert!((14..=18).contains(&n), "subject blocks {n}");
+        assert!(r["contrastRatio"].as_f64().unwrap() > 1.1);
+        let d = r["details"].as_str().unwrap();
+        assert!(d.starts_with("NOTE: no 32 px block") && d.contains("ADVISORY: no compact bright subject") && !d.contains("WILL FAIL"), "{d}");
+    }
+    #[test] fn bright_subject_uses_the_threshold() {
+        let img = scene(0.6); let ctx = Ctx::new(&img);
+        let r = subject_detail(&ctx, &json!({})).unwrap();
+        assert_eq!(r["subjectFallback"], json!(false));
+        assert!(r["subjectBrightness"].as_f64().unwrap() > 0.55);
+        assert!(!r["details"].as_str().unwrap().contains("ADVISORY"));
+    }
 }

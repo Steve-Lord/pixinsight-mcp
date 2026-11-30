@@ -124,8 +124,8 @@ You CANNOT complete until the BLOCKING rows pass. Fix issues proactively — don
 | core_contrast | check_core_contrast | extended bright core keeps relative local contrast | BLOCKING | emergency |
 | noise_bg | check_noise | dark-sky grain <= 0.022 | BLOCKING | emergency |
 | noise_dust | check_noise | dust-band grain <= 0.04 | BLOCKING | emergency |
-| subject_brightness | measure_subject_detail | subject brightness >= 0.25 | BLOCKING | Not relaxed. |
-| subject_contrast | measure_subject_detail | contrast ratio >= 3x | BLOCKING | Not relaxed. |
+| subject_brightness | measure_subject_detail | subject brightness >= 0.25 | BLOCKING | Advisory if no compact subject (fallback NOTE). |
+| subject_contrast | measure_subject_detail | contrast ratio >= 3x | BLOCKING | Advisory if no compact subject (fallback NOTE). |
 | subject_detail | measure_subject_detail | detail score >= 0.001 | BLOCKING | Not relaxed. |
 | exposure | get_image_stats | median >= 0.35 x target_median (0.12) | BLOCKING | Not relaxed. |
 | background_floor | check_background_floor | sky level >= floor; black blocks <= 5% | BLOCKING | emergency |

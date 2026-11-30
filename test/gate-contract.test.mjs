@@ -69,3 +69,15 @@ test('evaluateFinishGates is exported; finish handler has no inlined gate litera
     assert.ok(!efSrc.includes(lit), `evaluateFinishGates still contains literal ${lit}`);
   }
 });
+
+test('subject gates turn advisory only when no compact bright subject was found', async () => {
+  const { subjectGatesAdvisory, buildGateTable, SUBJECT_GATE_NOTE } = await import('../agents/llm/gate-contract.mjs');
+  assert.equal(subjectGatesAdvisory({ subjectFallback: true }), true);
+  assert.equal(subjectGatesAdvisory({ subjectFallback: false }), false);
+  assert.equal(subjectGatesAdvisory(null), false);
+  // the brief's class-default subjectScale does not relax anything
+  const rows = buildGateTable({ target: { classification: 'emission_nebula', fieldCharacteristics: { subjectScale: 'field_filling' } }, dataDescription: {} });
+  const s = JSON.stringify(rows);
+  assert.match(s, /subject_brightness[^}]*BLOCKING/);
+  assert.ok(s.includes(SUBJECT_GATE_NOTE.slice(0, 40)));
+});
