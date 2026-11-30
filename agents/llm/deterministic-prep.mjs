@@ -31,6 +31,7 @@ import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflection
 import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
+import { SEED_FN } from '../ops/solver-seed.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 /**
@@ -1033,8 +1034,10 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     // (their own 1520 mm scope) over the file's keywords, so a borrowed 459 mm dataset got a
     // 4x wrong seed and never aligned (M101, 2026-10-29). We derive the seed from FOCALLEN/XPIXSZ
     // (or config.files.pixelScale, arcsec/px) and bracket x2 / x0.5 / x4 / x0.25 if it fails.
+    // 2026-11-30: __seedSolver (ops/solver-seed.mjs) clears the remembered centre/scale when neither the image nor
+    // the masters give one, so the solve is blind (Gaia astrometric index) instead of seeded at the last target.
     const pixelScaleHint = Number(F.pixelScale) > 0 ? Number(F.pixelScale) : 0;
-    const solveR = await ctx.pjsr(`
+    const solveR = await ctx.pjsr(`${SEED_FN}
       var w = ImageWindow.windowById('${targetName}');
       var out = 'SOLVE_FAILED';
       if (typeof ImageSolver === 'undefined') {
@@ -1057,25 +1060,21 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
         var hint = ${pixelScaleHint};
         var fl = mFL, px = mPX;
         var base = hint > 0 ? hint : ((fl > 0 && px > 0) ? 206.265 * px / fl : 0);
-        var seeds = base > 0 ? [base, base * 2, base * 0.5, base * 4, base * 0.25] : [];
+        // No scale: one attempt with only the image's own values (blind with a Gaia astrometric index).
+        var seeds = base > 0 ? [base, base * 2, base * 0.5, base * 4, base * 0.25] : [null];
+        var hasC = mRA >= 0 && mDEC > -91;
         var err = '', tried = [];
         for (var k = 0; k < seeds.length && !w.hasAstrometricSolution; k++) {
           var P = new ImageSolver;
           try {
-            P.initialize(w);
-            try { P.metadata.useFocal = false; P.metadata.resolution = seeds[k] / 3600; } catch (e) {}
-            if (mRA >= 0 && mDEC > -91) { try { P.metadata.ra = mRA; P.metadata.dec = mDEC; } catch (e) {} }
+            P.initialize(w); __seedSolver(P, hasC ? mRA : null, hasC ? mDEC : null, seeds[k]);
             try { P.solverCfg.catalogMode = 2; P.solverCfg.autoMagnitude = true; P.solverCfg.tryExhaustiveInitialAlignment = true; } catch (e) {}
             try { P.solverCfg.showStars = false; P.solverCfg.generateErrorImg = false; P.solverCfg.showDistortion = false; P.solverCfg.showSimplifiedSurfaces = false; } catch (e) {}
             P.solveImage(w);
           } catch (e) { err = String(e); }
-          tried.push(seeds[k].toFixed(3));
+          tried.push(seeds[k] ? seeds[k].toFixed(3) : 'image-only');
         }
-        if (!seeds.length) {
-          try { var P0 = new ImageSolver; P0.initialize(w); P0.solveImage(w); } catch (e) { err = String(e); }
-          tried.push('header-only');
-        }
-        out = (w.hasAstrometricSolution ? 'SOLVED' : 'SOLVE_FAILED') + ' seeds=' + tried.join('/') + ' centre=' + (mRA >= 0 ? mRA.toFixed(3) + ',' + mDEC.toFixed(3) : 'saved-settings') + (err && !w.hasAstrometricSolution ? ' ' + err : '');
+        out = (w.hasAstrometricSolution ? 'SOLVED' : 'SOLVE_FAILED') + ' seeds=' + tried.join('/') + ' centre=' + (hasC ? mRA.toFixed(3) + ',' + mDEC.toFixed(3) : 'none (blind)') + (err && !w.hasAstrometricSolution ? ' ' + err : '');
       }
       out;
     `);

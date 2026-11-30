@@ -293,3 +293,20 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
 `img.median()` on an RGB image does NOT return a per-channel or luminance median: it returned the lowest channel's value
 (M8 star layer: R/G/B medians 0.0036/0.0008/0.0000, `median()` 0.0000). For per-channel statistics set
 `img.selectedChannel = c` before each call and `img.resetSelections()` afterwards.
+
+## Blind (hintless) plate solving, PI 1.9.6 (tested 2026-11-30)
+- The watcher loads ImageSolver v6.6.1 (`src/scripts/ImageSolver/`, via mcp-solver-paths.jsh). Its blind solver (`solverCfg.blindSolver`: 0 Automatic default, 1 Always, 2 Disabled) finds centre and scale from the stars alone, BUT only with a local astrometric index file (`gdr3-idx-1.0.0-g17.xpsd` standard, fields >= ~0.25 deg; `-g19` deep, >= ~0.07 deg) selected in the Gaia process preferences. The Gaia DR3 star databases alone are not enough. Check with `G = new Gaia; G.command = 'get-info'; G.executeGlobal(); G.astrometricIndexFilePath`.
+- Index installed 2026-11-30: `/Users/slord/Astro/PixInsight/Databases/Gaia/gdr3-idx-1.0.0-g17.xpsd`, set in Gaia > database files > Astrometric Index File. Before that the path was empty. With the seed cleared, `solveImage` fails at once: "no valid initial center coordinates and image scale, and no blind solution is available".
+- TRAP: `initialize(w)` loads the remembered centre/scale of the last ImageSolver run into `P.metadata`. On an image without coordinates and with no index, Automatic mode then solves from that stale seed: a test copy of the Bubble with no keywords "solved" only because the last solve was the Bubble. A different target would fail at alignment. Clear `P.metadata.ra/dec/resolution = null` (or set them explicitly) after `initialize()`.
+- Once an index is configured, Automatic mode treats a seed that did not come from the image as untrusted and solves blindly anyway: values written into `P.metadata` after `initialize()` count as untrusted unless `initialize(w, true)` (prioritizeSettings) is used.
+- Blind results with the g17 index (seed cleared, pixels copied into a fresh window with no keywords or solution), all in Automatic mode:
+  | Image | Time | Result | Check |
+  |---|---|---|---|
+  | Bubble framed master (linear) | 9.6 s | 350.6500, +61.3053, 2.424"/px | 0.03" from its existing solution |
+  | Bubble agent final PNG (stretched, starred) | 12.6 s | 2.424"/px | 0.2" from the master's centre |
+  | M45 agent final (stretched) | 1.5 s | 56.80, +24.21, 2.805"/px | config pixelScale 2.80 |
+  | Aquila widefield final (~61 deg wide) | 23.2 s | 286.35, +10.78, 72.93"/px | config pixelScale 72.1 |
+  | Sgr/Sct widefield final (~40 deg) | 19.4 s | 277.75, -15.10, 40.78"/px | M17 region, plausible |
+  Giving only the scale changes nothing (same answer, same time).
+- Seeding is now shared: `SEED_FN` / `__seedSolver(P, ra, dec, scale)` in agents/ops/solver-seed.mjs, called right after `P.initialize(w)` by crop-solve, mosaic sub and mosaic final solves, the prep plate-solve fallback and `run_plate_solve`. Hints become trusted `P.userSeed` (standard solve, blind retry on alignment failure); no hint and nothing from the image clears the remembered seed (blind). Live check on the Bubble crop (2026-11-30): hinted 9.0 s, no hint 8.3 s, wrong hint (5 deg off, scale x1.5) 11.4 s, all the same centre within 0.02".
+- CROP DIALOG (PI 1.9.6): Crop/DynamicCrop transform a LINEAR astrometric solution, but a spline (distortion-corrected) solution cannot be transformed, and the Geometry module then opens a modal "The following items will be deleted ... Proceed?" dialog. From the bridge this blocks until someone clicks (crop-solve on the Bubble master waited 857 s). crop-solve now calls `w.clearAstrometricSolution()` before Crop. Prep's DynamicCrop autocrop runs on solved images too and did not block in today's Bubble runs; untested with a spline solution.
