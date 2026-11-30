@@ -35,6 +35,7 @@ import { buildGradientAgentPrompt } from './prompts/gradient-agent.mjs';
 import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
 import { autoEdgeGraxpert, EDGE_BAND_PCT } from '../ops/edge-bands.mjs';
 import { cloneImage, restoreFromClone, closeImage } from '../ops/image-mgmt.mjs';
+import { closeRunWindows } from '../ops/run-windows.mjs';
 import { buildCoreSpecialistPrompt } from './prompts/core-specialist.mjs';
 import { composeCore, judgeAB, selectCoreCandidate, measureCoreCandidates } from './composer.mjs';
 import { runDeterministicPrep } from './deterministic-prep.mjs';
@@ -102,6 +103,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--core-specialist') opts.coreSpecialist = true;   // C-tier phase 1
   else if (args[i] === '--post-pass-only' && args[i + 1]) { opts.postPassOnly = args[++i]; opts.coreSpecialist = true; }   // WI-27: run ONLY the core-specialist post-pass on an existing run
   else if (args[i] === '--dry-run') opts.dryRun = true;
+  else if (args[i] === '--keep-windows') opts.keepWindows = true;
   else if (args[i] === '--prep-only') opts.prepOnly = true;   // run prep (align/gradient/solve/SPCC/stretch), report, exit before the agents
   else if (args[i] === '--resume-agent' && args[i + 1]) opts.resumeAgent = args[++i];   // WI-07b
   else if (args[i] === '--approve') {   // WI-01: copy the final XISF to ~/.pixinsight-mcp/approved/<class>/ + register it
@@ -182,8 +184,10 @@ async function main() {
 
   // Bridge
   const ctx = createBridgeContext({ log: console.log });
+  let startWindowIds = [];
   try {
     const imgs = await ctx.listImages();
+    startWindowIds = imgs.map(i => i.id);
     console.log(`\nPixInsight connected (${imgs.length} images open)`);
   } catch (err) {
     console.error(`Cannot reach PixInsight: ${err.message}`);
@@ -876,6 +880,13 @@ RULES:
   console.log(formatAgentTable(agentRuns, (() => { const { calls, ...usage } = getCritiqueUsage(store.baseDir); return { calls, usage }; })()));
   if (traceStats) console.log(traceStats);
   console.log(`${'='.repeat(60)}`);
+  // Close the windows this run created (masks, layers, variants); the user's own windows stay. --keep-windows skips it.
+  if (!opts.keepWindows) {
+    try {
+      const closed = await closeRunWindows(ctx, startWindowIds, console.log);
+      if (closed.length) console.log(`  Closed ${closed.length} run window(s) in PixInsight (--keep-windows to keep them).`);
+    } catch (e) { console.log(`  Window cleanup skipped: ${e.message}`); }
+  }
 }
 
 async function runCorePostPass({ ctx, store, brief, AGENT_MODELS, recordAgent, finalSelection, outputDir, targetName, exportSource }) {

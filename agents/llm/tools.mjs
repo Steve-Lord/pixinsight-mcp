@@ -35,7 +35,7 @@ import { parseGateFailure, generateRepairGuidance, findRepairPolicy } from './re
 import { getChampions, recordChampions, scoreVariantDimensions, ledgerKey } from '../ledger.mjs';
 import { haloAwareStretchPjsr } from '../ops/bright-star-halo.mjs';
 import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
-import { measureEdgeBands, edgeBandsText, hasEdgeBand } from '../ops/edge-bands.mjs';
+import { measureEdgeBands, edgeBandsText, hasEdgeBand, measureExtendedSignal, faintSignalVerdict, SIGNAL_KEEP_RATIO } from '../ops/edge-bands.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
@@ -1754,6 +1754,27 @@ export const TOOL_CATALOG = {
     }
   },
 
+  measure_faint_signal: {
+    category: 'measurement',
+    hidden: true, visibleTo: ['gradient_agent'],
+    definition: {
+      name: 'measure_faint_signal',
+      description: 'LINEAR-data safety check for gradient corrections: the faint extended signal (nebula / IFN / halos) per channel, from 32 px block medians above the 25th-percentile block, ignoring the outer 15 % of the frame (edge glow). Pass reference_view_id (your clone checkpoint taken BEFORE the correction) to get a verdict: DROPPED when any channel fell below 0.8x of the reference. Use this instead of measure_subject_detail on linear data (that one does not respond there).',
+      input_schema: { type: 'object', properties: {
+        view_id: { type: 'string', description: 'View to measure (after the correction)' },
+        reference_view_id: { type: 'string', description: 'Clone checkpoint from before the correction (optional; gives the HELD/DROPPED verdict)' },
+      }, required: ['view_id'] }
+    },
+    handler: async (ctx, _store, _brief, input) => {
+      const s1 = await measureExtendedSignal(ctx, input.view_id);
+      const fmt = a => a.map(v => v.toExponential(2)).join('/');
+      if (!input.reference_view_id) return { type: 'text', text: `[FAINT SIGNAL] ${input.view_id}: ${fmt(s1)} (per channel, absolute). Re-run with reference_view_id = your pre-correction clone for a HELD/DROPPED verdict.` };
+      const s0 = await measureExtendedSignal(ctx, input.reference_view_id);
+      const v = faintSignalVerdict(s0, s1);
+      return { type: 'text', text: `[FAINT SIGNAL: ${v.verdict}] ${input.view_id} vs ${input.reference_view_id}: ratio ${v.ratio.map(r => r.toFixed(2)).join('/')} (R/G/B; DROPPED below ${SIGNAL_KEEP_RATIO}). ${v.verdict === 'DROPPED' ? 'The correction removed faint signal: restore_from_clone and use a gentler tool or scale.' : 'Faint signal kept.'} Values ${fmt(s0)} -> ${fmt(s1)}.` };
+    }
+  },
+
   subtract_sky_plane: {
     category: 'gradient',
     hidden: true, visibleTo: ['gradient_agent'],
@@ -1838,7 +1859,7 @@ export const TOOL_CATALOG = {
     available: () => graxpertAvailable(),
     definition: {
       name: 'run_graxpert_bge',
-      description: 'GraXpert AI background extraction on a LINEAR view, in place (view id, keywords and plate solution kept). A learned background model instead of a polynomial: a different answer for complex or uneven gradients (light-pollution domes, edge glow, patchy sky) where GC/ABE leave residuals. It also neutralises the background colour. Can mistake large faint nebulosity for background: compare with GC/ABE through a clone checkpoint and keep only if subject_detail held.',
+      description: 'GraXpert AI background extraction on a LINEAR view, in place (view id, keywords and plate solution kept). A learned background model instead of a polynomial: a different answer for complex or uneven gradients (light-pollution domes, edge glow, patchy sky) where GC/ABE leave residuals. It also neutralises the background colour. Can mistake large faint nebulosity for background: compare with GC/ABE through a clone checkpoint and keep only if measure_faint_signal (vs the clone) says HELD.',
       input_schema: {
         type: 'object',
         properties: {
