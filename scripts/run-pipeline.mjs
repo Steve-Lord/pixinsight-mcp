@@ -1364,6 +1364,7 @@ async function run() {
             var P = new Crop;
             P.leftMargin = ${-c.left}; P.topMargin = ${-c.top};
             P.rightMargin = ${-c.right}; P.bottomMargin = ${-c.bottom};
+            P.noGUIMessages = true; // PI 1.9.6: a spline astrometric solution otherwise raises a blocking 'will be deleted' dialog
             P.executeOn(ImageWindow.windowById('${idHa}').mainView);
           `);
         } else {
@@ -1371,6 +1372,7 @@ async function run() {
           await pjsr(`
             var P = new DynamicCrop; P.centerX=0.5; P.centerY=0.5;
             P.width=${rgbW}/${haW}; P.height=${rgbH}/${haH};
+            P.noGUIMessages = true; // PI 1.9.6: a spline astrometric solution otherwise raises a blocking 'will be deleted' dialog
             P.executeOn(ImageWindow.windowById('${idHa}').mainView);
           `);
         }
@@ -1389,6 +1391,7 @@ async function run() {
         await pjsr(`
           var P = new DynamicCrop; P.centerX=0.5; P.centerY=0.5;
           P.width=${rgbW}/${lW}; P.height=${rgbH}/${lH};
+          P.noGUIMessages = true; // PI 1.9.6: a spline astrometric solution otherwise raises a blocking 'will be deleted' dialog
           P.executeOn(ImageWindow.windowById('${idL}').mainView);
         `);
         log('    Done.');
