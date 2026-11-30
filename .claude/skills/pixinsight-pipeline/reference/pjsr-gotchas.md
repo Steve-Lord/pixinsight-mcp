@@ -37,6 +37,7 @@ First crash on the V8 watcher, after ~40 h clean: `close_image('HA_MASK')` while
 
 ### Modal dialogs block the watcher (2026-10-29, V8)
 `ImageWindow.open()` on a path that does not exist pops a modal "file not found" box on the V8 runtime (the legacy engine threw). The watcher thread is blocked until someone clicks it: every queued command waits, Node callers time out after 20 min, and an unattended run stalls (NGC3628 lost 30 min that way from an ad-hoc diagnostic). Rules: never `ImageWindow.open()` a path you have not checked with `File.exists()` first (the watcher's open_image handler already does; ad-hoc scripts must too); keep diagnostics off the bridge while a run is in progress; after a stall, the stuck command's result file appears in `~/.pixinsight-mcp/bridge/results/` once the dialog is dismissed. Forensics: `executing.json` names the blocked command.
+**Guarded since 2026-11-29:** `ctx.pjsr()` (agents/ops/bridge.mjs, `missingOpenPaths`) refuses to send code whose literal `ImageWindow.open('...')` path is missing, and the watcher rewrites `ImageWindow.open(` in command code to `__mcpOpen(`, which throws "file not found" instead (covers paths built at runtime). `ImageWindow.open` itself is a read-only, non-configurable property: assigning a wrapper fails silently, so text rewriting (like the `Process.prototype` fix) is the only hook. The rule above still applies to code sent by other means.
 
 ### Plate-solve fallback status (2026-10-29)
 - The V8 ImageSolver library (MCP_WITH_SOLVER in the watcher) compiles and runs: `new ImageSolver; P.initialize(w); P.solveImage(w)`; `P.metadata.{ra,dec,focal,xpixsz,resolution}` are read from keywords (M101 drizzle set: XPIXSZ 1.88 um, focal 1520 mm -> 0.255"/px; `metadata.resolution` came out 2x too coarse, set `P.metadata.useFocal=false; P.metadata.resolution=arcsec/3600` explicitly).
@@ -275,7 +276,7 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   user exported same-stretch PNGs for comparisons.
 - `ImageOp_Mov` / `UndoFlag_NoSwapFile` globals are undefined on V8; use `ImageOp.Mov` (=1) and plain `beginProcess()`.
 - `File.directoryExists("dir/")` with a trailing slash returned false for a new dir and `File.createDirectory`
-  then threw "File exists" although it had created it - drop the trailing slash.
+  then threw "File exists" although it had created it - drop the trailing slash. (Not reproducible on 2026-11-29: a fresh dir with a trailing slash returned true; the Bubble failure was createDirectory on an existing dir.)
 - Deconvolution in 1.9.x: `psfMode = Deconvolution.Parametric`, `psfSigma`, `psfShape`, `numberOfIterations`,
   `toLuminance`, `deringing*`. Unknown property names on a process object are silently ignored (no error), so a
   typo'd parameter just runs with the default. Until 2026-11-19 the `deconvolve` MCP tool set `psfGaussianSigma`

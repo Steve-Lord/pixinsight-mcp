@@ -489,6 +489,14 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Residual: noise speckles just off the dark-side edge are amplified by deconvolution - zero the sky outside the disc.
 
 
+## Lunar from camera raws (2026-11-27, moon3, two Olympus ORFs)
+- Open with `ImageWindow.open(path, '', 'raw cfa')`, Debayer RGGB VNG.
+- The raw is not black-subtracted (pedestal ~0.0039 = 254/65535) and not white-balanced (G ~2x R and B). Subtract the per-channel corner-sky median, then WB on the disc medians (gains ~1.97), and only then normalise. Skipping either gave a grey sky and a green disc.
+- Normalise by the brightest channel's p99.95, not luminance: luminance normalisation clipped the highlands.
+- Hand-held/alt-az pairs rotate (-0.34 deg here): translation-only alignment left ~2 px quadrant disagreement (band-pass corr 0.23); affine Lucas-Kanade on blur1-blur6 detail inside the disc interior reached 0.904.
+- Finish that worked: NXT 0.25/0.15, BXT non-stellar 0.5, tone (x/top)^0.85, gentle S-curve.
+- All of this is `node scripts/astro-tools.mjs moon-stack`.
+
 ## SPCC curves for colour masters (2026-11-20)
 - Deterministic prep loads SPCC filter / QE / white-reference curves BY NAME from PixInsight's databases (`library/filters.xspd`, `library/white-references.xspd`) via `agents/ops/spcc-profile.mjs`. The old bundled `scripts/spcc-curves.mjs` (Astronomik Deep Sky + IMX571) is only a fallback for that default mono profile when the database can't be read.
 - Mono: equipment.json `spcc` (config `spcc` overrides). Colour master (`files.RGB`): config `spcc` is required. Use `Canon Full Spectrum` for IR-modified (full-spectrum) Canons and `Canon EOS <model>` for stock ones. QE is `Ideal QE curve` because DSLR/OSC curves already include the sensor.

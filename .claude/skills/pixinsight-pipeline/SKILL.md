@@ -321,6 +321,13 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   reference 0.140), all blocking finish gates pass. The user's own m31_final fails 2 gates (bright regions, detail):
   the galaxy_spiral gates are not calibrated for frame-filling targets.
 
+## Finishing and prep tools (`scripts/astro-tools.mjs`, 2026-11-29)
+Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/finish-tools.mjs`, tests: `test/finish-tools.test.mjs`). The watcher must be running.
+- `crop-solve --in M.xisf --out F.xisf --left L --top T [--right R --bottom B]`: Crop drops the plate solution; this re-solves with ImageSolver, hinting the crop centre and scale from the input's solution (or `--ra --dec --scale` when it has none). Exit 3 = saved but not solved.
+- `star-split --in X.xisf --out-dir D [--linear]`: SXT into `D/starless.xisf` + `D/stars.xisf` (unscreen unless `--linear`).
+- `masked-lift --in final.xisf --out final_lift`: masked Hα lift on the starless layer, stars screened back; also writes `_mask.png`. Splits first (cached in `<out>_layers/`), or pass `--starless/--stars`. Defaults are the NGC 7635 values (mid 0.30, sigma 12, k0 2, fr 0.5); see processing-knowledge.md "NGC 7635 Bubble + M52" for tuning (low k0 with narrow fr gives a halo).
+- `moon-stack --raw a.ORF --raw b.ORF --out-dir D [--name moon] [--cfa RGGB] [--no-finish]`: camera raws -> debayer, disc crop, affine alignment to frame 1, average, black-level subtraction, white balance, max-channel normalisation (`<name>_stack.xisf`), then NXT/BXT/tone/curve (`<name>_final.xisf/png`). Intermediates in `<name>_work/`.
+
 ## Common Issues
 
 - **Stars have halos**: Avoid star erosion/threshold — use clean non-linear extraction instead
