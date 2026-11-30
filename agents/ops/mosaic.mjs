@@ -15,6 +15,7 @@
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
+import { SEED_FN, scaleSeeds } from './solver-seed.mjs';
 
 const rad = Math.PI / 180;
 
@@ -277,12 +278,13 @@ export function debayerCode({ files, outDir, cfa = 'Auto' }) {
 }
 
 // Solve one sub; on success write its pixel->sky grid (every `step` px) to `out`.
-export function solveGridCode({ file, out, ra, dec, scale, step = 60 }) {
-  return `var a = ImageWindow.open(${q(file)}); var w = a[0]; for (var i = 1; i < a.length; i++) a[i].forceClose();
-  var seeds = [${scale}, ${scale} * 1.03, ${scale} * 0.97, ${scale} * 1.06, ${scale} * 0.94], err = '';
+// ra/dec/scale may be null: the solve is then blind (Gaia astrometric index required, see solver-seed.mjs).
+export function solveGridCode({ file, out, ra = null, dec = null, scale = null, step = 60 }) {
+  const hint = v => (v == null || !Number.isFinite(+v) ? 'null' : String(+v));
+  return `${SEED_FN}var a = ImageWindow.open(${q(file)}); var w = a[0]; for (var i = 1; i < a.length; i++) a[i].forceClose();
+  var seeds = ${JSON.stringify(scaleSeeds(+scale || 0, [1.03, 0.97, 1.06, 0.94]))}, err = '';
   for (var k = 0; k < seeds.length && !w.hasAstrometricSolution; k++) { var P = new ImageSolver;
-    try { P.initialize(w);
-      try { P.metadata.useFocal = false; P.metadata.resolution = seeds[k] / 3600; P.metadata.ra = ${ra}; P.metadata.dec = ${dec}; } catch (e) {}
+    try { P.initialize(w); __seedSolver(P, ${hint(ra)}, ${hint(dec)}, seeds[k]);
       try { P.solverCfg.catalogMode = 2; P.solverCfg.autoMagnitude = true; P.solverCfg.tryExhaustiveInitialAlignment = true; P.solverCfg.distortionCorrection = true; } catch (e) {}
       try { P.solverCfg.showStars = false; P.solverCfg.generateErrorImg = false; P.solverCfg.showDistortion = false; P.solverCfg.showSimplifiedSurfaces = false; } catch (e) {}
       P.solveImage(w); } catch (e) { err = String(e); } }
@@ -290,7 +292,7 @@ export function solveGridCode({ file, out, ra, dec, scale, step = 60 }) {
   if (w.hasAstrometricSolution) {
     var W = w.mainView.image.width, H = w.mainView.image.height, S = ${step}, g = [];
     for (var y = 0; y <= H; y += S) for (var x = 0; x <= W; x += S) { var c = w.imageToCelestial(new Point(Math.min(x, W - 0.5), Math.min(y, H - 0.5))); g.push([Math.min(x, W - 0.5), Math.min(y, H - 0.5), c.x, c.y]); }
-    var F = new File; F.createForWriting(${q(out)}); F.outText(JSON.stringify({ W: W, H: H, ra: ${ra}, dec: ${dec}, grid: g })); F.close();
+    var F = new File; F.createForWriting(${q(out)}); F.outText(JSON.stringify({ W: W, H: H, ra: ${hint(ra)}, dec: ${hint(dec)}, grid: g })); F.close();
     var c0 = w.imageToCelestial(new Point(W / 2, H / 2)); res = 'SOLVED ' + c0.x.toFixed(4) + ',' + c0.y.toFixed(4);
   } else res = 'FAILED ' + err;
   w.forceClose(); res;`;
@@ -326,11 +328,11 @@ export async function solveSubs(ctx, { subsDir, gridsDir, scale = null, log = ()
   for (const f of todo) {
     const h = subHint(readXisfHeader(path.join(subsDir, f)));
     const sc = scale ?? h.scale;
-    if (h.ra == null || h.dec == null || !sc) { failed.push(f); log(`  ${f}: no RA/DEC or scale in header (pass --sub-scale)`); continue; }
+    const blind = h.ra == null || h.dec == null || !sc;
     const r = await ctx.pjsr(solveGridCode({ file: path.join(subsDir, f), out: path.join(gridsDir, f.replace(/\.xisf$/, '.json')), ra: h.ra, dec: h.dec, scale: sc })).catch(e => ({ status: 'error', message: e.message }));
     const o = r.outputs?.consoleOutput || r.message || '';
     if (!/^SOLVED/.test(o)) failed.push(f);
-    log(`  ${f}: ${o.slice(0, 100)}`);
+    log(`  ${f}: ${blind ? '(blind: no RA/DEC or scale in header) ' : ''}${o.slice(0, 100)}`);
   }
   return { solved: files.length - failed.length, failed };
 }
@@ -366,12 +368,11 @@ export function mosaicKeywords(meta) {
 }
 
 export function solveMosaicCode({ file, out, ra, dec, scale, keywords }) {
-  return `var a = ImageWindow.open(${q(file)}); var w = a[0]; for (var i = 1; i < a.length; i++) a[i].forceClose();
+  return `${SEED_FN}var a = ImageWindow.open(${q(file)}); var w = a[0]; for (var i = 1; i < a.length; i++) a[i].forceClose();
   var add = ${JSON.stringify(keywords)}, kw = w.keywords; for (var i = 0; i < add.length; i++) kw.push(new FITSKeyword(add[i][0], add[i][1], add[i][2])); w.keywords = kw;
-  var seeds = [${scale}, ${scale} * 1.02, ${scale} * 0.98], err = '';
+  var seeds = ${JSON.stringify(scaleSeeds(+scale || 0, [1.02, 0.98]))}, err = '';
   for (var k = 0; k < seeds.length && !w.hasAstrometricSolution; k++) { var P = new ImageSolver;
-    try { P.initialize(w);
-      try { P.metadata.useFocal = false; P.metadata.resolution = seeds[k] / 3600; P.metadata.ra = ${ra}; P.metadata.dec = ${dec}; } catch (e) {}
+    try { P.initialize(w); __seedSolver(P, ${ra}, ${dec}, seeds[k]);
       try { P.solverCfg.catalogMode = 2; P.solverCfg.autoMagnitude = true; P.solverCfg.tryExhaustiveInitialAlignment = true; P.solverCfg.distortionCorrection = true; } catch (e) {}
       try { P.solverCfg.showStars = false; P.solverCfg.generateErrorImg = false; P.solverCfg.showDistortion = false; P.solverCfg.showSimplifiedSurfaces = false; } catch (e) {}
       P.solveImage(w); } catch (e) { err = String(e); } }

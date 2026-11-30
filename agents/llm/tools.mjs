@@ -38,6 +38,7 @@ import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
 import { measureEdgeBands, edgeBandsText, hasEdgeBand, measureExtendedSignal, faintSignalVerdict, SIGNAL_KEEP_RATIO } from '../ops/edge-bands.mjs';
 import { skyLevelVerdict } from '../ops/brightness.mjs';
 import { maskedLiftView, LIFT_DEFAULTS } from '../ops/finish-tools.mjs';
+import { SEED_FN } from '../ops/solver-seed.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
@@ -2253,7 +2254,7 @@ export const TOOL_CATALOG = {
     category: 'calibration',
     definition: {
       name: 'run_plate_solve',
-      description: 'Run ImageSolver to add an astrometric solution (WCS) to an image. Required before SPCC. Uses online catalog (requires internet).',
+      description: 'Run ImageSolver to add an astrometric solution (WCS) to an image. Required before SPCC. Hints are optional: without them the solve is blind (local Gaia astrometric index).',
       input_schema: {
         type: 'object',
         properties: {
@@ -2269,10 +2270,8 @@ export const TOOL_CATALOG = {
       // ImageSolver is a SCRIPT library (V8 edition, ImageSolver 6.5.0), not a process:
       // initialize(window) + solveImage(window). Compiled into the watcher only when
       // MCP_WITH_SOLVER is defined in pjsr/pixinsight-mcp-watcher.js.
-      const ra = input.center_ra !== undefined ? `try { P.metadata.ra = ${input.center_ra}; } catch (e) {}` : '';
-      const dec = input.center_dec !== undefined ? `try { P.metadata.dec = ${input.center_dec}; } catch (e) {}` : '';
-      const res = input.pixel_scale !== undefined ? `try { P.metadata.resolution = ${input.pixel_scale} / 3600; P.metadata.useFocal = false; } catch (e) {}` : '';
-      const r = await ctx.pjsr(`
+      const n = v => (v == null || !Number.isFinite(+v) ? 'null' : String(+v));
+      const r = await ctx.pjsr(`${SEED_FN}
         var w = ImageWindow.windowById('${input.view_id}');
         var out = 'SOLVE_FAILED';
         if (w.isNull) out = 'NO_VIEW';
@@ -2280,8 +2279,7 @@ export const TOOL_CATALOG = {
         else {
           var P = new ImageSolver; var err = '';
           try {
-            P.initialize(w);
-            ${ra} ${dec} ${res}
+            P.initialize(w); __seedSolver(P, ${n(input.center_ra)}, ${n(input.center_dec)}, ${n(input.pixel_scale)});
             try { P.solverCfg.catalogMode = 2; P.solverCfg.autoMagnitude = true; P.solverCfg.tryExhaustiveInitialAlignment = true; } catch (e) {}
             try { P.solverCfg.distortionCorrection = true; } catch (e) {}
             try { P.solverCfg.showStars = false; P.solverCfg.generateErrorImg = false; P.solverCfg.showDistortion = false; P.solverCfg.showSimplifiedSurfaces = false; } catch (e) {}
@@ -2295,7 +2293,7 @@ export const TOOL_CATALOG = {
       if (!out.startsWith('SOLVED')) {
         const hint = out.includes('SOLVER_UNAVAILABLE')
           ? 'The ImageSolver library is not compiled into the watcher (MCP_WITH_SOLVER). Use copy_astrometric_solution from a plate-solved master instead.'
-          : out.includes('NO_VIEW') ? 'View not found.' : 'The image may need better initial coordinates (center_ra/center_dec), a pixel_scale hint, or more stars.';
+          : out.includes('NO_VIEW') ? 'View not found.' : 'The image may need initial coordinates (center_ra/center_dec) and a pixel_scale hint (no blind solve without a Gaia astrometric index), or more stars.';
         return { type: 'text', text: `Plate solve failed: ${out}. ${hint}` };
       }
       return { type: 'text', text: 'Plate solve complete. Astrometric solution added to image.' };
