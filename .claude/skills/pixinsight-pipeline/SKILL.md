@@ -226,6 +226,13 @@ Gives HDRMT working room in bright galaxy cores. L headroom=0.10, RGB headroom=0
 | G channel factor | `channel_boost.G` | 0.90-1.0 | 0.94 for Astronomik filters — reduces green cast |
 | B channel factor | `channel_boost.B` | 1.0-1.15 | 1.12 for Astronomik filters — compensates blue deficit |
 
+## Final brightness from approved images (2026-11-30, `agents/ops/brightness.mjs`)
+Agentic runs drift in brightness whatever the stretch target (same config: Bubble sky 0.084 then 0.073; M45 0.071 = the user's best, then 0.088 / 0.096 with "lifted, mottled dust"). No absolute value goes in the config:
+- **Reference:** the newest APPROVED image of the same target in `agents/calibration/approved-images.json` (entry `target` field, or the id prefix) -> band = its sky level (`measureBackgroundFloor().bgLevel`) +-12 %, BLOCKING. Else approved images of the same class -> [min x0.88, max x1.12], advisory. Else nothing new (the `background.min_level` floor still applies).
+- **Approve a reference:** `giga-run --approve` (a run's own export) or `node scripts/approve-image.mjs --image X.xisf --target NAME --class CLASS [--notes ..] [--run ID]` for any finished image (e.g. a post-processed lift). References today: M45 = run 82040106 (sky 0.071), NGC7635 = run 3 + masked lift (0.084).
+- **Optional relative nudge** in the config: `"brightness": "+10%" | "-5%" | "brighter" | "darker"` (top level or in `files`). A bare number is refused.
+- **Enforcement:** finish gate `sky_level` (blocks only when > 25 % outside a TARGET band; otherwise a warning) and an export nudge: one midtones transfer on all channels moves the sky a quarter of the way into the band, at most 25 %, on the exported copy only. Logged as "Sky level nudged a -> b" and as a `sky_nudge` trace event.
+
 ## Run window cleanup (2026-11-30)
 giga-run records the PixInsight windows open at start and, after the summary, closes every window the run created (`agents/ops/run-windows.mjs`, `ctx.safeClose`, masks last); the user's own windows stay. `--keep-windows` skips it (debugging). Before this, ten working windows of the M45 run 76608838 (masks, star layer, tone/prestar variants) stayed open.
 

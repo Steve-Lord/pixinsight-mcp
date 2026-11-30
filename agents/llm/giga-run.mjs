@@ -36,6 +36,8 @@ import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
 import { autoEdgeGraxpert, EDGE_BAND_PCT } from '../ops/edge-bands.mjs';
 import { cloneImage, restoreFromClone, closeImage } from '../ops/image-mgmt.mjs';
 import { closeRunWindows } from '../ops/run-windows.mjs';
+import { resolveBrightnessBand, applySkyNudge, parseBrightnessNudge } from '../ops/brightness.mjs';
+import { measureBackgroundFloor } from '../ops/subject-metrics.mjs';
 import { buildCoreSpecialistPrompt } from './prompts/core-specialist.mjs';
 import { composeCore, judgeAB, selectCoreCandidate, measureCoreCandidates } from './composer.mjs';
 import { runDeterministicPrep } from './deterministic-prep.mjs';
@@ -123,6 +125,7 @@ if (!opts.configPath) {
 async function main() {
   const configPath = path.resolve(opts.configPath);
   const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+  try { parseBrightnessNudge(config.brightness ?? config.files?.brightness); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
 
   console.log('='.repeat(60));
   console.log('  GIGA Pipeline — Single Mega-Agent via Claude Max');
@@ -240,6 +243,19 @@ async function main() {
 
   // Add run label for internal version naming (last 8 chars of run ID)
   brief.runLabel = store.runId.split('_').pop().slice(0, 8);
+
+  // Final brightness band (2026-11-30): sky level of an approved image of this target (or of its class), with the
+  // optional relative config `brightness`. Read by the finish gate (brief.brightness) and the export nudge.
+  try {
+    const regPath = path.join(__dirname, '..', 'calibration', 'approved-images.json');
+    const registry = fs.existsSync(regPath) ? JSON.parse(fs.readFileSync(regPath, 'utf-8')) : { entries: [] };
+    const band = await resolveBrightnessBand(ctx, { registry, targetName: config.files?.targetName || brief.target.name, classification: brief.target.classification,
+      nudge: config.brightness ?? config.files?.brightness, measure: measureBackgroundFloor, log: console.log });
+    if (band) {
+      brief.brightness = band;
+      console.log(`  Brightness band: sky ${band.lo.toFixed(4)}-${band.hi.toFixed(4)} from ${band.source} (${band.refs.join(', ')})${band.factor !== 1 ? `, x${band.factor.toFixed(2)} config` : ''}${band.blocking ? '' : ' [advisory]'}`);
+    } else console.log('  Brightness band: none (no approved image of this target or class)');
+  } catch (e) { console.log(`  Brightness band skipped: ${e.message}`); }
 
   store.saveBrief(brief);
   // WI-08: run_meta first line of trace.jsonl + per-agent run recording
@@ -812,6 +828,19 @@ RULES:
         'Exported ' + win.mainView.id + ' median=' + win.mainView.image.median().toFixed(4) + ' max=' + win.mainView.image.maximum().toFixed(4);
       `);
       console.log(`  ${r.outputs?.consoleOutput || 'done'}`);
+      // Export nudge (2026-11-30): a sky level outside the approved band is moved toward it with one midtones transfer
+      // (at most 25 %), then the files are re-saved. The agent's image is untouched; only the exported copy changes.
+      if (brief.brightness) {
+        try {
+          const vid = (r.outputs?.consoleOutput || '').match(/^Exported (\S+)/)?.[1];
+          const nd = vid ? await applySkyNudge(ctx, vid, brief.brightness, measureBackgroundFloor) : null;
+          if (nd?.applied) {
+            await ctx.pjsr(`var w = ImageWindow.windowById('${vid}'); ['${xisfPath.replace(/'/g, "\\'")}', '${pngPath.replace(/'/g, "\\'")}'].forEach(function (p) { if (File.exists(p)) File.remove(p); w.saveAs(p, false, false, false, false); }); 'ok';`);
+            console.log(`  Sky level nudged ${nd.sky0.toFixed(4)} -> ${nd.sky.toFixed(4)} (band ${brief.brightness.lo.toFixed(4)}-${brief.brightness.hi.toFixed(4)}, mtf ${nd.m.toFixed(4)})`);
+          } else if (nd) console.log(`  Sky level ${nd.sky.toFixed(4)} inside the band ${brief.brightness.lo.toFixed(4)}-${brief.brightness.hi.toFixed(4)}: no nudge`);
+          try { fs.appendFileSync(path.join(store.baseDir, 'trace.jsonl'), JSON.stringify({ type: 'run_meta', ts: Date.now(), event: 'sky_nudge', band: { lo: brief.brightness.lo, hi: brief.brightness.hi, source: brief.brightness.source }, ...(nd || {}) }) + '\n'); } catch { /* */ }
+        } catch (e) { console.log(`  Sky level nudge skipped: ${e.message}`); }
+      }
       console.log(`  Saved: ${xisfPath}`);
       console.log(`  Saved: ${pngPath}`);
       if (starsPlan?.stars) {
@@ -973,6 +1002,7 @@ function approveExport({ brief, store, xisfPath, variantPath, targetName, reques
   reg.entries.push({
     id: `${String(targetName).replace(/[^A-Za-z0-9_]/g, '_')}_${shortRun}`,
     path: dest,
+    target: targetName,
     sourceVariantPath: variantPath,
     classification,
     narrowband: !!brief.dataDescription?.narrowband,

@@ -143,6 +143,30 @@
       "verdict": "approved",
       "source": "user 2026-10-30: \"let's keep the 70%\" (Cocoon / IC5146, borrowed 459 mm data)",
       "notes": "Manual blend: base = run aa7f6d68 (orange-red core with dark lanes, neutral grey dark nebula) + 70% of run db02b10f's field-Ha excess (k = 0.7*min(1,max(0,dR-dB)/0.06)). Shows faint red Ha filaments across the field without painting the dust lanes. BACKTEST PENDING."
+    },
+    {
+      "id": "M45_82040106",
+      "path": "/Users/slord/.pixinsight-mcp/approved/reflection_nebula/M45_82040106.xisf",
+      "target": "M45",
+      "sourceVariantPath": "/Users/slord/AstroWork/M45/agentic/M45_giga.xisf",
+      "classification": "reflection_nebula",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-11-24_82040106), 2026-11-30T16:30:57.343Z",
+      "notes": "User's best M45 #2 (critic 7.0, hand-fixed edge glow); brightness reference"
+    },
+    {
+      "id": "NGC7635_lift_2026-11-26",
+      "path": "/Users/slord/.pixinsight-mcp/approved/emission_nebula/NGC7635_lift_2026-11-26.xisf",
+      "target": "NGC7635",
+      "sourceVariantPath": "/Users/slord/AstroWork/bubble/agentic/NGC7635_giga_lift.xisf",
+      "classification": "emission_nebula",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (lift_2026-11-26), 2026-11-30T16:30:57.398Z",
+      "notes": "Run 3 + masked Ha lift (user's pick); brightness reference"
     }
   ],
   "uncalibrated": [],
