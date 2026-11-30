@@ -32,7 +32,9 @@ import { resolveAgentModels, parseModelFlags, fallbackFired, formatModelTable } 
 import { generateDiagnosticViews } from './vision.mjs';
 import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
 import { buildGradientAgentPrompt } from './prompts/gradient-agent.mjs';
-import { graxpertAvailable } from '../ops/graxpert.mjs';
+import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
+import { autoEdgeGraxpert, EDGE_BAND_PCT } from '../ops/edge-bands.mjs';
+import { cloneImage, restoreFromClone, closeImage } from '../ops/image-mgmt.mjs';
 import { buildCoreSpecialistPrompt } from './prompts/core-specialist.mjs';
 import { composeCore, judgeAB, selectCoreCandidate, measureCoreCandidates } from './composer.mjs';
 import { runDeterministicPrep } from './deterministic-prep.mjs';
@@ -344,6 +346,27 @@ async function main() {
         console.log(`  Gradient cache lookup skipped: ${e.message}`);
       }
 
+      // Phase 1.5a (2026-11-30): edge glow bands (amp glow / stray light, M45 Canon 10D) are invisible to the
+      // colour-gradient score and GC/ABE cannot follow them; GraXpert removes them. Applied automatically ONLY when a
+      // band is measured, kept only if the band shrank and no channel lost extended signal (agents/ops/edge-bands.mjs).
+      const autoGx = [];
+      if (graxpertAvailable()) {
+        console.log('\n--- Phase 1.5a: edge-band check (GraXpert when a glow band is found) ---');
+        for (const vid of [targetName, ...(hasL ? ['FILTER_L'] : [])]) {
+          try {
+            const rep = await autoEdgeGraxpert(ctx, vid, {
+              runBge: (c, v) => runGraxpertBge(c, v),
+              clone: (c, a, b) => cloneImage(c, a, b), restore: (c, a, b) => restoreFromClone(c, a, b), close: (c, a) => closeImage(c, a),
+            }, console.log);
+            autoGx.push(rep);
+            fs.appendFileSync(path.join(store.baseDir, 'trace.jsonl'), JSON.stringify({ type: 'run_meta', ts: Date.now(), event: 'auto_edge_graxpert', ...rep }) + '\n');
+          } catch (e) { console.log(`  Edge-band check ${vid} skipped: ${e.message}`); }
+        }
+      }
+      const autoGxNote = autoGx.filter(r => r.before && r.before.pct >= EDGE_BAND_PCT).map(r => r.applied
+        ? `- \`${r.viewId}\`: an edge glow band (${r.before.edge} edge, +${r.before.pct.toFixed(1)} % of sky) was found and **GraXpert background extraction has ALREADY been applied** (band now ${r.after.pct.toFixed(1)} %, extended signal kept). Continue from this result: measure first; GC/ABE only if a broad residual remains. Do not undo it.`
+        : `- \`${r.viewId}\`: an edge glow band (${r.before.edge} edge, +${r.before.pct.toFixed(1)} % of sky) was found; automatic GraXpert was tried and UNDONE (${r.reason}). GC/ABE cannot follow an edge band: report it in your GRADIENT RESULT.`).join('\n');
+
       console.log('\n--- Phase 1.5: Gradient Agent via Claude Max ---');
       const gradInitial = `## LINEAR DATA READY — your turn (gradient correction).
 
@@ -352,7 +375,7 @@ Working linear assets in PixInsight (DO NOT stretch them):
 
 Flatten the background color gradient on ${hasL ? 'both views (RGB first, then L)' : 'the RGB view'}, following your instructions.
 Start with \`recall_memory\`, then \`measure_color_gradient\` with linear=true on \`${targetName}\` to get the baseline.
-Iterate correction scale until FLAT (score < 0.008) or until further scale costs faint signal.
+Iterate correction scale until FLAT (score < 0.008) or until further scale costs faint signal.${autoGxNote ? `\n\n### Already done before you started\n${autoGxNote}` : ''}
 The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, run SXT/SPCC, export, or finish.`;
       const gradAgent = new MaxAgent('gradient_agent', {
         systemPrompt: buildGradientAgentPrompt(brief, { graxpert: graxpertAvailable() }),
