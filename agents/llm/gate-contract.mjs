@@ -178,6 +178,11 @@ export function buildGateTable(brief) {
     `sky level >= floor${bgBlack != null ? `; black blocks <= ${Math.round(bgBlack * 100)}%` : ''}`,
     bgMin != null || bgBlack != null ? 'BLOCKING' : 'WARNING', bgMin != null || bgBlack != null ? emergency : 'Advisory until calibrated.',
     bgMin != null ? 'background.min_level' : null, null);
+  if (brief?.brightness && Number.isFinite(brief.brightness.lo)) {
+    const b = brief.brightness;
+    add('sky_level', 'check_background_floor', `${b.lo.toFixed(3)}-${b.hi.toFixed(3)}`, `sky level inside the band from ${b.source}; the export nudges misses up to 25 %`,
+      b.blocking ? 'BLOCKING' : 'WARNING', b.blocking ? `Only beyond 25 % outside the band. ${emergency}` : 'Advisory (class reference).', null, null);
+  }
   const dens = gateThreshold(profile, 'stars.min_density_per_mpx', null);
   add('star_retention', 'check_star_quality', dens ?? 'uncalibrated', 'star density (stars/Mpx) above the profile floor',
     starless ? 'SKIPPED' : (dens != null ? 'BLOCKING' : 'WARNING'), starless ? 'Starless deliverable.' : (dens != null ? emergency : 'Advisory until calibrated.'),

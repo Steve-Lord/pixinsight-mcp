@@ -36,6 +36,7 @@ import { getChampions, recordChampions, scoreVariantDimensions, ledgerKey } from
 import { haloAwareStretchPjsr } from '../ops/bright-star-halo.mjs';
 import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
 import { measureEdgeBands, edgeBandsText, hasEdgeBand, measureExtendedSignal, faintSignalVerdict, SIGNAL_KEEP_RATIO } from '../ops/edge-bands.mjs';
+import { skyLevelVerdict } from '../ops/brightness.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
@@ -882,6 +883,18 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
     }
   } catch (e) {
     warnings.push(`Background floor check error: ${e.message}`);
+  }
+
+  // Gate 5c (2026-11-30): sky level inside the band from the user's approved image(s) (brief.brightness, set by
+  // giga-run). The export nudges a miss of up to 25 % into the band, so only a larger miss on a TARGET reference blocks.
+  if (brief?.brightness && mBgFloor && Number.isFinite(mBgFloor.bgLevel)) {
+    const b = brief.brightness, v = skyLevelVerdict(mBgFloor.bgLevel, b);
+    if (v && !v.ok) {
+      const curve = `a curves point on the sky [${mBgFloor.bgLevel.toFixed(3)} -> ${((b.lo + b.hi) / 2).toFixed(3)}] (adjust_levels / run_curves), leaving highlights alone`;
+      const msg = `SKY LEVEL ${v.direction === 'bright' ? 'TOO BRIGHT' : 'TOO DARK'}: ${mBgFloor.bgLevel.toFixed(4)} vs band ${b.lo.toFixed(4)}-${b.hi.toFixed(4)} from ${b.source} (${(b.refs || []).join(', ')}), ${(100 * v.off).toFixed(0)} % outside.`;
+      if (b.blocking && v.beyondNudge && !isEmergency) fail('sky_level', `${msg} Beyond the export nudge (25 %): fix it with ${curve}.`, { metric: 'bgLevel', value: mBgFloor.bgLevel, limit: v.direction === 'bright' ? b.hi : b.lo });
+      else warnings.push(`(advisory) ${msg} The export will nudge it into the band; to control it yourself use ${curve}.`);
+    }
   }
 
   // Gate 6 (per-channel img.maximum() peak check) deleted in WI-10: it fired on any single star pixel
