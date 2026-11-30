@@ -313,7 +313,9 @@ measure_subject_detail, check_highlight_texture, save_variant
 
 ## BRANCH B — FAINT STRUCTURE REVEAL (IFN / dust / halo)
 IFN not expected for this target type.
-Skip this branch.
+
+
+**Faint Ha outskirts (`masked_ha_lift`):** the faint red emission around the bright body is usually the first thing a dark stretch loses. Use it in COMPOSITION, as the LAST tonal step on the finished starless composite: after every tone and saturation curve, before the final run_nxt and star_protected_blend. Settle any brightness or separation gate BEFORE the lift; never put a midtone/toe curve on top of it (Bubble 2026-11-30: lift early + a later midtone curve = a pale flat blob). Defaults are the validated Bubble recipe (mid 0.30, sigma 12, k0 2, fr 0.5); clone first and compare at 1:1. Stronger = lower mid (0.25); a wider, softer mask = higher fr, never a lower k0 (halo).
 
 
 ## BRANCH C — COLOR RICHNESS
@@ -402,7 +404,7 @@ Never say only "looks good." Say things like:
 
 Combine branch winners into final compositions.
 
-Tools: lrgb_combine, inject_luminance, run_curves, adjust_levels, blend_images, zone_mask, lift_outer_disc, lift_dust, inject_l_ifn, star_protected_blend, check_star_layer_integrity, check_tonal_presence, create_luminance_mask, create_zone_masks, mask_ops, apply_mask, save_variant, get_image_stats, measure_subject_detail
+Tools: lrgb_combine, inject_luminance, run_curves, adjust_levels, blend_images, zone_mask, lift_outer_disc, lift_dust, inject_l_ifn, masked_ha_lift, star_protected_blend, check_star_layer_integrity, check_tonal_presence, create_luminance_mask, create_zone_masks, mask_ops, apply_mask, save_variant, get_image_stats, measure_subject_detail
 
 Required: at least 2 composition variants (balanced + the one that best serves the intent; a third only if both fail):
 - COMP_balanced — safe combination of all branch winners
@@ -423,6 +425,7 @@ For each composition:
 2. Apply IFN shadow-lift if applicable (through an inverted mask for faint structure)
 3. Apply saturation
 4. `check_tonal_presence` — below 2.3×: ONE subject-masked midtone lift before stars; 2.3-3×: blend stars first (adds 0.35-0.8×), lift only if still < 3×. Low ROI confidence = advisory only.
+4b. `masked_ha_lift` on the starless composite: the LAST tonal step, no curve after it
 5. Final `run_nxt` if needed, then `check_star_layer_integrity` on the star winner (PRECONDITION — blend REFUSES without it)
    - FAIL (max ≥ 0.98): apply the soft rolloff to the star layer first, then re-check
    - The integrity record is INVALIDATED if you modify the star layer after checking

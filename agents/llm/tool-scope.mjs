@@ -22,6 +22,8 @@ export function dataToolExcludes(brief) {
   return out;
 }
 
+export const RED_EMISSION_CLASSES = ['emission_nebula', 'supernova_remnant', 'planetary_nebula'];
+
 const RULES = [
   {
     id: 'no_L',
@@ -40,6 +42,12 @@ const RULES = [
     reason: 'no Ha data: nothing to inject',
     when: (b) => !ch(b).Ha && !b?.dataDescription?.narrowband,
     tools: ['ha_inject_red', 'ha_inject_luminance'],
+  },
+  {
+    id: 'no_red_emission',
+    reason: 'masked_ha_lift lifts red (Ha) emission: emission/SNR/PN classes in true colour only (in a palette image red is SII)',
+    when: (b) => !!b?.dataDescription?.narrowband || !RED_EMISSION_CLASSES.includes(String(b?.target?.classification || '')),
+    tools: ['masked_ha_lift'],
   },
   {
     id: 'not_galaxy',

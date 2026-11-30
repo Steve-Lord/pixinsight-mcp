@@ -68,3 +68,11 @@ test('repair guidance drops fix steps naming a withheld tool (RGB-only dust repa
   assert.doesNotMatch(rgb, /\d\. inject_l_ifn/);
   assert.match(rgb, /1\. lift_dust/);
 });
+
+test('masked_ha_lift: true-colour emission / SNR / PN only', () => {
+  const ex = (cls, nb) => scopedToolExcludes('giga_orchestrator', brief(RGB, { cls, nb })).excludes.has('masked_ha_lift');
+  for (const c of ['emission_nebula', 'supernova_remnant', 'planetary_nebula']) assert.equal(ex(c, false), false, c);
+  for (const c of ['reflection_nebula', 'galaxy_spiral', 'star_cluster_open', 'dark_nebula']) assert.equal(ex(c, false), true, c);
+  assert.equal(ex('emission_nebula', true), true, 'palette image: red is SII');
+  assert.ok(buildToolSet('giga_orchestrator').definitions.some(d => d.name === 'masked_ha_lift'));
+});

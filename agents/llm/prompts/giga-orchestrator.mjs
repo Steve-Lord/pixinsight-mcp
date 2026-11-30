@@ -537,8 +537,10 @@ Tools: create_luminance_mask (invert=true), apply_mask, run_curves, lift_outer_d
 - A slightly brighter background WITH visible halo beats a dark background WITHOUT it
 - In composition the halo shadow-lift MUST be preserved. If composition crushes halo, REJECT.
 - **measure_subject_detail subject coverage should increase** — if coverage stays < 5%, halo is still invisible
-` : 'Skip this branch.'}
-`}
+` : (has('masked_ha_lift') ? '' : 'Skip this branch.')}
+`}${has('masked_ha_lift') ? `
+**Faint Ha outskirts (\`masked_ha_lift\`):** the faint red emission around the bright body is usually the first thing a dark stretch loses. Use it in COMPOSITION, as the LAST tonal step on the finished starless composite: after every tone and saturation curve, before the final run_nxt and star_protected_blend. Settle any brightness or separation gate BEFORE the lift; never put a midtone/toe curve on top of it (Bubble 2026-11-30: lift early + a later midtone curve = a pale flat blob). Defaults are the validated Bubble recipe (mid 0.30, sigma 12, k0 2, fr 0.5); clone first and compare at 1:1. Stronger = lower mid (0.25); a wider, softer mask = higher fr, never a lower k0 (halo).
+` : ''}
 
 ## BRANCH C — COLOR RICHNESS
 
@@ -643,7 +645,7 @@ Never say only "looks good." Say things like:
 
 Combine branch winners into final compositions.
 
-${isNarrowband ? `Tools: sho_combine, sho_hue_saturation, ${brief.processingProfile?.faint_halo?.lift === false ? 'compress_outer_haze' : 'lift_faint_halo, body_edge_contrast'}, shell_detail_enhance, run_curves, adjust_levels, blend_images, lrgb_combine (FILTER_Ha as L), check_tonal_presence, create_luminance_mask, create_zone_masks, mask_ops, apply_mask, neutralize_palette_background, measure_palette_balance, save_variant, get_image_stats, measure_subject_detail${isStarless ? '' : ', stretch_stars, check_star_layer_integrity, star_protected_blend'}` : `Tools: ${tl(['lrgb_combine', 'inject_luminance', 'run_curves', 'adjust_levels', 'blend_images', 'zone_mask', 'lift_outer_disc', 'lift_dust', 'inject_l_ifn', 'star_protected_blend', 'check_star_layer_integrity', 'check_tonal_presence', 'create_luminance_mask', 'create_zone_masks', 'mask_ops', 'apply_mask', 'save_variant', 'get_image_stats', 'measure_subject_detail'], (n) => n)}`}
+${isNarrowband ? `Tools: sho_combine, sho_hue_saturation, ${brief.processingProfile?.faint_halo?.lift === false ? 'compress_outer_haze' : 'lift_faint_halo, body_edge_contrast'}, shell_detail_enhance, run_curves, adjust_levels, blend_images, lrgb_combine (FILTER_Ha as L), check_tonal_presence, create_luminance_mask, create_zone_masks, mask_ops, apply_mask, neutralize_palette_background, measure_palette_balance, save_variant, get_image_stats, measure_subject_detail${isStarless ? '' : ', stretch_stars, check_star_layer_integrity, star_protected_blend'}` : `Tools: ${tl(['lrgb_combine', 'inject_luminance', 'run_curves', 'adjust_levels', 'blend_images', 'zone_mask', 'lift_outer_disc', 'lift_dust', 'inject_l_ifn', 'masked_ha_lift', 'star_protected_blend', 'check_star_layer_integrity', 'check_tonal_presence', 'create_luminance_mask', 'create_zone_masks', 'mask_ops', 'apply_mask', 'save_variant', 'get_image_stats', 'measure_subject_detail'], (n) => n)}`}
 
 Required: at least 2 composition variants (balanced + the one that best serves the intent; a third only if both fail):
 - COMP_balanced — safe combination of all branch winners
@@ -689,7 +691,7 @@ ${hasL ? '1. Incorporate L by the decision above' : '1. Start from RGB'}
 ${isNarrowband ? narrowbandCompSteps(isStarless) : `2. Apply IFN shadow-lift if applicable (through an inverted mask for faint structure)
 3. Apply saturation
 4. \`check_tonal_presence\` — below 2.3×: ONE subject-masked midtone lift before stars; 2.3-3×: blend stars first (adds 0.35-0.8×), lift only if still < 3×. Low ROI confidence = advisory only.
-5. Final \`run_nxt\` if needed, then \`check_star_layer_integrity\` on the star winner (PRECONDITION — blend REFUSES without it)
+${has('masked_ha_lift') ? '4b. \`masked_ha_lift\` on the starless composite: the LAST tonal step, no curve after it\n' : ''}5. Final \`run_nxt\` if needed, then \`check_star_layer_integrity\` on the star winner (PRECONDITION — blend REFUSES without it)
    - FAIL (max ≥ 0.98): apply the soft rolloff to the star layer first, then re-check
    - The integrity record is INVALIDATED if you modify the star layer after checking
 6. \`star_protected_blend\` (auto core attenuation — reduces star contribution smoothly in bright areas)

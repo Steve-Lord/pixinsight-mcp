@@ -54,7 +54,7 @@ const COMPOSE_TOOLS = new Set([
     'apply_mask', 'remove_mask', 'close_mask',
     'rename_view', 'purge_undo',
     // WI-05: dust/mask/detail/denoise tools stay usable after a REJECTED finish
-    'lift_dust', 'inject_l_ifn', 'run_nxt', 'run_scnr', 'run_hdrmt', 'create_zone_masks',
+    'lift_dust', 'inject_l_ifn', 'masked_ha_lift', 'run_nxt', 'run_scnr', 'run_hdrmt', 'create_zone_masks',
     'inject_luminance', 'stretch_stars', 'check_star_layer_integrity',
     // 2026-11-09 fixed toolset: no free PixelMath for the agent, so these must be reachable in compose/finalize
     // (M81: ha_inject_red was refused in compose and the agent hand-wrote Ha PixelMath instead).
@@ -106,7 +106,7 @@ const STATE_TOOLS = {
         // Star handling (for star branch)
     'star_protected_blend', 'restore_star_color',
     // WI-05: dust/L-IFN, LRGB, luminance injection, mask ops available while generating
-    'lift_dust', 'inject_l_ifn', 'lrgb_combine', 'inject_luminance',
+    'lift_dust', 'inject_l_ifn', 'masked_ha_lift', 'lrgb_combine', 'inject_luminance',
     // mask_ops is public (WI-15): not in any STATE_TOOLS set
   ]),
 
