@@ -32,6 +32,7 @@ import { resolveAgentModels, parseModelFlags, fallbackFired, formatModelTable } 
 import { generateDiagnosticViews } from './vision.mjs';
 import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
 import { buildGradientAgentPrompt } from './prompts/gradient-agent.mjs';
+import { graxpertAvailable } from '../ops/graxpert.mjs';
 import { buildCoreSpecialistPrompt } from './prompts/core-specialist.mjs';
 import { composeCore, judgeAB, selectCoreCandidate, measureCoreCandidates } from './composer.mjs';
 import { runDeterministicPrep } from './deterministic-prep.mjs';
@@ -331,7 +332,7 @@ async function main() {
       let gHash = null;
       try {
         const rgbStats0 = await getStats(ctx, targetName);
-        gHash = gradientHash(config.files, rgbStats0, brief.gradient || null);
+        gHash = gradientHash(config.files, rgbStats0, graxpertAvailable() ? { ...(brief.gradient || {}), graxpert: true } : (brief.gradient || null));
         if (hasGradientSolution(gHash, hasL)) {
           console.log(`\n--- Phase 1.5: Gradient solution CACHE HIT (${gHash.slice(0, 12)}) — replaying snapshot ---`);
           await replayGradientSolution(ctx, gHash, targetName, hasL);
@@ -354,7 +355,7 @@ Start with \`recall_memory\`, then \`measure_color_gradient\` with linear=true o
 Iterate correction scale until FLAT (score < 0.008) or until further scale costs faint signal.
 The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, run SXT/SPCC, export, or finish.`;
       const gradAgent = new MaxAgent('gradient_agent', {
-        systemPrompt: buildGradientAgentPrompt(brief),
+        systemPrompt: buildGradientAgentPrompt(brief, { graxpert: graxpertAvailable() }),
         agentName: 'gradient_agent',
         maxTurns: AGENT_MODELS.gradient_agent.maxTurns,
         model: AGENT_MODELS.gradient_agent.model,

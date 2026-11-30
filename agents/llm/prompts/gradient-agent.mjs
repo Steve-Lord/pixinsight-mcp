@@ -26,9 +26,9 @@ When you find a winning scale (or a scale that ate signal), call \`save_memory\`
  * @param {object} brief - Processing brief
  * @returns {string} System prompt
  */
-export const GRADIENT_PROMPT_VERSION = 5; // 5: post-gradient tilt net advisory only. 4: // 4: tilt ignores empty footprint cells; net respects tool=none. 3: // 3: L judged by measure_lum_tilt (stretched units) + subtract_sky_plane
+export const GRADIENT_PROMPT_VERSION = 6; // 6: run_graxpert_bge (AI background model) when GraXpert is installed. 5: post-gradient tilt net advisory only. 4: // 4: tilt ignores empty footprint cells; net respects tool=none. 3: // 3: L judged by measure_lum_tilt (stretched units) + subtract_sky_plane
 
-export function buildGradientAgentPrompt(brief) {
+export function buildGradientAgentPrompt(brief, { graxpert = false } = {}) {
   const cls = brief.target.classification;
   const isGalaxy = cls.startsWith('galaxy');
   const isNebula = cls.includes('nebula');
@@ -77,7 +77,11 @@ Tools, from safest to most aggressive:
 2. \`run_per_channel_abe\` with **poly_degree** — THE tool for COLOR gradients (red corner / green
    glow). It ABEs R, G, B independently then recombines. Start poly_degree=1 (large scale). Only
    escalate to 2, then 3, if the color-gradient score is still > 0.015 AND subject_detail held.
-3. \`run_abe\` with poly_degree — for a stubborn luminance ramp on a single view (e.g. L).
+3. \`run_abe\` with poly_degree — for a stubborn luminance ramp on a single view (e.g. L).${graxpert ? `
+4. \`run_graxpert_bge\` — GraXpert's AI background model: a DIFFERENT model, not a finer scale. Try it when GC +
+   per-channel ABE leave an uneven residual (dome, edge glow, patchy sky) that more polynomial degree would not fit.
+   It can take large faint nebulosity for background: always from a clone checkpoint, and keep it only if the score
+   improved AND subject_detail held. Start with smoothing 0.1 (higher = smoother, safer).` : ''}
 A green cast is a COLOR gradient too — \`run_per_channel_abe\` removes it spatially, and SPCC (next phase) neutralizes any residual global green. SCNR is intentionally unavailable to you: global green is SPCC's job in the next phase.
 
 ## THE LOOP (per view: RGB first, then L if present)
@@ -87,7 +91,9 @@ A green cast is a COLOR gradient too — \`run_per_channel_abe\` removes it spat
 4. If score still > 0.008: \`clone_image\` (checkpoint) → \`run_per_channel_abe\` poly_degree=1 → re-measure.
    - Color gradient down AND subject_detail held? Keep it. If score still > 0.015, escalate poly_degree by 1 (new clone first).
    - Subject_detail dropped or background went blotchy/over-flat? \`restore_from_clone\` and STOP escalating — that scale was too fine.
-5. Stop when score < 0.008 (FLAT), OR when escalating scale costs faint signal, OR after ~3 escalations. Whichever first.
+${graxpert ? `   - Residual still > 0.012 and uneven (not a simple ramp)? From a clone of the GC result, try \`run_graxpert_bge\` and
+     compare against the best ABE result: keep whichever has the lower score with subject_detail held.
+` : ''}5. Stop when score < 0.008 (FLAT), OR when escalating scale costs faint signal, OR after ~3 escalations. Whichever first.
 6. \`save_memory\`: "${cls}: gradient scale = per_channel_abe poly_degree=N (score X→Y, subject_detail held/dropped)".
 7. Repeat for L (FILTER_L): \`measure_lum_tilt\` (linear). If not FLAT, \`subtract_sky_plane\` first (a plane cannot eat
    the subject); re-measure. Only if a curved residual stays > 0.015, try \`run_abe\` poly_degree 1 with a clone checkpoint.
