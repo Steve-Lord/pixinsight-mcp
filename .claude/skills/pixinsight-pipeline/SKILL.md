@@ -322,10 +322,11 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   the galaxy_spiral gates are not calibrated for frame-filling targets.
 
 ## Finishing and prep tools (`scripts/astro-tools.mjs`, 2026-11-29)
-Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/finish-tools.mjs`, tests: `test/finish-tools.test.mjs`). The watcher must be running.
+Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/finish-tools.mjs` and `agents/ops/mosaic.mjs`, tests: `test/finish-tools.test.mjs`, `test/mosaic.test.mjs`). Session scratchpads get cleared: promote any script worth keeping. The watcher must be running.
 - `crop-solve --in M.xisf --out F.xisf --left L --top T [--right R --bottom B]`: Crop drops the plate solution; this re-solves with ImageSolver, hinting the crop centre and scale from the input's solution (or `--ra --dec --scale` when it has none). Exit 3 = saved but not solved.
 - `star-split --in X.xisf --out-dir D [--linear]`: SXT into `D/starless.xisf` + `D/stars.xisf` (unscreen unless `--linear`).
 - `masked-lift --in final.xisf --out final_lift`: masked Hα lift on the starless layer, stars screened back; also writes `_mask.png`. Splits first (cached in `<out>_layers/`), or pass `--starless/--stars`. Defaults are the NGC 7635 values (mid 0.30, sigma 12, k0 2, fr 0.5); see processing-knowledge.md "NGC 7635 Bubble + M52" for tuning (low k0 with narrow fr gives a halo).
+- `mosaic --work DIR [--raw LIGHTS] [--name M]`: Seestar mosaic mode (WBPP cannot stack it). Debayer -> `DIR/debayered`, plate-solve each sub -> `DIR/grids` (scale from XPIXSZ/FOCALLEN or `--sub-scale`, Seestar S50 = 2.247), Node build -> `DIR/master/M.xisf` (TAN canvas `--scale 2.5`, overlap-matched sky planes unless `--no-match`, 3-sigma clipped mean, coverage map, STF preview), then crop to the largest rectangle with >= `--min-coverage 6` frames (or `--crop x0,x1,y0,y1`) and re-solve -> `M_crop_wcs.xisf`, ready as `files.RGB`. Finished steps are skipped; `--rebuild` forces the build. Needs ~75 bytes RAM per canvas px (IC 1805: 58 MP canvas, ~4.3 GB). Background in processing-knowledge.md "Seestar mosaic-mode stack".
 - `moon-stack --raw a.ORF --raw b.ORF --out-dir D [--name moon] [--cfa RGGB] [--no-finish]`: camera raws -> debayer, disc crop, affine alignment to frame 1, average, black-level subtraction, white balance, max-channel normalisation (`<name>_stack.xisf`), then NXT/BXT/tone/curve (`<name>_final.xisf/png`). Intermediates in `<name>_work/`.
 
 ## Common Issues

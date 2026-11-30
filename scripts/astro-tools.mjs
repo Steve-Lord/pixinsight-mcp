@@ -6,14 +6,18 @@
 //   node scripts/astro-tools.mjs star-split  --in final.xisf --out-dir layers/ [--linear]
 //   node scripts/astro-tools.mjs masked-lift --in final.xisf --out final_lift [--layers dir] [--mid 0.30 --sigma 12 --k0 2 --fr 0.5 --core-lo 0.45 --core-hi 0.75 --star-strength 1] [--no-stars]
 //   node scripts/astro-tools.mjs moon-stack  --raw a.ORF --raw b.ORF --out-dir moon/ [--name moon] [--cfa RGGB] [--no-finish]
+//   node scripts/astro-tools.mjs mosaic      --work dir/ [--raw lights/] [--name M] [--scale 2.5] [--sub-scale 2.247] [--no-match] [--plane] [--kappa 3] [--margin 12] [--min-coverage 6 | --crop x0,x1,y0,y1 | --no-crop] [--rebuild]
 //
 // masked-lift with --in splits the image first (layers cached in <out>_layers/, reused next time);
 // pass --starless/--stars instead to use existing layers. The PixInsight watcher must be running.
+// mosaic (Seestar mosaic mode): <work>/debayered (from --raw), <work>/grids (plate solutions), <work>/master/<name>.xisf
+// (Node build), then <name>_crop_wcs.xisf cropped to >= --min-coverage frames and re-solved. Finished steps are skipped.
 // ============================================================================
 import path from 'path';
 import fs from 'fs';
 import { createBridgeContext } from '../agents/ops/bridge.mjs';
 import { cropSolve, starSplit, maskedLift, moonStack } from '../agents/ops/finish-tools.mjs';
+import { debayerSubs, solveSubs, buildMosaic, autoCropBox, cropAndSolveMosaic, readXisf } from '../agents/ops/mosaic.mjs';
 
 export function parseArgs(argv) {
   const out = { _: [] };
@@ -69,11 +73,42 @@ async function main() {
       need(a, 'raw', 'outDir');
       res = await moonStack(ctx, { raws: [].concat(a.raw).map(abs), outDir: abs(a.outDir), name: a.name || 'moon', cfa: a.cfa || 'RGGB', finish: !a.noFinish, log });
       break;
+    case 'mosaic': {
+      need(a, 'work');
+      const work = abs(a.work), name = a.name || path.basename(work), deb = path.join(work, 'debayered'), grids = path.join(work, 'grids');
+      const base = path.join(work, 'master', name);
+      if (a.raw) await debayerSubs(ctx, { rawDir: abs(a.raw), outDir: deb, cfa: a.cfa || 'Auto', log });
+      if (!fs.existsSync(deb)) throw new Error(`no ${deb}: pass --raw <lights dir> to debayer the subs first`);
+      const sol = await solveSubs(ctx, { subsDir: deb, gridsDir: grids, scale: a.subScale != null ? +a.subScale : null, log });
+      if (sol.failed.length) log(`${sol.failed.length} sub(s) did not solve and are left out: ${sol.failed.join(' ')}`);
+      let count, W, H;
+      if (a.rebuild || !fs.existsSync(base + '.xisf')) {
+        const t0 = Date.now();
+        const m = buildMosaic({ gridsDir: grids, subsDir: deb, out: base, scale: +(a.scale ?? 2.5), kappa: +(a.kappa ?? 3), margin: +(a.margin ?? 12), match: !a.noMatch, plane: !!a.plane, log });
+        log(`built ${m.W}x${m.H} from ${m.frames} subs in ${((Date.now() - t0) / 1000).toFixed(0)} s -> ${m.xisf}`);
+        ({ count, W, H } = m);
+      } else log(`reusing ${base}.xisf (pass --rebuild to rebuild)`);
+      res = { mosaic: base + '.xisf', preview: base + '_stf.png', solved: sol.solved, unsolved: sol.failed };
+      if (!a.noCrop) {
+        let box;
+        if (a.crop) { const [x0, x1, y0, y1] = String(a.crop).split(',').map(Number); box = { x0, x1, y0, y1 }; }
+        else {
+          if (!count) { const meta = JSON.parse(fs.readFileSync(base + '.json', 'utf8')), cov = readXisf(base + '_coverage.xisf'); W = cov.W; H = cov.H; count = new Uint16Array(W * H); for (let o = 0; o < count.length; o++) count[o] = Math.round(cov.data[o] * meta.maxCount); }
+          box = autoCropBox(count, W, H, +(a.minCoverage ?? 6));
+          if (!box) throw new Error(`no region with >= ${a.minCoverage ?? 6} frames; lower --min-coverage`);
+        }
+        res.crop = await cropAndSolveMosaic(ctx, { base, box, out: base + '_crop_wcs.xisf', log });
+        res.cropped = base + '_crop_wcs.xisf';
+      }
+      break;
+    }
     default:
       console.error(`unknown command ${cmd}\n${USAGE}`); return 2;
   }
   console.log(JSON.stringify(res, null, 2));
-  return cmd === 'crop-solve' && !res.solved ? 3 : 0;
+  if (cmd === 'crop-solve' && !res.solved) return 3;
+  if (cmd === 'mosaic' && res.crop && !res.crop.solved) return 3;
+  return 0;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
