@@ -4,7 +4,7 @@
 //
 //   node scripts/astro-tools.mjs crop-solve  --in master.xisf --out framed.xisf --left 650 --top 120 [--right 0 --bottom 0] [--ra --dec --scale]
 //   node scripts/astro-tools.mjs star-split  --in final.xisf --out-dir layers/ [--linear]
-//   node scripts/astro-tools.mjs masked-lift --in final.xisf --out final_lift [--layers dir] [--mid 0.30 --sigma 12 --k0 2 --fr 0.5 --core-lo 0.45 --core-hi 0.75 --star-strength 1] [--no-stars]
+//   node scripts/astro-tools.mjs masked-lift --in final.xisf --out final_lift [--layers dir] [--mid 0.30 --sigma 12 --k0 2 --fr 0.5 --core-lo 0.45 --core-hi 0.75 --star-strength 1] [--mode channels|luminance] [--no-stars]
 //   node scripts/astro-tools.mjs moon-stack  --raw a.ORF --raw b.ORF --out-dir moon/ [--name moon] [--cfa RGGB] [--no-finish]
 //   node scripts/astro-tools.mjs mosaic      --work dir/ [--raw lights/] [--name M] [--scale 2.5] [--sub-scale 2.247] [--no-match] [--plane] [--kappa 3] [--margin 12] [--min-coverage 6 | --crop x0,x1,y0,y1 | --no-crop] [--rebuild]
 //
@@ -66,7 +66,7 @@ async function main() {
         } else log(`reusing layers in ${dir}`);
       }
       if (a.noStars) stars = null;
-      res = await maskedLift(ctx, { starless, stars, output: out, mid: a.mid, sigma: a.sigma, k0: a.k0, fr: a.fr, coreLo: a.coreLo, coreHi: a.coreHi, starStrength: a.starStrength });
+      res = await maskedLift(ctx, { starless, stars, output: out, mid: a.mid, sigma: a.sigma, k0: a.k0, fr: a.fr, coreLo: a.coreLo, coreHi: a.coreHi, starStrength: a.starStrength, mode: a.mode });
       break;
     }
     case 'moon-stack':

@@ -37,6 +37,7 @@ import { haloAwareStretchPjsr } from '../ops/bright-star-halo.mjs';
 import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
 import { measureEdgeBands, edgeBandsText, hasEdgeBand, measureExtendedSignal, faintSignalVerdict, SIGNAL_KEEP_RATIO } from '../ops/edge-bands.mjs';
 import { skyLevelVerdict } from '../ops/brightness.mjs';
+import { maskedLiftView, LIFT_DEFAULTS } from '../ops/finish-tools.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
@@ -5376,6 +5377,39 @@ export const TOOL_CATALOG = {
     }
   },
 
+  masked_ha_lift: {
+    category: 'detail',
+    definition: {
+      name: 'masked_ha_lift',
+      description: 'Lift the faint red (Ha) outskirts of an emission nebula, in place. Use it LAST in the tonal chain: on the finished STARLESS composition after tone and saturation curves, before the final NXT and star_protected_blend; no midtone/toe curve after it (that flattens the lifted cloud into a pale blob). Mask = smoothstep of the blurred red excess R-(G+B)/2 (median+k0*sd up to e0+fr*(P99.5-e0)), off on the bright core; lift = mtf(mid) on luminance, colour ratios kept. Mask stays open as <view_id>_lift_mask. Lower k0 or narrower fr = halo.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          view_id: { type: 'string' },
+          mid: { type: 'number', description: `0-0.5, lower = stronger. Default ${LIFT_DEFAULTS.mid}` },
+          sigma: { type: 'number', description: `Excess blur px. Default ${LIFT_DEFAULTS.sigma}` },
+          k0: { type: 'number', description: `Default ${LIFT_DEFAULTS.k0}` },
+          fr: { type: 'number', description: `Default ${LIFT_DEFAULTS.fr}` },
+          core_lo: { type: 'number', description: `Core taper start (luminance). Default ${LIFT_DEFAULTS.coreLo}` },
+          core_hi: { type: 'number', description: `Lift fully off. Default ${LIFT_DEFAULTS.coreHi}` },
+        },
+        required: ['view_id']
+      }
+    },
+    handler: async (ctx, _store, brief, input) => {
+      if (starsBlendedIn(brief, input.view_id)) {
+        return { type: 'text', text: `REFUSED: "${input.view_id}" already has the stars blended in; the red-excess mask would catch red stars and the lift would bloat them. Run masked_ha_lift on the STARLESS composition, then star_protected_blend.` };
+      }
+      const r = await maskedLiftView(ctx, input.view_id, { mid: input.mid, sigma: input.sigma, k0: input.k0, fr: input.fr, coreLo: input.core_lo, coreHi: input.core_hi, keepMask: true, mode: 'luminance' });
+      const f = a => a.map(x => x.toFixed(4)).join('/');
+      const wide = r.maskOver50pct > MASKED_HA_LIFT_WIDE_RATIO * Math.max(0.01, r.maskOver50pctDefault);
+      return { type: 'text', text: `masked_ha_lift applied to ${input.view_id}: mask e0=${r.e0.toFixed(4)} e1=${r.e1.toFixed(4)} (excess median ${r.excessMedian.toFixed(4)}, sd ${r.excessSd.toFixed(4)}); ${r.maskOver50pct}% of the frame above half mask (default recipe: ${r.maskOver50pctDefault}%).\n` +
+        `  Channel medians R/G/B ${f(r.medianBefore)} -> ${f(r.median)}; saturation inside the mask ${r.maskSaturation ? r.maskSaturation.join(' -> ') : 'n/a'}. Mask kept as ${r.maskId}.\n` +
+        (wide ? `  WARNING: coverage is ${MASKED_HA_LIFT_WIDE_RATIO}x+ the default recipe's: the mask may be saturated over a large disc (halo risk). Inspect ${r.maskId}; raise k0 or fr, or restore the clone.\n` : '') +
+        `  Check the outskirts at 1:1 (save_and_show_preview region="subject") and measure_subject_detail against the clone.` };
+    }
+  },
+
   lift_dust: {
     category: 'detail',
     definition: {
@@ -5787,6 +5821,10 @@ export const TOOL_CATALOG = {
 // NXT on stars smears the cores; denoise the STARLESS composition right before star_protected_blend instead.
 // Views that hold blended stars are tracked on the brief and the flag follows clones, restores and saved variants.
 // ============================================================================
+// masked_ha_lift halo warning: mask coverage (% of frame above half weight) vs the default recipe's on the same image.
+// Bubble (2026-11-30): defaults 2.6 %, k0 1.5 / fr 0.3 4.0 % (no halo seen), k0 1 / fr 0.2 5.2 % (the halo setting) -> 1.75x.
+// One image only: provisional.
+export const MASKED_HA_LIFT_WIDE_RATIO = 1.75;
 export function starsBlendedIn(brief, viewId) { return !!(viewId && brief?._starsBlended?.[viewId]); }
 export function markStarsBlended(brief, viewId, on) {
   if (!brief || !viewId) return;

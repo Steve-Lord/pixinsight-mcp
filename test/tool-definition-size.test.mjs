@@ -13,7 +13,7 @@ process.env.PIXINSIGHT_MCP_NATIVE = '0';
 const { buildToolSet } = await import('../agents/llm/tools.mjs');
 
 const MAX_DESCRIPTION = 650;          // chars, any single tool
-const MAX_GIGA_DEFINITIONS = 75000;   // chars, JSON of the full (unscoped) giga tool set; 82806 before the trim
+const MAX_GIGA_DEFINITIONS = 76000;   // chars, JSON of the full (unscoped) giga tool set; 82806 before the trim; +masked_ha_lift 2026-11-30 (scoped out unless emission/SNR/PN)
 
 test('no tool description exceeds the per-tool cap', () => {
   const long = buildToolSet('giga_orchestrator').definitions

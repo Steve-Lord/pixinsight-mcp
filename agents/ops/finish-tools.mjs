@@ -107,21 +107,32 @@ export async function starSplit(ctx, opts) {
 // ----------------------------------------------------------------------------
 export const LIFT_DEFAULTS = { mid: 0.30, sigma: 12, k0: 2, fr: 0.5, coreLo: 0.45, coreHi: 0.75, starStrength: 1 };
 
-export function maskedLiftCode(opts) {
-  const o = { ...LIFT_DEFAULTS, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
+// 'channels' = the validated CLI lift (mtf on each channel); 'luminance' = mtf on Rec.709 luminance, each channel scaled
+// by L'/L so colour ratios are kept (2026-11-30: on a dark, weakly red image the per-channel lift turned the faint
+// red cloud into a pale grey-pink wash).
+export const LIFT_MODES = ['channels', 'luminance'];
+
+function liftOpts(opts) {
+  const o = { ...LIFT_DEFAULTS, ...Object.fromEntries(Object.entries(opts || {}).filter(([, v]) => v != null)) };
   for (const k of Object.keys(LIFT_DEFAULTS)) o[k] = num(o[k], k);
   if (!(o.mid > 0 && o.mid < 0.5)) throw new Error('mid must be in (0, 0.5): lower is a stronger lift');
+  if (!(o.sigma > 0 && o.sigma <= 64)) throw new Error('sigma must be in (0, 64]');
   if (!(o.fr > 0 && o.fr <= 1)) throw new Error('fr must be in (0, 1]');
   if (!(o.coreHi > o.coreLo)) throw new Error('coreHi must exceed coreLo');
-  const base = String(o.output).replace(/\.(xisf|png|jpe?g|tiff?)$/i, '');
-  const stars = o.stars ? `__open(${q(o.stars)}, 'ML_ST')` : 'null';
-  return `${OPEN_FN}
-__closeIds(['ML_SL', 'ML_ST', 'ML_M', 'ML_MC']);
-var sl = __open(${q(o.starless)}, 'ML_SL'), st = ${stars};
-if (sl.mainView.image.numberOfChannels !== 3) throw new Error('masked lift needs an RGB starless image');
+  o.mode = opts?.mode || 'channels';
+  if (!LIFT_MODES.includes(o.mode)) throw new Error(`mode must be one of ${LIFT_MODES.join(', ')}`);
+  return o;
+}
+
+// Shared core: `sl` is the starless RGB window whose view id is `id`. Leaves the mask in window ML_M and the lift
+// applied to sl; defines e0, e1, med, sd, cov, N, m0 (channel medians before).
+function liftCoreJs(id, o) {
+  const v = c => `${id}[${c}]`;
+  return `if (sl.mainView.image.numberOfChannels !== 3) throw new Error('masked lift needs an RGB starless image');
 var W = sl.mainView.image.width, H = sl.mainView.image.height, N = W * H, R = new Rect(0, 0, W, H);
+var m0 = []; (function () { var im = sl.mainView.image; for (var c = 0; c < 3; c++) { im.selectedChannel = c; m0.push(+im.median().toFixed(5)); } im.resetChannelSelection(); })();
 var mw = new ImageWindow(W, H, 1, 32, true, false, 'ML_M');
-var PM = new PixelMath; PM.expression = 'max(0, ML_SL[0] - (ML_SL[1] + ML_SL[2]) / 2)'; PM.useSingleExpression = true; PM.rescale = false; PM.truncate = true; PM.executeOn(mw.mainView);
+var PM = new PixelMath; PM.expression = 'max(0, ${v(0)} - (${v(1)} + ${v(2)}) / 2)'; PM.useSingleExpression = true; PM.rescale = false; PM.truncate = true; PM.executeOn(mw.mainView);
 var CV = new Convolution; CV.mode = Convolution.prototype.Parametric; CV.sigma = ${o.sigma}; CV.shape = 2; CV.aspectRatio = 1; CV.rotationAngle = 0; CV.executeOn(mw.mainView);
 var e = new Float32Array(N); mw.mainView.image.getSamples(e, R, 0);
 var s = e.slice().sort(), med = s[N >> 1], p25 = s[Math.floor(N * 0.25)], p995 = s[Math.floor(N * 0.995)]; s = null;
@@ -129,20 +140,63 @@ var sd = Math.max(1e-7, (med - p25) / 0.6745), e0 = med + ${o.k0} * sd, e1 = e0 
 var c0 = new Float32Array(N), c1 = new Float32Array(N), c2 = new Float32Array(N), img = sl.mainView.image;
 img.getSamples(c0, R, 0); img.getSamples(c1, R, 1); img.getSamples(c2, R, 2);
 function ss(v, a, b) { var t = (v - a) / (b - a); if (t <= 0) return 0; if (t >= 1) return 1; return t * t * (3 - 2 * t); }
-var cov = 0;
-for (var i = 0; i < N; i++) { var l = 0.2126 * c0[i] + 0.7152 * c1[i] + 0.0722 * c2[i]; var wt = ss(e[i], e0, e1) * (1 - ss(l, ${o.coreLo}, ${o.coreHi})); e[i] = wt; if (wt > 0.5) cov++; }
+var cov = 0, covDef = 0, d0 = med + ${LIFT_DEFAULTS.k0} * sd, d1 = d0 + ${LIFT_DEFAULTS.fr} * Math.max(1e-6, p995 - d0);
+var sat0 = 0;
+function __sat(r, g, b) { var mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx > 1e-6 ? (mx - mn) / mx : 0; }
+for (var i = 0; i < N; i++) { var l = 0.2126 * c0[i] + 0.7152 * c1[i] + 0.0722 * c2[i], tp = 1 - ss(l, ${o.coreLo}, ${o.coreHi}); var wt = ss(e[i], e0, e1) * tp; if (ss(e[i], d0, d1) * tp > 0.5) covDef++; e[i] = wt; if (wt > 0.5) { cov++; sat0 += __sat(c0[i], c1[i], c2[i]); } }
 c0 = c1 = c2 = null;
 mw.mainView.beginProcess(); mw.mainView.image.setSamples(e, R, 0); mw.mainView.endProcess(); e = null;
+${o.mode === 'luminance'
+  ? `var LUM = 'L = 0.2126 * ${id}[0] + 0.7152 * ${id}[1] + 0.0722 * ${id}[2]; Ln = L + ML_M * (mtf(${o.mid}, L) - L); ';
+var lift = function (c) { return LUM + 'iif(L > 1e-6, ${id}[' + c + '] * Ln / L, ${id}[' + c + '])'; };`
+  : `var lift = function (c) { return '${id}[' + c + '] + ML_M * (mtf(${o.mid}, ${id}[' + c + ']) - ${id}[' + c + '])'; };`}
+var P2 = new PixelMath; P2.expression = lift(0); P2.expression1 = lift(1); P2.expression2 = lift(2); P2.useSingleExpression = false;${o.mode === 'luminance' ? " P2.symbols = 'L, Ln';" : ''} P2.rescale = false; P2.truncate = true; P2.executeOn(sl.mainView);
+var sat1 = 0; (function () { var m = new Float32Array(N), a = new Float32Array(N), b = new Float32Array(N), d = new Float32Array(N), im = sl.mainView.image;
+  mw.mainView.image.getSamples(m, R, 0); im.getSamples(a, R, 0); im.getSamples(b, R, 1); im.getSamples(d, R, 2);
+  for (var i = 0; i < N; i++) if (m[i] > 0.5) sat1 += __sat(a[i], b[i], d[i]); })();
+var maskSat = cov ? [+(sat0 / cov).toFixed(4), +(sat1 / cov).toFixed(4)] : null;
+function __med3(w) { var im = w.mainView.image, m = []; for (var c = 0; c < 3; c++) { im.selectedChannel = c; m.push(+im.median().toFixed(5)); } im.resetChannelSelection(); return m; }`;
+}
+
+export function maskedLiftCode(opts) {
+  const o = liftOpts(opts);
+  const base = String(o.output).replace(/\.(xisf|png|jpe?g|tiff?)$/i, '');
+  const stars = o.stars ? `__open(${q(o.stars)}, 'ML_ST')` : 'null';
+  return `${OPEN_FN}
+__closeIds(['ML_SL', 'ML_ST', 'ML_M', 'ML_MC']);
+var sl = __open(${q(o.starless)}, 'ML_SL'), st = ${stars};
+${liftCoreJs('ML_SL', o)}
 var mc = new ImageWindow(W, H, 1, 32, true, false, 'ML_MC'); mc.mainView.beginProcess(); mc.mainView.image.assign(mw.mainView.image); mc.mainView.endProcess();
 var RS = new Resample; RS.mode = Resample.prototype.RelativeDimensions; RS.xSize = 0.5; RS.ySize = 0.5; RS.executeOn(mc.mainView); __save(mc, ${q(base + '_mask.png')}); mc.forceClose();
-var lift = function (c) { return 'ML_SL[' + c + '] + ML_M * (mtf(${o.mid}, ML_SL[' + c + ']) - ML_SL[' + c + '])'; };
-var P2 = new PixelMath; P2.expression = lift(0); P2.expression1 = lift(1); P2.expression2 = lift(2); P2.useSingleExpression = false; P2.rescale = false; P2.truncate = true; P2.executeOn(sl.mainView);
 if (st) { var P3 = new PixelMath; P3.expression = '~(~$T * ~(${o.starStrength} * ML_ST))'; P3.useSingleExpression = true; P3.rescale = false; P3.truncate = true; P3.executeOn(sl.mainView); }
 __save(sl, ${q(base + '.xisf')}); __save(sl, ${q(base + '.png')});
-var im = sl.mainView.image, m3 = []; for (var c = 0; c < 3; c++) { im.selectedChannel = c; m3.push(+im.median().toFixed(5)); } im.resetChannelSelection();
-var res = { e0: e0, e1: e1, excessMedian: med, excessSd: sd, maskOver50pct: +(100 * cov / N).toFixed(2), median: m3, starsAdded: !!st,
+var res = { e0: e0, e1: e1, excessMedian: med, excessSd: sd, maskOver50pct: +(100 * cov / N).toFixed(2), median: __med3(sl), maskSaturation: maskSat, mode: '${o.mode}', starsAdded: !!st,
   xisf: ${q(base + '.xisf')}, png: ${q(base + '.png')}, mask: ${q(base + '_mask.png')} };
 mw.forceClose(); if (st) st.forceClose(); sl.forceClose(); JSON.stringify(res);`;
+}
+
+/** In-place masked lift of an open starless RGB view (agent tool). keepMask -> the mask stays open as maskId. */
+export function maskedLiftViewCode(viewId, opts = {}) {
+  const id = String(viewId);
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)) throw new Error(`bad view id: ${id}`);
+  const o = liftOpts(opts);
+  const maskId = opts.maskId || `${id}_lift_mask`;
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(maskId)) throw new Error(`bad mask id: ${maskId}`);
+  return `${OPEN_FN}
+__closeIds(['ML_M']);
+var sl = ImageWindow.windowById(${q(id)}); if (sl.isNull) throw new Error('view not found: ${id}');
+${liftCoreJs(id, o)}
+var res = { e0: e0, e1: e1, excessMedian: med, excessSd: sd, maskOver50pct: +(100 * cov / N).toFixed(2), maskOver50pctDefault: +(100 * covDef / N).toFixed(2), medianBefore: m0, median: __med3(sl), maskSaturation: maskSat, mode: '${o.mode}', maskId: null };
+${opts.keepMask ? `mw.mainView.id = ${q(maskId)}; res.maskId = ${q(maskId)};` : 'mw.forceClose();'}
+JSON.stringify(res);`;
+}
+
+/** Run the in-place lift; returns the parsed result. */
+export async function maskedLiftView(ctx, viewId, opts = {}) {
+  const maskId = opts.maskId || `${viewId}_lift_mask`;
+  // an earlier lift mask may still be applied to a view: closing an active mask crashed PI 1.9.5, safeClose detaches it
+  if (opts.keepMask && ctx.safeClose) await ctx.safeClose(maskId, 200).catch(() => {});
+  return parseResult(await ctx.pjsr(maskedLiftViewCode(viewId, opts)), 'masked-lift');
 }
 
 export async function maskedLift(ctx, opts) {
