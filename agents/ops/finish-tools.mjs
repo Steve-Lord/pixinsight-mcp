@@ -52,7 +52,7 @@ if (w.hasAstrometricSolution) { var px = ${l} + nw / 2, py = ${t} + nh / 2, c0 =
 // centre and scale are read above, and the image is re-solved below, so remove the solution first.
 if (w.hasAstrometricSolution) w.clearAstrometricSolution();
 
-var C = new Crop; C.mode = Crop.prototype.AbsolutePixels; C.leftMargin = -${l}; C.topMargin = -${t}; C.rightMargin = -${r}; C.bottomMargin = -${b};
+var C = new Crop; C.mode = Crop.prototype.AbsolutePixels; C.leftMargin = -${l}; C.topMargin = -${t}; C.rightMargin = -${r}; C.bottomMargin = -${b}; C.noGUIMessages = true;
 C.executeOn(w.mainView);
 var kw = w.keywords, nk = []; for (var i = 0; i < kw.length; i++) { var n = kw[i].name; if (n != 'RA' && n != 'DEC' && n != 'OBJCTRA' && n != 'OBJCTDEC') nk.push(kw[i]); }
 if (cc) { nk.push(new FITSKeyword('RA', String(cc.x), 'crop centre')); nk.push(new FITSKeyword('DEC', String(cc.y), 'crop centre')); }
