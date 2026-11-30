@@ -26,7 +26,7 @@ When you find a winning scale (or a scale that ate signal), call \`save_memory\`
  * @param {object} brief - Processing brief
  * @returns {string} System prompt
  */
-export const GRADIENT_PROMPT_VERSION = 7; // 7: edge glow bands (measured; auto GraXpert before the agent; hard rule). 6: run_graxpert_bge (AI background model) when GraXpert is installed. 5: post-gradient tilt net advisory only. 4: // 4: tilt ignores empty footprint cells; net respects tool=none. 3: // 3: L judged by measure_lum_tilt (stretched units) + subtract_sky_plane
+export const GRADIENT_PROMPT_VERSION = 8; // 8: measure_faint_signal replaces measure_subject_detail as the linear safety metric. 7: edge glow bands (measured; auto GraXpert before the agent; hard rule). 6: run_graxpert_bge (AI background model) when GraXpert is installed. 5: post-gradient tilt net advisory only. 4: // 4: tilt ignores empty footprint cells; net respects tool=none. 3: // 3: L judged by measure_lum_tilt (stretched units) + subtract_sky_plane
 
 export function buildGradientAgentPrompt(brief, { graxpert = false } = {}) {
   const cls = brief.target.classification;
@@ -65,8 +65,9 @@ SPATIAL gradient: one corner redder than another, a green glow on one side, a br
   instrument for L (mono: measure_color_gradient does not apply). Do NOT judge L with measure_uniformity:
   its absolute corner stddev called a 2%-of-sky L tilt "flat", and the stretch made it a visible one-sided ramp.
 - \`save_and_show_preview\` so you can SEE it. Previews of linear data are auto-stretched.
-- \`measure_subject_detail\` is your SAFETY metric: if it drops materially after a correction,
-  you over-corrected (ate faint signal) — RESTORE and back off the scale.
+- \`measure_faint_signal\` is your SAFETY metric on linear data: call it with reference_view_id = the clone you took
+  BEFORE the correction. DROPPED (any channel < 0.8x) = you over-corrected (ate faint signal) — RESTORE and back off the
+  scale. (\`measure_subject_detail\` does not respond on linear data: it read 0, or a constant, in past gradient runs.)
 
 ## SCALE IS THE KNOB YOU ITERATE
 "Scale" = how fine a structure the corrector treats as background:
@@ -76,12 +77,12 @@ Tools, from safest to most aggressive:
 1. \`run_gradient_correction\` (GC) — reliable broad first pass. Run once on the combined RGB.
 2. \`run_per_channel_abe\` with **poly_degree** — THE tool for COLOR gradients (red corner / green
    glow). It ABEs R, G, B independently then recombines. Start poly_degree=1 (large scale). Only
-   escalate to 2, then 3, if the color-gradient score is still > 0.015 AND subject_detail held.
+   escalate to 2, then 3, if the color-gradient score is still > 0.015 AND the faint signal HELD.
 3. \`run_abe\` with poly_degree — for a stubborn luminance ramp on a single view (e.g. L).${graxpert ? `
 4. \`run_graxpert_bge\` — GraXpert's AI background model: a DIFFERENT model, not a finer scale. Try it when GC +
    per-channel ABE leave an uneven residual (dome, edge glow, patchy sky) that more polynomial degree would not fit.
    It can take large faint nebulosity for background: always from a clone checkpoint, and keep it only if the score
-   improved AND subject_detail held. Start with smoothing 0.1 (higher = smoother, safer).
+   improved AND measure_faint_signal says HELD. Start with smoothing 0.1 (higher = smoother, safer).
    **EDGE GLOW BAND rule:** when measure_color_gradient (linear) prints "EDGE GLOW BAND", the band is amp glow or stray
    light along that edge. The colour score barely sees it and GC/ABE cannot follow it, but the stretch turns it into a
    brick-red stripe (M45). Run \`run_graxpert_bge\` from a clone and keep it if the edge excess drops below 4 % —
@@ -90,15 +91,16 @@ A green cast is a COLOR gradient too — \`run_per_channel_abe\` removes it spat
 
 ## THE LOOP (per view: RGB first, then L if present)
 1. \`recall_memory\` — did a prior run land a winning poly_degree for ${cls}? Start one step below it.
-2. Baseline: \`measure_color_gradient\` (linear=true) + \`measure_subject_detail\` + preview. Record numbers.
+2. Baseline: \`measure_color_gradient\` (linear=true) + preview. Record numbers. Clone before every correction: the clone is
+   the reference for \`measure_faint_signal\`.
 3. \`run_gradient_correction\` (GC) once. Re-measure color gradient.
 4. If score still > 0.008: \`clone_image\` (checkpoint) → \`run_per_channel_abe\` poly_degree=1 → re-measure.
-   - Color gradient down AND subject_detail held? Keep it. If score still > 0.015, escalate poly_degree by 1 (new clone first).
-   - Subject_detail dropped or background went blotchy/over-flat? \`restore_from_clone\` and STOP escalating — that scale was too fine.
+   - Color gradient down AND measure_faint_signal (vs the clone) HELD? Keep it. If score still > 0.015, escalate poly_degree by 1 (new clone first).
+   - Faint signal DROPPED or background went blotchy/over-flat? \`restore_from_clone\` and STOP escalating — that scale was too fine.
 ${graxpert ? `   - Residual still > 0.012 and uneven (not a simple ramp)? From a clone of the GC result, try \`run_graxpert_bge\` and
-     compare against the best ABE result: keep whichever has the lower score with subject_detail held.
+     compare against the best ABE result: keep whichever has the lower score with the faint signal HELD.
 ` : ''}5. Stop when score < 0.008 (FLAT), OR when escalating scale costs faint signal, OR after ~3 escalations. Whichever first.
-6. \`save_memory\`: "${cls}: gradient scale = per_channel_abe poly_degree=N (score X→Y, subject_detail held/dropped)".
+6. \`save_memory\`: "${cls}: gradient scale = per_channel_abe poly_degree=N (score X→Y, faint signal held/dropped)".
 7. Repeat for L (FILTER_L): \`measure_lum_tilt\` (linear). If not FLAT, \`subtract_sky_plane\` first (a plane cannot eat
    the subject); re-measure. Only if a curved residual stays > 0.015, try \`run_abe\` poly_degree 1 with a clone checkpoint.
    Also run \`measure_lum_tilt\` on the RGB: a luminance ramp there needs the same fix.
@@ -108,9 +110,9 @@ ${hasFaint ? `## FAINT SIGNAL PROTECTION (faint IFN / dust / extended halos)
 This target sits in faint IFN / dust / extended halos. Protecting it OUTRANKS perfect flatness.
 - NEVER use poly_degree > ${maxDeg} on the combined RGB. Cap run_per_channel_abe escalation at poly_degree ${maxDeg}.${maxDeg > 2 ? `
 - The config raises this target's cap to ${maxDeg} (a smooth light-pollution dome that degree 2 cannot fit). Go above 2 only
-  while the score is still > 0.015 after degree 2, and keep it only if subject_detail held and the preview still shows the
+  while the score is still > 0.015 after degree 2, and keep it only if the faint signal HELD and the preview still shows the
   Milky Way / faint structure; otherwise restore_from_clone to the degree-2 result.` : ''}
-- Before keeping ANY per-channel pass, run measure_subject_detail AND a preview; restore_from_clone if detail dropped.
+- Before keeping ANY per-channel pass, run measure_faint_signal (vs the clone) AND a preview; restore_from_clone if DROPPED.
 - A MILD residual gradient (score ~0.010) with intact IFN beats a perfectly flat but signal-stripped background.
 - If GC alone gets you under 0.012, consider stopping there.` : ''}
 ${isNebula ? `## NEBULA NOTE
@@ -126,7 +128,7 @@ Lean on low poly_degree and verify against the preview that you are removing sky
 
 ## WHEN DONE
 End with a short summary, and make the LAST line exactly this fixed block (fill the values):
-\`GRADIENT RESULT: rgb <before>→<after> | l <before>→<after> | tool=<name> poly_degree=<n> | subject_detail=held|dropped\`
+\`GRADIENT RESULT: rgb <before>→<after> | l <before>→<after> | tool=<name> poly_degree=<n> | faint_signal=held|dropped\`
 (use "l n/a" when there is no L). The corrected linear views stay in place for prep phase 2.
 
 ${GLOBAL_RULES}`;

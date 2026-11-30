@@ -583,7 +583,7 @@ export function createCounterBudget(maxTurns = 250) {
 export const EXHAUST_WHITELIST = {
   giga_orchestrator: ['finish', 'save_variant', 'list_variants', 'load_variant', 'get_image_stats', 'save_memory', 'close_image', 'run_quality_gates'],
   core_specialist: ['restore_from_clone', 'close_image', 'get_image_stats', 'save_memory', 'save_variant'],
-  gradient_agent: ['measure_color_gradient', 'measure_subject_detail', 'save_memory'],
+  gradient_agent: ['measure_color_gradient', 'measure_faint_signal', 'save_memory'],
 };
 
 const EXHAUST_INSTRUCTION = {

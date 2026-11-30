@@ -109,6 +109,12 @@ export function extendedSignalFrom(get, W, H, nc, opts) {
 /** Undo an automatic background correction when any channel's extended signal falls below this ratio. */
 export const SIGNAL_KEEP_RATIO = 0.8;
 
+/** HELD / DROPPED from before/after extended signal. Pure. */
+export function faintSignalVerdict(before, after, keep = SIGNAL_KEEP_RATIO) {
+  const ratio = after.map((v, i) => (before[i] > 0 ? v / before[i] : 1));
+  return { ratio, verdict: Math.min(...ratio) < keep ? 'DROPPED' : 'HELD' };
+}
+
 export async function measureExtendedSignal(ctx, viewId, opts = {}) {
   const id = String(viewId).replace(/'/g, '');
   const r = await ctx.pjsr(`(function () {
