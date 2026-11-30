@@ -34,6 +34,7 @@ import { critiqueAesthetic } from './aesthetic-critic.mjs';
 import { parseGateFailure, generateRepairGuidance, findRepairPolicy } from './repair-policies.mjs';
 import { getChampions, recordChampions, scoreVariantDimensions, ledgerKey } from '../ledger.mjs';
 import { haloAwareStretchPjsr } from '../ops/bright-star-halo.mjs';
+import { graxpertAvailable, runGraxpertBge } from '../ops/graxpert.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
@@ -1820,6 +1821,32 @@ export const TOOL_CATALOG = {
       }
       const stats = await getStats(ctx, input.view_id);
       return { type: 'text', text: `Per-channel ABE complete (degree=${input.poly_degree || 1}). Stats: median=${stats.median.toFixed(6)}${await envelopeNote(ctx, _brief, input.view_id)}` };
+    }
+  },
+
+  run_graxpert_bge: {
+    category: 'gradient',
+    hidden: true, visibleTo: ['gradient_agent'],
+    available: () => graxpertAvailable(),
+    definition: {
+      name: 'run_graxpert_bge',
+      description: 'GraXpert AI background extraction on a LINEAR view, in place (view id, keywords and plate solution kept). A learned background model instead of a polynomial: a different answer for complex or uneven gradients (light-pollution domes, edge glow, patchy sky) where GC/ABE leave residuals. It also neutralises the background colour. Can mistake large faint nebulosity for background: compare with GC/ABE through a clone checkpoint and keep only if subject_detail held.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          view_id: { type: 'string', description: 'Linear view ID' },
+          correction: { type: 'string', enum: ['Subtraction', 'Division'], description: 'Subtraction (default) for additive light pollution; Division for multiplicative (vignetting-like) gradients' },
+          smoothing: { type: 'number', description: 'Background model smoothing 0-1 (default 0.1). Higher = smoother model, safer for faint extended signal' }
+        },
+        required: ['view_id']
+      }
+    },
+    handler: async (ctx, _store, _brief, input) => {
+      const st0 = await getStats(ctx, input.view_id);
+      if (st0.median > 0.02) return { type: 'text', text: `run_graxpert_bge REFUSED: ${input.view_id} looks stretched (median ${st0.median.toFixed(4)}). It is a linear-only tool.` };
+      const g = await runGraxpertBge(ctx, input.view_id, { correction: input.correction, smoothing: input.smoothing });
+      const stats = await getStats(ctx, input.view_id);
+      return { type: 'text', text: `GraXpert BGE complete (model ${g.aiVersion}, ${g.correction}, smoothing ${g.smoothing}, ${g.seconds.toFixed(0)} s). Stats: median=${stats.median.toFixed(6)}, MAD=${stats.mad.toFixed(6)}${await envelopeNote(ctx, _brief, input.view_id)}` };
     }
   },
 
@@ -5981,6 +6008,7 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
   for (const [name, tool] of Object.entries(TOOL_CATALOG)) {
     if (tool.hidden && !(tool.visibleTo || []).includes(agentName)) continue;
     if (AGENT_TOOL_EXCLUDES[agentName]?.has(name)) continue;
+    if (tool.available && !tool.available()) continue;   // external dependency missing (e.g. GraXpert)
     if (dataExcl.has(name)) continue;
     if (scopeExcl.has(name)) continue;
     if (maskedExcl.has(name)) continue;
