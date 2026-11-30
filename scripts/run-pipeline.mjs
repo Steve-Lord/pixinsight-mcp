@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import os from 'os';
 import { fileURLToPath } from 'url';
 import { normalizeWinPathsInCode, piMemoryMB } from '../agents/ops/platform.mjs';
+import { ghsApplyPjsr } from '../agents/ops/stretch.mjs';
 
 const home = os.homedir();
 const cmdDir = path.join(home, '.pixinsight-mcp/bridge/commands');
@@ -949,7 +950,7 @@ async function setiStretch(viewId, opts = {}) {
 }
 
 // ============================================================================
-// GHS via PixelMath
+// GHS (native process when installed, PixelMath fallback)
 // ============================================================================
 function computeGHSCoefficients(orgD, B, SP, LP, HP) {
   const D = Math.exp(orgD) - 1.0;
@@ -1040,12 +1041,8 @@ function ghsCode(viewId, orgD, B, SP, LP, HP) {
     log(`    WARN: GHS produced NaN/Infinity coefficients — skipped`);
     return '/* NaN coefficients, skipped */';
   }
-  return `
-    var P = new PixelMath; P.expression = '${expr}'; P.useSingleExpression = true;
-    P.createNewImage = false; P.use64BitWorkingImage = true;
-    P.truncate = true; P.truncateLower = 0; P.truncateUpper = 1;
-    P.executeOn(ImageWindow.windowById('${viewId}').mainView);
-  `;
+  // Native GeneralizedHyperbolicStretch when installed (identical result), else this PixelMath formula.
+  return ghsApplyPjsr(`ImageWindow.windowById('${viewId}').mainView`, { D: orgD, b: B, SP, LP, HP }, expr);
 }
 
 // ============================================================================

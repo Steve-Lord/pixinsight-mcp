@@ -119,7 +119,7 @@ Without these: "Cannot execute instance in the global context" error.
 ## Process Module Availability
 - Not all PI processes are installed as `.dylib` modules
 - Check: `/Applications/PixInsight/bin/<ProcessName>-pxm.dylib`
-- GHS is script-only (no .dylib) — must use PixelMath fallback
+- GHS: native process installed since 2026-11-30 (PI 1.9.6); see ghs-stretch.md. Code still falls back to PixelMath when the module is absent
 - SXT/NXT/BXT ARE native modules
 - Runtime check: `try { new ProcessName; } catch(e) { /* not available */ }`
 - **A PixInsight reinstall/upgrade drops the RC-Astro modules** (seen 2026-10-25, PI 1.9.5): `BlurXTerminator is not defined`.

@@ -186,3 +186,16 @@ test('masked star blend: strength floor with a note, higher values untouched', (
   assert.equal(hi.note, '');
   assert.equal(maskedStarBlendInput({}).note, '', 'default strength (profile-driven) left alone');
 });
+
+test('ghsApplyPjsr: native GHS with the PixelMath formula as fallback', async () => {
+  const vm = await import('node:vm');
+  const { ghsApplyPjsr, computeGHSCoefficients: cg, buildGHSExpr: be } = await import('../agents/ops/stretch.mjs');
+  const expr = be(cg(5, -1, 0.005, 0, 1));
+  const code = ghsApplyPjsr('__v', { D: 5, b: -1, SP: 0.005, LP: 0, HP: 1 }, expr);
+  new vm.Script(code);
+  assert.match(code, /typeof GeneralizedHyperbolicStretch !== 'undefined'/);
+  assert.match(code, /G\.stretchFactor = 5; G\.localIntensity = -1; G\.symmetryPoint = 0\.005;/);
+  assert.match(code, /SC_RGB/);
+  assert.ok(code.includes(`P.expression = '${expr}'`));
+  assert.throws(() => ghsApplyPjsr('__v', { D: NaN, b: 0, SP: 0.1 }, 'x'), /not finite/);
+});
