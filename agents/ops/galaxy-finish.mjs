@@ -18,7 +18,7 @@
 // the reference. See processing-knowledge.md "Frame-filling galaxy".
 // ============================================================================
 
-import { computeGHSCoefficients, buildGHSExpr } from './stretch.mjs';
+import { computeGHSCoefficients, buildGHSExpr, ghsApplyPjsr } from './stretch.mjs';
 import { STAR_MIN_STRENGTH, STAR_MIN_TOP, starCurveRefusal, starBlendInput } from './star-guards.mjs';
 
 export const GHS2_DEFAULTS = Object.freeze({ D1: 4, b1: 8, HP1: 0.88, D2: 1.5, b2: 4, HP2: 0.85, sp2_offset: 0.04, colour: 'luminance' });
@@ -196,11 +196,15 @@ export async function ghsTwoPassStretch(ctx, viewId, opts = {}) {
   };
   const sp1 = +(await q(`__skyL(__v.image).toFixed(7);`, 'sky'));
   if (!(sp1 > 0 && sp1 < 0.5)) throw new Error(`ghsTwoPass: implausible linear sky ${sp1}`);
-  const e1 = ghsPassExpr(computeGHSCoefficients(o.D1, o.b1, sp1, 0, o.HP1), o.colour);
-  const sky1 = +(await q(`__pm(__v,'${e1.expression}','${e1.symbols}'); __skyL(__v.image).toFixed(6);`, 'pass 1'));
+  // 'channels' runs the native GHS process when installed (identical to the PixelMath formula); 'luminance'
+  // stays PixelMath, because native SC_Colour does not use Rec.709 weights (see ghsApplyPjsr).
+  const pass = (D, b, sp, HP) => {
+    const e = ghsPassExpr(computeGHSCoefficients(D, b, sp, 0, HP), o.colour);
+    return o.colour === 'channels' ? ghsApplyPjsr('__v', { D, b, SP: sp, LP: 0, HP }, e.expression) : `__pm(__v,'${e.expression}','${e.symbols}');`;
+  };
+  const sky1 = +(await q(`${pass(o.D1, o.b1, sp1, o.HP1)} __skyL(__v.image).toFixed(6);`, 'pass 1'));
   const sp2 = Math.min(0.9, sky1 + o.sp2_offset);
-  const e2 = ghsPassExpr(computeGHSCoefficients(o.D2, o.b2, sp2, 0, o.HP2), o.colour);
-  const sky2 = +(await q(`__pm(__v,'${e2.expression}','${e2.symbols}'); __skyL(__v.image).toFixed(6);`, 'pass 2'));
+  const sky2 = +(await q(`${pass(o.D2, o.b2, sp2, o.HP2)} __skyL(__v.image).toFixed(6);`, 'pass 2'));
   return { sp1, sp2, sky1, sky2, params: o };
 }
 

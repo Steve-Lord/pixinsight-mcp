@@ -104,8 +104,10 @@ stretch (HT+GHS), then SXT with `unscreen=true`. Screen blend to recombine: `~(~
 2. Luminance boost: LRGBCombination with Ha as luminance — transfers structural detail to all channels
 3. Detail layer: `$T + detailStr * (Ha - GaussianBlur(Ha, sigma=15))` — color-neutral filament enhancement
 
-**GHS via PixelMath** — The GHS process module (.dylib) is not installed. Use the PixelMath
-fallback with `exp(exponent*ln(base))` (no `pow()` in PixelMath). See [GHS reference](reference/ghs-stretch.md).
+**GHS** — The native `GeneralizedHyperbolicStretch` process is installed (2026-11-30, PI 1.9.6). `ghsApplyPjsr` in
+`agents/ops/stretch.mjs` runs it when present and falls back to the PixelMath formula (`exp(exponent*ln(base))`, no
+`pow()` in PixelMath) otherwise; the two agree within 6e-8. The luminance-preserving GHS (`ghs2` colour 'luminance')
+stays PixelMath. See [GHS reference](reference/ghs-stretch.md).
 
 **Checkpoint system** — XISF checkpoints before heavy steps. `--restart-from <stepId>` to resume.
 

@@ -48,7 +48,7 @@ The `.claude/skills/pixinsight-pipeline/` directory contains comprehensive proce
 - **reference/pjsr-processes.md** — LHE, HDRMT, MorphologicalTransformation, LRGBCombination
 - **reference/pjsr-gotchas.md** — V8 runtime + breaking changes, ES5-style convention, file I/O, crop masks, memory
 - **reference/xterminator-tools.md** — SXT, NXT, BXT parameters and best practices
-- **reference/ghs-stretch.md** — GHS formula implementation via PixelMath
+- **reference/ghs-stretch.md** — GHS formula, native process parameters, PixelMath fallback
 - **reference/processing-knowledge.md** — Equipment settings, lessons learned, quality assessment
 
 When processing a new target, read the SKILL.md first, then reference files as needed.
@@ -71,4 +71,4 @@ Do this proactively — don't wait to be asked. The goal is that skills always r
 - No spaces in StarAlignment output paths
 - Close images aggressively to manage PixInsight memory
 - Do NOT use star erosion/threshold — creates artifacts. Non-linear extraction is clean.
-- GHS .dylib is not installed — use PixelMath fallback
+- GHS: the native GeneralizedHyperbolicStretch process is installed (PI 1.9.6 build 1719). Per-channel GHS goes through `ghsApplyPjsr` (agents/ops/stretch.mjs): native when present, PixelMath fallback otherwise (identical within 6e-8). The luminance-preserving GHS stays PixelMath (native Colour mode is not Rec.709)

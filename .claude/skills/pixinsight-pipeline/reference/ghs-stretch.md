@@ -1,9 +1,31 @@
 # GHS (Generalized Hyperbolic Stretch) — Complete Reference
 
-## Status
-- `GeneralizedHyperbolicStretch-pxm.dylib` is **NOT installed**
-- `new GeneralizedHyperbolicStretch` throws "is not defined"
-- Must use PixelMath fallback replicating the math from the GHS script
+## Status (2026-11-30, PI 1.9.6 build 1719)
+- The native `GeneralizedHyperbolicStretch` process module is **installed** (module v3.0.4) and scriptable.
+- `ghsApplyPjsr(viewExpr, {D, b, SP, LP, HP}, expr)` (agents/ops/stretch.mjs) uses it when
+  `typeof GeneralizedHyperbolicStretch !== 'undefined'`, else the PixelMath formula below. Used by `ghsCode`,
+  the `ghs2` two-pass galaxy stretch (colour 'channels') and `scripts/run-pipeline.mjs`.
+- Parity (Bubble linear master, six parameter sets covering b = -1, 0, <0, >0 with LP/HP): max |native - PixelMath|
+  = 6e-8, i.e. float32 rounding. Native is ~2x faster (~45 ms vs ~90 ms on 8 MP).
+- Native `SC_Colour` (the arcsinh-style colour stretch) is NOT a drop-in for our Rec.709 luminance mode
+  (`ghsPassExpr(c, 'luminance')`): max difference 0.064 with equal weights, 0.003 with `useRGBWorkingSpace = true`.
+  That mode stays PixelMath so SPCC ratios are kept exactly.
+
+### Native process parameters (from `toSource()`)
+```javascript
+var G = new GeneralizedHyperbolicStretch;
+G.stretchType = GeneralizedHyperbolicStretch.ST_GeneralisedHyperbolic; // ST_MidtonesTransfer=1, ST_Arcsinh=2, ST_PowerLaw=3, ST_Linear=4
+G.stretchChannel = GeneralizedHyperbolicStretch.SC_RGB;  // SC_Red=0 .. SC_Blue=2, SC_RGB=3, SC_Lightness=4, SC_Saturation=5, SC_Colour=6
+G.inverse = false;
+G.stretchFactor = 5.0;        // = ln(D + 1): the same "orgD" computeGHSCoefficients takes
+G.localIntensity = -1.0;      // b
+G.symmetryPoint = 0.005;      // SP
+G.shadowProtection = 0.0;     // LP
+G.highlightProtection = 1.0;  // HP
+G.blackPoint = 0; G.whitePoint = 1;
+G.colourBlend = 1.0; G.clipType = GeneralizedHyperbolicStretch.CT_RGBBlend; // CT_Clip=0, CT_Rescale=1, CT_RGBBlend=2, CT_RescaleGlobal=3
+G.useRGBWorkingSpace = false;
+```
 
 ## Origins
 GHS was proposed by **Dave Payne** (September 2021) as a unified framework for astronomical
