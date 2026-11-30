@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// ============================================================================
+// Finishing / prep recipes that used to be one-off session scripts.
+//
+//   node scripts/astro-tools.mjs crop-solve  --in master.xisf --out framed.xisf --left 650 --top 120 [--right 0 --bottom 0] [--ra --dec --scale]
+//   node scripts/astro-tools.mjs star-split  --in final.xisf --out-dir layers/ [--linear]
+//   node scripts/astro-tools.mjs masked-lift --in final.xisf --out final_lift [--layers dir] [--mid 0.30 --sigma 12 --k0 2 --fr 0.5 --core-lo 0.45 --core-hi 0.75 --star-strength 1] [--no-stars]
+//   node scripts/astro-tools.mjs moon-stack  --raw a.ORF --raw b.ORF --out-dir moon/ [--name moon] [--cfa RGGB] [--no-finish]
+//
+// masked-lift with --in splits the image first (layers cached in <out>_layers/, reused next time);
+// pass --starless/--stars instead to use existing layers. The PixInsight watcher must be running.
+// ============================================================================
+import path from 'path';
+import fs from 'fs';
+import { createBridgeContext } from '../agents/ops/bridge.mjs';
+import { cropSolve, starSplit, maskedLift, moonStack } from '../agents/ops/finish-tools.mjs';
+
+export function parseArgs(argv) {
+  const out = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) { out._.push(a); continue; }
+    let [k, v] = a.slice(2).split(/=(.*)/s);
+    k = k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    if (v === undefined) v = argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : true;
+    if (k in out) out[k] = [].concat(out[k], v); else out[k] = v;
+  }
+  return out;
+}
+
+const USAGE = fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('//   node')).map(l => l.slice(5)).join('\n');
+const need = (a, ...keys) => { for (const k of keys) if (a[k] == null || a[k] === true) throw new Error(`--${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())} is required`); };
+const abs = p => path.resolve(String(p).replace(/^~(?=\/)/, process.env.HOME));
+
+async function main() {
+  const a = parseArgs(process.argv.slice(2)), cmd = a._[0];
+  if (!cmd || a.help) { console.log(USAGE); return 0; }
+  const ctx = createBridgeContext({ log: m => process.stderr.write(m + '\n') });
+  const log = m => process.stderr.write(`[${cmd}] ${m}\n`);
+  let res;
+  switch (cmd) {
+    case 'crop-solve':
+      need(a, 'in', 'out');
+      res = await cropSolve(ctx, { input: abs(a.in), output: abs(a.out), left: a.left ?? 0, top: a.top ?? 0, right: a.right ?? 0, bottom: a.bottom ?? 0, ra: a.ra, dec: a.dec, scale: a.scale });
+      break;
+    case 'star-split':
+      need(a, 'in', 'outDir');
+      res = await starSplit(ctx, { input: abs(a.in), outDir: abs(a.outDir), linear: !!a.linear });
+      break;
+    case 'masked-lift': {
+      need(a, 'out');
+      const out = abs(a.out);
+      let starless = a.starless && abs(a.starless), stars = a.stars && abs(a.stars);
+      if (!starless) {
+        need(a, 'in');
+        const dir = a.layers ? abs(a.layers) : out.replace(/\.(xisf|png)$/i, '') + '_layers';
+        starless = path.join(dir, 'starless.xisf'); stars = path.join(dir, 'stars.xisf');
+        const inT = fs.statSync(abs(a.in)).mtimeMs;
+        if (!(fs.existsSync(starless) && fs.existsSync(stars) && fs.statSync(starless).mtimeMs > inT)) {
+          log(`splitting ${a.in} into ${dir}`);
+          await starSplit(ctx, { input: abs(a.in), outDir: dir, linear: false });
+        } else log(`reusing layers in ${dir}`);
+      }
+      if (a.noStars) stars = null;
+      res = await maskedLift(ctx, { starless, stars, output: out, mid: a.mid, sigma: a.sigma, k0: a.k0, fr: a.fr, coreLo: a.coreLo, coreHi: a.coreHi, starStrength: a.starStrength });
+      break;
+    }
+    case 'moon-stack':
+      need(a, 'raw', 'outDir');
+      res = await moonStack(ctx, { raws: [].concat(a.raw).map(abs), outDir: abs(a.outDir), name: a.name || 'moon', cfa: a.cfa || 'RGGB', finish: !a.noFinish, log });
+      break;
+    default:
+      console.error(`unknown command ${cmd}\n${USAGE}`); return 2;
+  }
+  console.log(JSON.stringify(res, null, 2));
+  return cmd === 'crop-solve' && !res.solved ? 3 : 0;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().then(c => process.exit(c), e => { console.error('ERROR: ' + e.message); process.exit(1); });
+}

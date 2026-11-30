@@ -49,6 +49,15 @@ try { globalThis.msleep = function( ms ) { System.msleep( ms ); }; } catch (eC2)
 try { globalThis.sleep = function( s ) { System.sleep( s ); }; } catch (eC3) {}
 try { globalThis.gc = function() {}; } catch (eC4) {}
 
+// Opening a missing file can show a modal "file not found" dialog that blocks the watcher until a
+// human dismisses it. ImageWindow.open is a read-only property (cannot be wrapped), so command code
+// is rewritten to call this guard instead (see v8CompatCode); it throws a normal script error.
+function __mcpOpen( filePath ) {
+   if ( typeof filePath === "string" && filePath.length > 0 && filePath.indexOf( "*" ) < 0 && !File.exists( filePath ) )
+      throw new Error( "ImageWindow.open: file not found: " + filePath );
+   return ImageWindow.open.apply( ImageWindow, arguments );
+}
+
 // Process constants moved from Process.prototype.X to Process.X in V8.
 // Command scripts may still use the legacy spelling; rewrite it before eval.
 function v8CompatCode( code ) {
@@ -56,7 +65,8 @@ function v8CompatCode( code ) {
    // lowercase sample-format enums (f32, i16, ...). Deliberately NOT a blanket
    // lowercase match, so genuine prototype methods (Function.prototype.toString)
    // in command code are never mangled.
-   return code.replace( /\b([A-Z][A-Za-z0-9_]*)\.prototype\.([A-Z][A-Za-z0-9_]*|[fiu](?:8|16|32|64))\b/g, "$1.$2" );
+   return code.replace( /\b([A-Z][A-Za-z0-9_]*)\.prototype\.([A-Z][A-Za-z0-9_]*|[fiu](?:8|16|32|64))\b/g, "$1.$2" )
+              .replace( /\bImageWindow\.open\s*\(/g, "__mcpOpen(" );
 }
 
 // ============================================================================

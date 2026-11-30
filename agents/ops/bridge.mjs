@@ -55,6 +55,26 @@ export async function isAlive() {
 }
 
 /**
+ * Literal paths passed to ImageWindow.open(...) in PJSR code that do not exist on disk.
+ * Only string literals are checked (paths built at runtime are guarded in the watcher).
+ */
+export function missingOpenPaths(code, exists = fs.existsSync) {
+  if (typeof code !== 'string') return [];
+  const out = [];
+  const re = /ImageWindow\.open\(\s*(['"])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+  let m;
+  while ((m = re.exec(code))) {
+    let p = m[2];
+    try { p = m[1] === '"' ? JSON.parse('"' + p + '"') : p.replace(/\\(.)/g, '$1'); } catch {}
+    if (!p || /[*?]/.test(p)) continue;
+    // A literal followed by "+" is only a prefix ('dir/' + name): not a full path.
+    if (/^\s*\+/.test(code.slice(m.index + m[0].length))) continue;
+    if (!exists(p)) out.push(p);
+  }
+  return [...new Set(out)];
+}
+
+/**
  * Create a bridge context for communicating with PixInsight.
  * All ops functions take this context as their first argument.
  */
@@ -169,6 +189,10 @@ export function createBridgeContext(opts = {}) {
   }
 
   async function pjsr(code) {
+    // Opening a missing file makes PixInsight show a modal dialog that blocks the watcher until a
+    // human dismisses it (Bubble lift, 2026-11-26). Refuse before sending when a literal path is absent.
+    const missing = missingOpenPaths(code);
+    if (missing.length) throw new Error('ImageWindow.open: file not found: ' + missing.join(', '));
     const r = await send('run_script', '__script__', { code });
     r.result = r.outputs?.consoleOutput;
     if (r.status !== 'error') r.status = 'ok';
