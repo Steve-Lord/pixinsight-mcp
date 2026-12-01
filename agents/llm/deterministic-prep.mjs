@@ -95,6 +95,7 @@ export function computeCacheKey(config, brief) {
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/reflection-blue.mjs'), 'utf-8'));
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
+  hash.update(`bsfill:${config.prep?.brightStarFill !== false}:${JSON.stringify(config.prep?.brightStarFillOptions || {})}|`);
   // Hash each input file fingerprint
   const F = config.files;
   for (const key of ['R', 'G', 'B', 'RGB', 'L', 'Ha']) {
@@ -1204,11 +1205,12 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     // SXT leaves a ring in the starless layer around a star with an extended halo (NGC2024 Alnitak: bright annulus
     // r 45-60 that later lifts turned into a flat grey disc). Fill those footprints from their surroundings while
     // still linear (agents/ops/bright-star-halo.mjs). A sensor-clipped nebula core (M42 Trapezium) is excluded so its
-    // nebula is never replaced. Opt out with config.prep.brightStarFill = false.
+    // nebula is never replaced. Opt out with config.prep.brightStarFill = false; override BRIGHT_STAR_HALO_DEFAULTS fill keys
+    // (fillDilate, fillSoften, ...) with config.prep.brightStarFillOptions (Horsehead 2026-12-01: Alnitak ring at r ~70).
     if (config.prep?.brightStarFill !== false) {
       try {
         const bb = clippedCore?.clipped && clippedCore.bbox ? [[clippedCore.bbox[0] - 100, clippedCore.bbox[1] - 100, clippedCore.bbox[2] + 100, clippedCore.bbox[3] + 100]] : [];
-        const bf = await fillBrightStarResiduals(ctx, targetName, starView.id, {}, bb);
+        const bf = await fillBrightStarResiduals(ctx, targetName, starView.id, config.prep?.brightStarFillOptions || {}, bb);
         log(brightStarFillReport(targetName, bf));
         if (bf.applied) noteApplied('Bright-star residual fill', targetName, { footprintPx: bf.footprintPx, weightMax: +bf.weightMax.toFixed(3), excluded: bf.excluded });
       } catch (e) { log(`  Bright-star residual fill ${targetName}: skipped (${e.message})`); }
