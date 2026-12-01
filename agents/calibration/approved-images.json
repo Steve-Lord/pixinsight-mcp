@@ -167,6 +167,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (lift_2026-11-26), 2026-11-30T16:30:57.398Z",
       "notes": "Run 3 + masked Ha lift (user's pick); brightness reference"
+    },
+    {
+      "id": "IC1805_2d462c61",
+      "path": "/Users/slord/.pixinsight-mcp/approved/emission_nebula/IC1805_2d462c61.xisf",
+      "target": "IC1805",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/ic1805/agentic_v02/ic1805_final.xisf",
+      "classification": "emission_nebula",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-01_2d462c61), 2026-12-01T01:15:52.860Z",
+      "notes": "Canon 30D full spectrum + NP-101, 62x300s colour (3 nights) + 22x450s Ha; full 2008 frame; iteration 02 with coverage-mask edge cleanup, 130 px left trim; 3358x2312"
     }
   ],
   "uncalibrated": [],
