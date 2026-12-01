@@ -984,7 +984,7 @@ export async function checkSaturationPjsr(ctx, viewId) {
  * @param {string} category - Target classification (e.g. 'galaxy_spiral')
  * @returns {object} { pass, tonal_verdict, separation, ... }
  */
-export async function checkTonalPresencePjsr(ctx, viewId, category) {
+export async function checkTonalPresencePjsr(ctx, viewId, category, minSeparation = 3) {
   const r = await ctx.pjsr(`
     var w = ImageWindow.windowById('${viewId}');
     if (w.isNull) throw new Error('checkTonalPresence: view not found: ${viewId}');
@@ -1178,9 +1178,9 @@ export async function checkTonalPresencePjsr(ctx, viewId, category) {
     return { pass: false, tonal_verdict: 'unknown', error: 'Failed to parse PJSR output' };
   }
 
-  // Verdict: subdued if separation < 3, balanced if 3-8, aggressive if >8
+  // Verdict: subdued below the class limit (profile tonal.min_separation, default 3), balanced to 8, aggressive above
   let tonal_verdict;
-  if (data.separation < 3) tonal_verdict = 'subdued';
+  if (data.separation < minSeparation) tonal_verdict = 'subdued';
   else if (data.separation <= 8) tonal_verdict = 'balanced';
   else tonal_verdict = 'aggressive';
 
@@ -1195,14 +1195,14 @@ export async function checkTonalPresencePjsr(ctx, viewId, category) {
 
   const details = [];
   if (tonal_verdict === 'subdued') {
-    details.push(`SUBDUED: subject/background separation=${data.separation.toFixed(2)}× (need >3×). Subject median=${data.subject_median.toFixed(4)}, background median=${data.background_median.toFixed(4)}.`);
+    details.push(`SUBDUED: subject/background separation=${data.separation.toFixed(2)}× (need >${minSeparation}×). Subject median=${data.subject_median.toFixed(4)}, background median=${data.background_median.toFixed(4)}.`);
     if (data.roi_confidence === 'low') {
       details.push('ROI confidence LOW — few subject pixels detected. Verdict is advisory only.');
     }
   } else if (tonal_verdict === 'aggressive') {
     details.push(`AGGRESSIVE: separation=${data.separation.toFixed(2)}× (>8×). Check for burns in bright areas.`);
   } else {
-    details.push(`BALANCED: separation=${data.separation.toFixed(2)}× (3-8× range). Subject is tonally impactful.`);
+    details.push(`BALANCED: separation=${data.separation.toFixed(2)}× (${minSeparation}-8× range). Subject is tonally impactful.`);
   }
   details.push(`Core brightness=${data.core_brightness.toFixed(4)}, faint visibility=${data.faint_structure_visibility.toFixed(3)}`);
 
@@ -2077,8 +2077,9 @@ export async function measureShellTexture(ctx, viewId, opts = {}) {
 export async function checkStarQuality(ctx, viewId, opts = {}) {
   return nativeOr(ctx, viewId, 'star_quality', { ...opts }, () => checkStarQualityPjsr(ctx, viewId, opts));
 }
-export async function checkTonalPresence(ctx, viewId, category) {
-  return nativeOr(ctx, viewId, 'tonal_presence', { category }, () => checkTonalPresencePjsr(ctx, viewId, category));
+/** minSeparation: the class limit (profile tonal.min_separation; emission 2.5 since 2026-11-30), default 3. */
+export async function checkTonalPresence(ctx, viewId, category, minSeparation = 3) {
+  return nativeOr(ctx, viewId, 'tonal_presence', { category, minSeparation }, () => checkTonalPresencePjsr(ctx, viewId, category, minSeparation));
 }
 export async function checkStarLayerIntegrity(ctx, viewId) {
   return nativeOr(ctx, viewId, 'star_layer_integrity', {}, () => checkStarLayerIntegrityPjsr(ctx, viewId));

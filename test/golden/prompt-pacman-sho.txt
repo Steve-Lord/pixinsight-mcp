@@ -130,7 +130,7 @@ You CANNOT complete until the BLOCKING rows pass. Fix issues proactively — don
 | exposure | get_image_stats | median >= 0.35 x target_median (0.12) | BLOCKING | Not relaxed. |
 | background_floor | check_background_floor | sky level >= floor; black blocks <= 5% | BLOCKING | emergency |
 | saturation | check_saturation | subject P90 saturation <= max_p90 (0.85) + 0.1 | BLOCKING | emergency |
-| tonal_presence | check_tonal_presence | subject/background separation >= 3x (2.5x for small galaxies; advisory at low ROI confidence) | BLOCKING | emergency |
+| tonal_presence | check_tonal_presence | subject/background separation >= 2.5x (2.5x for small galaxies; advisory at low ROI confidence) | BLOCKING | emergency |
 | highlight_texture | check_highlight_texture | bright zones keep tonal variation | WARNING | Advisory until highlight_texture.blocking is calibrated. |
 | aesthetic | aesthetic_critic | independent critic score >= 6/10 | ADVISORY | Advisory until aesthetic_gate.min_score is calibrated. |
 | reference | compare_to_reference | similarity to the registered reference image | BLOCKING | emergency |
