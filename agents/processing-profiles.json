@@ -663,6 +663,10 @@
     }
   },
   "emission_nebula": {
+    "tonal": {
+      "min_separation": 2.5,
+      "_calibration": "2026-11-30, PROVISIONAL (one approved emission image): the user-approved Bubble lift (NGC7635_lift_2026-11-26) measures separation 2.70 (sky 0.084) and FAILED the default 3.0. Seven of nine emission/SNR agent finals sat just past 3.0 (3.02-3.32): the agent pushed each run until it cleared the gate, darkening the faint nebulosity between filaments (IC1805 Seestar runs 9213693d, f995434b). Firm up with more approved emission finals."
+    },
     "gradient": {
       "_calibration": "ADVISORY (WI-26 A): warn/block provisional; set blocking:true only after backtest-gates on ngc7023_best_of_both (green band at left) and ngc7023_iter03",
       "warn": 0.012,

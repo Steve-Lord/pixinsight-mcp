@@ -457,7 +457,7 @@ async function measureStageInner(ctx, brief, viewId, stage) {
       if (Number.isFinite(envp?.max_edge_steepening)) { const es = edgeSteepening(await measureSectorProfiles(ctx, viewId, inv), inv.rDet); if (es.evaluated) row('edge_softness', 'outer-glow edge steepening (fade speed at the edge / inside)', es.steepening, `<= ${envp.max_edge_steepening}`, es.steepening <= envp.max_edge_steepening, 'a lifted plateau ending in a cliff reads as a mask'); }
       const agp = profile.arm_gaps; if (Number.isFinite(agp?.min_depth)) { const ag = await measureArmGapDepth(ctx, viewId, inv); if (ag.depth != null) row('arm_gap_depth', 'arm/gap depth (p80-p20)/(p80-sky) per annulus, median', ag.depth, `>= ${agp.min_depth}`, ag.depth >= agp.min_depth, 'filled gaps read as haze between the arms'); }
     }
-    const t = await checkTonalPresence(ctx, viewId, brief?.target?.classification || 'unknown');
+    const t = await checkTonalPresence(ctx, viewId, brief?.target?.classification || 'unknown', gateThreshold(profile, 'tonal.min_separation', TONAL));
     row('tonal_presence', 'subject/background separation', t.separation, `>= ${gateThreshold(profile, 'tonal.min_separation', TONAL)}`, t.separation >= gateThreshold(profile, 'tonal.min_separation', TONAL), 'the sky black point alone moves this +21%: do not crush the sky to pass it');
   } else if (stage === 'local_contrast') {
     const ts = profile.texture_scale, cp = profile.core_preservation, rD = brief?._baselineDetail?.scale?.rDisc;
@@ -1129,7 +1129,7 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
   // because global tonal curves to force 3× on tiny subjects destroy the core
   try {
     const category = brief?.target?.classification || 'unknown';
-    const tonalResult = await checkTonalPresence(ctx, viewId, category);
+    const tonalResult = await checkTonalPresence(ctx, viewId, category, gateThreshold(profile, 'tonal.min_separation', TONAL));
       mTonal = tonalResult;
     const subjectCoverage = (tonalResult.subjectPixelCount || 0) / ((tonalResult.subjectPixelCount || 1) + 1000);
     const isSmallSubject = category.startsWith('galaxy') && subjectCoverage < 0.03;
@@ -5080,7 +5080,7 @@ export const TOOL_CATALOG = {
     category: 'quality_gate',
     definition: {
       name: 'check_tonal_presence',
-      description: 'Tonal critic: subject-to-background separation. Verdict: subdued (< 3x), balanced (3-8x), aggressive (> 8x). The finish gate measures the composite WITH stars, and the star blend adds ~0.35-0.8x, so a starless 2.5-3x is not a reason to lift the subject. Subdued = HARD FAIL when ROI confidence is high/medium.',
+      description: 'Tonal critic: subject-to-background separation. Verdict: subdued (below the class limit: 3x, emission 2.5x), balanced (to 8x), aggressive (> 8x). The finish gate measures the composite WITH stars, and the star blend adds ~0.35-0.8x, so a starless 2.5-3x is not a reason to lift the subject. Subdued = HARD FAIL when ROI confidence is high/medium.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5092,7 +5092,8 @@ export const TOOL_CATALOG = {
     },
     handler: async (ctx, _store, brief, input) => {
       const category = input.category || brief?.target?.classification || 'unknown';
-      const result = await checkTonalPresence(ctx, input.view_id, category);
+      const minSep = gateThreshold(brief?.processingProfile, 'tonal.min_separation', TONAL);
+      const result = await checkTonalPresence(ctx, input.view_id, category, minSep);
       const status = result.pass ? (result.tonal_verdict === 'subdued' ? 'ADVISORY' : 'PASS') : 'FAIL';
 
       let guidance = '';
@@ -5112,7 +5113,7 @@ export const TOOL_CATALOG = {
       return {
         type: 'text',
         text: `[TONAL PRESENCE: ${status} — ${result.tonal_verdict.toUpperCase()}] ${result.details}\n` +
-          `  Separation: ${result.separation?.toFixed(2)}× (subdued: <3, balanced: 3-8, aggressive: >8)\n` +
+          `  Separation: ${result.separation?.toFixed(2)}× (subdued: <${minSep}, balanced: ${minSep}-8, aggressive: >8)\n` +
           `  Subject median: ${result.subject_median?.toFixed(4)}, Background median: ${result.background_median?.toFixed(4)}\n` +
           `  Core brightness: ${result.core_brightness?.toFixed(4)}, Faint visibility: ${result.faint_structure_visibility?.toFixed(3)}\n` +
           `  ROI confidence: ${result.roi_confidence}, mode: ${result.roi_mode}, subject pixels: ${result.subjectPixelCount}` +

@@ -415,6 +415,8 @@ fn summarize_star_field(mut d: Value, th: &Value) -> Value {
 /// params: { category: "<classification>" } (alias: classification)
 fn tonal_presence(img: &Image, p: &Value) -> Result<Value, String> {
     let category = p.get("category").or(p.get("classification")).and_then(|v| v.as_str()).unwrap_or("");
+    // class limit (profile tonal.min_separation; emission 2.5 since 2026-11-30), default 3
+    let min_sep = p.get("minSeparation").and_then(|v| v.as_f64()).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(3.0);
     let (w, h) = (img.w as i64, img.h as i64);
     let bg_lum = if img.is_color() {
         let m: Vec<f64> = (0..3).map(|c| exact_median(&[img.ch[c].as_slice()], &|v| v)).collect();
@@ -471,18 +473,18 @@ fn tonal_presence(img: &Image, p: &Value) -> Result<Value, String> {
     let total_sampled = ((w as f64 / 8.0) * (h as f64 / 8.0)).floor();
     let sfrac = sn as f64 / total_sampled.max(1.0);
     let roi_conf = if sfrac > 0.03 { "high" } else if sfrac > 0.01 { "medium" } else { "low" };
-    let verdict = if separation < 3.0 { "subdued" } else if separation <= 8.0 { "balanced" } else { "aggressive" };
+    let verdict = if separation < min_sep { "subdued" } else if separation <= 8.0 { "balanced" } else { "aggressive" };
     let pass = verdict != "subdued" || roi_conf == "low";
     let mut cm = Map::new();
     if category.starts_with("galaxy") { cm.insert("core_to_disk".into(), json!(core_to_disk)); }
     let mut det = Vec::new();
     match verdict {
         "subdued" => {
-            det.push(format!("SUBDUED: subject/background separation={}× (need >3×). Subject median={}, background median={}.", fx(separation, 2), fx(s_med, 4), fx(bg_median, 4)));
+            det.push(format!("SUBDUED: subject/background separation={}× (need >{}×). Subject median={}, background median={}.", fx(separation, 2), min_sep, fx(s_med, 4), fx(bg_median, 4)));
             if roi_conf == "low" { det.push("ROI confidence LOW — few subject pixels detected. Verdict is advisory only.".into()); }
         }
         "aggressive" => det.push(format!("AGGRESSIVE: separation={}× (>8×). Check for burns in bright areas.", fx(separation, 2))),
-        _ => det.push(format!("BALANCED: separation={}× (3-8× range). Subject is tonally impactful.", fx(separation, 2))),
+        _ => det.push(format!("BALANCED: separation={}× ({}-8× range). Subject is tonally impactful.", fx(separation, 2), min_sep)),
     }
     det.push(format!("Core brightness={}, faint visibility={}", fx(core, 4), fx(faint_vis, 3)));
     Ok(json!({

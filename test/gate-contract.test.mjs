@@ -81,3 +81,12 @@ test('subject gates turn advisory only when no compact bright subject was found'
   assert.match(s, /subject_brightness[^}]*BLOCKING/);
   assert.ok(s.includes(SUBJECT_GATE_NOTE.slice(0, 40)));
 });
+
+test('emission nebulae: calibrated tonal_presence limit 2.5 (approved Bubble lift 2.70)', async () => {
+  const { gateThreshold, TONAL } = await import('../agents/llm/gate-contract.mjs');
+  const { profileFor } = await import('../agents/classifier.mjs');
+  const p = profileFor('emission_nebula', false);
+  assert.equal(gateThreshold(p, 'tonal.min_separation', TONAL), 2.5);
+  assert.match(p.tonal._calibration, /NGC7635_lift_2026-11-26/);
+  assert.equal(gateThreshold(profileFor('reflection_nebula', false), 'tonal.min_separation', TONAL), TONAL);
+});
