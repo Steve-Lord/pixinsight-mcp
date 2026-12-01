@@ -191,6 +191,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-01_42e5ccec), 2026-12-01T14:11:12.225Z",
       "notes": "user 2026-12-01: approved run 2 — full 2006-09-13 frame with the 2008-08-30 night blended into the overlap (feathered ~350 px), cropped x300-3200 y0-1990, critic 6.8"
+    },
+    {
+      "id": "Horsehead_Flame_9d1f36b4",
+      "path": "/Users/slord/.pixinsight-mcp/approved/emission_nebula/Horsehead_Flame_9d1f36b4.xisf",
+      "target": "Horsehead_Flame",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/ngc2024_tall/agentic_v02/Horsehead_Flame_giga_sat_flame.xisf",
+      "classification": "emission_nebula",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-01_9d1f36b4), 2026-12-01T16:34:47.392Z",
+      "notes": "user 2026-12-01: approved run 2 + masked saturation boost (x1.6) + Flame warm-up (x1.8, warm-gated) — HaRGB, 109 colour subs over 5 nights (10D x3, 30D x2) + 7 x 450 s Ha, 2006 frame padded north, frame 3280x2120, destriped linear masters, wider Alnitak fill; critic 7.3 before the colour boosts"
     }
   ],
   "uncalibrated": [],
