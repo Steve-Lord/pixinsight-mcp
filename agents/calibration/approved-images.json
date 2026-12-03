@@ -215,6 +215,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-03_e68412aa), 2026-12-03T17:45:39.092Z",
       "notes": "Western Veil 4-night (30D 2006-08-19 x29 + 2007-07-19 west x16, 10D 2006-06-28 x20 + 2005-09-30 x16, 81x300s). Agent run e68412aa (critic 6.8) + post: degree-2 per-channel sky surface neutralised to grey 0.0444; star colour from the linear master (white-balanced mean star, blackbody axis only, strength 1.5) on the SXT star layer. Note: run was auto-classified mixed_field, so SCNR 0.3 was applied (trims OIII teal)."
+    },
+    {
+      "id": "Veil_East_e61c3348",
+      "path": "/Users/slord/.pixinsight-mcp/approved/supernova_remnant/Veil_East_e61c3348.xisf",
+      "target": "Veil_East",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/veil_east/agentic_v02/post/Veil_East_final_crop.xisf",
+      "classification": "supernova_remnant",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-03_e61c3348), 2026-12-03T19:27:57.932Z",
+      "notes": "Eastern Veil (NGC 6992/6995) 2 nights: 30D 2007-07-19 east x14 + 10D 2005-08-14 x12 (ISO400), 26x300s. Agent run e61c3348 (critic 6.6, classification forced supernova_remnant, no SCNR, profile-default stars) + post: sky surface neutralised, star colour from the linear master (blackbody axis, 1.5); cropped 3:2 2300x1534 (x447-2747, y0-1534) to centre the nebula."
     }
   ],
   "uncalibrated": [],
