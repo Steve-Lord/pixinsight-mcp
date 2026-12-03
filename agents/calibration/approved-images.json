@@ -203,6 +203,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-01_9d1f36b4), 2026-12-01T16:34:47.392Z",
       "notes": "user 2026-12-01: approved run 2 + masked saturation boost (x1.6) + Flame warm-up (x1.8, warm-gated) — HaRGB, 109 colour subs over 5 nights (10D x3, 30D x2) + 7 x 450 s Ha, 2006 frame padded north, frame 3280x2120, destriped linear masters, wider Alnitak fill; critic 7.3 before the colour boosts"
+    },
+    {
+      "id": "Veil_West_e68412aa",
+      "path": "/Users/slord/.pixinsight-mcp/approved/supernova_remnant/Veil_West_e68412aa.xisf",
+      "target": "Veil_West",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/veil_west/agentic_v01/post/Veil_West_bgfix_stars_bb1p5.xisf",
+      "classification": "supernova_remnant",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-03_e68412aa), 2026-12-03T17:45:39.092Z",
+      "notes": "Western Veil 4-night (30D 2006-08-19 x29 + 2007-07-19 west x16, 10D 2006-06-28 x20 + 2005-09-30 x16, 81x300s). Agent run e68412aa (critic 6.8) + post: degree-2 per-channel sky surface neutralised to grey 0.0444; star colour from the linear master (white-balanced mean star, blackbody axis only, strength 1.5) on the SXT star layer. Note: run was auto-classified mixed_field, so SCNR 0.3 was applied (trims OIII teal)."
     }
   ],
   "uncalibrated": [],
