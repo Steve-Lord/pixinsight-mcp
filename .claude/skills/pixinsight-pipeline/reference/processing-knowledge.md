@@ -912,3 +912,9 @@ plan points that night's bias at 2005-09-30's. Even the stock 10D records the HÎ
 - Agent run scored 7.0. Its flags (yellow/orange star mottling, mild colour gradient, crushed background) were all handled by the standard post recipe with no new tools: degree-2 sky fit (583 blocks, grey 0.0782), `post.mjs 2`, `starcolour.mjs 1.5`, `coreclip.mjs`.
 - Clip level as for the Crescent (p9999 ~0.06): SAT 0.055, LO 0.050, SPAN 0.008 (2 493 core px whitened).
 - Composition: the nebulae sit at opposite edges of the APS-C frame; any crop loses one, so the full frame was approved.
+
+## M31 multi-night Canon + Seestar (2026-12-03, approved as target M31, hand-finished, registry M31_2026-12-03)
+- Stack: Canon 10D 2005-08-14 x39 ISO400 + 30D 2007-07-19 x4 ISO800 + 30D 2013-10-12 x21 ISO1600 (300 s), full 2013 frame. The Canon master showed banding: FourierDeband 2.1 (core, lineSigma 8, adaptive) on the master fixed it; per-sub deband did not help. LinearFit-blended with the user's Seestar WBPP master where it covers (`m31/masterRGB_m31_full_blend_fd_crop.xisf`).
+- Agent runs (v01-v03) never passed the galaxy finish gates (all fallbacks), so the user hand-processed the stretch (`/Users/slord/m31.xisf`).
+- Finish on top of the user's file: bulge/outer-disc colour matched to the Seestar export's ratios plus gentle L contrast (`m31/scripts/m31_colour.mjs`), then a light pink HII injection in the arms (`m31_ha30`). HDRMT on the bulge made a grey hole: use a masked bulge curve instead.
+- The approved version is the HII one. For frame-filling galaxies with mixed-camera data, expect to finish by hand rather than through the agent.
