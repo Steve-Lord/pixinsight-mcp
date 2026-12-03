@@ -239,6 +239,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-03_1cb6d2dd), 2026-12-03T20:35:45.312Z",
       "notes": "M42/M43 + Running Man, 2 nights, Canon 10D stock: full 2005-11-09 frame (13x300s ISO800) with 2005-10-07 (26x300s ISO400) LinearFit-blended where both cover (feathered ~190 px) + 9x30s HDR core; SPCC Canon EOS 10D curves (first use). Agent run 1cb6d2dd (critic 6.8, star reduction off, saturation p90 <= 0.60) + post: sky surface neutralised, star colour from the linear HDR master (1.5), clipped star cores -> white (Trapezium red dot), cyan halo warmed to pink (strength 0.8, Running Man excluded). Full frame 3088x2048."
+    },
+    {
+      "id": "M45_c7dc9482",
+      "path": "/Users/slord/.pixinsight-mcp/approved/reflection_nebula/M45_c7dc9482.xisf",
+      "target": "M45",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/m45/agentic_v02/post/M45_post_v02.xisf",
+      "classification": "reflection_nebula",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-03_c7dc9482), 2026-12-03T21:27:36.909Z",
+      "notes": "M45 3 nights, Canon 10D stock: full 2005-10-07 frame (18x300s ISO400) + 2005-09-30 (11x300s ISO800, misfiled as M33 #42-52) everywhere, 2005-10-27 (16x300s ISO800, portrait) LinearFit-blended where it covers (feathered ~190 px); SPCC Canon EOS 10D curves. Agent run c7dc9482 (critic 6.6; run 1 over-processed, 3.8) + post: sky surface neutralised (red corner amp glow), star colour from the linear blend (1.5), clipped cores -> white at the measured clip level 0.034 (orange Alcyone otherwise). No dust lift (user: it made a mess of the background). 3080x2048."
     }
   ],
   "uncalibrated": [],

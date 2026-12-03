@@ -882,3 +882,16 @@ short master aligned to the blend for `files.RGBShort`; SPCC `Canon EOS 10D` cur
   re-split (SXT unscreen + star colour from the linear master) restores a natural star layer either way.
 - sips previews of 16-bit PixInsight PNGs render darker than the earlier giga PNG previews (profile tagging): compare
   variants only through the same conversion, and check region medians before blaming a step.
+
+## M45 three-night Canon 10D (2026-12-03, approved as target M45, run c7dc9482 + post)
+2005-10-07 x18 (reference, landscape) + 2005-09-30 x11 (the Pleiades frames misfiled as M33 #42-52) + 2005-10-27 x16 (portrait,
+rotated 90 deg): all three share 57 % of a frame, so the 3-night stack was feathered into a 2-landscape-night stack (M42/IC1396 recipe).
+Scripts in `_reprocessing_output/m45/` (solve/, m45_blend.mjs, agentic_v02/post/).
+- **Agent variance is large:** run 1 (critic 3.8) stacked HDRMT/LHE to a detail gain x6.8 (advisory max 2): posterised core, cut-out
+  blocks. Run 2 with an IDENTICAL config scored 6.6. When a run overcooks a clean master, rerun before changing anything.
+- **Clip level depends on the stack's scaling.** This blend's clipped star cores sit at ~0.037-0.043 linear, not near 1. Star colour from
+  the linear master white-balances raw R=G=B clipped cores into ORANGE (R x2.35 for the 10D). Measure the clip level (probe the
+  brightest star) and treat any pixel above it as white in both the star-colour chroma and the clipped-core mask (`coreclip.mjs`).
+- **Dust lift on old 10D data: don't.** A smoothed, soft-start lift of the faint signal (K e^2/(e+E1) on a sigma-10 blur) showed
+  the reflection halo, but the user judged it a mess of the background; a hard-threshold version drew a contour ring and turned
+  residual corner glow into red blotches. The brown IFN is at the noise floor in 18-45 x 300 s 10D stacks.
