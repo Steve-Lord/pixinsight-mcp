@@ -863,3 +863,22 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Hα injection 0.4 -> 0.3 barely changed the near-monochrome red palette: on full-spectrum Canon emission data the colour master is already Hα-dominated. Hue separation needs OIII data (e.g. Seestar dual-band G/B), not less Hα.
 - Seestar S50 data as extra signal for a 30D/NP-101 stack is not worth it: fitted to the 30D master its noise is 8-15x higher (weights 0.5-2 %, < 1 % noise gain). Its dual-band "OIII" (G+B) on IC 1805 is mostly the Hβ echo of Hα (OIII/Hα ~0.23 on bright Hα); real OIII excess only on the Melotte 15 core, ~2 % of the 30D R signal. Boosting it x26 into the linear master (iteration 03) made a blue-white blown core with hard edges (critic 6.8 -> 6.0).
 - Edge cleanup of a multi-night stack (finished image): build a feathered mask from the stacking coverage map, apply NXT + chroma smoothing through it, then level the low-coverage strips locally against the adjacent full-coverage sky (block medians, narrow feather) and desaturate single-night corners. Large-scale colour blobs in single-night corners do not respond to denoise: desaturate or trim them.
+
+## M42 two-night Canon 10D (stock) + HDR core (2026-12-03, approved as target M42, run 1cb6d2dd + post)
+Full 2005-11-09 frame with 2005-10-07 feathered in (the nights are rotated ~15 deg, common area only 60 %), 9 x 30 s
+short master aligned to the blend for `files.RGBShort`; SPCC `Canon EOS 10D` curves (stock camera). Scripts in
+`_reprocessing_output/m42/agentic_v02/post/`.
+- **Clipped star cores get tinted.** The Trapezium is near-clipped even after the HDR merge (linear G,B ~0.95, R 0.77);
+  colour calibration + saturation turned its core into a red/orange dot (critic flagged it in both runs; the agent
+  could not fix it). Fix after the run: mask from the LINEAR master's max channel (0.45 -> 0.75, blurred 2.5 px,
+  doubled), set each masked pixel to its max channel (white). `coreclip.mjs`, 949 px.
+- **Stock-10D M42 reads cyan.** Weak Hα response leaves the outer glow cyan/teal (OIII + Hβ + reflection), which the
+  critic called synthetic. Lowering `profileOverrides.saturation.max_p90` 0.75 -> 0.60 calmed it (p90 0.63 -> 0.55,
+  critic 6.3 -> 6.8) but did not change the hue. Masked, luminance-preserving warm shift on the starless image
+  (`warm.mjs`): mask = nebula (L 0.10-0.18) x not-core (L < 0.45-0.70) x cyan-ness, d = A*mask*(G-R): R += d,
+  G -= 0.55d, B -= 0.10d, rescaled to the original Rec.709 L; A 0.8 chosen (0.6 lavender-grey, 1.0 magenta).
+  **Exclude the Running Man** (NGC 1977, blue reflection) spatially: its B/G (1.15-1.23) overlaps M42's halo (1.08-1.12).
+- `profileOverrides.stars.reduction_gamma: 1.0` does NOT stop the agent (its `reduction` input wins); the post
+  re-split (SXT unscreen + star colour from the linear master) restores a natural star layer either way.
+- sips previews of 16-bit PixInsight PNGs render darker than the earlier giga PNG previews (profile tagging): compare
+  variants only through the same conversion, and check region medians before blaming a step.

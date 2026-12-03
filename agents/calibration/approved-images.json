@@ -227,6 +227,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-03_e61c3348), 2026-12-03T19:27:57.932Z",
       "notes": "Eastern Veil (NGC 6992/6995) 2 nights: 30D 2007-07-19 east x14 + 10D 2005-08-14 x12 (ISO400), 26x300s. Agent run e61c3348 (critic 6.6, classification forced supernova_remnant, no SCNR, profile-default stars) + post: sky surface neutralised, star colour from the linear master (blackbody axis, 1.5); cropped 3:2 2300x1534 (x447-2747, y0-1534) to centre the nebula."
+    },
+    {
+      "id": "M42_1cb6d2dd",
+      "path": "/Users/slord/.pixinsight-mcp/approved/emission_nebula/M42_1cb6d2dd.xisf",
+      "target": "M42",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/m42/agentic_v02/post/M42_warm_w0p8.xisf",
+      "classification": "emission_nebula",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-03_1cb6d2dd), 2026-12-03T20:35:45.312Z",
+      "notes": "M42/M43 + Running Man, 2 nights, Canon 10D stock: full 2005-11-09 frame (13x300s ISO800) with 2005-10-07 (26x300s ISO400) LinearFit-blended where both cover (feathered ~190 px) + 9x30s HDR core; SPCC Canon EOS 10D curves (first use). Agent run 1cb6d2dd (critic 6.8, star reduction off, saturation p90 <= 0.60) + post: sky surface neutralised, star colour from the linear HDR master (1.5), clipped star cores -> white (Trapezium red dot), cyan halo warmed to pink (strength 0.8, Running Man excluded). Full frame 3088x2048."
     }
   ],
   "uncalibrated": [],
