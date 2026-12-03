@@ -146,6 +146,12 @@ Gives HDRMT working room in bright galaxy cores. L headroom=0.10, RGB headroom=0
 }
 ```
 
+**Target class:** the agentic pipeline classifies the target from `files.targetName` (`KNOWN_OBJECTS` in `agents/classifier.mjs`);
+an unrecognised name becomes `mixed_field`. Check `brief.json` in the run folder. Force it with a top-level `"classification"`
+(one of `agents/target-taxonomy.json`'s categories, e.g. `"supernova_remnant"`; an unknown name is refused). It matters:
+2026-12-03 "Veil_West" became mixed_field, so the agent ran SCNR 0.3 on the Veil's real OIII teal (refused for SNRs/PNe).
+The class is keyed into the prep cache.
+
 ## Iteration Workflow
 
 1. Run pipeline with current config

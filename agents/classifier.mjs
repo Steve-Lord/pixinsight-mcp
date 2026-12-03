@@ -73,7 +73,9 @@ const KNOWN_OBJECTS = {
   'M92': 'star_cluster_globular', 'M2': 'star_cluster_globular',
   'NGC884': 'star_cluster_open', 'NGC869': 'star_cluster_open',
   // Supernova remnants
-  'NGC6960': 'supernova_remnant', 'NGC6992': 'supernova_remnant',
+  'NGC6960': 'supernova_remnant', 'NGC6992': 'supernova_remnant', 'NGC6995': 'supernova_remnant',
+  'NGC6979': 'supernova_remnant', 'NGC6974': 'supernova_remnant', 'Veil': 'supernova_remnant',
+  'CygnusLoop': 'supernova_remnant', 'Pickering': 'supernova_remnant',
   'Simeis147': 'supernova_remnant', 'IC443': 'supernova_remnant',
   // Galaxy clusters
   'Abell2151': 'galaxy_cluster', 'Abell1656': 'galaxy_cluster',
@@ -226,7 +228,13 @@ export function gradientOverride(config) {
 
 export function generateBrief(config, opts = {}) {
   const targetName = config.files?.targetName || config.name || 'Unknown';
-  const classification = opts.classification || classifyFromName(targetName);
+  // config.classification forces the class when the target name does not identify it (e.g. "Veil_West" before 2026-12-03)
+  const forced = opts.classification || config.classification;
+  if (forced) {
+    const valid = Object.keys(loadTaxonomy());
+    if (valid.length && !valid.includes(forced)) throw new Error(`unknown classification "${forced}"; valid: ${valid.join(', ')}`);
+  }
+  const classification = forced || classifyFromName(targetName);
   const workflow = detectWorkflow(config);
   const isGalaxy = classification.startsWith('galaxy');
 

@@ -96,6 +96,7 @@ export function computeCacheKey(config, brief) {
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
   hash.update(`bsfill:${config.prep?.brightStarFill !== false}:${JSON.stringify(config.prep?.brightStarFillOptions || {})}|`);
+  hash.update(`class:${brief?.target?.classification || ''}|`);   // prep has class-specific steps (reflection blue / lift)
   // Hash each input file fingerprint
   const F = config.files;
   for (const key of ['R', 'G', 'B', 'RGB', 'L', 'Ha']) {
