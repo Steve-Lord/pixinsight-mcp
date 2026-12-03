@@ -906,3 +906,9 @@ plan points that night's bias at 2005-09-30's. Even the stock 10D records the HÎ
   3:2 crop (1500x1000). User picked the reduced version.
 - Multi-night stacks normalised from different ISOs have no sharp clipped-core plateau (top 0.01 % from ~0.06 here); set the white-core
   threshold just below the 99.99th percentile.
+
+## M8 + M20 single-night Canon 30D (2026-12-03, approved as target M8_M20, run 93340464 + post)
+- Data: one 30D (full spectrum) night, 301 s subs, WBPP drizzle 1x autocrop master; spcc "Canon Full Spectrum", pixelScale 2.425, classification emission_nebula. The 2006 Canon 10D night (x8, ISO200, stock, no Ha, 68 % overlap) was left out: adding stock-camera frames to a full-spectrum stack would dilute the Ha.
+- Agent run scored 7.0. Its flags (yellow/orange star mottling, mild colour gradient, crushed background) were all handled by the standard post recipe with no new tools: degree-2 sky fit (583 blocks, grey 0.0782), `post.mjs 2`, `starcolour.mjs 1.5`, `coreclip.mjs`.
+- Clip level as for the Crescent (p9999 ~0.06): SAT 0.055, LO 0.050, SPAN 0.008 (2 493 core px whitened).
+- Composition: the nebulae sit at opposite edges of the APS-C frame; any crop loses one, so the full frame was approved.

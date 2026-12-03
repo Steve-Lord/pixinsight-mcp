@@ -263,6 +263,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-03_2919728e), 2026-12-03T22:09:23.159Z",
       "notes": "NGC 6888 Crescent, 2 nights, Canon 10D stock: 2005-09-26 x16 ISO1600 (ref; bias from 2005-09-30) + 2006-07-05 x12 ISO400, 28x300s, shared area (coverage 0.9); SPCC Canon EOS 10D curves. Agent run 2919728e (critic 5.6) + post: sky surface neutralised (maroon cast), star colour from the linear master (1.5), clipped cores -> white (0.055), star reduction gamma 1.5 on the star layer, 3:2 crop 1500x1000 centred (1360,907)."
+    },
+    {
+      "id": "M8_M20_93340464",
+      "path": "/Users/slord/.pixinsight-mcp/approved/emission_nebula/M8_M20_93340464.xisf",
+      "target": "M8_M20",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/m20_m8/agentic_v01/post/M8_M20_post_v01.xisf",
+      "classification": "emission_nebula",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-03_93340464), 2026-12-03T23:12:42.677Z",
+      "notes": "Canon 30D single night (10D 2006 night excluded). Agent critic 7.0 + post: degree-2 sky fit to grey 0.0782, SXT split, blackbody star colour 1.5 (SAT 0.055), clipped-core fix (LO 0.050, SPAN 0.008). Full frame kept."
     }
   ],
   "uncalibrated": [],
