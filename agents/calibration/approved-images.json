@@ -251,6 +251,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-03_c7dc9482), 2026-12-03T21:27:36.909Z",
       "notes": "M45 3 nights, Canon 10D stock: full 2005-10-07 frame (18x300s ISO400) + 2005-09-30 (11x300s ISO800, misfiled as M33 #42-52) everywhere, 2005-10-27 (16x300s ISO800, portrait) LinearFit-blended where it covers (feathered ~190 px); SPCC Canon EOS 10D curves. Agent run c7dc9482 (critic 6.6; run 1 over-processed, 3.8) + post: sky surface neutralised (red corner amp glow), star colour from the linear blend (1.5), clipped cores -> white at the measured clip level 0.034 (orange Alcyone otherwise). No dust lift (user: it made a mess of the background). 3080x2048."
+    },
+    {
+      "id": "NGC6888_2919728e",
+      "path": "/Users/slord/.pixinsight-mcp/approved/emission_nebula/NGC6888_2919728e.xisf",
+      "target": "NGC6888",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/crescent/agentic_v01/post/NGC6888_g1p5_crop.xisf",
+      "classification": "emission_nebula",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-03_2919728e), 2026-12-03T22:09:23.159Z",
+      "notes": "NGC 6888 Crescent, 2 nights, Canon 10D stock: 2005-09-26 x16 ISO1600 (ref; bias from 2005-09-30) + 2006-07-05 x12 ISO400, 28x300s, shared area (coverage 0.9); SPCC Canon EOS 10D curves. Agent run 2919728e (critic 5.6) + post: sky surface neutralised (maroon cast), star colour from the linear master (1.5), clipped cores -> white (0.055), star reduction gamma 1.5 on the star layer, 3:2 crop 1500x1000 centred (1360,907)."
     }
   ],
   "uncalibrated": [],

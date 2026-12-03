@@ -895,3 +895,14 @@ Scripts in `_reprocessing_output/m45/` (solve/, m45_blend.mjs, agentic_v02/post/
 - **Dust lift on old 10D data: don't.** A smoothed, soft-start lift of the faint signal (K e^2/(e+E1) on a sigma-10 blur) showed
   the reflection halo, but the user judged it a mess of the background; a hard-threshold version drew a contour ring and turned
   residual corner glow into red blotches. The brown IFN is at the noise floor in 18-45 x 300 s 10D stacks.
+
+## NGC 6888 Crescent two-night Canon 10D (2026-12-03, approved as target NGC6888, run 2919728e + post)
+2005-09-26 x16 ISO1600 + 2006-07-05 x12 ISO400 share 88 % of a frame (both portrait-mounted, ~175 deg apart): a plain shared-area stack
+(coverageFraction 0.9) was enough. 2005-09-26's own ISO1600 bias is the 2005/Calibration/09_27_05 set that broke the M33 master flat; the
+plan points that night's bias at 2005-09-30's. Even the stock 10D records the Hα shell and the OIII skin. Scripts in
+`_reprocessing_output/crescent/agentic_v01/post/` (finish.mjs = recompose + star reduction + coreclip + crop).
+- Critic 5.6 for a tiny subject in a dense Cygnus field; the fixes were post-run: sky neutralised (maroon cast R-G +0.007..+0.026),
+  star colour from the linear master, **star reduction gamma 1.5 on the star layer** (luminance gamma, colour kept), and a centred
+  3:2 crop (1500x1000). User picked the reduced version.
+- Multi-night stacks normalised from different ISOs have no sharp clipped-core plateau (top 0.01 % from ~0.06 here); set the white-core
+  threshold just below the 99.99th percentile.
