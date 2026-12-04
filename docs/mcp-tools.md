@@ -149,6 +149,9 @@ Execute a PixelMath expression.
 - `targetViewId` (string, optional) — apply to this view (in-place)
 - `createNewImage` (boolean, default: false)
 - `newImageId` (string, optional) — ID for the new image if creating one
+- `allowNoChange` (boolean, default: false) — the watcher verifies the result: an in-place run that leaves the target unchanged (undeclared symbol, non-existent function such as `pow()`, identity expression), `executeOn()` returning false, or a new image that was not created are reported as errors instead of a silent no-op. Set `true` when an unchanged result is expected.
+
+**Returns**: the message says `(verified: image changed)`, `(new image created)` or `(unchanged, allowed)`.
 
 ---
 
@@ -332,6 +335,16 @@ Execute arbitrary PJSR code inside PixInsight. Escape hatch for anything not cov
 - `code` (string, required) — PJSR JavaScript code to execute
 
 **Returns**: Console output captured during execution
+
+---
+
+### `describe_process`
+List the real PJSR constants and the parameters (with default values) of an installed process, as they exist in the running PixInsight version. Avoids guessed enum names and values in `run_script` code.
+
+**Parameters**:
+- `process` (string, required) — process class name, e.g. `"IntegerResample"`, `"CurvesTransformation"`. Common abbreviations (GHS, SPCC, BXT, ABE…) return a hint with the real class name.
+
+**Returns**: the numeric constants (e.g. `IntegerResample.Average = 1`; on the V8 engine they live on the constructor, on the legacy engine on the prototype; both are read) and the default instance as PJSR code (`toSource()`).
 
 ---
 

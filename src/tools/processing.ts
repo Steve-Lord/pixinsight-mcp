@@ -41,6 +41,11 @@ export function registerProcessingTools(server: McpServer, bridge: BridgeClient)
         "combine), otherwise 'sameAsTarget'. PixelMath does NOT infer this from the expressions " +
         "on its own -- without it, combining 3 mono images silently produces a mono clone."
       ),
+      allowNoChange: z.boolean().default(false).describe(
+        "The watcher checks that an in-place PixelMath actually changed the target and reports an " +
+        "error otherwise (undeclared symbol, non-existent function, identity expression). Set true " +
+        "when an unchanged result is expected."
+      ),
     },
     async (params) => {
       const result = await bridge.sendCommand("run_pixelmath", "PixelMath", {
@@ -51,6 +56,7 @@ export function registerProcessingTools(server: McpServer, bridge: BridgeClient)
         createNewImage: params.createNewImage,
         newImageId: params.newImageId ?? "",
         newImageColorSpace: params.newImageColorSpace,
+        allowNoChange: params.allowNoChange,
       }, {
         executeMethod: params.targetViewId ? "executeOn" : "executeGlobal",
         targetView: params.targetViewId,
@@ -329,6 +335,35 @@ export function registerProcessingTools(server: McpServer, bridge: BridgeClient)
       const output = (result as any).outputs?.consoleOutput ?? (result as any).message ?? "Script executed.";
       return {
         content: [{ type: "text" as const, text: output }],
+      };
+    }
+  );
+
+  // describe_process
+  server.tool(
+    "describe_process",
+    "List the real PJSR constants (e.g. IntegerResample.Average) and the parameters with " +
+    "their default values of a PixInsight process, as installed in this PixInsight version. Use it " +
+    "before writing run_script code for a process instead of guessing names or enum values.",
+    {
+      process: z.string().describe("Process class name, e.g. 'IntegerResample', 'CurvesTransformation' (abbreviations like GHS or SPCC get a hint)"),
+    },
+    async ({ process }) => {
+      const result = await bridge.sendCommand("describe_process", "__internal__", { process });
+      if (result.status === "error") {
+        return {
+          content: [{ type: "text" as const, text: `Error: ${result.error.message}` }],
+          isError: true,
+        };
+      }
+      const out = (result as any).outputs ?? {};
+      const constants = Object.entries(out.constants ?? {})
+        .map(([k, v]) => `${out.process ?? process}.${k} = ${v}`).join("\n");
+      const text =
+        `# ${out.process ?? process}\n\n## Constants\n${constants || "(none)"}\n\n` +
+        `## Parameters (defaults)\n${out.parameters || "(not available)"}`;
+      return {
+        content: [{ type: "text" as const, text }],
       };
     }
   );

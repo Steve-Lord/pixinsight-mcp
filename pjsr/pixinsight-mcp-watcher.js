@@ -240,6 +240,34 @@ function handleGetImageStatistics(command) {
 // Process Execution Handlers
 // ============================================================================
 
+// Cheap fingerprint of a view's pixels: per-channel mean plus a weighted sum over a
+// ~64x64 sample grid. Used to tell whether a process actually changed the image.
+function viewSignature(view) {
+   var img = view.image;
+   var sig = [];
+   for (var c = 0; c < img.numberOfChannels; ++c) {
+      img.selectedChannel = c;
+      sig.push(img.mean());
+   }
+   img.resetSelections();
+   var stepX = Math.max(1, Math.floor(img.width / 64));
+   var stepY = Math.max(1, Math.floor(img.height / 64));
+   var acc = 0;
+   for (var y = 0; y < img.height; y += stepY)
+      for (var x = 0; x < img.width; x += stepX)
+         for (var k = 0; k < img.numberOfChannels; ++k)
+            acc += img.sample(x, y, k) * (1 + ((x * 7 + y * 13 + k) % 97));
+   sig.push(acc);
+   return sig;
+}
+
+function sameSignature(a, b) {
+   if (!a || !b || a.length !== b.length) return false;
+   for (var i = 0; i < a.length; ++i)
+      if (a[i] !== b[i]) return false;
+   return true;
+}
+
 function handleRunPixelMath(command) {
    // Fix contributed by Andrei Gusan (PR #2, 2026-08): see the comments below.
    var P = new PixelMath;
@@ -278,8 +306,18 @@ function handleRunPixelMath(command) {
       if (!view) throw new Error("View not found: " + command.targetView);
    }
 
+   // Verification: PixelMath can "succeed" without doing anything -- executeOn()
+   // returning false, an undeclared symbol or a non-existent function in the
+   // expression, or an expression that reproduces its input. Report that instead
+   // of a silent no-op (the same class of bug as ABE running without applying its
+   // correction).
+   var shortExpr = P.expression.length > 120 ? P.expression.substring(0, 120) + "..." : P.expression;
+   var nWindows = ImageWindow.windows.length;
+   var before = (view && !P.createNewImage) ? viewSignature(view) : null;
+   var ok;
+
    if (view) {
-      P.executeOn(view);
+      ok = P.executeOn(view);
    } else {
       // PixelMath cannot execute in the pure global context when its
       // parameters reference specific source views (e.g. combining named
@@ -288,20 +326,42 @@ function handleRunPixelMath(command) {
       // empirically: executeGlobal() throws "Cannot execute instance in the
       // global context" in that case. Fall back to any open window as anchor.
       try {
-         P.executeGlobal();
+         ok = P.executeGlobal();
       } catch (e) {
          var windows = ImageWindow.windows;
          if (windows.length > 0) {
-            P.executeOn(windows[0].mainView);
+            ok = P.executeOn(windows[0].mainView);
          } else {
             throw e;
          }
       }
    }
+
+   if (ok === false)
+      throw new Error("PixelMath returned false (not applied); check the PixInsight console. Expression: " + shortExpr);
+   var verified = "";
+   if (P.createNewImage) {
+      if (command.parameters.newImageId && !findViewById(command.parameters.newImageId))
+         throw new Error("PixelMath did not create the image '" + command.parameters.newImageId + "'. Expression: " + shortExpr);
+      if (!command.parameters.newImageId && ImageWindow.windows.length <= nWindows)
+         throw new Error("PixelMath did not create a new image. Expression: " + shortExpr);
+      verified = " (new image created)";
+   } else if (before) {
+      if (sameSignature(before, viewSignature(view))) {
+         if (!command.parameters.allowNoChange)
+            throw new Error("PixelMath finished without changing " + command.targetView +
+               ". Likely causes: a symbol not declared in 'symbols', a function that does not exist " +
+               "(there is no pow(); use exp(b*ln(a))), or an expression that reproduces its input. " +
+               "Pass allowNoChange=true if this is intended. Expression: " + shortExpr);
+         verified = " (unchanged, allowed)";
+      } else {
+         verified = " (verified: image changed)";
+      }
+   }
    return {
       status: "success",
-      outputs: {},
-      message: "PixelMath executed: " + command.parameters.expression
+      outputs: { verified: verified },
+      message: "PixelMath executed" + verified + ": " + command.parameters.expression
    };
 }
 
@@ -594,6 +654,68 @@ function handleRunScript(command) {
    }
 }
 
+// describe_process: the real constants (e.g. IntegerResample.prototype.Average) and
+// the parameters with their default values of any installed process, as they exist
+// in this PixInsight version. Agents guess these names and values otherwise.
+function handleDescribeProcess(command) {
+   var name = String(command.parameters.process || "");
+   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
+      throw new Error("Invalid process name: " + name);
+   var ctor;
+   try { ctor = eval(name); } catch (e) { ctor = undefined; }
+   if (typeof ctor !== "function") {
+      // Common abbreviations -> real class names.
+      var alias = {
+         GHS: "GeneralizedHyperbolicStretch", BXT: "BlurXTerminator", NXT: "NoiseXTerminator",
+         SXT: "StarXTerminator", HT: "HistogramTransformation", Curves: "CurvesTransformation",
+         SPCC: "SpectrophotometricColorCalibration", SPFC: "SpectrophotometricFluxCalibration",
+         MGC: "MultiscaleGradientCorrection", ABE: "AutomaticBackgroundExtractor",
+         DBE: "DynamicBackgroundExtraction", LHE: "LocalHistogramEqualization",
+         HDRMT: "HDRMultiscaleTransform", MLT: "MultiscaleLinearTransform", MMT: "MultiscaleMedianTransform"
+      };
+      var hint = "";
+      if (alias[name]) {
+         var t; try { t = typeof eval(alias[name]); } catch (e2) { t = "undefined"; }
+         hint = (t === "function") ? " Did you mean " + alias[name] + "?" :
+                " The class would be " + alias[name] + ", but it is not installed.";
+      }
+      throw new Error("Unknown process: " + name + "." + hint +
+                      " Note that scripts (ImageSolver, GraXpert, ...) are not processes.");
+   }
+
+   // Constants: on the V8 engine they live on the constructor (IntegerResample.Average);
+   // on the legacy engine, on the prototype (IntegerResample.prototype.Average). Look at
+   // both and report them as Process.NAME (the form the v8CompatCode rewrite produces).
+   var constants = {};
+   [ctor, ctor.prototype].forEach(function (obj) {
+      if (!obj) return;
+      var names = [];
+      try { names = Object.getOwnPropertyNames(obj); } catch (e) {}
+      for (var key in obj)
+         if (names.indexOf(key) < 0) names.push(key);
+      for (var i = 0; i < names.length; ++i) {
+         var k = names[i];
+         if (constants[k] !== undefined || !/^[A-Z]/.test(k) || k.length < 2) continue;
+         var v;
+         try { v = obj[k]; } catch (e) { continue; }
+         if (typeof v === "number") constants[k] = v;
+      }
+   });
+   var sorted = {};
+   Object.keys(constants).sort().forEach(function (k) { sorted[k] = constants[k]; });
+   constants = sorted;
+   // Process parameters are not enumerable; toSource() of a default instance lists
+   // them all with their default values, as PJSR code.
+   var parameters = "";
+   try { parameters = (new ctor).toSource("JavaScript", "P"); } catch (e) {}
+   if (parameters.length > 8000) parameters = parameters.substring(0, 8000) + "\n...";
+   return {
+      status: "success",
+      outputs: { process: name, constants: constants, parameters: parameters },
+      message: "Described " + name + " (" + Object.keys(constants).length + " constants)"
+   };
+}
+
 // ============================================================================
 // Utility Functions
 // ============================================================================
@@ -642,6 +764,7 @@ function dispatchCommand(command) {
    if (tool === "save_image") return handleSaveImage(command);
    if (tool === "close_image") return handleCloseImage(command);
    if (tool === "get_image_statistics") return handleGetImageStatistics(command);
+   if (tool === "describe_process") return handleDescribeProcess(command);
 
    // Processing commands
    if (tool === "run_pixelmath") return handleRunPixelMath(command);
@@ -834,6 +957,14 @@ function runWatcher() {
    // abortEnabled is true; suggested by Az0te, issue #5).
    try { console.abortEnabled = true; } catch (eAb) {}
 
+   // Pause: while this sentinel file exists, no command is executed (they stay queued
+   // in commands/ and run on resume). PixInsight stays usable. A pause left over from a
+   // previous session is cleared at start so the watcher never comes up silently paused.
+   // scripts/windows/mcp-pause.bat / mcp-resume.bat create and delete it.
+   var PAUSE_FILE = BRIDGE_DIR + "/pause";
+   try { if (File.exists(PAUSE_FILE)) File.remove(PAUSE_FILE); } catch (eP) {}
+   var wasPaused = false;
+
    // Latched (2026-11-11, reported by Az0te in issue #5): the signal file is removed on first sight, so an inner wait
    // loop used to consume it and the outer loop never stopped. Once seen, every later call returns true.
    var _shutdownLatched = false;
@@ -858,6 +989,30 @@ function runWatcher() {
       if (shouldShutdown()) {
          console.warningln("[MCP Watcher] Shutdown requested. Stopping.");
          break;
+      }
+
+      // Paused: keep the UI responsive and the shutdown check alive, run nothing.
+      if (File.exists(PAUSE_FILE)) {
+         if (!wasPaused) {
+            console.warningln("[MCP Watcher] Paused. Delete " + PAUSE_FILE + " (or run mcp-resume.bat) to resume.");
+            wasPaused = true;
+         }
+         // A shutdown seen here stops the main loop right away (shouldShutdown() is latched, so the
+         // top-of-loop check would also catch it on the next pass).
+         var pEnd = Date.now() + 200, pStop = false;
+         do {
+            System.msleep(10); CoreApplication.processEvents();
+            if (shouldShutdown()) { pStop = true; break; }
+         } while (Date.now() < pEnd);
+         if (pStop) {
+            console.warningln("[MCP Watcher] Shutdown requested while paused. Stopping.");
+            break;
+         }
+         continue;
+      }
+      if (wasPaused) {
+         console.noteln("[MCP Watcher] Resumed.");
+         wasPaused = false;
       }
 
       var processed = processNextCommand();
