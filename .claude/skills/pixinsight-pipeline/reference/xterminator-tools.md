@@ -107,3 +107,31 @@ P.executeOn(view);
    P.sharpenNonstellar = 0.50;
    P.adjustStarHalos = -0.25;
    ```
+
+## BXT/NXT on terrestrial-foreground images (aurora/nightscape, tested 2026-12-04, PI 1.9.6)
+- Running BXT (stars 0.55) + NXT on a STRETCHED, LHE'd frame with trees/houses/blown lights gave: a faint dot turned into a
+  black ring with magenta core, magenta/black blobs with red contours in clipped house lights, smeared foliage with dark halos,
+  and a ~10 px bright strip along the frame edge.
+- Fix that worked: run both on the LINEAR (matrix + WB applied) data, mirror-padded by 128 px (PixelMath createNewImage with
+  newImageWidth/Height and `pixel(img,xs,ys,c)` with mirrored coords), crop back via `pixel(pad,x()+128,y()+128,c)`, and keep
+  the result on the sky only through a per-frame foreground mask (dark absolute + dark relative to a sigma-30 blurred sky level
+  + large bright/clipped blobs; star-sized blobs dropped). BXT sharpen_stars 0.55 / sharpen_nonstellar 0 / correct_only false, NXT denoise 0.6 detail 0.15.
+  20 MP on M-series: BXT 18 s, NXT 13 s.
+- MorphologicalTransformation.structureSize max is 25, and in a quick test setting only structureSize barely changed the mask
+  mean (dilation 25 on a thin mask: 0.0786 -> 0.0830). Blur + threshold is a reliable dilation/erosion/closing substitute.
+- BXT/NXT also BRIGHTEN the sky in broad patches (hundreds of px, ~+10% of the sky median) next to dark silhouettes like trees.
+  Keeping their full output on the sky (even level-matched under the mask) left a pale band following the mask outline. What
+  worked: keep only the fine-scale part of delta = out - in: `in + (1-fg)*(delta - (1-st)*lowpass)`, where lowpass is a
+  normalised sky-weighted Gaussian (sigma 6) of delta with weight (1-fg)*(1-st). st is a star mask (luminance > 1.25x its
+  sigma-8 blur, grown and feathered with sigma-4 blurs, ~0.7% coverage); stars keep the full delta, so BXT's star/halo work
+  survives. Without st, the high-pass throws away BXT's halo shrink and stars get a strong coloured glow. Use
+  adjust_star_halos -0.5 for bright stars.
+- PJSR parameter names for the RC-Astro suite 2.6.x are snake_case: `correct_only`, `sharpen_stars`, `sharpen_nonstellar`,
+  `adjust_star_halos` / `adjust_halos`, `auto_nonstellar_psf`, `nonstellar_psf_diameter`; NXT `denoise`, `detail`, `iterations`,
+  `enable_frequency_separation`. Assigning camelCase names (`B.sharpenStars=...`) just adds a JS property and is SILENTLY ignored:
+  BXT then runs at its stored defaults (fresh instance here: correct_only=true, sharpen_stars 0.54, halos +0.29). List a fresh
+  instance's properties with `for (k in new BlurXTerminator)` when in doubt. Found 2026-12-04 in the aurora helpers.
+- Memory: suite 2.6.11 on macOS uses CoreML (mlpackage). Each BXT/NXT run keeps ~0.5 GB after the window closes; there is no
+  documented setting to release it, so restart PixInsight every ~15-20 frames in batches.
+  Reusing one BXT/NXT instance across frames does not help (2026-12-04, 10 full-res frames each way, fresh PixInsight):
+  new instance per frame +0.33 GB/frame, one shared instance +0.35 GB/frame. The retention is per execution, not per instance.

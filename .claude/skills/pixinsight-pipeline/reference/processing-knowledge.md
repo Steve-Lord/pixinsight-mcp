@@ -923,3 +923,22 @@ plan points that night's bias at 2005-09-30's. Even the stock 10D records the HÎ
 - Run e68412aa was auto-classified mixed_field ("Veil_West" was not in the classifier's name list) and applied SCNR 0.3 twice, leaving the OIII a pale blue-grey. Rerun with `"classification": "supernova_remnant"` (6e23ec3): no SCNR, critic 7.0 (was 6.8), teal clearly stronger, Ha deeper; the user preferred it.
 - Without SCNR the agent's sky came out cyan (R-G down to -0.013, B-G up to +0.019, bluest at one edge); the degree-2 per-channel sky fit (`bgmeasure.mjs` + `bgfit.py` + `post.mjs`) neutralised it to grey 0.0413. Expect a sky colour fix whenever SCNR is refused on full-spectrum DSLR data.
 - Check for a run classified by name fallback: grep the brief for `"classification": "mixed_field"` on a named object, or `run_scnr` in trace.jsonl on an SNR/PN.
+
+## Fast large-radius LHE (validated 2026-12-04, aurora 20 MP)
+LHE r220 at full resolution took 58 s (Low Power Mode). Running LHE on a 1/4-size copy (radius/4, same bins/slope/amount), taking
+the luminance gain (after/before) and resampling it back to full size, then multiplying, took 2.8 s. Difference vs the full LHE:
+mean |diff| 0.0036, p99 0.017, visually identical in a 100% crop. Implemented as the default in the aurora helpers (o.lheFull for exact).
+
+### Nightscape highlight shoulder and sky-only black point (aurora, 2026-12-04)
+- A luminance-only stretch (scale RGB by one factor per pixel) keeps brightness in range but lets a saturated channel exceed 1;
+  later saturation/LHE steps that truncate then flatten bright coloured glows (horizon aurora + light pollution) into a flat
+  yellow-orange patch (9% of pixels >0.97 on one frame). Fix: keep the intermediate steps untruncated and apply a final
+  max-channel shoulder `m=max(R,G,B); u=(m-k)/(1-k); y=k+(1-k)*u/(1+u)` for m>k (k=0.75), scaling RGB by y/m (hue kept) -> 0.2%.
+- Black point / median from whole-frame percentiles is dragged down by dark foreground (trees, houses): the sky stays lifted and
+  pale. Compute percentiles on sky pixels only (foreground mask pixels pushed to the top bin and dropped from the total).
+  Cap b at ~0.75 x sky p10; 0.95 with a lower midtone target crushed the dark side of corona frames to black.
+- Strongly saturated red (storm-level 630 nm aurora): a mean-luminance stretch puts pure red at ~3x its luminance, deep into
+  the shoulder, so red curtains go flat with hard edges (3% of pixels >0.95). Use max-channel luminance for the stretch factor
+  and the percentiles (mean*(1-mx)+max*mx, mx=1) -> 0%. Red still dominated and hid ray structure, so add a red-only tame after
+  the stretch, before saturation/LHE: r=(R-max(G,B))/R, scale RGB by 1-0.45r and pull toward grey by 0.25r. Greens, orange and
+  dark sky are untouched. Approved for 2025-11-11 with sat 1.15 and black-point cap 0.5 x sky p10.

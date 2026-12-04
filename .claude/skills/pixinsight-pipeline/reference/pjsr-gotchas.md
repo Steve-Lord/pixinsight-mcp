@@ -310,3 +310,28 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   Giving only the scale changes nothing (same answer, same time).
 - Seeding is now shared: `SEED_FN` / `__seedSolver(P, ra, dec, scale)` in agents/ops/solver-seed.mjs, called right after `P.initialize(w)` by crop-solve, mosaic sub and mosaic final solves, the prep plate-solve fallback and `run_plate_solve`. Hints become trusted `P.userSeed` (standard solve, blind retry on alignment failure); no hint and nothing from the image clears the remembered seed (blind). Live check on the Bubble crop (2026-11-30): hinted 9.0 s, no hint 8.3 s, wrong hint (5 deg off, scale x1.5) 11.4 s, all the same centre within 0.02".
 - CROP DIALOG (PI 1.9.6): Crop/DynamicCrop transform a LINEAR astrometric solution, but a spline (distortion-corrected) solution cannot be transformed, and the Geometry module then opens a modal "The following items will be deleted ... Proceed?" dialog. From the bridge this blocks until someone clicks (crop-solve on the Bubble master waited 857 s). Two ways to avoid it, both checked on the spline-solved Bubble master (0.7 s each, no dialog, solution gone afterwards): `w.clearAstrometricSolution()` before the crop, or `P.noGUIMessages = true` on the Crop/DynamicCrop (drops the solution silently). Prep's three DynamicCrops (autocrop, center crop, Ha size match) clear the solution first (`WCS_CLEAR`); crop-solve clears it and sets noGUIMessages; run-pipeline.mjs (Ha/L size-match crops; its edge crop already had it) and process-rosetta.mjs set noGUIMessages. calibrate-integrate.mjs crops freshly integrated, unsolved masters. Any new geometric step on a possibly solved image needs one of the two.
+
+## Linear DNG (e.g. DxO PureRAW output) import, PI 1.9.6 (tested 2026-12-03)
+- DxO PureRAW DNGs are `PhotometricInterpretation = Linear Raw`, 3 channels, already demosaiced, lossy-JPEG tiled. PI's RAW module
+  opens them as **16-bit integer**, applies the **as-shot white balance only** (R gain = 1/AsShotNeutral[R], e.g. 2.304 for an OM-1 at 5850 K)
+  and does **not** apply the DNG ColorMatrix → colours are desaturated and hue-shifted vs Lightroom / the camera JPEG.
+- With default hints the WB-scaled red channel **clips at 1.0**. Open with hint `"no-clip-highlights"` (same channel ratios, divided by the max WB gain).
+  The hints `"raw-rgb"` / `"no-wb"` are ignored for these files.
+- Correct colour: build camera(WB'd) → linear sRGB from the DNG tags (ColorMatrix1/2 interpolated by the as-shot CCT, CameraCalibration,
+  AsShotNeutral; rows normalised to sum 1), apply with PixelMath, then gamut-clip negatives toward the pixel mean.
+- **PixelMath `createNewImage` copies the target's sample format.** On a 16-bit integer source, any value >1 or <0 (matrix output, stretch overshoot)
+  **wraps around** → cyan/blue blotches. Always set `newImageSampleFormat = PixelMath.prototype.f32` when the source is integer.
+
+## Undo swap and memory, measured (2026-12-04, PI 1.9.6, 20 MP RGB f32, M5 Pro 48 GB)
+- `ProcessInstance.executeOn(view, false)` skips the undo swap copy for that step (documented signature
+  `executeOn(View view[, Boolean swapFile = true])`; `ImageWindow.purge()` frees existing history). On a ~30-step frame
+  (PixelMath, Convolution, BXT, NXT, LHE) it cut swap-file writes from ~3.0 GB to ~0.7 GB per frame. Time and RAM were unchanged,
+  so use it in batch scripts that never undo.
+- Fresh PixInsight peaks at ~3.7 GB footprint for one frame and drops to ~2 GB idle. After ~40 frames in one session it sat at
+  12-15 GB footprint while idle with no windows open (memory not returned), so restart PixInsight every ~30-40 frames in batches.
+- Battery + Low Power Mode (`pmset -g` shows `powermode 1`) roughly doubles PJSR times (50 s -> 106 s a frame). Check before
+  timing anything or blaming PixInsight.
+- Where the retained memory comes from: 20 create/blur/close cycles (PixelMath createNewImage + Convolution + forceClose) left
+  only +0.14 GB. JS references to `view.image` do not keep pixels alive after `forceClose()` (10 x 240 MB held: +0 GB), so V8 GC
+  is not the cause. BXT + NXT on a 20 MP frame peak at ~4 GB footprint and keep ~0.5 GB EACH RUN after the window is closed
+  (1.55 -> 2.66 GB after two runs). That matches 12-15 GB after ~30-40 frames. Restart PixInsight every ~15-20 BXT/NXT frames.
