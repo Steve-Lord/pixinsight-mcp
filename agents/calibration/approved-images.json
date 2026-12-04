@@ -287,6 +287,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (manual), 2026-12-03T23:19:32.043Z",
       "notes": "Canon 10D 2005 x39 + 30D 2007 x4 + 30D 2013 x21, FourierDeband on the Canon master, LinearFit-blended with the user's Seestar WBPP master (full 2013 frame). User hand-processed (m31.xisf); then bulge/outer-disc colour matched to the Seestar export ratios, gentle L contrast (m31/scripts/m31_colour.mjs), plus a light pink HII injection in the arms (m31_ha30). Agent runs never passed the galaxy finish gates."
+    },
+    {
+      "id": "Veil_West_94ac6c8c",
+      "path": "/Users/slord/.pixinsight-mcp/approved/supernova_remnant/Veil_West_94ac6c8c.xisf",
+      "target": "Veil_West",
+      "sourceVariantPath": "/Volumes/Photos/Astrophotos/_reprocessing_output/veil_west/agentic_v02/post/Veil_West_bgfix_stars_bb1p5.xisf",
+      "classification": "supernova_remnant",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-03_94ac6c8c), 2026-12-03T23:50:15.415Z",
+      "notes": "Western Veil 4-night (30D 2006-08-19 x29 + 2007-07-19 west x16, 10D 2006-06-28 x20 + 2005-09-30 x16, 81x300s). Rerun as supernova_remnant (no SCNR; replaces Veil_West_e68412aa which was auto-classified mixed_field and had SCNR 0.3 trim the OIII teal). Agent run 94ac6c8c (critic 7.0) + post: degree-2 per-channel sky surface neutralised to grey 0.0413 (sky was cyan without SCNR); blackbody star colour strength 1.5."
     }
   ],
   "uncalibrated": [],

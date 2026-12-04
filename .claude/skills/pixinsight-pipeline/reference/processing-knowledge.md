@@ -918,3 +918,8 @@ plan points that night's bias at 2005-09-30's. Even the stock 10D records the HÎ
 - Agent runs (v01-v03) never passed the galaxy finish gates (all fallbacks), so the user hand-processed the stretch (`/Users/slord/m31.xisf`).
 - Finish on top of the user's file: bulge/outer-disc colour matched to the Seestar export's ratios plus gentle L contrast (`m31/scripts/m31_colour.mjs`), then a light pink HII injection in the arms (`m31_ha30`). HDRMT on the bulge made a grey hole: use a masked bulge curve instead.
 - The approved version is the HII one. For frame-filling galaxies with mixed-camera data, expect to finish by hand rather than through the agent.
+
+## Veil West rerun as supernova_remnant (2026-12-03, approved, run 94ac6c8c + post; replaces e68412aa)
+- Run e68412aa was auto-classified mixed_field ("Veil_West" was not in the classifier's name list) and applied SCNR 0.3 twice, leaving the OIII a pale blue-grey. Rerun with `"classification": "supernova_remnant"` (6e23ec3): no SCNR, critic 7.0 (was 6.8), teal clearly stronger, Ha deeper; the user preferred it.
+- Without SCNR the agent's sky came out cyan (R-G down to -0.013, B-G up to +0.019, bluest at one edge); the degree-2 per-channel sky fit (`bgmeasure.mjs` + `bgfit.py` + `post.mjs`) neutralised it to grey 0.0413. Expect a sky colour fix whenever SCNR is refused on full-spectrum DSLR data.
+- Check for a run classified by name fallback: grep the brief for `"classification": "mixed_field"` on a named object, or `run_scnr` in trace.jsonl on an SNR/PN.
