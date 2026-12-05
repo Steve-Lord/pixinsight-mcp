@@ -275,7 +275,7 @@ export async function createSyntheticLuminance(ctx, haId, oiiiId, haWeight = 0.5
     PM.createNewImage = true;
     PM.newImageId = '${outputId}';
     PM.newImageWidth = 0; PM.newImageHeight = 0; // inherit
-    PM.newImageColorSpace = 0; // grayscale
+    PM.newImageColorSpace = PixelMath.prototype.Gray; // 2; 0 is SameAsTarget, not grayscale
     PM.executeOn(ImageWindow.windowById('${haId}').mainView);
 
     var img = ImageWindow.windowById('${outputId}').mainView.image;
