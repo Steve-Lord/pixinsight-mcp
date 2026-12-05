@@ -311,6 +311,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-04_fe38a5a9), 2026-12-05T19:27:44.724Z",
       "notes": "Milky Way Sagittarius/Scutum widefield, Canon 70D STOCK (8 s subs, drizzle 1x, 3500x3150 crop). SPCC with Canon EOS 60D curves as the 70D proxy (run 1 wrongly used Canon Full Spectrum and came out brown). Agent run fe38a5a9 (critic 6.3, dim) + post: degree-2 sky surface neutralised to grey 0.0455 (sky was blue at the top), blackbody star colour 1.5 from the linear gradient-cache master, then hue-preserving luminance MTF lift to median ~0.09 (m 0.387)."
+    },
+    {
+      "id": "MilkyWay_Aquila_Widefield_884e8889",
+      "path": "/Users/slord/.pixinsight-mcp/approved/mixed_field/MilkyWay_Aquila_Widefield_884e8889.xisf",
+      "target": "MilkyWay_Aquila_Widefield",
+      "sourceVariantPath": "/Users/slord/AstroWork/widefield_2/agentic_v03/post/Aquila_bgfix_stars_bb1p5.xisf",
+      "classification": "mixed_field",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-04_884e8889), 2026-12-05T19:30:02.549Z",
+      "notes": "Milky Way Aquila widefield, Canon 30D full spectrum, 17 mm (72 arcsec/px, 15 s subs, drizzle 1x). SPCC Canon Full Spectrum. Agent run 884e8889 on current code (critic 6.4): edge check flagged a left glow +4.7 %, GraXpert removed it but dropped the Milky Way signal to 0.23-0.30x so it was undone. Post: degree-2 sky surface neutralised to grey 0.0512 (sky was blue-teal, worst bottom right), blackbody star colour 1.5 from the linear gradient-cache master (crop offset x=249 found automatically). No lift (median ~0.08)."
     }
   ],
   "uncalibrated": [],
