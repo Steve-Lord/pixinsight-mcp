@@ -10,6 +10,7 @@
 //   node scripts/pi-tool.mjs pjsr '{"code":"var w=ImageWindow.windowById(\"M81\");w.mainView.image.median();"}'
 // ============================================================================
 import { createBridgeContext } from '../agents/ops/bridge.mjs';
+import { nxtSettings } from '../agents/ops/rc-astro.mjs';
 import { getStats, measureUniformity } from '../agents/ops/stats.mjs';
 import { savePreview } from '../agents/ops/preview.mjs';
 import { createLumMask, applyMask, removeMask, closeMask } from '../agents/ops/masks.mjs';
@@ -166,8 +167,7 @@ async function run() {
     case 'run_nxt': {
       await ctx.pjsr(`
         var P = new NoiseXTerminator;
-        P.denoise = ${args.denoise};
-        P.detail = ${args.detail ?? 0.15};
+        ${nxtSettings('P', { denoise: args.denoise, detail: args.detail ?? 0.15 })}
         P.executeOn(ImageWindow.windowById('${args.view_id}').mainView);
       `);
       const stats = await getStats(ctx, args.view_id);

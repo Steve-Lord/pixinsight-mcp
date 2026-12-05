@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { bxtSharpenPjsr, resolveBxtOptions, resolveHdrOptions } from '../agents/llm/deterministic-prep.mjs';
-import { rcExec } from '../agents/ops/rc-astro.mjs';
+import { rcExec, bxtSettings } from '../agents/ops/rc-astro.mjs';
 
 const profiles = JSON.parse(fs.readFileSync(new URL('../agents/processing-profiles.json', import.meta.url), 'utf8'));
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 
-// The pre-WI-23 hardcoded sharpen PJSR (RGB variant); since 2026-11-20 the execute is checked (rcExec).
+// The pre-WI-23 hardcoded sharpen (RGB variant: nonstellar 0.70, halos 0); since 2026-11-20 the execute is checked
+// (rcExec), and since 2026-12-05 every BXT parameter is set (bxtSettings) because BXT inherits the last run's
+// settings: star sharpening is now an explicit 0.25 instead of whatever the previous run left.
 const legacy = (id) => `
     var P=new BlurXTerminator;
-    P.correct_only=false;P.sharpen_nonstellar=0.70;P.adjust_star_halos=0.00;
-    P.AI_file='';P.device=0;
+    ${bxtSettings('P', { sharpenStars: '0.25', sharpenNonstellar: '0.70' })}
     ${rcExec(`ImageWindow.windowById('${id}').mainView`, `BXT on ${id}`)}
   `;
 

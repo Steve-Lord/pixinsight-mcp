@@ -1,4 +1,5 @@
 import { nativeOr } from './native-metrics.mjs';
+import { nxtSettings } from './rc-astro.mjs';
 import { nativeLheOr } from './native-process.mjs';
 // ============================================================================
 // SHO / HOO narrowband palette operations (Hubble palette and variants)
@@ -551,7 +552,7 @@ export async function liftFaintHalo(ctx, viewId, haId, opts = {}) {
   const r2 = await ctx.pjsr(`
     var V = ImageWindow.windowById('${viewId}'), M = ImageWindow.windowById('${o.halo_mask_id}'), BE = ImageWindow.windowById('${o.body_mask_id}');
     var sky = ${part.sky}, hsky = ${part.haSky};
-    if (${o.nxt} > 0) { var N = new NoiseXTerminator; N.denoise = ${o.nxt}; N.detail = 0.15; N.executeOn(V.mainView); }
+    if (${o.nxt} > 0) { var N = new NoiseXTerminator; ${nxtSettings('N', { denoise: o.nxt })} N.executeOn(V.mainView); }
     if (${o.color ? 'true' : 'false'}) {
       V.mask = M; V.maskInverted = false;
       var C2 = new CurvesTransformation; C2.S = [[0,0],[0.25,0.38],[0.6,0.75],[1,1]]; C2.St = CurvesTransformation.prototype.AkimaSubsplines; C2.executeOn(V.mainView);

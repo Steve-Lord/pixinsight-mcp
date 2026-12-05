@@ -2,6 +2,7 @@
 // Tool definitions and handlers: maps ops library to Claude API tool_use
 // ============================================================================
 import fs from 'fs';
+import { nxtSettings, bxtSettings, BXT_SHARPEN_STARS_MAX } from '../ops/rc-astro.mjs';
 import path from 'path';
 import os from 'os';
 import {
@@ -1950,10 +1951,12 @@ export const TOOL_CATALOG = {
     handler: async (ctx, _store, brief, input) => {
       await pjsrOrThrow(ctx, `
         var P = new NoiseXTerminator;
-        P.denoise = ${input.denoise};
-        P.detail = ${input.detail ?? 0.15};
-        ${input.frequency_separation ? `P.enableFrequencySeparation = true;${Number.isFinite(input.denoise_lf) ? ` P.denoiseLf = ${input.denoise_lf};` : ''}${Number.isFinite(input.frequency_scale) ? ` P.frequencyScale = ${input.frequency_scale};` : ''}` : ''}
-        ${input.color_separation ? `P.enableColorSeparation = true;${Number.isFinite(input.denoise_color) ? ` P.denoiseColor = ${input.denoise_color};` : ''}${Number.isFinite(input.denoise_lf_color) ? ` P.denoiseLfColor = ${input.denoise_lf_color};` : ''}` : ''}
+        ${nxtSettings('P', { denoise: input.denoise, detail: input.detail ?? 0.15,
+          colorSeparation: !!input.color_separation, frequencySeparation: !!input.frequency_separation,
+          ...(Number.isFinite(input.denoise_lf) ? { denoiseLf: input.denoise_lf } : {}),
+          ...(Number.isFinite(input.frequency_scale) ? { frequencyScale: input.frequency_scale } : {}),
+          ...(Number.isFinite(input.denoise_color) ? { denoiseColor: input.denoise_color } : {}),
+          ...(Number.isFinite(input.denoise_lf_color) ? { denoiseLfColor: input.denoise_lf_color } : {}) })}
         execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'run_nxt');
       `, 'run_nxt');
       const stats = await getStats(ctx, input.view_id);
@@ -1976,29 +1979,28 @@ export const TOOL_CATALOG = {
     category: 'sharpen',
     definition: {
       name: 'run_bxt',
-      description: 'Run BlurXTerminator. For correction mode (linear data): use correct_only=true. For sharpening: set sharpen_nonstellar (0.25-1.0) and sharpen_stellar.',
+      description: 'Run BlurXTerminator. For correction mode (linear data): use correct_only=true. For sharpening: set sharpen_nonstellar (0.25-1.0) and sharpen_stellar (0-0.7).',
       input_schema: {
         type: 'object',
         properties: {
           view_id: { type: 'string', description: 'View ID to process' },
           correct_only: { type: 'boolean', description: 'Correct-only mode (no sharpening, good for linear data)' },
           sharpen_nonstellar: { type: 'number', description: 'Non-stellar sharpening (0.0-1.0, default 0.50)' },
-          sharpen_stellar: { type: 'number', description: 'Stellar sharpening (0.0-1.0, default 0.50)' },
+          sharpen_stellar: { type: 'number', description: 'Stellar sharpening (0.0-0.7, default 0.50)' },
           adjust_star_halos: { type: 'number', description: 'Star halo adjustment (-1.0 to 1.0, use 0.0 to avoid ringing)' }
         },
         required: ['view_id']
       }
     },
     handler: async (ctx, _store, brief, input) => {
-      const correctOnly = input.correct_only ? 'true' : 'false';
+      // Real BXT names via bxtSettings (2026-12-05): the old P.sharpen_stellar / nonstellar_then_stellar / AI were
+      // ignored, so star sharpening ran at whatever the previous BXT run left.
+      const starsIn = Number.isFinite(input.sharpen_stellar) ? input.sharpen_stellar : 0.50;
       await pjsrOrThrow(ctx, `
         var P = new BlurXTerminator;
-        P.AI = true;
-        P.correct_only = ${correctOnly};
-        ${!input.correct_only ? `P.nonstellar_then_stellar = true;
-        P.sharpen_nonstellar = ${input.sharpen_nonstellar ?? 0.50};
-        P.sharpen_stellar = ${input.sharpen_stellar ?? 0.50};` : ''}
-        P.adjust_halos = ${input.adjust_star_halos ?? 0.0};
+        ${bxtSettings('P', { correctOnly: !!input.correct_only,
+          sharpenStars: Math.max(0, Math.min(starsIn, BXT_SHARPEN_STARS_MAX)),
+          sharpenNonstellar: input.sharpen_nonstellar ?? 0.50, adjustStarHalos: input.adjust_star_halos ?? 0.0 })}
         execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'run_bxt');
       `, 'run_bxt');
       const stats = await getStats(ctx, input.view_id);
@@ -3975,7 +3977,7 @@ export const TOOL_CATALOG = {
       await openXisfAs(ctx, linPath, viewId);
       await setiStretch(ctx, viewId, { targetMedian: target, hdrAmount: 0.25, hdrKnee: 0.35, hdrHeadroom: headroom });
       if (nxt > 0) {
-        await pjsrOrThrow(ctx, `var P=new NoiseXTerminator;P.denoise=${nxt};P.detail=0.15;P.executeOn(ImageWindow.windowById('${viewId}').mainView);`, 'reload_narrowband_channel NXT');
+        await pjsrOrThrow(ctx, `var P=new NoiseXTerminator;${nxtSettings('P', { denoise: nxt })}P.executeOn(ImageWindow.windowById('${viewId}').mainView);`, 'reload_narrowband_channel NXT');
       }
       const stats = await getStats(ctx, viewId);
       const count = (await ctx.listImages()).filter(i => i.id === viewId).length;

@@ -60,6 +60,13 @@ P.executeOn(starlessView);
 | `denoise` | float | 0.70 | Denoising strength (0-1) |
 | `detail` | float | 0.15 | Detail preservation (0-1) |
 
+> **2026-12-05, tested on RC-Astro 2.6.x:** `denoise` is used only when `enable_color_separation=false`. With colour
+> separation on, `denoise_intensity` / `denoise_color` set the strength and `denoise` is ignored. New instances inherit
+> the LAST RUN's settings (GUI or script), so always set `enable_color_separation=false`,
+> `enable_frequency_separation=false` and `iterations` alongside `denoise`. `detail` showed no measurable effect.
+> In pipeline code use `nxtSettings('P', { denoise, ... })` (agents/ops/rc-astro.mjs), never bare assignments.
+> Details: pjsr-gotchas.md, "Process defects from pardovot/pixinsight-mcp".
+
 ### Recommended Strategy: Multiple Light Passes
 Prefer multiple gentle applications over fewer heavy ones. Over-denoising causes:
 plastic/waxy look, faint star loss, blurred edges, color smearing, reduced depth.
@@ -81,6 +88,11 @@ P.executeOn(view);
 ```
 
 ## BlurXTerminator (BXT)
+
+> **2026-12-05:** the camelCase names in this table are NOT the PJSR names and are silently ignored (BXT then runs at
+> the last run's settings). Real names: `correct_only`, `sharpen_stars` (0-0.7), `adjust_star_halos`, `sharpen_nonstellar`,
+> `auto_nonstellar_psf`, `nonstellar_diameter`, `lunar_planetary`, `overlap`. In pipeline code use
+> `bxtSettings('P', {...})` (agents/ops/rc-astro.mjs). The table and examples below keep the GUI labels for reference.
 
 ### Parameters
 | Parameter | Type | Default | Description |
@@ -127,7 +139,7 @@ P.executeOn(view);
   survives. Without st, the high-pass throws away BXT's halo shrink and stars get a strong coloured glow. Use
   adjust_star_halos -0.5 for bright stars.
 - PJSR parameter names for the RC-Astro suite 2.6.x are snake_case: `correct_only`, `sharpen_stars`, `sharpen_nonstellar`,
-  `adjust_star_halos` / `adjust_halos`, `auto_nonstellar_psf`, `nonstellar_psf_diameter`; NXT `denoise`, `detail`, `iterations`,
+  `adjust_star_halos` / `adjust_halos`, `auto_nonstellar_psf`, `nonstellar_diameter` (NOT `nonstellar_psf_diameter`, which does not exist; checked 2026-12-05); NXT `denoise`, `detail`, `iterations`,
   `enable_frequency_separation`. Assigning camelCase names (`B.sharpenStars=...`) just adds a JS property and is SILENTLY ignored:
   BXT then runs at its stored defaults (fresh instance here: correct_only=true, sharpen_stars 0.54, halos +0.29). List a fresh
   instance's properties with `for (k in new BlurXTerminator)` when in doubt. Found 2026-12-04 in the aurora helpers.

@@ -1,4 +1,5 @@
 import { nativeEnabled, binaryPath, exportView } from './native-metrics.mjs';
+import { nxtSettings } from './rc-astro.mjs';
 // ============================================================================
 // Narrowband Enhancement — extract and process emission signals from broadband
 //
@@ -56,8 +57,7 @@ export async function extractPseudoOIII(ctx, rgbId, factor = 0.25, outputId = 'O
     var denoiseVal = ${denoise};
     if (denoiseVal > 0) {
       var P = new NoiseXTerminator;
-      P.denoise = denoiseVal;
-      P.detail = 0.50;
+      ${nxtSettings('P', { denoise: 'denoiseVal', detail: 0.50 })}
       P.executeOn(outW.mainView);
     }
 

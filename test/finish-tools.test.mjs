@@ -74,8 +74,8 @@ test('moon-stack: all phases parse and validate inputs', () => {
   assert.ok(parses(moonCombineCode({ frames: ['/w/frame_1.xisf', '/w/aligned_2.xisf'], output: '/o/moon_stack.xisf' })));
   const f = moonFinishCode({ input: '/o/moon_stack.xisf', outputBase: '/o/moon_final' });
   assert.ok(parses(f));
-  assert.match(f, /X\.denoise = 0\.25/);
-  assert.match(f, /sharpen_nonstellar = 0\.5/);
+  assert.match(f, /X\.denoise=0\.25;/);
+  assert.match(f, /sharpen_nonstellar=0\.5;/);
   assert.doesNotMatch(moonFinishCode({ input: 'i', outputBase: 'o', denoise: 0, sharpen: 0 }), /NoiseXTerminator|BlurXTerminator/);
   assert.match(moonPrepCode({ raws: ['a'], workDir: 'w', cfa: 'BGGR' }), /Debayer\.prototype\.BGGR/);
   assert.throws(() => moonPrepCode({ raws: [], workDir: 'w' }), /at least one/);

@@ -7,7 +7,7 @@
 // CACHE SYSTEM: hashes (script content + input file fingerprints) to skip
 // redundant processing. Same inputs + same code = same outputs.
 // ============================================================================
-import { rcExec, checkRcAstro } from '../ops/rc-astro.mjs';
+import { rcExec, checkRcAstro, nxtSettings, bxtSettings } from '../ops/rc-astro.mjs';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -338,6 +338,8 @@ export function resolveBxtOptions(brief) {
   return {
     correct_only: b.correct_only,
     sharpen_nonstellar: (typeof s === 'number' && isFinite(s)) ? s : 0.70,
+    // BXT inherits the last run's settings, so the star sharpening is always set (2026-12-05). 0.25 = pass-2 default.
+    sharpen_stars: (typeof b.sharpen_stars === 'number' && isFinite(b.sharpen_stars)) ? b.sharpen_stars : 0.25,
   };
 }
 
@@ -353,8 +355,7 @@ export function bxtSharpenPjsr(viewId, bxt) {
   if (!bxt || bxt.correct_only !== false) return null;
   return `
     var P=new BlurXTerminator;
-    P.correct_only=false;P.sharpen_nonstellar=${fmtNum(bxt.sharpen_nonstellar)};P.adjust_star_halos=0.00;
-    P.AI_file='';P.device=0;
+    ${bxtSettings('P', { sharpenStars: fmtNum(bxt.sharpen_stars ?? 0.25), sharpenNonstellar: fmtNum(bxt.sharpen_nonstellar) })}
     ${rcExec(`ImageWindow.windowById('${viewId}').mainView`, `BXT on ${viewId}`)}
   `;
 }
@@ -973,8 +974,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   log('  BXT correct...');
   await pjsrOrDie(`
     var P=new BlurXTerminator;
-    P.correct_only=true;P.adjust_star_halos=0.00;
-    P.AI_file='';P.device=0;
+    ${bxtSettings('P', { correctOnly: true })}
     ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `BXT on ${targetName}`)}
   `, 'BXT correct on RGB');
   noteApplied('BXT correct', targetName, { correct_only: true });
@@ -1173,7 +1173,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   log(`  NXT linear (${nxtLinear})...`);
   await pjsrOrDie(`
     var P=new NoiseXTerminator;
-    P.denoise=${nxtLinear};P.detail=0.15;
+    ${nxtSettings('P', { denoise: nxtLinear })}
     ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
   `, 'NXT linear on RGB');
   noteApplied('NXT linear', targetName, { denoise: nxtLinear, detail: 0.15 });
@@ -1260,7 +1260,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   log(`  NXT post-stretch (${nxtPost})...`);
   await pjsrOrDie(`
     var P=new NoiseXTerminator;
-    P.denoise=${nxtPost};P.detail=0.15;
+    ${nxtSettings('P', { denoise: nxtPost })}
     ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
   `, 'NXT post-stretch on RGB');
   noteApplied('NXT post-stretch', targetName, { denoise: nxtPost, detail: 0.15 });
@@ -1290,7 +1290,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log('  BXT correct on L...');
     await pjsrOrDie(`
       var P=new BlurXTerminator;
-      P.correct_only=true;P.adjust_star_halos=0.00;P.AI_file='';P.device=0;
+      ${bxtSettings('P', { correctOnly: true })}
       ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'BXT on FILTER_L')}
     `, 'BXT correct on L');
 
@@ -1299,7 +1299,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log(`  NXT linear on L (${nxtLinear})...`);
     await pjsrOrDie(`
       var P=new NoiseXTerminator;
-      P.denoise=${nxtLinear};P.detail=0.15;
+      ${nxtSettings('P', { denoise: nxtLinear })}
       ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'NXT on FILTER_L')}
     `, 'NXT linear on L');
     noteApplied('NXT linear', 'FILTER_L', { denoise: nxtLinear, detail: 0.15 });
@@ -1432,7 +1432,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       log('  BXT correct on Ha...');
       await pjsrOrDie(`
         var P=new BlurXTerminator;
-        P.correct_only=true;P.adjust_star_halos=0.00;P.AI_file='';P.device=0;
+        ${bxtSettings('P', { correctOnly: true })}
         ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'BXT on FILTER_Ha')}
       `, 'BXT correct on Ha');
       noteApplied('BXT correct', 'FILTER_Ha', { correct_only: true });
@@ -1440,7 +1440,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       log('  NXT linear on Ha (0.20)...');
       await pjsrOrDie(`
         var P=new NoiseXTerminator;
-        P.denoise=0.20;P.detail=0.15;
+        ${nxtSettings('P', { denoise: 0.20 })}
         ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'NXT on FILTER_Ha')}
       `, 'NXT linear on Ha');
       noteApplied('NXT linear', 'FILTER_Ha', { denoise: 0.20, detail: 0.15 });

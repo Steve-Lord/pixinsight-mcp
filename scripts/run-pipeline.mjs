@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { nxtSettings, bxtSettings } from '../agents/ops/rc-astro.mjs';
 import path from 'path';
 import crypto from 'crypto';
 import os from 'os';
@@ -1578,8 +1579,7 @@ async function run() {
     log('\n==== PHASE 3: BXT (correctOnly) ====');
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.sharpenStars=${bxtP.sharpenStars ?? 0.50}; P.adjustStarHalos=${bxtP.adjustStarHalos ?? 0.00};
-      P.sharpenNonstellar=${bxtP.sharpenNonstellar ?? 0.75}; P.correctOnly=true;
+      ${bxtSettings('P', { sharpenStars: bxtP.sharpenStars ?? 0.50, adjustStarHalos: bxtP.adjustStarHalos ?? 0.00, sharpenNonstellar: bxtP.sharpenNonstellar ?? 0.75, correctOnly: true })}
       P.executeOn(ImageWindow.windowById('${targetName}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -1805,8 +1805,7 @@ async function run() {
     log('\n==== PHASE 5: BXT (sharpening) ====');
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.sharpenStars=${bxtP.sharpenStars ?? 0.25}; P.adjustStarHalos=${bxtP.adjustStarHalos ?? -0.25};
-      P.sharpenNonstellar=${bxtP.sharpenNonstellar ?? 0.50}; P.correctOnly=false;
+      ${bxtSettings('P', { sharpenStars: bxtP.sharpenStars ?? 0.25, adjustStarHalos: bxtP.adjustStarHalos ?? -0.25, sharpenNonstellar: bxtP.sharpenNonstellar ?? 0.50 })}
       P.executeOn(ImageWindow.windowById('${targetName}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -1821,7 +1820,7 @@ async function run() {
     const nxtP = P('nxt_pass1');
     log('\n==== PHASE 6: NXT pass 1 ====');
     r = await pjsr(`
-      var P = new NoiseXTerminator; P.denoise=${nxtP.denoise ?? 0.30}; P.detail=${nxtP.detail ?? 0.15};
+      var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: nxtP.denoise ?? 0.30, detail: nxtP.detail ?? 0.15 })}
       P.executeOn(ImageWindow.windowById('${targetName}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -1962,10 +1961,7 @@ async function run() {
     log('\n==== PHASE 7c2: Ha BXT (correctOnly on linear Ha) ====');
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.correct_only = true;
-      P.sharpen_stars = ${haBxtCP.sharpenStars ?? 0.50};
-      P.sharpen_nonstellar = ${haBxtCP.sharpenNonstellar ?? 0.75};
-      P.adjust_halos = ${haBxtCP.adjustStarHalos ?? 0.00};
+      ${bxtSettings('P', { sharpenStars: haBxtCP.sharpenStars ?? 0.50, adjustStarHalos: haBxtCP.adjustStarHalos ?? 0.00, sharpenNonstellar: haBxtCP.sharpenNonstellar ?? 0.75, correctOnly: true })}
       P.executeOn(ImageWindow.windowById('Ha_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -1980,7 +1976,7 @@ async function run() {
     const haNxtLP = P('ha_nxt_linear');
     log(`\n==== PHASE 7c3: Ha NXT linear (denoise=${haNxtLP.denoise ?? 0.30}, detail=${haNxtLP.detail ?? 0.15}) ====`);
     r = await pjsr(`
-      var P = new NoiseXTerminator; P.denoise=${haNxtLP.denoise ?? 0.30}; P.detail=${haNxtLP.detail ?? 0.15};
+      var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: haNxtLP.denoise ?? 0.30, detail: haNxtLP.detail ?? 0.15 })}
       P.executeOn(ImageWindow.windowById('Ha_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -1996,10 +1992,7 @@ async function run() {
     log('\n==== PHASE 7c4: Ha BXT sharpen (sharpening on linear Ha) ====');
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.correct_only = false;
-      P.sharpen_stars = ${haBxtSP.sharpenStars ?? 0.25};
-      P.sharpen_nonstellar = ${haBxtSP.sharpenNonstellar ?? 0.60};
-      P.adjust_halos = ${haBxtSP.adjustStarHalos ?? 0.00};
+      ${bxtSettings('P', { sharpenStars: haBxtSP.sharpenStars ?? 0.25, adjustStarHalos: haBxtSP.adjustStarHalos ?? 0.00, sharpenNonstellar: haBxtSP.sharpenNonstellar ?? 0.60 })}
       P.executeOn(ImageWindow.windowById('Ha_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -2064,7 +2057,7 @@ async function run() {
     const haNxtP = P('ha_nxt');
     log(`\n==== PHASE 7e1: Ha NXT (denoise=${haNxtP.denoise ?? 0.50}, detail=${haNxtP.detail ?? 0.15}) ====`);
     r = await pjsr(`
-      var P = new NoiseXTerminator; P.denoise=${haNxtP.denoise ?? 0.50}; P.detail=${haNxtP.detail ?? 0.15};
+      var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: haNxtP.denoise ?? 0.50, detail: haNxtP.detail ?? 0.15 })}
       P.executeOn(ImageWindow.windowById('Ha_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -2079,8 +2072,7 @@ async function run() {
     log('\n==== PHASE 7d2: L BXT CORRECT (linear) ====');
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.sharpenStars = ${lBxtCP.sharpenStars ?? 0.50}; P.adjustStarHalos = ${lBxtCP.adjustStarHalos ?? 0.00};
-      P.sharpenNonstellar = ${lBxtCP.sharpenNonstellar ?? 0.75}; P.correctOnly = true;
+      ${bxtSettings('P', { sharpenStars: lBxtCP.sharpenStars ?? 0.50, adjustStarHalos: lBxtCP.adjustStarHalos ?? 0.00, sharpenNonstellar: lBxtCP.sharpenNonstellar ?? 0.75, correctOnly: true })}
       P.executeOn(ImageWindow.windowById('L_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -2095,7 +2087,7 @@ async function run() {
     log(`\n==== PHASE 7d3: L NXT LINEAR (denoise=${lNxtLP.denoise ?? 0.25}, detail=${lNxtLP.detail ?? 0.15}) ====`);
     r = await pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${lNxtLP.denoise ?? 0.25}; P.detail = ${lNxtLP.detail ?? 0.15};
+      ${nxtSettings('P', { denoise: lNxtLP.denoise ?? 0.25, detail: lNxtLP.detail ?? 0.15 })}
       P.executeOn(ImageWindow.windowById('L_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -2110,8 +2102,7 @@ async function run() {
     log('\n==== PHASE 7d4: L BXT SHARPEN (linear) ====');
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.sharpenStars = ${lBxtSP.sharpenStars ?? 0.25}; P.adjustStarHalos = ${lBxtSP.adjustStarHalos ?? 0.00};
-      P.sharpenNonstellar = ${lBxtSP.sharpenNonstellar ?? 0.60}; P.correctOnly = false;
+      ${bxtSettings('P', { sharpenStars: lBxtSP.sharpenStars ?? 0.25, adjustStarHalos: lBxtSP.adjustStarHalos ?? 0.00, sharpenNonstellar: lBxtSP.sharpenNonstellar ?? 0.60 })}
       P.executeOn(ImageWindow.windowById('L_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -2329,7 +2320,7 @@ async function run() {
     const lNxtP = P('l_nxt');
     log('\n==== PHASE 7g: L NXT ====');
     r = await pjsr(`
-      var P = new NoiseXTerminator; P.denoise=${lNxtP.denoise ?? 0.50}; P.detail=${lNxtP.detail ?? 0.15};
+      var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: lNxtP.denoise ?? 0.50, detail: lNxtP.detail ?? 0.15 })}
       P.executeOn(ImageWindow.windowById('L_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -2345,8 +2336,7 @@ async function run() {
     log('\n==== PHASE 7h: L BXT ====');
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.sharpenStars=${lBxtP.sharpenStars ?? 0.25}; P.adjustStarHalos=${lBxtP.adjustStarHalos ?? 0.00};
-      P.sharpenNonstellar=${lBxtP.sharpenNonstellar ?? 0.50}; P.correctOnly=false;
+      ${bxtSettings('P', { sharpenStars: lBxtP.sharpenStars ?? 0.25, adjustStarHalos: lBxtP.adjustStarHalos ?? 0.00, sharpenNonstellar: lBxtP.sharpenNonstellar ?? 0.50 })}
       P.executeOn(ImageWindow.windowById('L_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -2440,8 +2430,7 @@ async function run() {
     log(`\n==== PHASE 7j: L NXT FINAL (denoise=${lNxtFP.denoise ?? 0.30}, detail=${lNxtFP.detail ?? 0.15}) ====`);
     r = await pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${lNxtFP.denoise ?? 0.30};
-      P.detail = ${lNxtFP.detail ?? 0.15};
+      ${nxtSettings('P', { denoise: lNxtFP.denoise ?? 0.30, detail: lNxtFP.detail ?? 0.15 })}
       P.executeOn(ImageWindow.windowById('L_work').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -2657,7 +2646,7 @@ async function run() {
     const nxtP = P('nxt_pass2');
     log('\n==== PHASE 9: NXT pass 2 ====');
     r = await pjsr(`
-      var P = new NoiseXTerminator; P.denoise=${nxtP.denoise ?? 0.60}; P.detail=${nxtP.detail ?? 0.15};
+      var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: nxtP.denoise ?? 0.60, detail: nxtP.detail ?? 0.15 })}
       P.executeOn(ImageWindow.windowById('${targetName}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -3608,7 +3597,7 @@ async function run() {
     log(`\n==== PHASE 11i: NXT FINAL (denoise=${nxtFDenoise}, detail=${nxtFDetail}) ====`);
     r = await pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${nxtFDenoise}; P.detail = ${nxtFDetail};
+      ${nxtSettings('P', { denoise: nxtFDenoise, detail: nxtFDetail })}
       P.executeOn(ImageWindow.windowById('${targetName}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));

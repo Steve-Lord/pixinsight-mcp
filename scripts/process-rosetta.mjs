@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { nxtSettings, bxtSettings } from '../agents/ops/rc-astro.mjs';
 import path from 'path';
 import crypto from 'crypto';
 import os from 'os';
@@ -332,8 +333,7 @@ async function run() {
   log('\n==== PHASE 3: BXT (correctOnly) ====');
   r = await pjsr(`
     var P = new BlurXTerminator;
-    P.sharpenStars=0.50; P.adjustStarHalos=0.00;
-    P.sharpenNonstellar=0.75; P.correctOnly=true;
+    ${bxtSettings('P', { sharpenStars: 0.50, adjustStarHalos: 0.00, sharpenNonstellar: 0.75, correctOnly: true })}
     P.executeOn(ImageWindow.windowById('${TARGET}').mainView);
   `);
   log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -387,8 +387,7 @@ async function run() {
   log('\n==== PHASE 5: BXT (sharpening) ====');
   r = await pjsr(`
     var P = new BlurXTerminator;
-    P.sharpenStars=0.25; P.adjustStarHalos=-0.25;
-    P.sharpenNonstellar=0.50; P.correctOnly=false;
+    ${bxtSettings('P', { sharpenStars: 0.25, adjustStarHalos: -0.25, sharpenNonstellar: 0.50 })}
     P.executeOn(ImageWindow.windowById('${TARGET}').mainView);
   `);
   log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -396,7 +395,7 @@ async function run() {
   // ---- PHASE 6: NXT pass 1 ----
   log('\n==== PHASE 6: NXT pass 1 ====');
   r = await pjsr(`
-    var P = new NoiseXTerminator; P.denoise=0.30; P.detail=0.15;
+    var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: 0.30 })}
     P.executeOn(ImageWindow.windowById('${TARGET}').mainView);
   `);
   log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -456,7 +455,7 @@ async function run() {
   // ---- PHASE 7g: L NXT ----
   log('\n==== PHASE 7g: L NXT ====');
   r = await pjsr(`
-    var P = new NoiseXTerminator; P.denoise=0.50; P.detail=0.15;
+    var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: 0.50 })}
     P.executeOn(ImageWindow.windowById('L_work').mainView);
   `);
   log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -479,7 +478,7 @@ async function run() {
   // ---- PHASE 9: NXT pass 2 ----
   log('\n==== PHASE 9: NXT pass 2 ====');
   r = await pjsr(`
-    var P = new NoiseXTerminator; P.denoise=0.60; P.detail=0.15;
+    var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: 0.60 })}
     P.executeOn(ImageWindow.windowById('${TARGET}').mainView);
   `);
   log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));

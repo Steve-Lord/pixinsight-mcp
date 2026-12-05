@@ -339,3 +339,59 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   only +0.14 GB. JS references to `view.image` do not keep pixels alive after `forceClose()` (10 x 240 MB held: +0 GB), so V8 GC
   is not the cause. BXT + NXT on a 20 MP frame peak at ~4 GB footprint and keep ~0.5 GB EACH RUN after the window is closed
   (1.55 -> 2.66 GB after two runs). That matches 12-15 GB after ~30-40 frames. Restart PixInsight every ~15-20 BXT/NXT frames.
+
+
+## Process defects from pardovot/pixinsight-mcp, checked against our install (2026-12-05, PI 1.9.6, RC-Astro 2.6.x)
+Source: `src/facts/facts.ts` in github.com/pardovot/pixinsight-mcp (verified there on PI 1.9.4, July 2026), where
+`run_process` refuses or warns on these calls. Entries we already had (SXT `starmask`/`linear`, MorphologicalTransformation
+`structureWayTable`, HDRMT `invertedIterations` must be boolean, ABE default `targetCorrection` = None, SPCC needs a WCS
+that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md and "Astrometry Transfer" above.
+- **RC-Astro processes inherit the last EXECUTED settings (TESTED here).** `new NoiseXTerminator` / `BlurXTerminator` /
+  `StarXTerminator` start from the settings of the last run, whether it came from the GUI or from a script, not from factory
+  defaults. On 2026-12-05 a fresh `new NoiseXTerminator` had `enable_color_separation=true, iterations=2` left from an earlier
+  run; after a script run with `false`/`1` the next fresh instance had `false`/`1`. `describe_process` and `toSource()` on a
+  fresh instance therefore show the last run, not defaults. Set every parameter that matters in every call.
+- **NXT `denoise` is ignored when `enable_color_separation=true` (TESTED here).** With colour separation off, `denoise` 0.1
+  vs 0.9 changed the output strongly (mean |diff| 0.025 on a synthetic noisy frame). With it on, `denoise` 0.1 vs 0.9 gave
+  byte-identical output and `denoise_intensity` / `denoise_color` set the strength instead (with frequency separation on,
+  the `*_high_freq` / `*_low_freq` dials). pardovot calls `denoise` a dead alias outright; on 2.6.x it is live only with
+  colour separation off. Combined with the inherited settings above, a call that sets only `denoise` and `detail` can run
+  at the inherited intensity 0.9 instead. Always set `enable_color_separation=false`, `enable_frequency_separation=false`
+  and `iterations` with `denoise`. **In code, always configure NXT with `nxtSettings(varName, {...})` from
+  agents/ops/rc-astro.mjs**: it sets both switches, every dial (routed to the live ones for the chosen mode),
+  `iterations` (default 1), `detail` and `overlap`. test/nxt-settings.test.mjs fails if any `new NoiseXTerminator`
+  in agents/, scripts/ or src/ skips it, or if camelCase NXT names reappear (the agent tool `run_nxt` used
+  `enableColorSeparation`, `denoiseLf`, ... until 2026-12-05, so its colour/frequency separation never applied).
+  Which dial is live, measured 2026-12-05: no separation -> `denoise`; colour -> `denoise_intensity` +
+  `denoise_color`; frequency -> `denoise_high_freq` + `denoise_low_freq`; both -> `denoise_intensity_high_freq`,
+  `denoise_intensity_low_freq`, `denoise_color_high_freq`, `denoise_color_low_freq`. `frequency_scale` 2 vs 12 made
+  no difference on a 256 px synthetic frame.
+- **NXT `detail` had no measurable effect (TESTED here):** 0.15 vs 0.9 at denoise 0.9 gave byte-identical output.
+- **BXT parameter names on 2.6.x** (from `describe_process`): `correct_only, sharpen_stars, adjust_star_halos,
+  nonstellar_diameter, auto_nonstellar_psf, sharpen_nonstellar, lunar_planetary, overlap`. pardovot lists
+  `auto_nonstellar_psf` / `nonstellar_psf_diameter` as dead aliases of `auto_nonstellar_radius` / `nonstellar_diameter`. Here
+  `auto_nonstellar_psf` is the real name and `auto_nonstellar_radius` does not exist. `nonstellar_psf_diameter` does not exist
+  either: the manual PSF diameter is `nonstellar_diameter` (FWHM px, used when auto is off).
+  **Effect-tested 2026-12-05** (256 px synthetic star field, each parameter low vs high): `sharpen_stars`,
+  `adjust_star_halos`, `sharpen_nonstellar`, `correct_only`, `auto_nonstellar_psf` and `nonstellar_diameter` change the
+  output; `adjust_halos` is a working alias of `adjust_star_halos` (identical result). `sharpen_stellar` and camelCase
+  `sharpenStars` left it byte-identical; `correctOnly`, `adjustStarHalos`, `sharpenNonstellar`, `nonstellar_then_stellar`,
+  `AI`, `AI_file`, `device` are not parameters either. `sharpen_stars` max is **0.7** (0.9 is a PJSR range error).
+  BXT inherits the last run's settings like NXT: run-pipeline.mjs, test-l-branch and the process-rosetta scripts used the
+  camelCase names, and the agent tool `run_bxt` and the moon finish used `sharpen_stellar`, so until 2026-12-05 they ran
+  at whatever the previous BXT run left (a camelCase call asking for sharpen 0 ran at the inherited 0.55 / halos -0.5).
+  **In code, always configure BXT with `bxtSettings(varName, {...})` from agents/ops/rc-astro.mjs** (sets all eight
+  parameters, throws on sharpen_stars > 0.7); test/nxt-settings.test.mjs enforces it and rejects the ignored names.
+- **SPCC `narrowbandMode=true` deadlocks PixInsight on OSC data** (pardovot, not tested here: the session is lost). Use
+  broadband mode with duoband filter curves. Filter curves can be sliced from `<PixInsight>/library/filters.xspd`. Pair the
+  "Sony Color Sensor R/G/B" curves only with "Ideal QE curve", since they already include CFA and QE. Our prep sets
+  `narrowbandMode=false`.
+- **PixelMath `newImageColorSpace=0` (SameAsTarget) under a GLOBAL run throws**, because there is no target to copy from,
+  and through the bridge it surfaces only as "Script error: undefined" with no line number (pardovot). With
+  `createNewImage` and no view, name the colour space (`PixelMath.RGB` / `.Gray`).
+- **Headless MultiscaleGradientCorrection with an empty `marsDatabaseFiles` list does nothing and reports success**
+  (pardovot). GUI configuration does not carry over to scripts. Pass `useMARSDatabase=true` and
+  `marsDatabaseFiles=[[true,"<absolute path to .xmars>"]]`; the .xmars files have no default location.
+- **SCNR `colorToRemove=0` is RED, not green** (0 red, 1 green, 2 blue). Removing red from a warm target flattens it and
+  makes green look worse. Use `SCNR.prototype.Green` or 1 (our code does).
+- **Judge NXT with an MRS noise estimate, not stdDev:** stdDev is dominated by signal and can rise after a good denoise.

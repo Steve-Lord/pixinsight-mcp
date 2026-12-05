@@ -4,6 +4,7 @@
 // Goal: maximize genuine detail and structure while avoiding artifacts
 // ============================================================================
 import { BaseAgent } from './base-agent.mjs';
+import { nxtSettings } from '../ops/rc-astro.mjs';
 import { createLumMask, applyMask, removeMask, closeMask } from '../ops/masks.mjs';
 import { purgeUndoHistory } from '../ops/image-mgmt.mjs';
 import { nativeLheOr } from '../ops/native-process.mjs';
@@ -165,8 +166,7 @@ export class LuminanceDetailAgent extends BaseAgent {
     // --- NXT final (light denoise after detail enhancement) ---
     await ctx.pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${params.nxt_final_denoise};
-      P.detail = 0.15;
+      ${nxtSettings('P', { denoise: params.nxt_final_denoise })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
 

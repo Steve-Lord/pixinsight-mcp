@@ -4,6 +4,7 @@
 // Goal: produce a clean, balanced, stretched RGB master
 // ============================================================================
 import { BaseAgent } from './base-agent.mjs';
+import { nxtSettings, bxtSettings } from '../ops/rc-astro.mjs';
 import { runGC, runABE } from '../ops/gradient.mjs';
 import { cloneImage, restoreFromClone, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs';
 import { measureUniformity } from '../ops/stats.mjs';
@@ -101,19 +102,14 @@ export class RGBCleanlinessAgent extends BaseAgent {
     // --- BXT correct only ---
     await ctx.pjsr(`
       var P = new BlurXTerminator;
-      P.correct_only = true;
-      P.sharpen_stars = 0.50;
-      P.sharpen_nonstellar = ${params.bxt_sharpenNonstellar};
-      P.adjust_star_halos = 0.00;
-      P.auto_nonstellar_psf = true;
+      ${bxtSettings('P', { correctOnly: true, sharpenStars: 0.50, sharpenNonstellar: params.bxt_sharpenNonstellar })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
 
     // --- NXT pass 1 (linear) ---
     await ctx.pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${params.nxt_denoise};
-      P.detail = 0.15;
+      ${nxtSettings('P', { denoise: params.nxt_denoise })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
 
@@ -131,8 +127,7 @@ export class RGBCleanlinessAgent extends BaseAgent {
     // --- NXT pass 2 (post-stretch, slightly stronger) ---
     await ctx.pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${Math.min(params.nxt_denoise + 0.10, 0.50)};
-      P.detail = 0.15;
+      ${nxtSettings('P', { denoise: Math.min(params.nxt_denoise + 0.10, 0.50) })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
 

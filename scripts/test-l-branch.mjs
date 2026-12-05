@@ -17,6 +17,7 @@
  */
 
 import fs from 'fs';
+import { nxtSettings, bxtSettings } from '../agents/ops/rc-astro.mjs';
 import path from 'path';
 import crypto from 'crypto';
 import os from 'os';
@@ -424,8 +425,7 @@ async function runPreset(preset, tag) {
     const bp = preset.bxtCorrect;
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.sharpenStars = ${bp.sharpenStars}; P.adjustStarHalos = ${bp.adjustStarHalos};
-      P.sharpenNonstellar = ${bp.sharpenNonstellar}; P.correctOnly = true;
+      ${bxtSettings('P', { sharpenStars: bp.sharpenStars, adjustStarHalos: bp.adjustStarHalos, sharpenNonstellar: bp.sharpenNonstellar, correctOnly: true })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -437,7 +437,7 @@ async function runPreset(preset, tag) {
     log('\n== NXT LINEAR ==');
     r = await pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${preset.nxtLinear.denoise}; P.detail = ${preset.nxtLinear.detail};
+      ${nxtSettings('P', { denoise: preset.nxtLinear.denoise, detail: preset.nxtLinear.detail })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -450,8 +450,7 @@ async function runPreset(preset, tag) {
     const bp = preset.bxtSharpen;
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.sharpenStars = ${bp.sharpenStars}; P.adjustStarHalos = ${bp.adjustStarHalos};
-      P.sharpenNonstellar = ${bp.sharpenNonstellar}; P.correctOnly = false;
+      ${bxtSettings('P', { sharpenStars: bp.sharpenStars, adjustStarHalos: bp.adjustStarHalos, sharpenNonstellar: bp.sharpenNonstellar })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -498,7 +497,7 @@ async function runPreset(preset, tag) {
     log('\n== NXT POST-STRETCH ==');
     r = await pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${preset.nxt.denoise}; P.detail = ${preset.nxt.detail};
+      ${nxtSettings('P', { denoise: preset.nxt.denoise, detail: preset.nxt.detail })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -511,8 +510,7 @@ async function runPreset(preset, tag) {
     const bp = preset.bxtPost;
     r = await pjsr(`
       var P = new BlurXTerminator;
-      P.sharpenStars = ${bp.sharpenStars}; P.adjustStarHalos = ${bp.adjustStarHalos};
-      P.sharpenNonstellar = ${bp.sharpenNonstellar}; P.correctOnly = false;
+      ${bxtSettings('P', { sharpenStars: bp.sharpenStars, adjustStarHalos: bp.adjustStarHalos, sharpenNonstellar: bp.sharpenNonstellar })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
@@ -594,7 +592,7 @@ async function runPreset(preset, tag) {
     log('\n== NXT FINAL ==');
     r = await pjsr(`
       var P = new NoiseXTerminator;
-      P.denoise = ${preset.nxtFinal.denoise}; P.detail = ${preset.nxtFinal.detail};
+      ${nxtSettings('P', { denoise: preset.nxtFinal.denoise, detail: preset.nxtFinal.detail })}
       P.executeOn(ImageWindow.windowById('${viewId}').mainView);
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));

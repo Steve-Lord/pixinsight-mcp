@@ -4,6 +4,7 @@
 // PixInsight) and a runner that sends it through the bridge. CLI: scripts/astro-tools.mjs.
 // ============================================================================
 import fs from 'fs';
+import { nxtSettings, bxtSettings } from './rc-astro.mjs';
 import path from 'path';
 import { SEED_FN } from './solver-seed.mjs';
 
@@ -337,8 +338,8 @@ export function moonFinishCode({ input, outputBase, denoise, detail, sharpen, ga
   const base = String(outputBase).replace(/\.(xisf|png)$/i, '');
   return `${OPEN_FN}
 var w = __open(${q(input)}, 'MS_FIN');
-${o.denoise > 0 ? `var X = new NoiseXTerminator; X.denoise = ${o.denoise}; X.detail = ${o.detail}; X.executeOn(w.mainView);` : ''}
-${o.sharpen > 0 ? `var B = new BlurXTerminator; B.AI = true; B.correct_only = false; B.nonstellar_then_stellar = true; B.sharpen_nonstellar = ${o.sharpen}; B.sharpen_stellar = 0.0; B.adjust_halos = 0.0; B.executeOn(w.mainView);` : ''}
+${o.denoise > 0 ? `var X = new NoiseXTerminator; ${nxtSettings('X', { denoise: o.denoise, detail: o.detail })} X.executeOn(w.mainView);` : ''}
+${o.sharpen > 0 ? `var B = new BlurXTerminator; ${bxtSettings('B', { sharpenStars: 0, sharpenNonstellar: o.sharpen })} B.executeOn(w.mainView);` : ''}
 var im = w.mainView.image, W = im.width, H = im.height, N = W * H, L = new Float32Array(N), t = new Float32Array(N);
 for (var c = 0; c < 3; c++) { im.getSamples(t, new Rect(0, 0, W, H), c); for (var i = 0; i < N; i++) L[i] += t[i] / 3; }
 var s = []; for (var i = 0; i < N; i += 3) if (L[i] > 0.05) s.push(L[i]); s.sort(function (p, q) { return p - q; }); var top = s[Math.floor(s.length * 0.9995)];

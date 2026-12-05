@@ -13,6 +13,74 @@
 const RC_HINT = 'Check the RC-Astro license: activate it in PixInsight (tick each product, Apply, "Activated on this computer"), then restart PixInsight.';
 const esc = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
+/**
+ * PJSR assignments that fully configure the NoiseXTerminator instance held in PJSR variable `v`.
+ *
+ * Every strength dial, both separation switches, iterations, detail and overlap are always set, because
+ * (tested 2026-12-05, RC-Astro 2.6.x):
+ *   - a fresh NoiseXTerminator instance inherits the settings of the LAST run, GUI or script, not factory defaults;
+ *   - which dial is live depends on the switches: no separation -> denoise; colour -> denoise_intensity +
+ *     denoise_color; frequency -> denoise_high_freq + denoise_low_freq; both -> denoise_intensity_high_freq,
+ *     denoise_intensity_low_freq, denoise_color_high_freq, denoise_color_low_freq.
+ * So a call that set only `denoise` ran at whatever intensity the last colour-separated run left (0.9 seen).
+ * Values are pasted in as PJSR source: pass numbers, or a string naming a PJSR variable.
+ *
+ * @param {string} v PJSR variable name, e.g. 'P'
+ * @param {{denoise:number|string, detail?:number|string, iterations?:number, colorSeparation?:boolean,
+ *          frequencySeparation?:boolean, denoiseLf?:number|string, denoiseColor?:number|string,
+ *          denoiseLfColor?:number|string, frequencyScale?:number|string, overlap?:number|string}} o
+ *   denoise is the (high-frequency) luminance strength; denoiseLf the low-frequency one (frequency separation);
+ *   denoiseColor / denoiseLfColor the chroma strengths (colour separation). Unset dials follow denoise.
+ */
+export function nxtSettings(v, o = {}) {
+  if (o.denoise === undefined || o.denoise === null) throw new Error('nxtSettings: denoise is required');
+  const d = o.denoise;
+  const lf = o.denoiseLf ?? d;
+  const col = o.denoiseColor ?? d;
+  const lfCol = o.denoiseLfColor ?? col;
+  return [
+    ['enable_color_separation', !!o.colorSeparation], ['enable_frequency_separation', !!o.frequencySeparation],
+    ['denoise', d], ['denoise_intensity', d], ['denoise_color', col],
+    ['denoise_high_freq', d], ['denoise_low_freq', lf],
+    ['denoise_intensity_high_freq', d], ['denoise_intensity_low_freq', lf],
+    ['denoise_color_high_freq', col], ['denoise_color_low_freq', lfCol],
+    ['frequency_scale', o.frequencyScale ?? 5.0], ['iterations', o.iterations ?? 1],
+    ['detail', o.detail ?? 0.15], ['overlap', o.overlap ?? 0.20],
+  ].map(([k, x]) => `${v}.${k}=${x};`).join('');
+}
+
+/** Highest sharpen_stars BlurXTerminator accepts (RC-Astro 2.6.x; a higher value is a PJSR error). */
+export const BXT_SHARPEN_STARS_MAX = 0.7;
+
+/**
+ * PJSR assignments that fully configure the BlurXTerminator instance held in PJSR variable `v`.
+ *
+ * Every parameter is always set, because (tested 2026-12-05, RC-Astro 2.6.x) a fresh BlurXTerminator instance inherits the
+ * LAST run's settings, and names PixInsight does not know are silently ignored: camelCase sharpenStars and
+ * sharpen_stellar left the output byte-identical, and sharpenStars / correctOnly / adjustStarHalos /
+ * sharpenNonstellar / nonstellar_then_stellar / AI / AI_file / device are not in the process's parameter list,
+ * so calls using them ran at the previous run's settings.
+ * Real names: correct_only, sharpen_stars (0..0.7), adjust_star_halos (adjust_halos is a working alias),
+ * sharpen_nonstellar, auto_nonstellar_psf, nonstellar_diameter (manual PSF FWHM px, used when auto is off),
+ * lunar_planetary, overlap. Values are pasted in as PJSR source (numbers, or a string naming a PJSR variable).
+ *
+ * @param {string} v PJSR variable name, e.g. 'P'
+ * @param {{correctOnly?:boolean, sharpenStars?:number|string, adjustStarHalos?:number|string,
+ *          sharpenNonstellar?:number|string, autoNonstellarPsf?:boolean, nonstellarDiameter?:number|string,
+ *          overlap?:number|string}} o  defaults: false, 0.25, 0, 0.5, true, 0, 0.20
+ */
+export function bxtSettings(v, o = {}) {
+  const stars = o.sharpenStars ?? 0.25;
+  if (typeof stars === 'number' && (stars < 0 || stars > BXT_SHARPEN_STARS_MAX)) {
+    throw new Error(`bxtSettings: sharpen_stars ${stars} is outside 0..${BXT_SHARPEN_STARS_MAX}`);
+  }
+  return [
+    ['correct_only', !!o.correctOnly], ['sharpen_stars', stars], ['adjust_star_halos', o.adjustStarHalos ?? 0.0],
+    ['sharpen_nonstellar', o.sharpenNonstellar ?? 0.5], ['auto_nonstellar_psf', o.autoNonstellarPsf ?? true],
+    ['nonstellar_diameter', o.nonstellarDiameter ?? 0.0], ['lunar_planetary', false], ['overlap', o.overlap ?? 0.20],
+  ].map(([k, x]) => `${v}.${k}=${x};`).join('');
+}
+
 /** PJSR: execute process variable P on viewExpr; throw (naming the step) when PixInsight rejects it. */
 export function rcExec(viewExpr, label) {
   return `if (!P.executeOn(${viewExpr})) throw new Error('${esc(label)} failed: executeOn returned false. ${esc(RC_HINT)}');`;
@@ -37,8 +105,8 @@ export function rcPreflightPjsr() {
   }
   v.endProcess();
   var tests = [
-    ['BXT', function(){ var P = new BlurXTerminator; P.correct_only = true; return P.executeOn(v); }],
-    ['NXT', function(){ var P = new NoiseXTerminator; P.denoise = 0.3; P.detail = 0.15; return P.executeOn(v); }],
+    ['BXT', function(){ var P = new BlurXTerminator; ${bxtSettings('P', { correctOnly: true })} return P.executeOn(v); }],
+    ['NXT', function(){ var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: 0.3 })} return P.executeOn(v); }],
     ['SXT', function(){ var P = new StarXTerminator; P.stars = true; P.unscreen = false; P.overlap = 0.2; return P.executeOn(v); }]];
   for (var t = 0; t < tests.length; t++) {
     var log = File.systemTempDirectory + '/rc-preflight-' + tests[t][0] + '.log', ok = false, msg = '';
