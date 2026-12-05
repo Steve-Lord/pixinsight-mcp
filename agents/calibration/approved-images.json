@@ -299,6 +299,18 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-03_94ac6c8c), 2026-12-03T23:50:15.415Z",
       "notes": "Western Veil 4-night (30D 2006-08-19 x29 + 2007-07-19 west x16, 10D 2006-06-28 x20 + 2005-09-30 x16, 81x300s). Rerun as supernova_remnant (no SCNR; replaces Veil_West_e68412aa which was auto-classified mixed_field and had SCNR 0.3 trim the OIII teal). Agent run 94ac6c8c (critic 7.0) + post: degree-2 per-channel sky surface neutralised to grey 0.0413 (sky was cyan without SCNR); blackbody star colour strength 1.5."
+    },
+    {
+      "id": "MilkyWay_Sgr_Sct_Widefield_fe38a5a9",
+      "path": "/Users/slord/.pixinsight-mcp/approved/mixed_field/MilkyWay_Sgr_Sct_Widefield_fe38a5a9.xisf",
+      "target": "MilkyWay_Sgr_Sct_Widefield",
+      "sourceVariantPath": "/Users/slord/AstroWork/widefield/agentic_v02/post/SgrSct_lift_09.xisf",
+      "classification": "mixed_field",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-04_fe38a5a9), 2026-12-05T19:27:44.724Z",
+      "notes": "Milky Way Sagittarius/Scutum widefield, Canon 70D STOCK (8 s subs, drizzle 1x, 3500x3150 crop). SPCC with Canon EOS 60D curves as the 70D proxy (run 1 wrongly used Canon Full Spectrum and came out brown). Agent run fe38a5a9 (critic 6.3, dim) + post: degree-2 sky surface neutralised to grey 0.0455 (sky was blue at the top), blackbody star colour 1.5 from the linear gradient-cache master, then hue-preserving luminance MTF lift to median ~0.09 (m 0.387)."
     }
   ],
   "uncalibrated": [],

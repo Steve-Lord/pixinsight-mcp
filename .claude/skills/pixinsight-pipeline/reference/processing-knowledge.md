@@ -942,3 +942,9 @@ mean |diff| 0.0036, p99 0.017, visually identical in a 100% crop. Implemented as
   and the percentiles (mean*(1-mx)+max*mx, mx=1) -> 0%. Red still dominated and hid ray structure, so add a red-only tame after
   the stretch, before saturation/LHE: r=(R-max(G,B))/R, scale RGB by 1-0.45r and pull toward grey by 0.25r. Greens, orange and
   dark sky are untouched. Approved for 2025-11-11 with sat 1.15 and black-point cap 0.5 x sky p10.
+
+## Milky Way Sgr/Sct widefield, stock Canon 70D (2026-12-05, approved, run fe38a5a9 + post)
+- The 70D is STOCK. Run 1 used `Canon Full Spectrum` SPCC curves and came out with an overall brown cast. PI has no 70D curves; `"spcc": {"filterSet": "Canon EOS 60D"}` (same sensor generation) gave neutral star clouds with only the core and dust warm.
+- The agent finished dim (median 0.063, critic 6.3 "dim, muted"). Post: degree-2 sky fit (sky blue at the top, B-G +0.022 -> grey 0.0455), blackbody star colour 1.5 from the linear gradient-cache master (`~/.pixinsight-mcp/gradient-cache/<hash>.xisf` = flattened linear, pre-SPCC: starcolour white-balances on stars so the pre-SPCC cast does not matter), then a hue-preserving lift: MTF on luminance to median 0.09 (m 0.387), RGB scaled by Lnew/L, pixels over 1 pulled back by scaling (`widefield/agentic_v02/post/lift.mjs`). The user chose 0.09 over 0.075.
+- Generic post scripts (prefix/paths as args) live in `~/AstroWork/widefield/agentic_v02/post/`; `starcolour.mjs` finds the crop offset itself when the linear is larger than the processed image (brightest star-layer peaks vs linear G; Aquila found x=249 for a 247-250 px prep trim).
+- Aquila (30D full spectrum, run 884e8889): Phase 1.5a flagged a left-edge glow (+4.7 %); GraXpert cut it to 1.8 % but dropped the extended signal to 0.23-0.30x and was undone. On 70-degree fields GraXpert treats the Milky Way as background: do not use it there.
