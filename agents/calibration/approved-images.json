@@ -323,6 +323,54 @@
       "verdict": "approved",
       "source": "scripts/approve-image.mjs (run_2026-12-04_884e8889), 2026-12-05T19:30:02.549Z",
       "notes": "Milky Way Aquila widefield, Canon 30D full spectrum, 17 mm (72 arcsec/px, 15 s subs, drizzle 1x). SPCC Canon Full Spectrum. Agent run 884e8889 on current code (critic 6.4): edge check flagged a left glow +4.7 %, GraXpert removed it but dropped the Milky Way signal to 0.23-0.30x so it was undone. Post: degree-2 sky surface neutralised to grey 0.0512 (sky was blue-teal, worst bottom right), blackbody star colour 1.5 from the linear gradient-cache master (crop offset x=249 found automatically). No lift (median ~0.08)."
+    },
+    {
+      "id": "MilkyWay_Vul_Cyg_Widefield_a2678d80",
+      "path": "/Users/slord/.pixinsight-mcp/approved/mixed_field/MilkyWay_Vul_Cyg_Widefield_a2678d80.xisf",
+      "target": "MilkyWay_Vul_Cyg_Widefield",
+      "sourceVariantPath": "/Users/slord/AstroWork/widefield_3/agentic_v01/post/VulCyg_lift_09_deolive.xisf",
+      "classification": "mixed_field",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-05_a2678d80), 2026-12-05T22:35:54.635Z",
+      "notes": "Milky Way Vulpecula-Cygnus widefield (2011-08-26 first pointing, 19h53m +29.6, blind-solved), Canon 30D full spectrum, 17 mm (72.3 arcsec/px), 93 x 15 s stacked with the colour preprocessing tool (darks + bias, no flats). SPCC Canon Full Spectrum. Agent run a2678d80 with the approved Aquila settings (critic 6.6): no edge glow, per-channel ABE degree 1, faint signal held. Post: sky surface neutralised to grey 0.0464 (sky was blue-teal), blackbody star colour 1.5 from the linear gradient-cache image, hue-preserving lift to median 0.09, smooth olive removal (80 % of the blurred green excess over the R/B average, luminance kept; blocks > 8 % green 452 -> 0)."
+    },
+    {
+      "id": "MilkyWay_Aql_Cyg_Mosaic_fe086d59",
+      "path": "/Users/slord/.pixinsight-mcp/approved/mixed_field/MilkyWay_Aql_Cyg_Mosaic_fe086d59.xisf",
+      "target": "MilkyWay_Aql_Cyg_Mosaic",
+      "sourceVariantPath": "/Users/slord/AstroWork/widefield_mosaic_aql_cyg/agentic_v1/post/Mosaic_lift.xisf",
+      "classification": "mixed_field",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "superseded",
+      "source": "scripts/approve-image.mjs (run_2026-12-05_fe086d59), 2026-12-05T23:16:09.306Z",
+      "notes": "Two-panel Milky Way mosaic Aquila + Cygnus, both Canon 30D full spectrum 17 mm, the two pointings of 2011-08-26 (Aquila 300 x 15 s WBPP, Cygnus 93 x 15 s preprocess tool). Tiles flattened (GC + per-channel ABE 1) and SPCC Canon Full Spectrum each; Cygnus matched PER CHANNEL onto Aquila (SPCC runs disagreed ~20 % in blue); galactic gnomonic canvas 60 arcsec/px (user chose gnomonic over plate carree), 700 px feather, blind-solved, sky-noise fill, agent run fe086d59 with SPCC skipped (precalibrated; critic 5.6, mostly for the fill). Post: sky fit on covered blocks (grey 0.0432), star colour 1.5 from the linear canvas, black outline restored, hue-preserving lift m 0.387 (as mosaic v3). SUPERSEDED 2026-12-05 by the plate carree version MilkyWay_Aql_Cyg_Mosaic_9effd00f (user wanted curved edges)."
+    },
+    {
+      "id": "MilkyWay_Aql_Cyg_Mosaic_9effd00f",
+      "path": "/Users/slord/.pixinsight-mcp/approved/mixed_field/MilkyWay_Aql_Cyg_Mosaic_9effd00f.xisf",
+      "target": "MilkyWay_Aql_Cyg_Mosaic",
+      "sourceVariantPath": "/Users/slord/AstroWork/widefield_mosaic_aql_cyg/agentic_pc_v1/post/Mosaic_lift.xisf",
+      "classification": "mixed_field",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-05_9effd00f), 2026-12-06T00:04:41.320Z",
+      "notes": "Two-panel Milky Way mosaic Aquila + Cygnus, PLATE CARREE galactic canvas 60 arcsec/px (curved frame edges; the user's preferred look, replaces the gnomonic approval fe086d59). Both Canon 30D full spectrum 17 mm, the two pointings of 2011-08-26. Tiles flattened (GC + per-channel ABE 1) and SPCC Canon Full Spectrum each; Cygnus matched per channel onto Aquila (SPCC runs disagreed ~20 % in blue); 700 px feather, blind-solved, sky-noise fill, agent run 9effd00f with SPCC skipped (precalibrated; GraXpert kept for the fill-edge band; critic 6.3). Post: sky fit on covered blocks (grey 0.0451), star colour 1.5 from the linear canvas, black outline restored, hue-preserving lift m 0.387."
+    },
+    {
+      "id": "MilkyWay_Sgr_Aql_Cyg_Mosaic_9504d532",
+      "path": "/Users/slord/.pixinsight-mcp/approved/mixed_field/MilkyWay_Sgr_Aql_Cyg_Mosaic_9504d532.xisf",
+      "target": "MilkyWay_Sgr_Aql_Cyg_Mosaic",
+      "sourceVariantPath": "/Users/slord/AstroWork/widefield_mosaic_aql_cyg/agentic_three_pc_v2/post/Mosaic_lift.xisf",
+      "classification": "mixed_field",
+      "narrowband": false,
+      "starless": false,
+      "verdict": "approved",
+      "source": "scripts/approve-image.mjs (run_2026-12-06_9504d532), 2026-12-06T00:36:44.857Z",
+      "notes": "Three-panel Milky Way mosaic Cygnus to Sagittarius, PLATE CARREE galactic canvas 72 arcsec/px (curved frame edges, the user's preferred look). Tiles: Cygnus + Aquila (Canon 30D full spectrum 17 mm, 2011-08-26, SPCC Canon Full Spectrum) and Sgr/Sct (stock Canon 70D, NXT 0.75, SPCC Canon EOS 60D); each flattened (GC + per-channel ABE 1). Cygnus AND Sgr matched per channel onto Aquila (Sgr 0.90/0.82/0.64 removes the 70D's violet; a common gain kept it). 700 px feather, blind-solved, sky-noise fill, agent run 9504d532 with SPCC skipped (precalibrated; GraXpert kept for the fill-edge band; critic 6.3). Post: sky fit on covered blocks (grey 0.0576), star colour 1.5 from the linear canvas, black outline restored, hue-preserving lift m 0.387."
     }
   ],
   "uncalibrated": [],
