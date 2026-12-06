@@ -97,6 +97,7 @@ export function computeCacheKey(config, brief) {
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
   hash.update(`bsfill:${config.prep?.brightStarFill !== false}:${JSON.stringify(config.prep?.brightStarFillOptions || {})}|`);
   hash.update(`class:${brief?.target?.classification || ''}|`);   // prep has class-specific steps (reflection blue / lift)
+  hash.update(`spcc:${JSON.stringify(config.spcc || {})}|`);   // camera curves / precalibrated change the colour
   // Hash each input file fingerprint
   const F = config.files;
   for (const key of ['R', 'G', 'B', 'RGB', 'L', 'Ha']) {
@@ -518,6 +519,13 @@ export function resolveHdrOptions(brief) {
  * cannot be read, the default mono profile falls back to the bundled Astronomik/IMX571 curves.
  */
 async function prepareSpccCurves(config, log) {
+  // `"spcc": { "precalibrated": true }`: the master was colour-calibrated before it reached the pipeline (e.g. a
+  // mosaic whose tiles came from different cameras, each SPCC'd with its own curves). One SPCC on the joined image
+  // would re-balance every tile with one camera's curves, so prep skips it (and run_spcc refuses).
+  if (config.spcc?.precalibrated === true) {
+    log('[PREP] spcc.precalibrated: the master is already colour-calibrated; SPCC will be skipped.');
+    return { precalibrated: true, profile: null };
+  }
   const equipPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../equipment.json');
   const equip = fs.existsSync(equipPath) ? (JSON.parse(fs.readFileSync(equipPath, 'utf-8')).spcc || {}) : {};
   const profile = resolveSpccProfile(config, equip);
@@ -1088,11 +1096,19 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   }
 
   // SPCC curves: resolved at the start of prep (prepareSpccCurves).
+  const spccDataPath = '/tmp/spcc-curves-prep.json';
+  let spccOk;
+  if (spcc.precalibrated) {
+    // Marker for the agent's run_spcc tool (it reads this file), so it refuses instead of using stale curves.
+    fs.writeFileSync(spccDataPath, JSON.stringify({ precalibrated: true }));
+    log('  SPCC skipped: spcc.precalibrated (master already colour-calibrated)');
+    noteApplied('SPCC', targetName, { ok: true, skipped: 'precalibrated' });
+    spccOk = true;
+  } else {
   const spccProfile = spcc.profile;
   log(`  SPCC (${spccProfile.red} / ${spccProfile.green} / ${spccProfile.blue} + QE ${spccProfile.qe}, white ref ${spccProfile.whiteRef})...`);
 
   // Write curve data to temp file (too large for inline PJSR)
-  const spccDataPath = '/tmp/spcc-curves-prep.json';
   const spccLogPath = '/tmp/spcc-prep-console.log';
   // `names` lets the agent's run_spcc tool reuse the same profile (it reads this file).
   fs.writeFileSync(spccDataPath, JSON.stringify({ ...spcc.curves, names: spccProfile }));
@@ -1138,7 +1154,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     (ret?'SPCC_OK':'SPCC_FAILED') + (err?' exception='+err:'') + '\\n' + tail;
   `);
   const spccOut = spccR.outputs?.consoleOutput || '';
-  const spccOk = spccOut.includes('SPCC_OK');
+  spccOk = spccOut.includes('SPCC_OK');
   log('  ' + (spccOk ? 'SPCC_OK' : spccOut.split('\n')[0]));
   noteApplied('SPCC', targetName, { ok: spccOk });
   if (!spccOk) {
@@ -1148,6 +1164,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log('  WARNING: SPCC failed. Falling back to background neutralization only. PI console tail:');
     for (const l of tail) log('    | ' + l.replace(/\x1b\[[0-9;]*m/g, ''));
     log('  The agent can run run_spcc or manual color calibration later if needed.');
+  }
   }
 
   // Reflection nebulae: SPCC can leave the blue reflection cyan (M45 04b4f815: hue ~195 deg; filter curves move it

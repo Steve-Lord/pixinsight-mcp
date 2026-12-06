@@ -2211,6 +2211,10 @@ export const TOOL_CATALOG = {
       // resolved curves (PI database data + names, e.g. Canon Full Spectrum for a colour master) to
       // SPCC_PREP_CURVES; reuse them so a re-run matches the camera. Without it, SPCC defaults apply.
       const SPCC_PREP_CURVES = '/tmp/spcc-curves-prep.json';
+      try {
+        if (fs.existsSync(SPCC_PREP_CURVES) && JSON.parse(fs.readFileSync(SPCC_PREP_CURVES, 'utf-8')).precalibrated)
+          return { type: 'text', text: 'run_spcc refused: this master is already colour-calibrated (config spcc.precalibrated, e.g. a mosaic with per-camera SPCC per tile). A whole-image SPCC would re-balance it with one camera\'s curves. Do not calibrate colour again.' };
+      } catch (e) {}
       const useCurves = !input.narrowband_mode && fs.existsSync(SPCC_PREP_CURVES);
       let curveNote = 'SPCC default curves';
       if (useCurves) { try { const n = JSON.parse(fs.readFileSync(SPCC_PREP_CURVES, 'utf-8')).names; if (n) curveNote = `${n.red}/${n.green}/${n.blue}, QE ${n.qe}`; } catch (e) {} }
