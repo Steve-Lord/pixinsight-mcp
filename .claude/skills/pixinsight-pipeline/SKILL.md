@@ -463,6 +463,15 @@ Update the diagram when the pipeline structure changes (new steps added/removed,
 - MaxAgent result carries `timedOut`, `maxTurnsHit`, `exitCode`, `signal`. giga-run writes `run-summary.json` status: finished | recovered | timed_out | max_turns | crashed.
 - No passing finish -> `getBestVariant()` (gate-PASS > ledger dimension score > latest) writes final-selection.json with `recovered:true, gates_passed:false` so export and the core post-pass still run. Treat such output as unverified.
 
+## Auto-checkpoint and unattended nudge (2026-12-07)
+- `run_curves` / `adjust_levels` / `lift_outer_disc` on the working image save a variant automatically (`params.autoCheckpoint`, approach `<tool>:auto`) when tonal separation, net subject brightness or the bright-subject contrast (p90 - sky)/sky rises > 20 % (`TONAL_CHECKPOINT_RISE`) over the newest variant with a tonal reading. `save_variant` stores that reading in `metrics.tonal` (working image only).
+- The unattended nudge (`unattendedNudgeText`, resume-agent.mjs) names the newest checkpoint and tells the agent to continue from the live view or that variant, not an older one.
+
+## Galaxy colour repair: `trim_disc_hue` (2026-12-07)
+- For LILAC DISC / OVER-SATURATED OUTER BLUE: lilac fix (B>=G, R>G: G += f*(min(R,B)-G), default f 0.5) then blue-only chroma trim about Rec.709 Y (k = 1 - 0.35*w, w = clamp((B-max(R,G))/(0.04B))). Luminance kept. Never answer these gates with a galaxy-wide S cut (M33 went grey).
+- M33 a5cd2001 starless (variant_03): f 0.5 -> lilac 21 -> 14 %, blue p90 S 0.41 -> 0.28; f 0.8 passes both gates (lilac 4.3 %, blue 0.28, vivid 0.6 %).
+- `lift_dust` sat_boost is capped at 0.1 on galaxies without Ha (it saturates the outer blue too). Details: reference/processing-knowledge.md "M33 a5cd2001".
+
 ## Giga state machine (WI-05)
 - States: assess -> generate_candidates -> compose -> finalize (+ repair, returns to the state it was entered from).
 - Pure measurement tools (measure_dust_coverage, check_noise, measure_color_gradient, get_image_dimensions, measure_uniformity, list_open_images, save_memory, recall_memory, run_quality_gates) are public in every state.

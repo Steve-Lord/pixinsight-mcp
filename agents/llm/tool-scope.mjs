@@ -51,9 +51,9 @@ const RULES = [
   },
   {
     id: 'not_galaxy',
-    reason: 'the frame-filling galaxy recipe only applies to galaxy classes',
+    reason: 'the frame-filling galaxy recipe and the galaxy disc-colour repair (trim_disc_hue) only apply to galaxy classes',
     when: (b) => !String(b?.target?.classification || '').startsWith('galaxy'),
-    tools: ['masked_galaxy_finish'],
+    tools: ['masked_galaxy_finish', 'trim_disc_hue'],
   },
   {
     id: 'broadband',

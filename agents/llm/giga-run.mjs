@@ -45,7 +45,7 @@ import { recordOutcomes, extractLedgerGuidance, getChampions, repointChampions, 
 import { cleanOldRuns, collectProtectedRuns, cleanOrphanSwap, capPrepCache, capGradientCache } from './disk-hygiene.mjs';
 import { writeRunArtifacts, mergeRunSummary, makeAgentRunRecord, formatAgentTable } from './run-artifacts.mjs';
 import { getCritiqueUsage } from './aesthetic-critic.mjs';
-import { buildResumePrompt, loadResumeInfo } from './resume-agent.mjs';
+import { buildResumePrompt, loadResumeInfo, unattendedNudgeText } from './resume-agent.mjs';
 import { planRgbStars, addRgbStars } from './rgb-stars-step.mjs';
 import { loadBaseRunAsPrep, gradientHash, hasGradientSolution, saveGradientSolution, replayGradientSolution } from './warmstart.mjs';
 
@@ -664,7 +664,8 @@ RULES:
       extraArgs: ['--resume', result.sessionId], cwd: agent.cwd,
     });
     const t1 = Date.now();
-    result = await again.run(`UNATTENDED RUN: nobody will answer questions — the user is not watching this session. Take the decision yourself: pick the option you recommended (or the most conservative one that keeps the image honest), note the decision in remaining_flaws, and continue the plan through to finish. ${left} turns remain. Do not end your turn without calling finish.`);
+    let variants = []; try { variants = store.listVariants('giga_orchestrator'); } catch { /* none */ }
+    result = await again.run(unattendedNudgeText(left, variants));
     elapsed += Date.now() - t1; usedTurns = result.turnCount ? usedTurns + result.turnCount : Math.max(usedTurns, sessionTurns(result.sessionId));
     recordAgent('giga_orchestrator', result);
   }

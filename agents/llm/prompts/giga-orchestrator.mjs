@@ -580,7 +580,7 @@ Stop at the restrained/target candidate unless check_saturation and the critic b
 `}
 **HUE-SELECTIVE saturation (critical):**
 ${naturalIntent && !(brief.target.classification === 'planetary_nebula' || brief.target.fieldCharacteristics?.colorZonation === 'zoned') ? `- Blue arms / yellow-brown cores may be boosted; RESTRAIN red/pink HII and Ha; dust lanes stay dark/muted.
-${hasHa ? '- red/pink restraint: \`restrain_red_hue\` (factor 0.7)' : '- No Ha: knots neutral-warm; lilac or teal disc = stacked S curves/SCNR (gate palette_purity).'}` : `- Blue/teal: push HARD — OIII emission is the signature color for PNe
+${hasHa ? '- red/pink restraint: \`restrain_red_hue\` (factor 0.7)' : '- No Ha: knots neutral-warm. Lilac disc or vivid outer blue: \`trim_disc_hue\`, never a galaxy-wide S cut.'}` : `- Blue/teal: push HARD — OIII emission is the signature color for PNe
 - Red/pink: moderate — Ha injection adds red. Over-saturating makes emission garish.
 ${hasHa ? '- Use \`restrain_red_hue\` to reduce red saturation if HII knots look overdone' : ''}`}
 ${hasHa ? `

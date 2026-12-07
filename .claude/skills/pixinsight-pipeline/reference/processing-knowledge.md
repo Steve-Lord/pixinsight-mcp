@@ -472,6 +472,24 @@ Config flags in `files`: `pixelScale` (arcsec/px seed for the plate-solve fallba
 - Fixes: palette-only tools hidden for broadband data (dataToolExcludes: no S/O -> no sho_*, no Ha either -> no
   continuum/dynamic/pseudo-OIII); gate outer_zone blue p90 S <= 0.30 and vivid (S > 0.35) <= 2% (refs 0.158-0.272 / <= 1.1%).
 
+### M33 a5cd2001 grey final (2026-12-07, Seestar S50 IRCUT, ~86 min): lost bright state + galaxy-wide desaturation
+- Lost state: variant_02 + run_curves K [[0,0],[0.3,0.3],[0.5,0.6],[0.7,0.78],[1,1]] (seq 55) was the brightest state; the agent
+  stopped to report without saving, the unattended nudge resumed it and it reloaded variant_02. Fix: auto-checkpoint on a > 20 %
+  tonal rise + the nudge names the newest checkpoint. The median-based separation would have missed this curve (2.51 -> 2.76x,
+  +10 %; the curve lowered the sky 0.079 -> 0.065 and lifted the bright disc). The bright-subject contrast (p90 - sky)/sky rose
+  2.77 -> 3.57 (+29 %) and catches it. Offline pixmetrics on variant_02 + the Akima-emulated curve (sky matched the trace).
+- Colour: the outer-blue (p90 S 0.32-0.41) and lilac (19-21 %) gates led to an S curve [[0,0],[0.3,0.22],[0.6,0.45],[1,0.85]]
+  over the galaxy except the core, which halved saturation everywhere. A manual rebuild with a lilac fix + blue-only trim (see SKILL.md
+  `trim_disc_hue`) kept the disc colourful: blue p90 S 0.40 -> 0.28, overall p50 0.20 -> 0.15, luminance unchanged
+  (`~/AstroWork/NGC598/agentic/iteration_02.md`).
+- Cause of the lilac (pixmetrics on the saved variants): lilac was already 16.6 % at prep (variant_01, before SCNR). After
+  SCNR 0.3 + lift_dust sat_boost 0.3 + one RGB curve it was 19.4 %. Average-neutral SCNR cannot create lilac (G stays >= (R+B)/2),
+  so the lilac comes from the data/colour calibration. The same steps took outer blue p90 S 0.25 -> 0.51 (vivid 0.1 -> 11.6 %):
+  lift_dust's saturation pass expands all chroma, blue included. Fix: lift_dust sat_boost capped at 0.1 on galaxies without Ha.
+  SCNR is not refused.
+- The palette_purity 5 % limit is calibrated on M74. M33 Seestar data starts at 16.6 %, so lilac_fix 0.5 alone (14 %) does not pass;
+  0.8 does (4.3 %). If the pink NGC 604 region turns grey at 0.8, record a per-target exception rather than desaturating.
+
 ## Lunar (full-disc video stack) without RC-Astro (2026-11-19, validated)
 Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), disc ~630 px, peak 0.53.
 - **Measure blur from the limb**: 10-90% edge width ~3 px => Gaussian sigma ~1.2-1.4 (edge 10-90% = 2.56 sigma).

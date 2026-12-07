@@ -306,7 +306,7 @@ Stop at the restrained/target candidate unless check_saturation and the critic b
 
 **HUE-SELECTIVE saturation (critical):**
 - Blue arms / yellow-brown cores may be boosted; RESTRAIN red/pink HII and Ha; dust lanes stay dark/muted.
-- No Ha: knots neutral-warm; lilac or teal disc = stacked S curves/SCNR (gate palette_purity).
+- No Ha: knots neutral-warm. Lilac disc or vivid outer blue: `trim_disc_hue`, never a galaxy-wide S cut.
 
 - Do not stop at the restrained candidate if check_saturation and the critic both say it is washed out.
 

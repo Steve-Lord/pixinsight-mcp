@@ -480,8 +480,8 @@ async function measureStageInner(ctx, brief, viewId, stage) {
     const sat = await checkSaturation(ctx, viewId); const { failAt } = saturationThresholds(brief);
     row('saturation', 'subject P90 saturation', sat.p90S, `<= ${failAt.toFixed(2)}`, sat.p90S <= failAt);
     if (Number.isFinite(sp.min_p50) && !(Number.isFinite(sp.min_arm_p50) && inv?.zones)) row('saturation_floor', 'subject median saturation', sat.medianS, `>= ${sp.min_p50}`, sat.medianS >= sp.min_p50);
-    const ozp = profile.outer_zone; if (ozp && inv?.centre) { const oz = await measureOuterZone(ctx, viewId, inv).catch(() => null); if (oz) { if (Number.isFinite(ozp.min_inner_excess)) row('outer_zone', 'inner disc excess over sky', oz.innerExcess, `>= ${ozp.min_inner_excess}`, oz.innerExcess >= ozp.min_inner_excess); if (Number.isFinite(ozp.max_blue_p90s)) row('outer_zone', 'outer blue saturation p90 (vivid share)', oz.blueP90S, `<= ${ozp.max_blue_p90s} (vivid <= ${ozp.max_vivid_blue_frac})`, oz.blueP90S <= ozp.max_blue_p90s && oz.vividBlueFrac <= (ozp.max_vivid_blue_frac ?? 1), `vivid ${(100 * oz.vividBlueFrac).toFixed(1)}%`); row('outer_zone', 'outer-zone warm/brown share', oz.warmFrac, `<= ${ozp.max_warm_frac}`, oz.warmFrac <= ozp.max_warm_frac, `median hue ${oz.medHue?.toFixed(0)}°`); row('outer_zone', 'outer/inner disc excess', oz.relBrightness, `>= ${ozp.min_rel_brightness}`, oz.relBrightness >= ozp.min_rel_brightness); } }
-    const ppp = profile.palette_purity; if (ppp && inv?.zones && (!ppp.only_without_ha || noHaData(brief))) { try { const pp = await measurePalettePurity(ctx, viewId, inv); if (pp.n > 200) { row('palette_purity', 'lilac/magenta share of the disc (no Ha data)', pp.lilac, `<= ${ppp.max_lilac_frac}`, pp.lilac <= ppp.max_lilac_frac, 'stacked saturation curves + SCNR'); row('palette_purity', 'teal/cyan share of the disc', pp.teal, `<= ${ppp.max_teal_frac}`, pp.teal <= ppp.max_teal_frac, 'red chroma removed or green lifted'); } } catch { /* mono */ } }
+    const ozp = profile.outer_zone; if (ozp && inv?.centre) { const oz = await measureOuterZone(ctx, viewId, inv).catch(() => null); if (oz) { if (Number.isFinite(ozp.min_inner_excess)) row('outer_zone', 'inner disc excess over sky', oz.innerExcess, `>= ${ozp.min_inner_excess}`, oz.innerExcess >= ozp.min_inner_excess); if (Number.isFinite(ozp.max_blue_p90s)) row('outer_zone', 'outer blue saturation p90 (vivid share)', oz.blueP90S, `<= ${ozp.max_blue_p90s} (vivid <= ${ozp.max_vivid_blue_frac})`, oz.blueP90S <= ozp.max_blue_p90s && oz.vividBlueFrac <= (ozp.max_vivid_blue_frac ?? 1), `vivid ${(100 * oz.vividBlueFrac).toFixed(1)}%; fix: trim_disc_hue, not a galaxy-wide S cut`); row('outer_zone', 'outer-zone warm/brown share', oz.warmFrac, `<= ${ozp.max_warm_frac}`, oz.warmFrac <= ozp.max_warm_frac, `median hue ${oz.medHue?.toFixed(0)}°`); row('outer_zone', 'outer/inner disc excess', oz.relBrightness, `>= ${ozp.min_rel_brightness}`, oz.relBrightness >= ozp.min_rel_brightness); } }
+    const ppp = profile.palette_purity; if (ppp && inv?.zones && (!ppp.only_without_ha || noHaData(brief))) { try { const pp = await measurePalettePurity(ctx, viewId, inv); if (pp.n > 200) { row('palette_purity', 'lilac/magenta share of the disc (no Ha data)', pp.lilac, `<= ${ppp.max_lilac_frac}`, pp.lilac <= ppp.max_lilac_frac, 'green dip in the data + sat boosts: trim_disc_hue'); row('palette_purity', 'teal/cyan share of the disc', pp.teal, `<= ${ppp.max_teal_frac}`, pp.teal <= ppp.max_teal_frac, 'red chroma removed or green lifted'); } } catch { /* mono */ } }
     const hkp = profile.ha_knots; if (Number.isFinite(hkp?.min_pink_frac) && inv?.haKnots) { const hk = await measureHaKnotColour(ctx, viewId, inv.haKnots); if (hk.evaluated) row('ha_knots', 'Ha knots still pink-red (share of knot pixels)', hk.pinkFrac, `>= ${hkp.min_pink_frac}`, hk.pinkFrac >= hkp.min_pink_frac, `white-clipped ${(100 * hk.whiteFrac).toFixed(0)}%, median hue ${hk.medHue?.toFixed(0)}°`); }
   } else throw new Error(`unknown stage ${stage}`);
   return rows;
@@ -1068,7 +1068,7 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
           }
           // Over-saturated outer blues (2026-11-10, M74 v16: hue/sat "outer_blue" boost -> vivid violet-blue outer arm).
           if (Number.isFinite(ozp.max_blue_p90s) && oz.blueP90S != null && (oz.blueP90S > ozp.max_blue_p90s || (Number.isFinite(ozp.max_vivid_blue_frac) && oz.vividBlueFrac > ozp.max_vivid_blue_frac))) {
-            const msg = `OVER-SATURATED OUTER BLUE: outer-arm blues reach saturation ${oz.blueP90S.toFixed(3)} (p90; limit ${ozp.max_blue_p90s}) with ${(100 * oz.vividBlueFrac).toFixed(1)}% vivid pixels (limit ${(100 * ozp.max_vivid_blue_frac).toFixed(0)}%; ${ozp._blue_calibration || ''}). The faint outer arms read as painted violet-blue patches. Undo the blue/saturation boost on the outer disc; outer arms should be a soft, muted blue.`;
+            const msg = `OVER-SATURATED OUTER BLUE: outer-arm blues reach saturation ${oz.blueP90S.toFixed(3)} (p90; limit ${ozp.max_blue_p90s}) with ${(100 * oz.vividBlueFrac).toFixed(1)}% vivid pixels (limit ${(100 * ozp.max_vivid_blue_frac).toFixed(0)}%; ${ozp._blue_calibration || ''}). The faint outer arms read as painted violet-blue patches. Trim the blue only: trim_disc_hue (blue_trim 0.35) on the starless view, or undo the blue/saturation boost (lift_dust sat_boost) on the outer disc. Do NOT cut saturation over the whole galaxy: an S curve that lowers the top greys the disc (M33 a5cd2001).`;
             if (isEmergency) warnings.push(`[RELAXED] ${msg}`); else fail('outer_zone', msg, { metric: 'outerBlueP90S', value: oz.blueP90S, limit: ozp.max_blue_p90s });
           }
           if (Number.isFinite(ozp.min_rel_brightness) && oz.relBrightness != null && oz.relBrightness < ozp.min_rel_brightness) {
@@ -1083,7 +1083,7 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
         try {
           const pp = await measurePalettePurity(ctx, viewId, inv);
           if (pp.n > 200 && pp.lilac > ppp.max_lilac_frac) {
-            const msg = `LILAC DISC: ${(100 * pp.lilac).toFixed(1)}% of the disc pixels are lilac/magenta (> ${(100 * ppp.max_lilac_frac).toFixed(0)}%; ${ppp._calibration || ''}). There is no Ha data, so this hue is an artefact of stacked saturation curves / SCNR. Go back to a checkpoint before the saturation steps and apply ONE gentle saturation curve; skip SCNR unless a green cast is measured.`;
+            const msg = `LILAC DISC: ${(100 * pp.lilac).toFixed(1)}% of the disc pixels are lilac/magenta (> ${(100 * ppp.max_lilac_frac).toFixed(0)}%; ${ppp._calibration || ''}). There is no Ha data, so this hue is a green dip in the data/colour calibration amplified by saturation boosts (SCNR cannot create it). Repair the hue, not the saturation: trim_disc_hue (lilac_fix 0.5; 0.8 if still over) on the starless view. Do NOT desaturate the whole galaxy (M33 a5cd2001 went grey). Skip further SCNR unless a green cast is measured.`;
             if (isEmergency) warnings.push(`[RELAXED] ${msg}`); else fail('palette_purity', msg, { metric: 'lilacFrac', value: pp.lilac, limit: ppp.max_lilac_frac });
           }
           if (pp.n > 200 && pp.teal > ppp.max_teal_frac) {
@@ -2757,10 +2757,10 @@ export const TOOL_CATALOG = {
         properties: {
           target_id: { type: 'string', description: 'Starless image view ID' },
           stars_id: { type: 'string', description: 'Stars-only image view ID' },
-          strength: { type: 'number', description: 'Star blend strength (0.5-1.2; default: profile-driven per target class, else 0.95; capped by the screen_blend_strength profile key when defined)' },
-          core_threshold_low: { type: 'number', description: 'Luminance below which pure screen blend applies (default: profile-driven per target class, else 0.60)' },
-          core_threshold_high: { type: 'number', description: 'Luminance above which pure color-preserving mode applies (default: profile-driven per target class, else 0.82)' },
-          min_strength_fraction: { type: 'number', description: 'Minimum star strength fraction in brightest cores (default: profile-driven per target class, else 0.10)' },
+          strength: { type: 'number', description: 'Star blend strength (0.5-1.2; default: class profile, else 0.95; capped by the screen_blend_strength profile key when defined)' },
+          core_threshold_low: { type: 'number', description: 'Luminance below which pure screen blend applies (default: class profile, else 0.60)' },
+          core_threshold_high: { type: 'number', description: 'Luminance above which pure color-preserving mode applies (default: class profile, else 0.82)' },
+          min_strength_fraction: { type: 'number', description: 'Minimum star strength fraction in brightest cores (default: class profile, else 0.10)' },
           pre_star_id: { type: 'string', description: 'Optional: pre-star view ID for post-blend color restoration. If provided, bright-area color ratios are restored from this reference after blending.' },
           reduction: { type: 'number', description: 'Star reduction gamma applied to a temporary copy of the stretched star layer before blending (1 = off, 1.3-2.0 typical; default: profile stars.reduction_gamma, else 1). Shrinks discs and thins dense fields; the star layer itself is not modified.' }
         },
@@ -3112,7 +3112,7 @@ export const TOOL_CATALOG = {
     },
     handler: async (ctx, _store, _brief, input) => {
       // 2026-11-10 (M74 v10): on LRGB data there is no Ha red to restrain; the tool only stripped the warm tones (brown/teal disc).
-      if (noHaData(_brief)) return { type: 'text', text: 'restrain_red_hue REFUSED: this run has no Ha data, so there are no Ha-red knots to restrain — the tool would only strip the natural warm tones (M74 v10: brown/teal disc). If the knots look pink/lilac, the cause is stacked saturation curves or SCNR: go back to a checkpoint before them instead.' };
+      if (noHaData(_brief)) return { type: 'text', text: 'restrain_red_hue REFUSED: this run has no Ha data, so there are no Ha-red knots to restrain — the tool would only strip the natural warm tones (M74 v10: brown/teal disc). If the disc looks pink/lilac, use trim_disc_hue (lilac fix + blue trim) instead.' };
       const f = Math.max(0.4, Math.min(1, input.factor ?? 0.7)), t = Math.max(0, input.threshold ?? 0.02);
       // Luminance-preserving chroma reduction of RED-dominant pixels only (the old CIE_a($T) recipe is not valid
       // PixelMath). w = redness weight: (R - max(G,B)) / R, ramped over 0..0.1 above the threshold; chroma toward Y by f.
@@ -3123,6 +3123,39 @@ export const TOOL_CATALOG = {
         execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'restrain_red_hue');`, 'restrain_red_hue');
       const sat = await checkSaturation(ctx, input.view_id).catch(() => null);
       return { type: 'text', text: `Red/pink restrained (chroma x${f} on red-dominant pixels, threshold ${t}).${sat ? ` Subject saturation p90S=${sat.p90S?.toFixed(3)}.` : ''}` };
+    }
+  },
+
+  trim_disc_hue: {
+    category: 'curves',
+    definition: {
+      name: 'trim_disc_hue',
+      description: 'Fix for LILAC DISC / OVER-SATURATED OUTER BLUE that keeps the galaxy colourful: lilac pixels (B>=G, R>G) get G raised toward min(R,B), then blue-dominant pixels lose chroma about their luminance. Luminance, reds, yellows kept. Use instead of a galaxy-wide saturation cut. Honours a mask.',
+      input_schema: { type: 'object', properties: {
+        view_id: { type: 'string' },
+        lilac_fix: { type: 'number', description: 'Share of min(R,B)-G closed, 0..1 (default 0.5)' },
+        blue_trim: { type: 'number', description: 'Blue chroma cut 0..0.6 (default 0.35)' },
+        blue_margin: { type: 'number', description: '(B-max(R,G))/B for the full cut (default 0.04)' } }, required: ['view_id'] }
+    },
+    handler: async (ctx, _store, brief, input) => {
+      const o = discHueOpts(input);
+      const inv = brief?._inventory;
+      const read = async () => {
+        const out = {};
+        if (!inv?.centre || !inv?.rDet) return out;
+        try { const oz = await measureOuterZone(ctx, input.view_id, inv); out.blue = oz?.blueP90S; } catch { /* native unavailable */ }
+        try { if (inv.zones) { const pp = await measurePalettePurity(ctx, input.view_id, inv); out.lilac = pp?.lilac; } } catch { /* mono */ }
+        return out;
+      };
+      const before = await read();
+      const ex = discHueFixExpressions(o);
+      await pjsrOrThrow(ctx, `var P = new PixelMath; P.useSingleExpression = false; P.symbols = '${ex.symbols}';
+        P.expression = '${ex.r}'; P.expression1 = '${ex.g}'; P.expression2 = '${ex.b}';
+        P.createNewImage = false; P.rescale = false; P.truncate = true; P.truncateLower = 0; P.truncateUpper = 1;
+        execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'trim_disc_hue');`, 'trim_disc_hue');
+      const after = await read();
+      const f = (k, d) => (Number.isFinite(before[k]) && Number.isFinite(after[k])) ? ` ${k === 'lilac' ? 'lilac share' : 'outer blue p90 S'} ${before[k].toFixed(d)} -> ${after[k].toFixed(d)}.` : '';
+      return { type: 'text', text: `Disc hue trimmed (lilac fix ${o.lilac}, blue trim ${o.blueTrim} at margin ${o.margin}; luminance kept).${f('lilac', 3)}${f('blue', 3)}` };
     }
   },
 
@@ -3370,14 +3403,17 @@ export const TOOL_CATALOG = {
       const stage = (input.stage && SAVE_VARIANT_STAGES.includes(input.stage)) ? input.stage
         : (smState === 'compose' ? 'composition' : smState === 'finalize' ? 'final' : 'branch_unspecified');
       const approach = Array.isArray(input.approach) ? input.approach.map(x => String(x).trim().toLowerCase()).filter(Boolean) : undefined;
+      // Tonal reading of the saved state: the baseline the auto-checkpoint compares against (withTonalAutoSave).
+      const tonal = await isWorkingImage(ctx, brief, input.view_id).catch(() => false) ? await measureTonalState(ctx, brief, input.view_id) : null;
       const result = await store.saveVariant(ctx, agentName, input.view_id, {
         ...input.params,
         notes: input.notes,
         stage,
         ...(approach && approach.length ? { approach: Array.from(new Set(approach)).sort() } : {}),
         state: smState || null,
-        classification: brief?.target?.classification || null
-      }, { ...stats, uniformity: uni.score });
+        classification: brief?.target?.classification || null,
+        ...(input.autoCheckpoint ? { autoCheckpoint: input.autoCheckpoint } : {})
+      }, { ...stats, uniformity: uni.score, ...(tonal ? { tonal } : {}) });
       // Extract the short variant_id (e.g. "variant_21") from the full artifactId
       const variantId = result.artifactId.split('/').pop();
       return { type: 'text', text: `Variant saved: variant_id="${variantId}" (${result.artifactId})\nUse this variant_id when calling finish. To reload later: load_variant(artifact_id=\"${variantId}\").\nStats: median=${stats.median.toFixed(6)}, uniformity=${uni.score.toFixed(6)}` };
@@ -5421,7 +5457,7 @@ export const TOOL_CATALOG = {
     category: 'detail',
     definition: {
       name: 'lift_dust',
-      description: 'Selective brown-IFN / dust recovery for reflection nebulae and dusty fields: a hue-preserving brightness+contrast lift of the faint dust band (above background, below the core), then a warm-saturation boost in that band only. Brightens dust without raising the noise floor or touching the core. Do NOT use a global additive lift ($T + k*(1-$T)) for this: it greys the field and FAILS the dust gate. Run measure_dust_coverage before and after to confirm dustMeanSat and fieldP95 rose.',
+      description: 'Selective brown-IFN / dust recovery for reflection nebulae and dusty fields: a hue-preserving brightness+contrast lift of the faint dust band (above background, below the core), then a saturation boost in that band only (capped on galaxies without Ha). Use instead of a global additive lift, which greys the field. Check measure_dust_coverage before and after.',
       input_schema: {
         type: 'object',
         properties: {
@@ -5437,7 +5473,7 @@ export const TOOL_CATALOG = {
     },
     handler: async (ctx, _store, _brief, input) => {
       const amt = Math.max(0, Math.min(1.2, input.lift_amount ?? 0.6));
-      const satk = Math.max(0, Math.min(1.0, input.sat_boost ?? 0.4));
+      const { sat: satk, note: satNote } = liftDustSatBoost(_brief, input.sat_boost);
       const cLo = input.core_taper_low ?? 0.30;
       const cHi = input.core_taper_high ?? 0.50;
       const mv = input.mask_view_id;
@@ -5492,7 +5528,7 @@ export const TOOL_CATALOG = {
       const r = await ctx.pjsr(code);
       if (r.status === 'error') return { type: 'text', text: `lift_dust FAILED: ${r.error?.message || r.result}` };
       let st = {}; try { st = JSON.parse(r.result || '{}'); } catch {}
-      return { type: 'text', text: `lift_dust applied (lift=${amt}, sat=${satk}, taper ${cLo}-${cHi}). New median=${(st.median ?? 0).toFixed(4)}, max=${(st.max ?? 0).toFixed(4)}. Re-run measure_dust_coverage to confirm dustMeanSat/fieldP95 rose.` };
+      return { type: 'text', text: `lift_dust applied (lift=${amt}, sat=${satk}, taper ${cLo}-${cHi}). New median=${(st.median ?? 0).toFixed(4)}, max=${(st.max ?? 0).toFixed(4)}. Re-run measure_dust_coverage to confirm dustMeanSat/fieldP95 rose.${satNote}` };
     }
   },
 
@@ -5971,6 +6007,89 @@ function withAutoCheckpoint(name, handler) {
   };
 }
 
+// Auto-checkpoint of big tonal gains (2026-12-07, M33 a5cd2001): a run_curves lift at seq 55 was the brightest state of
+// the run, but the agent stopped to report before saving it; the unattended nudge resumed it and it reloaded the older
+// variant_02. When a tone tool raises the tonal separation or the subject's net brightness by more than
+// TONAL_CHECKPOINT_RISE over the newest saved variant, the state is saved as a variant at once (unattendedNudgeText
+// names the newest one on resume).
+/**
+ * trim_disc_hue maths (2026-12-07, M33 a5cd2001 rebuild): the colour gates led the agent to an S curve over the whole
+ * galaxy (top 1 -> 0.85), halving saturation everywhere. By hand, a lilac fix + blue-only trim took blue p90 S
+ * 0.40 -> 0.28 and overall p50 0.20 -> 0.15 with luminance unchanged. discHueFix is the per-pixel reference.
+ */
+export function discHueOpts(input = {}) {
+  const c = (v, lo, hi, d) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : d));
+  return { lilac: c(input.lilac_fix, 0, 1, 0.5), blueTrim: c(input.blue_trim, 0, 0.6, 0.35), margin: c(input.blue_margin, 0.02, 0.1, 0.04) };
+}
+export function discHueFix([r, g, b], o = discHueOpts()) {
+  const gl = (b >= g && r > g) ? g + o.lilac * (Math.min(r, b) - g) : g;
+  const y = 0.2126 * r + 0.7152 * gl + 0.0722 * b;
+  const w = Math.min(1, Math.max(0, (b - Math.max(r, gl)) / Math.max(o.margin * b, 1e-6)));
+  const k = 1 - o.blueTrim * w;
+  return [y + (r - y) * k, y + (gl - y) * k, y + (b - y) * k];
+}
+export function discHueFixExpressions(o = discHueOpts()) {
+  const pre = `r0 = $T[0]; g0 = $T[1]; b0 = $T[2]; gl = iif(b0 >= g0 && r0 > g0, g0 + ${o.lilac}*(min(r0,b0) - g0), g0); ` +
+    `Y = 0.2126*r0 + 0.7152*gl + 0.0722*b0; w = min(1, max(0, (b0 - max(r0,gl))/max(${o.margin}*b0, 0.000001))); k = 1 - ${o.blueTrim}*w; `;
+  return { symbols: 'r0,g0,b0,gl,Y,w,k', r: `${pre}Y + (r0 - Y)*k`, g: `${pre}Y + (gl - Y)*k`, b: `${pre}Y + (b0 - Y)*k` };
+}
+
+export const TONAL_CHECKPOINT_RISE = 0.2;
+const TONAL_AUTOSAVE_TOOLS = new Set(['run_curves', 'adjust_levels', 'lift_outer_disc']);
+async function measureTonalState(ctx, brief, viewId) {
+  try {
+    const minSep = gateThreshold(brief?.processingProfile, 'tonal.min_separation', TONAL);
+    const t = await checkTonalPresence(ctx, viewId, brief?.target?.classification || 'unknown', minSep);
+    if (!Number.isFinite(t?.separation) || !Number.isFinite(t?.subject_median)) return null;
+    const bg = t.background_median ?? 0;
+    return { separation: t.separation, subject: t.subject_median, background: t.background_median ?? null, net: t.subject_median - bg,
+      ...(Number.isFinite(t.subject_p90) && bg > 0 ? { contrast90: (t.subject_p90 - bg) / bg } : {}) };
+  } catch { return null; }
+}
+/**
+ * Due when separation, net subject brightness or the bright-subject contrast (p90 - sky)/sky rose by more than `rise`
+ * (fraction) over the saved baseline. contrast90 is what caught M33 seq 55: the curve dropped the sky 0.079 -> 0.065 and
+ * lifted the bright disc, so the median-based separation rose only 10 % (2.51 -> 2.76x) while contrast90 rose 29 %
+ * (2.77 -> 3.57; offline pixmetrics on variant_02 + the Akima-emulated curve).
+ */
+export function tonalCheckpointDue(prev, cur, rise = TONAL_CHECKPOINT_RISE) {
+  if (!prev || !cur) return null;
+  const parts = [];
+  if (prev.separation > 0 && cur.separation > prev.separation * (1 + rise)) parts.push(`separation ${prev.separation.toFixed(2)}x -> ${cur.separation.toFixed(2)}x`);
+  if (prev.net > 0 && cur.net > prev.net * (1 + rise)) parts.push(`subject net ${prev.net.toFixed(3)} -> ${cur.net.toFixed(3)}`);
+  if (prev.contrast90 > 0 && cur.contrast90 > prev.contrast90 * (1 + rise)) parts.push(`bright-subject contrast ${prev.contrast90.toFixed(2)} -> ${cur.contrast90.toFixed(2)}`);
+  return parts.length ? parts.join(', ') : null;
+}
+/** Newest saved variant that carries a tonal reading (the auto-checkpoint baseline). */
+export function tonalBaseline(variants) {
+  const num = (v) => parseInt(String(v?.variantId || '').replace(/\D/g, ''), 10) || 0;
+  return (variants || []).filter(v => v?.metrics?.tonal).sort((a, b) => num(b) - num(a))[0] || null;
+}
+export function withTonalAutoSave(name, handler, deps = {}) {
+  const measure = deps.measure || measureTonalState, working = deps.isWorking || isWorkingImage;
+  const save = deps.save || ((...a) => TOOL_CATALOG.save_variant.handler(...a));
+  return async (ctx, store, brief, input, agentName) => {
+    const res = await handler(ctx, store, brief, input, agentName);
+    try {
+      const vid = input?.view_id;
+      if (!store || !res || res.type !== 'text' || /REFUSED|FAILED|failed|unavailable/.test(res.text.slice(0, 80))) return res;
+      if (!brief || !await working(ctx, brief, vid)) return res;
+      const base = tonalBaseline(store.listVariants(agentName));
+      if (!base) return res;
+      const cur = await measure(ctx, brief, vid);
+      const why = tonalCheckpointDue(base.metrics.tonal, cur);
+      if (!why) return res;
+      const saved = await save(ctx, store, brief, {
+        view_id: vid, notes: `auto-checkpoint after ${name} (${why} since ${base.variantId})`,
+        approach: [...(base.params?.approach || []), `${name}:auto`], autoCheckpoint: { tool: name, why, since: base.variantId },
+      }, agentName);
+      const id = (saved?.text?.match(/variant_id="([^"]+)"/) || [])[1];
+      if (id) res.text += `\n[AUTO-CHECKPOINT] ${name} raised ${why} since ${base.variantId}: saved as ${id}, now your newest checkpoint. Resume from ${id} (not an older variant) if the run is interrupted.`;
+    } catch (e) { /* advisory: never break the tool */ }
+    return res;
+  };
+}
+
 // Per-step metrics (2026-11-08, M81 run 8d9f420c): the core gate only ran at finish, so nobody saw for 2 h that the
 // core arrived flat from prep (relC 0.020) or which step moved it. After every image-changing tool on the working
 // colour image, measure the cheap core metric (relContrast + white-clipped share, a few seconds) and report the delta
@@ -6061,6 +6180,20 @@ export function skyCrushNote(bgLevel, minLevel) {
     `Only go darker if check_tonal_presence fails at that sky level.`;
 }
 
+/**
+ * lift_dust's saturation pass expands ALL chroma in the faint band, blue included. On a galaxy without Ha it is capped
+ * at LIFT_DUST_GALAXY_SAT. 2026-12-07 (M33 a5cd2001, offline pixmetrics on the saved variants): prep outer blue p90 S
+ * 0.25 (vivid 0.1 %) -> 0.51 (vivid 11.6 %) after SCNR 0.3 + lift_dust sat_boost 0.3 + one RGB curve. The lilac share was
+ * already 16.6 % at prep (green dip in the data) and rose only to 19.4 %, so SCNR + lift_dust did not create the lilac.
+ */
+export const LIFT_DUST_GALAXY_SAT = 0.1;
+export function liftDustSatBoost(brief, requested) {
+  const sat = Math.max(0, Math.min(1.0, requested ?? 0.4));
+  const galaxy = /^galaxy/.test(brief?.target?.classification || '');
+  if (!galaxy || !noHaData(brief) || sat <= LIFT_DUST_GALAXY_SAT) return { sat, note: '' };
+  return { sat: LIFT_DUST_GALAXY_SAT, note: ` [sat_boost capped ${sat} -> ${LIFT_DUST_GALAXY_SAT}: on a galaxy without Ha the boost also saturates the outer-arm blue (M33: blue p90 S 0.25 -> 0.51, OVER-SATURATED OUTER BLUE). Lift brightness here; colour is set later.]` };
+}
+
 export const SCNR_REFUSED_CLASSES = ['supernova_remnant', 'planetary_nebula'];
 export function scnrRefusal(brief) {
   const cls = brief?.target?.classification || '';
@@ -6132,6 +6265,7 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
       }
       if (agentName === 'giga_orchestrator' && STAGE_OF_TOOL(name)) h = withAutoCheckpoint(name, h);
       if (agentName === 'giga_orchestrator' && STEP_METRIC_CATEGORIES.has(tool.category)) h = withStepMetrics(name, h);
+      if (agentName === 'giga_orchestrator' && TONAL_AUTOSAVE_TOOLS.has(name)) h = withTonalAutoSave(name, h);
       handlers.set(name, h);
     }
   }
