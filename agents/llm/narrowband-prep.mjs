@@ -396,7 +396,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
   // Initial palette composite (the agent can rebuild with sho_combine)
   // --------------------------------------------------------------------------
   log(`\n[NB-PREP] Initial palette: ${nb.palette}`);
-  const comb = await shoCombine(ctx, workflow === 'SHO' ? 'FILTER_S' : null, 'FILTER_Ha', 'FILTER_O', { palette: nb.palette, output_id: targetName, h_gain: nb.palette === 'sho' ? nb.hGain : undefined });
+  const comb = await shoCombine(ctx, workflow === 'SHO' ? 'FILTER_S' : null, 'FILTER_Ha', 'FILTER_O', { palette: nb.palette, output_id: targetName, h_gain: nb.palette === 'sho' ? nb.hGain : undefined, hoo_o_weight: nb.palette === 'hoo' ? nb.hooOWeight : undefined });
   if (nb.palette === 'sho') {
     if (nb.hueShift) await shoHueShift(ctx, targetName, nb.hueShift);
     if (nb.scnr) await runSCNR(ctx, targetName, nb.scnr);

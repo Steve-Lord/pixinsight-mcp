@@ -113,6 +113,8 @@ It sets stretch target 0.12, SPCC off, Ha-injection off, and saturation max_p90 
 ## HOO (bicolor, no SII) — WI-11
 Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`; the classifier picks workflow `HOO`, `starless: true`).
 - `sho_combine` defaults to palette `hoo` for an HOO brief. A non-hoo palette without SII returns `palette X needs SII; this is an HOO dataset — use palette "hoo"`. `suggest_narrowband_balance` and `repair_star_residuals` skip `FILTER_S` for HOO.
+- `files.narrowband.hooOWeight` (0-1) sets the PREP composite's G weight (default 0.65; 1.0 = classic G = B = OIII). The agent still brackets its own weights afterwards. To deliver a fixed mapping, set G = B on the agent's starless final (exact: R = H and B = O survive every channel-uniform step), then `add-rgb-stars --reuse-reg`.
+- **HOO from an OSC dual-band colour stack** (Seestar LP, 2026-12-08 Rosette): extract Ha = R and OIII = max(0, 0.5G + 0.5B - 0.15R) from the LINEAR master with PixelMath (no rescale), use them as `files.Ha` / `files.O`, and set `files.stars.rgbConfig` to the colour config for the stars. The stars lean cyan, because the LP filter cuts most continuum.
 - Bracket `hoo_o_weight` 0.5 / 0.65 / 0.8 and `o_gain` (OIII is what makes the image). Optional `sho_hue_saturation` (red/orange, cyan/blue +0.10). There is no `sho_hue_shift` step: the hoo mapping cannot produce green or magenta.
 - `measure_palette_balance` takes `palette: 'hoo'`; its notes then say only `cyan/blue X% — OIII not reading: raise o_gain or hoo_o_weight`. The finish palette gate thresholds are unchanged.
 - `maxChannelImbalance` is `null` for SHO/HOO briefs, so the `channel_balanced` hard constraint returns pass ("false-color palette — skipped").
