@@ -114,7 +114,25 @@ It sets stretch target 0.12, SPCC off, Ha-injection off, and saturation max_p90 
 Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`; the classifier picks workflow `HOO`, `starless: true`).
 - `sho_combine` defaults to palette `hoo` for an HOO brief. A non-hoo palette without SII returns `palette X needs SII; this is an HOO dataset — use palette "hoo"`. `suggest_narrowband_balance` and `repair_star_residuals` skip `FILTER_S` for HOO.
 - `files.narrowband.hooOWeight` (0-1) sets the PREP composite's G weight (default 0.65; 1.0 = classic G = B = OIII). The agent still brackets its own weights afterwards. To deliver a fixed mapping, set G = B on the agent's starless final (exact: R = H and B = O survive every channel-uniform step), then `add-rgb-stars --reuse-reg`.
-- **HOO from an OSC dual-band colour stack** (Seestar LP, 2026-12-08 Rosette): extract Ha = R and OIII = max(0, 0.5G + 0.5B - 0.15R) from the LINEAR master with PixelMath (no rescale), use them as `files.Ha` / `files.O`, and set `files.stars.rgbConfig` to the colour config for the stars. The stars lean cyan, because the LP filter cuts most continuum.
+- **HOO from an OSC dual-band colour stack** (Seestar LP, 2026-12-08 Rosette): extract Ha = R and OIII from the LINEAR master with PixelMath (no rescale), use them as `files.Ha` / `files.O`, and set `files.stars.rgbConfig` to the colour config for the stars. The stars lean cyan, because the LP filter cuts most continuum.
+  - **The OIII must remove the full Ha leak.** On the Seestar LP the G and B pixels record Ha at about 0.36x and 0.28x of R (2026-12-09 Rosette).
+  - Measure this on sky-subtracted 32 px block medians in the outer, Ha-only shell: take the 10th percentile of G/R and B/R over the brightest 20 % of R blocks.
+  - The first formula, 0.5G + 0.5B - 0.15R, left the "OIII" about three-quarters Ha. Both HOO channels then carried the same structure, and the agent could only make a pale grey-blue wash (critic 6.8 twice).
+  - Use **OIII = max(0, 0.7(G - 0.36R) + 0.3(B - 0.28R))**. G is weighted 0.7 because it has half the pixel noise of B.
+  - This gives OIII in the inner bowl only, with an orange-red Ha halo (iteration 03; prep suggested o_gain 3.85).
+  - A global least-squares fit of G on R (0.47 / 0.39) over-subtracts: the central OIII inflates it, and the bright Ha filaments turn dark.
+  - The leak is the sensor + filter response, not processing. The raw CFA photosites of 60 s subs show the same ratios, and the drizzle and plain masters are identical.
+  - Refit the ratios for other cameras or filters. Watch the extra ringing and the background colour gradient that the high O gain brings out.
+  - **HOO nebula on an RGB background and stars** (2026-12-09 Rosette). The HOO run's sky came out navy and its stars read cyan on the orange halo; the colour run's sky and stars are neutral. To combine them:
+    1. Run the colour config too, then SXT (unscreen) its final.
+    2. Build a soft nebula mask from the RGB starless R channel:
+       - Take 16 px block medians.
+       - Ramp with a smoothstep from sky + 3 sigma to sky + 0.35 x (p99 - sky).
+       - Upsample, then apply a Gaussian with sigma 30 px.
+    3. Blend `RGB x (1 - m) + (HOO + sky offset) x m`, then screen the RGB stars back on.
+    - Use an offset only to match the sky. Scaling the HOO to match the faint-edge luminance (x1.79) blew out the shell.
+    - No visible seam: at the faint edge both versions are Ha-red.
+    - Steps and numbers: `AstroWork/NGC2239/agentic_rgb2/iteration_02.md`.
 - Bracket `hoo_o_weight` 0.5 / 0.65 / 0.8 and `o_gain` (OIII is what makes the image). Optional `sho_hue_saturation` (red/orange, cyan/blue +0.10). There is no `sho_hue_shift` step: the hoo mapping cannot produce green or magenta.
 - `measure_palette_balance` takes `palette: 'hoo'`; its notes then say only `cyan/blue X% — OIII not reading: raise o_gain or hoo_o_weight`. The finish palette gate thresholds are unchanged.
 - `maxChannelImbalance` is `null` for SHO/HOO briefs, so the `channel_balanced` hard constraint returns pass ("false-color palette — skipped").
