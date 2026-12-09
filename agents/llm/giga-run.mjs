@@ -28,6 +28,7 @@ import { ArtifactStore, getBestVariant } from '../artifact-store.mjs';
 import { generateBrief } from '../classifier.mjs';
 import { MaxAgent } from './engine-max.mjs';
 import { buildToolSet, formatCriticalSummary } from './tools.mjs';
+import { gatePolicy, GATE_POLICIES } from './gate-contract.mjs';
 import { resolveAgentModels, parseModelFlags, fallbackFired, formatModelTable } from './agent-models.mjs';
 import { generateDiagnosticViews } from './vision.mjs';
 import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
@@ -243,6 +244,12 @@ async function main() {
 
   // Add run label for internal version naming (last 8 chars of run ID)
   brief.runLabel = store.runId.split('_').pop().slice(0, 8);
+  // Gate policy (2026-12-08, gate-contract.LOOK_GATES): "defects" makes the look gates advice and drops the export sky nudge.
+  if (config.gatePolicy != null) {
+    if (!GATE_POLICIES.includes(config.gatePolicy)) throw new Error(`config.gatePolicy must be one of ${GATE_POLICIES.join(', ')} (got ${JSON.stringify(config.gatePolicy)})`);
+    brief.gatePolicy = config.gatePolicy;
+  }
+  console.log(`  Gate policy: ${gatePolicy(brief)}${gatePolicy(brief) === 'defects' ? ' (look gates are advice; defect gates block)' : ''}`);
 
   // Final brightness band (2026-11-30): sky level of an approved image of this target (or of its class), with the
   // optional relative config `brightness`. Read by the finish gate (brief.brightness) and the export nudge.
@@ -252,6 +259,7 @@ async function main() {
     const band = await resolveBrightnessBand(ctx, { registry, targetName: config.files?.targetName || brief.target.name, classification: brief.target.classification,
       nudge: config.brightness ?? config.files?.brightness, measure: measureBackgroundFloor, log: console.log });
     if (band) {
+      if (gatePolicy(brief) === 'defects') { band.blocking = false; band.adviceOnly = true; }
       brief.brightness = band;
       console.log(`  Brightness band: sky ${band.lo.toFixed(4)}-${band.hi.toFixed(4)} from ${band.source} (${band.refs.join(', ')})${band.factor !== 1 ? `, x${band.factor.toFixed(2)} config` : ''}${band.blocking ? '' : ' [advisory]'}`);
     } else console.log('  Brightness band: none (no approved image of this target or class)');
@@ -831,7 +839,8 @@ RULES:
       console.log(`  ${r.outputs?.consoleOutput || 'done'}`);
       // Export nudge (2026-11-30): a sky level outside the approved band is moved toward it with one midtones transfer
       // (at most 25 %), then the files are re-saved. The agent's image is untouched; only the exported copy changes.
-      if (brief.brightness) {
+      if (brief.brightness?.adviceOnly) console.log('  Sky nudge skipped (gate policy "defects": the sky band is advice)');
+      else if (brief.brightness) {
         try {
           const vid = (r.outputs?.consoleOutput || '').match(/^Exported (\S+)/)?.[1];
           const nd = vid ? await applySkyNudge(ctx, vid, brief.brightness, measureBackgroundFloor) : null;

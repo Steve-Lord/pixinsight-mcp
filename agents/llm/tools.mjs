@@ -45,6 +45,7 @@ export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
   saturationLimits, STAR_COUNT_WARN, REF_COLOR_EMD, REF_COVERAGE_DELTA, REF_PALETTE_L1, REF_LAB_EMD, gateThreshold, contrastGateFor, subjectGatesAdvisory, starMinContrast,
+  isAdvisoryLookGate, LOOK_GATE_NOTE,
 } from './gate-contract.mjs';
 
 // ============================================================================
@@ -445,7 +446,7 @@ export async function measureStage(ctx, brief, viewId, stage) {
 }
 async function measureStageInner(ctx, brief, viewId, stage) {
   const profile = brief?.processingProfile || {}, inv = brief?._inventory, rows = [];
-  const row = (gate, metric, value, limit, pass, note = '') => rows.push({ gate, metric, value: value == null ? null : +(+value).toFixed(4), limit, pass, note });
+  const row = (gate, metric, value, limit, pass, note = '') => rows.push({ gate, metric, value: value == null ? null : +(+value).toFixed(4), limit, pass, note, ...(isAdvisoryLookGate(brief, gate) ? { advisory: true } : {}) });
   if (stage === 'tone') {
     if (inv?.zones) {
       const z = await measureInventoryZones(ctx, viewId, inv);
@@ -529,7 +530,9 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
   const warnings = [];
   const report = { critic: null, reference: null };   // WI-09: persisted into final-selection.json by finish
   const failedGates = [];   // structured failures consumed by the WI-06 repair engine (also serialised as GATES_JSON)
+  const lookAdvice = []; report.lookAdvice = lookAdvice;   // gatePolicy "defects": look gates that would have blocked
   const fail = (gate, msg, extra = {}) => {
+    if (isAdvisoryLookGate(brief, gate)) { warnings.push(`[ADVISORY: look gate ${gate}] ${msg}`); lookAdvice.push({ gate, ...extra }); return; }
     const st = STAGE_OF_GATE[gate], lock = st && brief?._stageLocks?.[st];
     const locked = lock?.rows?.find(r => r.gate === gate && r.pass);
     if (locked) msg += ` [DRIFT: this passed at your '${st}' checkpoint (${locked.metric} ${locked.value}); an operation after it broke it. Re-check that stage's work instead of compensating downstream.]`;
@@ -5112,8 +5115,8 @@ export const TOOL_CATALOG = {
       const rows = await measureStage(ctx, brief, input.view_id, input.stage);
       if (brief) { brief._stageLocks = brief._stageLocks || {}; brief._stageLocks[input.stage] = { view: input.view_id, rows }; }
       const def = METRIC_STAGES.find(x => x.stage === input.stage);
-      const lines = rows.map(r => `- ${r.pass ? 'PASS' : 'FAIL'} ${r.gate}: ${r.metric} = ${r.value} (${r.limit})${r.note ? ` — ${r.note}` : ''}`);
-      const allPass = rows.every(r => r.pass);
+      const lines = rows.map(r => `- ${r.pass ? 'PASS' : (r.advisory ? 'ADVICE' : 'FAIL')} ${r.gate}: ${r.metric} = ${r.value} (${r.limit})${r.note ? ` — ${r.note}` : ''}${!r.pass && r.advisory ? ` [${LOOK_GATE_NOTE}]` : ''}`);
+      const allPass = rows.every(r => r.pass || r.advisory);
       return { type: 'text', text: `[STAGE ${input.stage.toUpperCase()}: ${allPass ? 'PASS' : 'FAIL'}] on ${input.view_id}\n${lines.join('\n') || '- (no gates configured for this stage)'}\nStage tools: ${def?.tools}.\n${allPass ? 'Recorded. Later stages should not move these; finish will attribute any drift to this stage.' : 'Fix this stage before moving on: later stages cannot repair it without side effects.'}` };
     }
   },

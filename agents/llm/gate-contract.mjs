@@ -66,6 +66,28 @@ export const OVERRIDE_KEYS = [
   'background.min_level', 'background.max_black_fraction', 'stars.min_density_per_mpx',   // 2026-10-29 crushed-background gates
 ];
 
+// Gate policy (2026-12-08). "strict" (default): every BLOCKING row blocks. "defects" (config `gatePolicy`):
+// only gates that catch a real defect block (clipping, grain, gradient, bloated/erased stars, garish
+// saturation, a mask/gradient-model edge, unused L, the critic when calibrated); the gates below judge the
+// LOOK (sky level, how far the disc is lifted, core whiteness, palette shares, detail ratios, reference
+// similarity) and become advice. Why: one rule set for every galaxy kept M33 (4 h 40 min) at half the stretch
+// of the user's own Siril version (galaxy above sky 0.23 vs 0.45 in the inner disc) with a 0.085 sky.
+export const LOOK_GATES = new Set([
+  'stars_brightness', 'bright_blocks', 'core_contrast', 'dust_ifn', 'subject_detail', 'subject_brightness',
+  'subject_contrast', 'sky_level', 'saturation_floor', 'fine_detail', 'disc_mottle', 'outer_arms',
+  'core_preservation', 'core_structure', 'core_cooked', 'arm_gap_depth', 'ha_knots', 'outer_zone',
+  'palette_purity', 'core_amp', 'nucleus_colour', 'tonal_presence', 'reference',
+]);
+export const GATE_POLICIES = ['strict', 'defects'];
+export function gatePolicy(brief) {
+  return brief?.gatePolicy === 'defects' ? 'defects' : 'strict';
+}
+/** True when this gate is advice only under the brief's policy. */
+export function isAdvisoryLookGate(brief, gate) {
+  return gatePolicy(brief) === 'defects' && LOOK_GATES.has(gate);
+}
+export const LOOK_GATE_NOTE = 'Look gate: advice only under gatePolicy "defects" (judge it by eye).';
+
 function splitKey(key) {
   const i = key.indexOf('.');
   return [key.slice(0, i), key.slice(i + 1)];
@@ -254,5 +276,11 @@ export function buildGateTable(brief) {
   const lEmd = gateThreshold(profile, 'reference.max_lab_emd', REF_LAB_EMD);
   add('reference', 'compare_to_reference', `coverage_delta<=${cov} (blocking); palette_l1<=${pL1}, lab_emd<=${lEmd} (advisory warnings); color_emd retired (inert)`,
     'similarity to the registered reference image', hasRef ? 'BLOCKING' : 'SKIPPED', hasRef ? emergency : 'No reference registered.');
+  if (gatePolicy(brief) === 'defects') {
+    for (const r of rows) {
+      const g = r.gate === 'noise_bg' || r.gate === 'noise_dust' ? 'noise' : r.gate;
+      if (LOOK_GATES.has(g) && r.status === 'BLOCKING') { r.status = 'WARNING'; r.relaxation = LOOK_GATE_NOTE; }
+    }
+  }
   return rows;
 }

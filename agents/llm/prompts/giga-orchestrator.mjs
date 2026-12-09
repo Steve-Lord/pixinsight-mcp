@@ -6,7 +6,7 @@ import { getChampions, ledgerKey } from '../../ledger.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { buildGateTable, STAR_COUNT_WARN } from '../gate-contract.mjs';
+import { buildGateTable, STAR_COUNT_WARN, gatePolicy } from '../gate-contract.mjs';
 import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, MASKED_NXT_MAX, MASKED_AGENT_CAPS, MASKED_STAR_MIN_STRENGTH, MASKED_STAR_MIN_TOP } from '../../ops/galaxy-finish.mjs';
 import { STAR_MIN_STRENGTH, STAR_MIN_STRENGTH_SUBDUED, STAR_MIN_TOP, starRolloffExpr } from '../../ops/star-guards.mjs';
 import { withheldTools } from '../tool-scope.mjs';
@@ -299,7 +299,15 @@ You CANNOT complete until the BLOCKING rows pass. Fix issues proactively — don
 
 ### GATE TABLE (single source of truth for every threshold in this prompt)
 ${gateTable}
-
+${gatePolicy(brief) === 'defects' ? `
+### GATE POLICY: DEFECTS ONLY (this run)
+Only gates that catch a real DEFECT block: clipping, grain, gradients, bloated or erased stars, garish saturation, mask/gradient-model edges. Every row marked "Look gate" is ADVICE: it reports where this image sits against older references, not a limit.
+- Aim for the most striking image THIS data supports: push the stretch as far as the signal holds (bright disc, outer arms traced into the field, a sky that is dark grey rather than black if that shows more), as long as no defect gate fails.
+- NEVER back off a step (darken, desaturate, flatten, undo a lift) only to satisfy a look gate. Back off only for a visible flaw you can name, or a defect gate.
+- Judge by eye: before finishing, compare your final with your BRIGHTEST good saved state (render both); keep whichever looks better and say why in remaining_flaws.
+- A near-white galaxy core is acceptable when the rest of the disc keeps its structure and colour; a burnt (clipped) core is not.
+- Stars should support the subject, not crowd it: reduce them (star_protected_blend reduction) when they compete with the galaxy.
+` : ''}
 ### 1. NO RINGING ARTIFACTS
 HDRMT and aggressive sharpening create concentric ring patterns around bright cores/stars.
 - Use \`check_ringing\` after EVERY HDRMT application to verify
