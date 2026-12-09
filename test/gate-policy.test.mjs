@@ -31,7 +31,7 @@ test('strict table is unchanged by the policy code', () => {
 });
 
 test('no defect gate is listed as a look gate', () => {
-  for (const g of ['burn_clip', 'noise', 'gradient', 'stars_fwhm', 'star_retention', 'saturation', 'envelope_clip', 'edge_softness', 'l_usage', 'aesthetic', 'exposure', 'background_floor']) {
+  for (const g of ['burn_clip', 'noise', 'gradient', 'stars_fwhm', 'star_retention', 'saturation', 'envelope_clip', 'l_usage', 'aesthetic', 'exposure', 'background_floor']) {
     assert.ok(!LOOK_GATES.has(g), g);
   }
 });

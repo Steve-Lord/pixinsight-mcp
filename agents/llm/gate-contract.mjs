@@ -77,6 +77,9 @@ export const LOOK_GATES = new Set([
   'subject_contrast', 'sky_level', 'saturation_floor', 'fine_detail', 'disc_mottle', 'outer_arms',
   'core_preservation', 'core_structure', 'core_cooked', 'arm_gap_depth', 'ha_knots', 'outer_zone',
   'palette_purity', 'core_amp', 'nucleus_colour', 'tonal_presence', 'reference',
+  // edge_softness: M33 trial 4 had no mask at all and still read x2.77 (> 2.5) five finishes running: a multi-pass
+  // GHS with SP near the faint edge steepens the glow's fade by itself. A real mask edge is visible: the critic judges it.
+  'edge_softness',
 ]);
 export const GATE_POLICIES = ['strict', 'defects'];
 export function gatePolicy(brief) {

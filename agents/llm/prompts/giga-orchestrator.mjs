@@ -308,7 +308,8 @@ Only gates that catch a real DEFECT block: clipping, grain, gradients, bloated o
 - Judge by eye: before finishing, compare your final with your BRIGHTEST good saved state (render both); keep whichever looks better and say why in remaining_flaws.
 - A near-white galaxy core is acceptable when the rest of the disc keeps its structure and colour; a burnt (clipped) core is not.
 - Stars should support the subject, not crowd it: reduce them (star_protected_blend reduction) when they compete with the galaxy.
-` : ''}
+${brief?.processingProfile?.stretch?.method === 'ghs2' && brief?.processingProfile?.masked_galaxy?.enabled === false ? `- PREP ALREADY STRETCHED THIS IMAGE FULLY (multi-pass GHS on the starless layer, the user's own recipe). Keep that tonal balance: no re-stretch, no masked outer-disc lifts, no black-point levels that darken the sky, no LHE/HDRMT unless the critic asks for punch. Finish with: light NXT, colour (a gentle saturation curve, trim_disc_hue only if the disc turns lilac), then the reduced stars. Fewer steps is better here.
+` : ''}` : ''}
 ### 1. NO RINGING ARTIFACTS
 HDRMT and aggressive sharpening create concentric ring patterns around bright cores/stars.
 - Use \`check_ringing\` after EVERY HDRMT application to verify
