@@ -1241,6 +1241,8 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
     // Without it the M33 trial finished on its first try (nothing blocked) at almost the old stretch, while the
     // critic said "under-stretched, background very dark". It blocks for criticMaxRejections finishes, then advises.
     const cp = criticPolicy(brief);
+    // Only a real finish counts toward the cap: run_quality_gates(include_aesthetic) also runs in mode 'run', and in
+    // M33 trial 2 the agent's two dry runs used up both rejections, so its finish was never blocked.
     if (cp) ag = { ...(ag || {}), blocking: (brief._criticRejections || 0) < cp.maxRejections, min_score: cp.minScore };
     const blocking = ag?.blocking === true && Number.isFinite(ag?.min_score) && !isStarless && !brief?.dataDescription?.narrowband;
     const crit = await critiqueAesthetic(ctx, viewId, { baseDir: store?.baseDir, label: `finish_${variantId || viewId}`, maxDim: 1500, model: brief?.models?.critic || 'opus', brief });
@@ -1252,7 +1254,7 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
       const minTxt = Number.isFinite(ag?.min_score) ? ` (min ${ag.min_score.toFixed(1)}${blocking ? '' : ', advisory'})` : ' (advisory)';
       const msg = `Aesthetic critic: independent judge scored ${crit.aesthetic_score.toFixed(1)}/10${minTxt}.${flawText}`;
       if (blocking && crit.aesthetic_score < ag.min_score && !isEmergency) {
-        if (cp && mode === 'run') brief._criticRejections = (brief._criticRejections || 0) + 1;
+        if (cp && opts.finishCall) brief._criticRejections = (brief._criticRejections || 0) + 1;
         fail('aesthetic', `AESTHETIC TOO LOW: ${msg} FIX the flaws (often over-cooked/saturated look, blown core, crushed faint structure, or bloated/erased stars), re-save the variant, and finish again.` +
           (cp ? ` Gate policy "defects": this verdict is what blocks now (rejection ${brief._criticRejections} of ${cp.maxRejections}). Act on the critic's flaws directly; if it says under-stretched or dim, push the stretch (masked midtone lift of disc and outer arms, lift the sky toward dark grey), not a local fix. Keep the best variant saved.` : ''));
       } else {
@@ -4478,7 +4480,7 @@ export const TOOL_CATALOG = {
         };
       }
 
-      const gateRun = await evaluateFinishGates(ctx, store, brief, viewId, agentName, { mode: 'run', variantId });
+      const gateRun = await evaluateFinishGates(ctx, store, brief, viewId, agentName, { mode: 'run', variantId, finishCall: true });
       const { failures, warnings, stats, metrics: gm } = gateRun;
       const gatesTrailer = `\n[GATES: ${failures.length ? 'FAIL' : 'PASS'}] ${failures.length} failures / ${warnings.length} warnings`;
 

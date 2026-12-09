@@ -21,7 +21,8 @@
 import { computeGHSCoefficients, buildGHSExpr, ghsApplyPjsr } from './stretch.mjs';
 import { STAR_MIN_STRENGTH, STAR_MIN_TOP, starCurveRefusal, starBlendInput } from './star-guards.mjs';
 
-export const GHS2_DEFAULTS = Object.freeze({ D1: 4, b1: 8, HP1: 0.88, D2: 1.5, b2: 4, HP2: 0.85, sp2_offset: 0.04, colour: 'luminance' });
+// Optional pass 3 (2026-12-08, the user's Siril M33): SP on the faintest visible arm, just above the sky; D3 0 = off.
+export const GHS2_DEFAULTS = Object.freeze({ D1: 4, b1: 8, HP1: 0.88, D2: 1.5, b2: 4, HP2: 0.85, sp2_offset: 0.04, D3: 0, b3: 2.5, HP3: 0.80, sp3_offset: 0.015, colour: 'luminance' });
 
 export const MASKED_GALAXY_DEFAULTS = Object.freeze({
   scnr: 0,                 // SCNR green AverageNeutral. Off with the luminance GHS: on yellow light it removes part of
@@ -162,6 +163,7 @@ export function resolveGhs2Params(stretchBlock = {}) {
   if (o.colour !== 'luminance' && o.colour !== 'channels') o.colour = GHS2_DEFAULTS.colour;
   o.HP1 = clamp(o.HP1, [0.5, 0.99]); o.HP2 = clamp(o.HP2, [0.5, 0.99]);
   o.sp2_offset = clamp(o.sp2_offset, [0, 0.3]);
+  o.HP3 = clamp(o.HP3, [0.5, 0.99]); o.sp3_offset = clamp(o.sp3_offset, [0, 0.3]); o.D3 = clamp(o.D3, [0, 5]);
   return o;
 }
 
@@ -205,7 +207,10 @@ export async function ghsTwoPassStretch(ctx, viewId, opts = {}) {
   const sky1 = +(await q(`${pass(o.D1, o.b1, sp1, o.HP1)} __skyL(__v.image).toFixed(6);`, 'pass 1'));
   const sp2 = Math.min(0.9, sky1 + o.sp2_offset);
   const sky2 = +(await q(`${pass(o.D2, o.b2, sp2, o.HP2)} __skyL(__v.image).toFixed(6);`, 'pass 2'));
-  return { sp1, sp2, sky1, sky2, params: o };
+  if (!(o.D3 > 0)) return { sp1, sp2, sky1, sky2, params: o };
+  const sp3 = Math.min(0.9, sky2 + o.sp3_offset);
+  const sky3 = +(await q(`${pass(o.D3, o.b3, sp3, o.HP3)} __skyL(__v.image).toFixed(6);`, 'pass 3'));
+  return { sp1, sp2, sky1, sky2, sp3, sky3, params: o };
 }
 
 /** Mask window ids created (and left open) by maskedGalaxyFinish. */

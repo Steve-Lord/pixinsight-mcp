@@ -1261,7 +1261,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     // whole disc at 0.10-0.30 and the agent could not recover it. No core guard: the finish tool's HDRMT handles
     // the core through its own mask.
     const g = await ghsTwoPassStretch(ctx, targetName, profileStretch.ghs2 || {});
-    log(`  GHS two-pass RGB: SP1=${g.sp1.toExponential(3)} -> sky ${g.sky1.toFixed(4)}; SP2=${g.sp2.toFixed(4)} -> sky ${g.sky2.toFixed(4)} (${JSON.stringify(g.params)})`);
+    log(`  GHS ${g.sp3 != null ? 'three' : 'two'}-pass RGB: SP1=${g.sp1.toExponential(3)} -> sky ${g.sky1.toFixed(4)}; SP2=${g.sp2.toFixed(4)} -> sky ${g.sky2.toFixed(4)}${g.sp3 != null ? `; SP3=${g.sp3.toFixed(4)} -> sky ${g.sky3.toFixed(4)}` : ''} (${JSON.stringify(g.params)})`);
     result.ghs2 = g;
     noteApplied('GHS two-pass', targetName, { ...g.params, sp1: +g.sp1.toExponential(4), sp2: +g.sp2.toFixed(4), sky: +g.sky2.toFixed(4) });
   } else {
