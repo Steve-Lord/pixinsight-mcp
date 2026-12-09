@@ -35,3 +35,14 @@ test('no defect gate is listed as a look gate', () => {
     assert.ok(!LOOK_GATES.has(g), g);
   }
 });
+
+test('defects policy makes the critic block, with config overrides', async () => {
+  const { criticPolicy } = await import('../agents/llm/gate-contract.mjs');
+  assert.equal(criticPolicy(brief()), null);
+  assert.deepEqual(criticPolicy(brief({ gatePolicy: 'defects' })), { minScore: 7.5, maxRejections: 2 });
+  assert.deepEqual(criticPolicy(brief({ gatePolicy: 'defects', critic: { minScore: 8, maxRejections: 1 } })), { minScore: 8, maxRejections: 1 });
+  const rows = buildGateTable(brief({ gatePolicy: 'defects' }));
+  const aes = rows.filter(r => r.gate === 'aesthetic');
+  assert.equal(aes.length, 1); assert.equal(aes[0].status, 'BLOCKING');
+  assert.ok(rows.some(r => r.gate === 'reference'));
+});

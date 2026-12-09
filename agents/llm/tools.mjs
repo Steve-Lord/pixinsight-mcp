@@ -45,7 +45,7 @@ export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
   saturationLimits, STAR_COUNT_WARN, REF_COLOR_EMD, REF_COVERAGE_DELTA, REF_PALETTE_L1, REF_LAB_EMD, gateThreshold, contrastGateFor, subjectGatesAdvisory, starMinContrast,
-  isAdvisoryLookGate, LOOK_GATE_NOTE,
+  isAdvisoryLookGate, LOOK_GATE_NOTE, criticPolicy,
 } from './gate-contract.mjs';
 
 // ============================================================================
@@ -1236,7 +1236,12 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
   // (only after >=8 user-rated pairs for that class). Never blocks starless/narrowband.
   // Infra failures (no verdict/render error) are advisory only.
   if (opts.aesthetic ?? (mode === 'run')) try {
-    const ag = brief?.processingProfile?.aesthetic_gate;
+    let ag = brief?.processingProfile?.aesthetic_gate;
+    // gatePolicy "defects" (2026-12-08): the critic's eye replaces the look gates as the thing that drives the run.
+    // Without it the M33 trial finished on its first try (nothing blocked) at almost the old stretch, while the
+    // critic said "under-stretched, background very dark". It blocks for criticMaxRejections finishes, then advises.
+    const cp = criticPolicy(brief);
+    if (cp) ag = { ...(ag || {}), blocking: (brief._criticRejections || 0) < cp.maxRejections, min_score: cp.minScore };
     const blocking = ag?.blocking === true && Number.isFinite(ag?.min_score) && !isStarless && !brief?.dataDescription?.narrowband;
     const crit = await critiqueAesthetic(ctx, viewId, { baseDir: store?.baseDir, label: `finish_${variantId || viewId}`, maxDim: 1500, model: brief?.models?.critic || 'opus', brief });
     if (crit.error) {
@@ -1247,7 +1252,9 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
       const minTxt = Number.isFinite(ag?.min_score) ? ` (min ${ag.min_score.toFixed(1)}${blocking ? '' : ', advisory'})` : ' (advisory)';
       const msg = `Aesthetic critic: independent judge scored ${crit.aesthetic_score.toFixed(1)}/10${minTxt}.${flawText}`;
       if (blocking && crit.aesthetic_score < ag.min_score && !isEmergency) {
-        fail('aesthetic', `AESTHETIC TOO LOW: ${msg} FIX the flaws (often over-cooked/saturated look, blown core, crushed faint structure, or bloated/erased stars), re-save the variant, and finish again.`);
+        if (cp && mode === 'run') brief._criticRejections = (brief._criticRejections || 0) + 1;
+        fail('aesthetic', `AESTHETIC TOO LOW: ${msg} FIX the flaws (often over-cooked/saturated look, blown core, crushed faint structure, or bloated/erased stars), re-save the variant, and finish again.` +
+          (cp ? ` Gate policy "defects": this verdict is what blocks now (rejection ${brief._criticRejections} of ${cp.maxRejections}). Act on the critic's flaws directly; if it says under-stretched or dim, push the stretch (masked midtone lift of disc and outer arms, lift the sky toward dark grey), not a local fix. Keep the best variant saved.` : ''));
       } else {
         warnings.push(msg);
       }

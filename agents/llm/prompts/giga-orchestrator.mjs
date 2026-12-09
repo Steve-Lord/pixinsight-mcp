@@ -70,7 +70,7 @@ function outerHaloClasses() {
 export function renderGateTable(brief) {
   const EMERGENCY = 'Relaxed to a warning when <=10 turns remain (emergency budget).';
   const ag = brief?.processingProfile?.aesthetic_gate;
-  const aestheticBlocking = ag?.blocking === true && Number.isFinite(ag?.min_score) && !brief?.dataDescription?.starless && !brief?.dataDescription?.narrowband;
+  const aestheticBlocking = (gatePolicy(brief) === 'defects' || (ag?.blocking === true && Number.isFinite(ag?.min_score))) && !brief?.dataDescription?.starless && !brief?.dataDescription?.narrowband;
   // The finish handler keeps the critic ADVISORY unless the profile sets aesthetic_gate.blocking (WI-02); show the real status.
   const rows = buildGateTable(brief).filter((r) => r.status !== 'SKIPPED')
     .map((r) => (r.gate === 'aesthetic' && !aestheticBlocking ? { ...r, status: 'ADVISORY', relaxation: 'Advisory until aesthetic_gate.min_score is calibrated.' } : r));
@@ -304,6 +304,7 @@ ${gatePolicy(brief) === 'defects' ? `
 Only gates that catch a real DEFECT block: clipping, grain, gradients, bloated or erased stars, garish saturation, mask/gradient-model edges. Every row marked "Look gate" is ADVICE: it reports where this image sits against older references, not a limit.
 - Aim for the most striking image THIS data supports: push the stretch as far as the signal holds (bright disc, outer arms traced into the field, a sky that is dark grey rather than black if that shows more), as long as no defect gate fails.
 - NEVER back off a step (darken, desaturate, flatten, undo a lift) only to satisfy a look gate. Back off only for a visible flaw you can name, or a defect gate.
+- The independent critic BLOCKS finish under this policy (see the aesthetic row): it is the eye you must satisfy. Run vision_aesthetic_critic yourself on your candidate before finish (the same judge).
 - Judge by eye: before finishing, compare your final with your BRIGHTEST good saved state (render both); keep whichever looks better and say why in remaining_flaws.
 - A near-white galaxy core is acceptable when the rest of the disc keeps its structure and colour; a burnt (clipped) core is not.
 - Stars should support the subject, not crowd it: reduce them (star_protected_blend reduction) when they compete with the galaxy.

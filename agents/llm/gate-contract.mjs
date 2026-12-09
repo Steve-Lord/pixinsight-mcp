@@ -86,6 +86,12 @@ export function gatePolicy(brief) {
 export function isAdvisoryLookGate(brief, gate) {
   return gatePolicy(brief) === 'defects' && LOOK_GATES.has(gate);
 }
+/** Under "defects" the critic blocks: score >= minScore, for at most maxRejections finishes. null under "strict". */
+export function criticPolicy(brief) {
+  if (gatePolicy(brief) !== 'defects') return null;
+  const c = brief?.critic || {};
+  return { minScore: Number.isFinite(c.minScore) ? c.minScore : 7.5, maxRejections: Number.isInteger(c.maxRejections) ? c.maxRejections : 2 };
+}
 export const LOOK_GATE_NOTE = 'Look gate: advice only under gatePolicy "defects" (judge it by eye).';
 
 function splitKey(key) {
@@ -267,7 +273,11 @@ export function buildGateTable(brief) {
   const minAes = gateThreshold(profile, 'aesthetic_gate.min_score', profile?.min_aesthetic ?? 6.0);
   const aesBlocking = profile?.aesthetic_gate?.blocking === true && Number.isFinite(profile?.aesthetic_gate?.min_score)
     && !starless && !narrowband;
-  add('aesthetic', 'aesthetic_critic', minAes, `independent critic score >= ${minAes}/10`,
+  const cpol = criticPolicy(brief);
+  if (cpol && !starless && !narrowband) {
+    add('aesthetic', 'aesthetic_critic', cpol.minScore, `independent critic score >= ${cpol.minScore}/10 (it judges the whole image by eye: under-stretched, crushed sky, blown core, over-cooked)`,
+      'BLOCKING', `Gate policy "defects": blocks the first ${cpol.maxRejections} finishes, then advice.`, null, null);
+  } else add('aesthetic', 'aesthetic_critic', minAes, `independent critic score >= ${minAes}/10`,
     aesBlocking ? 'BLOCKING' : 'WARNING', aesBlocking ? emergency : 'Advisory until aesthetic_gate.blocking is calibrated.',
     'aesthetic_gate.min_score', profile?.min_aesthetic ?? 6.0);
   const hasRef = !!(brief?.reference_path || '').trim();
@@ -276,6 +286,10 @@ export function buildGateTable(brief) {
   const lEmd = gateThreshold(profile, 'reference.max_lab_emd', REF_LAB_EMD);
   add('reference', 'compare_to_reference', `coverage_delta<=${cov} (blocking); palette_l1<=${pL1}, lab_emd<=${lEmd} (advisory warnings); color_emd retired (inert)`,
     'similarity to the registered reference image', hasRef ? 'BLOCKING' : 'SKIPPED', hasRef ? emergency : 'No reference registered.');
+  return finishPolicyRows(brief, rows);
+}
+
+function finishPolicyRows(brief, rows) {
   if (gatePolicy(brief) === 'defects') {
     for (const r of rows) {
       const g = r.gate === 'noise_bg' || r.gate === 'noise_dust' ? 'noise' : r.gate;

@@ -249,6 +249,7 @@ async function main() {
     if (!GATE_POLICIES.includes(config.gatePolicy)) throw new Error(`config.gatePolicy must be one of ${GATE_POLICIES.join(', ')} (got ${JSON.stringify(config.gatePolicy)})`);
     brief.gatePolicy = config.gatePolicy;
   }
+  if (config.critic) brief.critic = { minScore: config.critic.minScore, maxRejections: config.critic.maxRejections };
   console.log(`  Gate policy: ${gatePolicy(brief)}${gatePolicy(brief) === 'defects' ? ' (look gates are advice; defect gates block)' : ''}`);
 
   // Final brightness band (2026-11-30): sky level of an approved image of this target (or of its class), with the
