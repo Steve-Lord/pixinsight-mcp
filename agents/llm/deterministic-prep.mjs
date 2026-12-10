@@ -32,6 +32,10 @@ import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
+import { isTournament } from './gate-contract.mjs';
+import { defaultRecipeFor } from './tournament.mjs';
+import { runRecipeStage, ghs3Params } from './recipe-stage.mjs';
+import { createRunComparator } from './pairwise-critic.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 /**
@@ -1246,41 +1250,79 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     } catch (e) { log(`  Reflection lift ${targetName}: skipped (${e.message})`); }
   }
 
-  // Seti stretch RGB (target from processing profile)
-  if (profileStretch.method !== 'ghs2' && profileStretch.method !== 'mas') log(`  Seti stretch RGB (target=${rgbTarget}, headroom=${headroom})...`);
-  if (profileStretch.method === 'mas') {
-    // 2026-11-08: MultiscaleAdaptiveStretch (PI 1.9.x): dynamic-range compression during the stretch + ringing-free
-    // multiscale contrast recovery; profile stretch.mas overrides the defaults.
-    const mo = { targetBackground: rgbTarget, ...(profileStretch.mas || {}) };
-    log(`  MAS stretch RGB (${JSON.stringify(mo)})...`);
-    const mr = await masStretch(ctx, targetName, mo);
-    noteApplied('MultiscaleAdaptiveStretch', targetName, { ...mr.params, roi: mr.roi });
-  } else if (profileStretch.method === 'ghs2') {
-    // 2026-11-21 (M31 Seestar): frame-filling galaxy. Two GHS passes (SP on the sky, then on the outer disc) lift
-    // the disc to ~0.5-0.9 so masked_galaxy_finish can work the dust lanes; the Seti stretch + core guard left the
-    // whole disc at 0.10-0.30 and the agent could not recover it. No core guard: the finish tool's HDRMT handles
-    // the core through its own mask.
-    const g = await ghsTwoPassStretch(ctx, targetName, profileStretch.ghs2 || {});
-    log(`  GHS ${g.sp3 != null ? 'three' : 'two'}-pass RGB: SP1=${g.sp1.toExponential(3)} -> sky ${g.sky1.toFixed(4)}; SP2=${g.sp2.toFixed(4)} -> sky ${g.sky2.toFixed(4)}${g.sp3 != null ? `; SP3=${g.sp3.toFixed(4)} -> sky ${g.sky3.toFixed(4)}` : ''} (${JSON.stringify(g.params)})`);
-    result.ghs2 = g;
-    noteApplied('GHS two-pass', targetName, { ...g.params, sp1: +g.sp1.toExponential(4), sp2: +g.sp2.toFixed(4), sky: +g.sky2.toFixed(4) });
-  } else {
-    // Core guard for every broadband class (galaxies; other classes since 2026-11-20, see coreGuardSettings):
-    // the plain Seti stretch is kept when it already passes, otherwise HDR / MAS candidates are tried.
-    const { coreCfg, colourCore } = coreGuardSettings(brief);
-    const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch, hdrInput: !!F.RGBShort?.trim?.() });
-    result.coreGuard = { rgb: cg };
-    noteApplied(cg.method.startsWith('mas') ? 'MultiscaleAdaptiveStretch' : 'SetiStretch', targetName, { targetMedian: rgbTarget, coreGuard: cg.method, coreRelC: cg.relC, tried: cg.results });
+  // Recipe tournament (decisionMode "tournament", 2026-12-10, agents/llm/recipe-stage.mjs): stretch the starless image
+  // several ways (each with post-stretch NXT and a quick star finish), judge the quick finishes side by side and keep
+  // the winner in place. Any failure (or no surviving recipe) falls back to the classic single stretch below.
+  let tournamentStretch = null;
+  if (isTournament(brief)) {
+    try {
+      const { coreCfg, colourCore } = coreGuardSettings(brief);
+      const stretchers = {
+        seti: (v) => stretchWithCoreGuard(ctx, v, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch, hdrInput: !!F.RGBShort?.trim?.() }),
+        ghs3: (v) => ghsTwoPassStretch(ctx, v, ghs3Params(profileStretch)),
+        mas: (v) => masStretch(ctx, v, { targetBackground: rgbTarget, ...(profileStretch.mas || {}) }),
+      };
+      const postStretch = (v) => pjsrOrDie(`
+        var P=new NoiseXTerminator;
+        ${nxtSettings('P', { denoise: nxtPost })}
+        ${rcExec(`ImageWindow.windowById('${v}').mainView`, `NXT on ${v}`)}
+      `, `NXT post-stretch on ${v}`);
+      const runDir = opts.runDir || outputDir;
+      log(`  Recipe tournament: ${brief.tournament.recipes.join(', ')} (NXT post-stretch ${nxtPost} each)...`);
+      tournamentStretch = await runRecipeStage(ctx, { targetName, starsId: result.views.stars || null, brief, recipes: brief.tournament.recipes,
+        outDir: path.join(runDir, 'prep', 'recipes'), stretchers, postStretch, compare: createRunComparator(brief, { baseDir: runDir, log }),
+        defaultRecipe: defaultRecipeFor(profileStretch), log });
+    } catch (e) { log(`  Recipe tournament failed (${e.message}): classic single stretch`); tournamentStretch = null; }
   }
+  if (tournamentStretch) {
+    const t = tournamentStretch, info = t.candidates[t.winner].applied.stretch;
+    result.tournament = t;
+    brief.processingProfile = brief.processingProfile || {};
+    brief.processingProfile.stretch = { ...(brief.processingProfile.stretch || {}), method: { ghs3: 'ghs2', mas: 'mas', seti: 'seti' }[t.winner] };
+    if (t.winner === 'ghs3') {
+      result.ghs2 = info;
+      // the masked galaxy recipe follows a GHS stretch only on galaxies unless the profile asks for it
+      if (!isGalaxyBrief(brief) && brief.processingProfile.masked_galaxy?.enabled !== true) brief.processingProfile.masked_galaxy = { ...(brief.processingProfile.masked_galaxy || {}), enabled: false };
+    }
+    if (t.winner === 'seti') result.coreGuard = { rgb: info };
+    noteApplied('Recipe tournament', targetName, { winner: t.winner, ranking: t.ranking, failed: t.failed, verdicts: t.verdicts.map(v => ({ a: v.a, b: v.b, winner: v.winner, confidence: v.confidence })) });
+  } else {
+    // Seti stretch RGB (target from processing profile)
+    if (profileStretch.method !== 'ghs2' && profileStretch.method !== 'mas') log(`  Seti stretch RGB (target=${rgbTarget}, headroom=${headroom})...`);
+    if (profileStretch.method === 'mas') {
+      // 2026-11-08: MultiscaleAdaptiveStretch (PI 1.9.x): dynamic-range compression during the stretch + ringing-free
+      // multiscale contrast recovery; profile stretch.mas overrides the defaults.
+      const mo = { targetBackground: rgbTarget, ...(profileStretch.mas || {}) };
+      log(`  MAS stretch RGB (${JSON.stringify(mo)})...`);
+      const mr = await masStretch(ctx, targetName, mo);
+      noteApplied('MultiscaleAdaptiveStretch', targetName, { ...mr.params, roi: mr.roi });
+    } else if (profileStretch.method === 'ghs2') {
+      // 2026-11-21 (M31 Seestar): frame-filling galaxy. Two GHS passes (SP on the sky, then on the outer disc) lift
+      // the disc to ~0.5-0.9 so masked_galaxy_finish can work the dust lanes; the Seti stretch + core guard left the
+      // whole disc at 0.10-0.30 and the agent could not recover it. No core guard: the finish tool's HDRMT handles
+      // the core through its own mask.
+      const g = await ghsTwoPassStretch(ctx, targetName, profileStretch.ghs2 || {});
+      log(`  GHS ${g.sp3 != null ? 'three' : 'two'}-pass RGB: SP1=${g.sp1.toExponential(3)} -> sky ${g.sky1.toFixed(4)}; SP2=${g.sp2.toFixed(4)} -> sky ${g.sky2.toFixed(4)}${g.sp3 != null ? `; SP3=${g.sp3.toFixed(4)} -> sky ${g.sky3.toFixed(4)}` : ''} (${JSON.stringify(g.params)})`);
+      result.ghs2 = g;
+      noteApplied('GHS two-pass', targetName, { ...g.params, sp1: +g.sp1.toExponential(4), sp2: +g.sp2.toFixed(4), sky: +g.sky2.toFixed(4) });
+    } else {
+      // Core guard for every broadband class (galaxies; other classes since 2026-11-20, see coreGuardSettings):
+      // the plain Seti stretch is kept when it already passes, otherwise HDR / MAS candidates are tried.
+      const { coreCfg, colourCore } = coreGuardSettings(brief);
+      const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch, hdrInput: !!F.RGBShort?.trim?.() });
+      result.coreGuard = { rgb: cg };
+      noteApplied(cg.method.startsWith('mas') ? 'MultiscaleAdaptiveStretch' : 'SetiStretch', targetName, { targetMedian: rgbTarget, coreGuard: cg.method, coreRelC: cg.relC, tried: cg.results });
+    }
 
-  // NXT post-stretch (from profile)
-  log(`  NXT post-stretch (${nxtPost})...`);
-  await pjsrOrDie(`
-    var P=new NoiseXTerminator;
-    ${nxtSettings('P', { denoise: nxtPost })}
-    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
-  `, 'NXT post-stretch on RGB');
-  noteApplied('NXT post-stretch', targetName, { denoise: nxtPost, detail: 0.15 });
+    // NXT post-stretch (from profile)
+    log(`  NXT post-stretch (${nxtPost})...`);
+    await pjsrOrDie(`
+      var P=new NoiseXTerminator;
+      ${nxtSettings('P', { denoise: nxtPost })}
+      ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
+    `, 'NXT post-stretch on RGB');
+    noteApplied('NXT post-stretch', targetName, { denoise: nxtPost, detail: 0.15 });
+  }
 
   result.views.rgb = targetName;
   result.stats.rgb = await getStats(ctx, targetName);
@@ -1348,7 +1390,12 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
 
     // Seti stretch L (brighter to extract faint detail, with headroom for HDRMT)
     log(`  Seti stretch L (target=${lTarget.toFixed(2)}, headroom=${Math.max(headroom, 0.05).toFixed(2)})...`);
-    if (profileStretch.method === 'mas') {
+    const tWin = result.tournament?.winner;   // tournament: L gets the winning recipe
+    if (tWin === 'ghs3') {
+      const g = await ghsTwoPassStretch(ctx, 'FILTER_L', { ...ghs3Params(profileStretch), colour: 'channels' });
+      log(`  GHS three-pass L (tournament): SP1=${g.sp1.toExponential(3)} -> sky ${(g.sky3 ?? g.sky2).toFixed(4)}`);
+      noteApplied('GHS three-pass (tournament)', 'FILTER_L', { ...g.params, sp1: +g.sp1.toExponential(4) });
+    } else if (tWin ? tWin === 'mas' : profileStretch.method === 'mas') {
       const mo = { targetBackground: Math.min(0.5, lTarget), ...(profileStretch.mas || {}), saturationEnabled: false };
       log(`  MAS stretch L (${JSON.stringify(mo)})...`);
       const mr = await masStretch(ctx, 'FILTER_L', mo);
