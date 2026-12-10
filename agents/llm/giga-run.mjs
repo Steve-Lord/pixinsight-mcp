@@ -29,6 +29,7 @@ import { generateBrief } from '../classifier.mjs';
 import { MaxAgent } from './engine-max.mjs';
 import { buildToolSet, formatCriticalSummary } from './tools.mjs';
 import { gatePolicy, GATE_POLICIES } from './gate-contract.mjs';
+import { resolveDecisionMode, applyDecisionMode } from './tournament.mjs';
 import { resolveAgentModels, parseModelFlags, fallbackFired, formatModelTable } from './agent-models.mjs';
 import { generateDiagnosticViews } from './vision.mjs';
 import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
@@ -127,6 +128,9 @@ async function main() {
   const configPath = path.resolve(opts.configPath);
   const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
   try { parseBrightnessNudge(config.brightness ?? config.files?.brightness); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
+  try {
+    if (resolveDecisionMode(config).mode === 'tournament' && opts.postPassOnly) throw new Error('decisionMode "tournament" does not support --post-pass-only in this version');
+  } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
 
   console.log('='.repeat(60));
   console.log('  GIGA Pipeline — Single Mega-Agent via Claude Max');
@@ -250,6 +254,13 @@ async function main() {
     brief.gatePolicy = config.gatePolicy;
   }
   if (config.critic) brief.critic = { minScore: config.critic.minScore, maxRejections: config.critic.maxRejections };
+  // Decision mode (recipe tournament, 2026-12-10): "tournament" implies the defects policy, so it runs before the
+  // brightness band (which becomes advice). Gates mode and the fallbacks leave the brief untouched.
+  try {
+    const decision = applyDecisionMode(brief, config, { warmStart: !!opts.baseRun, coreSpecialist: !!opts.coreSpecialist });
+    if (decision.warning) console.log(`  WARNING: ${decision.warning}`);
+    if (decision.summary) console.log(`  Decision mode: ${decision.summary}`);
+  } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   console.log(`  Gate policy: ${gatePolicy(brief)}${gatePolicy(brief) === 'defects' ? ' (look gates are advice; defect gates block)' : ''}`);
 
   // Final brightness band (2026-11-30): sky level of an approved image of this target (or of its class), with the

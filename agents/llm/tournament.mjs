@@ -50,6 +50,26 @@ export function resolveDecisionMode(config, { narrowband = false, starless = fal
 }
 
 /**
+ * Resolve the mode for a run and write it into the brief. Tournament mode sets brief.decisionMode, brief.tournament
+ * and brief.gatePolicy = "defects"; gates mode (and every fallback) leaves the brief untouched.
+ * Throws on an invalid config and on --core-specialist in tournament mode (not covered in v1).
+ */
+export function applyDecisionMode(brief, config, { warmStart = false, coreSpecialist = false } = {}) {
+  const dd = brief?.dataDescription || {};
+  const r = resolveDecisionMode(config, { narrowband: !!dd.narrowband, starless: !!dd.starless, warmStart });
+  if (r.mode !== 'tournament') return { mode: 'gates', warning: r.warning, summary: null };
+  if (coreSpecialist) throw new Error('decisionMode "tournament" does not support --core-specialist / --post-pass-only in this version');
+  const t = r.tournament;
+  brief.decisionMode = 'tournament';
+  brief.tournament = t;
+  brief.gatePolicy = 'defects';
+  return {
+    mode: 'tournament', warning: null,
+    summary: `tournament (recipes ${t.recipes.join(', ')}; ${t.finalists} finalists, ${t.bracket} bracket; the critic may reject ${t.maxFinishRejections} finishes; ${t.maxAgentComparisons} agent comparisons)`,
+  };
+}
+
+/**
  * Rank candidates from pairwise verdicts: a win counts 1, a tie 0.5 to each side. Equal wins are ordered by
  * the tie-break id first, then by wins against the others in the equal group (head-to-head), then input order.
  */
