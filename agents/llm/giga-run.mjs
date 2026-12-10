@@ -33,6 +33,7 @@ import { resolveDecisionMode, applyDecisionMode } from './tournament.mjs';
 import { buildFinalists } from './finalists.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 import { preferencesDir, appendRunIndex } from './preferences.mjs';
+import { approveImage } from './approve.mjs';
 import { resolveAgentModels, parseModelFlags, fallbackFired, formatModelTable } from './agent-models.mjs';
 import { generateDiagnosticViews } from './vision.mjs';
 import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
@@ -913,6 +914,7 @@ RULES:
         try {
           appendRunIndex(preferencesDir(), { runId: store.runId, target: targetName, classification: brief.target?.classification || null, finalistsJson: fin.finalistsJson, ts: Date.now() });
           console.log(`  Finalists: ${fin.finalistsJson} (critic's pick ${fin.criticPick.label}; ranking ${fin.ranking.join(' > ')})`);
+          console.log(`  Pick yours: node agents/llm/pick.mjs --run ${store.runId} --pick A|B|C [--note "why"] [--approve]`);
         } catch (e) { console.error(`  [finalists] run index not written: ${e.message}`); }
       }
       if (opts.approve) {
@@ -1055,29 +1057,9 @@ function approveExport({ brief, store, xisfPath, variantPath, targetName, reques
     console.log(`  --approve ${requestedRunId}: does not match current run ${store.runId} — not approving.`);
     return;
   }
-  const classification = brief.target.classification;
   const runId = String(store.runId);
-  const shortRun = runId.replace(/^run_\d{4}-\d{2}-\d{2}_/, '');
-  const dir = path.join(home, '.pixinsight-mcp', 'approved', classification);
-  fs.mkdirSync(dir, { recursive: true });
-  const dest = path.join(dir, `${String(targetName).replace(/[^A-Za-z0-9_.-]/g, '_')}_${shortRun}.xisf`);
-  fs.copyFileSync(xisfPath, dest);
-  const regPath = path.join(__dirname, '..', 'calibration', 'approved-images.json');
-  const reg = fs.existsSync(regPath) ? JSON.parse(fs.readFileSync(regPath, 'utf-8')) : { entries: [] };
-  reg.entries = (reg.entries || []).filter(e => e.path !== dest);
-  reg.entries.push({
-    id: `${String(targetName).replace(/[^A-Za-z0-9_]/g, '_')}_${shortRun}`,
-    path: dest,
-    target: targetName,
-    sourceVariantPath: variantPath,
-    classification,
-    narrowband: !!brief.dataDescription?.narrowband,
-    starless: !!brief.dataDescription?.starless,
-    verdict: 'approved',
-    source: `giga-run --approve (${runId}), ${new Date().toISOString()}`,
-    notes: ''
-  });
-  fs.writeFileSync(regPath, JSON.stringify(reg, null, 2) + '\n');
+  const { dest } = approveImage({ classification: brief.target.classification, targetName, runId, xisfPath, variantPath,
+    narrowband: brief.dataDescription?.narrowband, starless: brief.dataDescription?.starless });
   const n = repointChampions(ledgerKey(brief), runId, variantPath, dest);
   console.log(`  APPROVED: ${dest} (registry updated; ${n} champion(s) repointed)`);
 }
