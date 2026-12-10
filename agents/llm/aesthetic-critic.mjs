@@ -11,6 +11,9 @@ import path from 'path';
 import crypto from 'crypto';
 import { renderCropJpeg } from './vision.mjs';
 
+// Side-by-side judging (decisionMode "tournament") lives in pairwise-critic.mjs; compareAesthetic is the spec's name.
+export { compareCandidates as compareAesthetic } from './pairwise-critic.mjs';
+
 export const RUBRIC_VERSION = 2;
 
 /** Build the target context from a brief (all fields optional). */
@@ -156,14 +159,23 @@ export function getCritiqueUsage(baseDir) {
 }
 
 export function runJudge(jpegPaths, rubricText, opts = {}) {
-  const log = opts.log || (() => {});
   const paths = Array.isArray(jpegPaths) ? jpegPaths : [jpegPaths];
+  const promptText =
+    'Judge the attached astrophotograph per your rubric.\n\n' +
+    '### Image(s) to critique\n' +
+    `Use the Read tool to view EACH of these files (first is the overview; a second, if present, is a 1:1 crop where stars and grain are visible), then score:\n` +
+    paths.map(p => `- ${p}`).join('\n') + '\n';
+  return spawnJudgeText(promptText, rubricText, opts).then(text => extractVerdict(text));
+}
+
+/**
+ * Spawn a fresh `claude -p` judge (Read tool only, Max subscription: ANTHROPIC_API_KEY stripped) and resolve its
+ * result text. Usage is appended to <baseDir>/critiques/usage.jsonl. Resolves null on a spawn error or when the
+ * judge ran out of turns without a result; a non-zero exit still resolves whatever it printed (the caller parses).
+ */
+export function spawnJudgeText(promptText, rubricText, opts = {}) {
+  const log = opts.log || (() => {});
   return new Promise((resolve) => {
-    const promptText =
-      'Judge the attached astrophotograph per your rubric.\n\n' +
-      '### Image(s) to critique\n' +
-      `Use the Read tool to view EACH of these files (first is the overview; a second, if present, is a 1:1 crop where stars and grain are visible), then score:\n` +
-      paths.map(p => `- ${p}`).join('\n') + '\n';
     const args = [
       '-p', promptText,
       '--output-format', 'json',
@@ -201,7 +213,7 @@ export function runJudge(jpegPaths, rubricText, opts = {}) {
         if (j?.subtype === 'error_max_turns' && !j?.result) return resolve(null);
         resultText = j?.result || stdout;
       } catch { /* raw */ }
-      resolve(extractVerdict(resultText));
+      resolve(resultText || null);
     });
   });
 }
