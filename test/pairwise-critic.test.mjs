@@ -33,6 +33,7 @@ test('rubric: taste replaces owner-taste lines; deliverable lines kept', () => {
   assert.doesNotMatch(r, /photographic restraint|muted saturation is CORRECT|keep it muted|Intended colour saturation/);
   assert.match(r, /Classification: galaxy_spiral/);
   assert.match(r, /"winner"/); assert.match(r, /"confidence"/);
+  assert.match(r, /the chosen version/);   // reasons stay readable after the two orders are merged
   assert.match(buildCompareRubric({ context: { starless: true } }), /STARLESS/);
   assert.match(buildCompareRubric({ context: { narrowband: true, palette: 'HOO' } }), /False-colour HOO/);
   assert.doesNotMatch(buildCompareRubric({ context: { classification: 'reflection_nebula' } }), /Brown dust must be present/);
