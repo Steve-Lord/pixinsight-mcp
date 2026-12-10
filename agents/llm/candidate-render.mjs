@@ -39,7 +39,7 @@ export function renderFromImageFile(file, outDir, id, { rect = null, maxDim = 15
   return { id, overview: mustExist(overview), crop: mustExist(crop), rect: r };
 }
 
-export async function renderFromView(ctx, viewId, outDir, id, { rect = null, maxDim = 1500, cropSize = 800 } = {}) {
+export async function renderFromView(ctx, viewId, outDir, id, { rect = null, centre = null, maxDim = 1500, cropSize = 800 } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   let r = rect;
   if (!r) {
@@ -47,7 +47,7 @@ export async function renderFromView(ctx, viewId, outDir, id, { rect = null, max
     if (res?.status === 'error') throw new Error(`renderFromView ${viewId}: ${res.error?.message || 'PJSR error'}`);
     const d = JSON.parse(res?.outputs?.consoleOutput?.trim() || '{}');
     if (!d.w || !d.h) throw new Error(`renderFromView: no size for ${viewId}`);
-    r = centreCropRect(d.w, d.h, { size: cropSize });
+    r = centreCropRect(d.w, d.h, { size: cropSize, centre });
   }
   const overview = path.join(outDir, `${id}.jpg`), crop = path.join(outDir, `${id}_crop.jpg`);
   for (const f of [overview, crop]) fs.rmSync(f, { force: true });

@@ -6,7 +6,7 @@ import { getChampions, ledgerKey } from '../../ledger.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { buildGateTable, STAR_COUNT_WARN, gatePolicy } from '../gate-contract.mjs';
+import { buildGateTable, STAR_COUNT_WARN, gatePolicy, isTournament } from '../gate-contract.mjs';
 import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, MASKED_NXT_MAX, MASKED_AGENT_CAPS, MASKED_STAR_MIN_STRENGTH, MASKED_STAR_MIN_TOP } from '../../ops/galaxy-finish.mjs';
 import { STAR_MIN_STRENGTH, STAR_MIN_STRENGTH_SUBDUED, STAR_MIN_TOP, starRolloffExpr } from '../../ops/star-guards.mjs';
 import { withheldTools } from '../tool-scope.mjs';
@@ -64,6 +64,29 @@ function outerHaloClasses() {
     const tax = JSON.parse(fs.readFileSync(TAXONOMY_PATH, 'utf-8'));
     return Object.entries(tax.categories || {}).filter(([, v]) => v?.traits?.faintStructureGoal === 'outer_halo').map(([k]) => k);
   } catch (e) { return []; }
+}
+
+/** decisionMode "tournament" (2026-12-10): replaces the DEFECTS ONLY block; brief._tournament is prep's recipe-stage result. */
+export function tournamentSection(brief) {
+  const T = brief?.tournament || {}, t = brief?._tournament;
+  const recipes = T.recipes || [];
+  if (!t?.winner) {
+    return `### DECISION MODE: TOURNAMENT (this run)
+Prep's recipe contest (${recipes.join(', ')}) did not produce a winner, so prep stretched this image one way. There is no side-by-side finish check this run: the critic is advisory and only defect gates block (clipping, grain, gradients, bloated or erased stars, garish saturation, mask edges). Look gates are advice.
+- Profile values are LIMITS in this mode: tools refuse or clamp settings beyond them and say so. Do not fight a limit; change the approach.
+`;
+  }
+  const short = (r) => { const x = String(r || ''); return x.length > 120 ? x.slice(0, 117) + '...' : x; };
+  const lines = (t.verdicts || []).map(v => `${v.a} vs ${v.b}: ${v.winner === 'tie' ? 'tie' : `${v.winner} won (${v.confidence}${v.reasons?.[0] ? `, ${short(v.reasons[0])}` : ''})`}`).join('; ');
+  return `### DECISION MODE: TOURNAMENT (this run)
+Prep stretched this image ${recipes.length} ways (${recipes.join(', ')}) and an independent critic compared them side by side: ${t.winner} won (${lines || 'the only recipe that ran'}). You start from the ${t.winner} stretch.
+- Your job is to beat prep's quick finish of this stretch (the same image with only noise reduction and the stars). At finish the critic compares your image with it side by side; if it prefers the quick finish it rejects your finish with its reasons (at most ${T.maxFinishRejections ?? 2} times).
+- Only defect gates block (clipping, grain, gradients, bloated or erased stars, garish saturation, mask edges). Look gates are advice.
+- Profile values are LIMITS in this mode: tools refuse or clamp settings beyond them and say so. Do not fight a limit; change the approach.
+- Do not redo the global stretch unless the critic says the image is dim or flat.
+- Check yourself with vision_aesthetic_critic compare_with="baseline" (or a variant_id); you have ${T.maxAgentComparisons ?? 6} comparisons.
+- Your finish is one of three finalists the user chooses from, with the runner-up recipe (${t.runnerUp || 'none'}) and a ${T.bracket || 'bolder'} version of your image, so commit to a clear look rather than a compromise.
+`;
 }
 
 /** WI-09: the one gate table of the prompt (rows resolved from the brief by gate-contract.buildGateTable). */
@@ -299,7 +322,8 @@ You CANNOT complete until the BLOCKING rows pass. Fix issues proactively — don
 
 ### GATE TABLE (single source of truth for every threshold in this prompt)
 ${gateTable}
-${gatePolicy(brief) === 'defects' ? `
+${isTournament(brief) ? `
+${tournamentSection(brief)}` : gatePolicy(brief) === 'defects' ? `
 ### GATE POLICY: DEFECTS ONLY (this run)
 Only gates that catch a real DEFECT block: clipping, grain, gradients, bloated or erased stars, garish saturation, mask/gradient-model edges. Every row marked "Look gate" is ADVICE: it reports where this image sits against older references, not a limit.
 - Aim for the most striking image THIS data supports: push the stretch as far as the signal holds (bright disc, outer arms traced into the field, a sky that is dark grey rather than black if that shows more), as long as no defect gate fails.

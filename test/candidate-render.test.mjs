@@ -49,6 +49,12 @@ test('renderFromView returns the candidate with the centred rect, or the given o
   assert.deepEqual((await renderFromView(ctx, 'M33', out, 'seti', { rect: r })).rect, r);
 });
 
+test('renderFromView centres the crop on a given subject centre, clamped to the frame', async () => {
+  const ctx = fakeCtx({ dims: { w: 2000, h: 3000 } });
+  assert.deepEqual((await renderFromView(ctx, 'M33', tmp(), 'c1', { centre: [700, 900] })).rect, { x0: 300, y0: 500, size: 800 });
+  assert.deepEqual((await renderFromView(ctx, 'M33', tmp(), 'c2', { centre: [1950, 100] })).rect, { x0: 1200, y0: 0, size: 800 });
+});
+
 test('renderFromView fails loudly when a JPEG was not written', async () => {
   const ctx = fakeCtx();
   const pjsr = ctx.pjsr;

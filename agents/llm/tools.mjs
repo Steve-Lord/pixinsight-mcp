@@ -48,6 +48,8 @@ import {
   isAdvisoryLookGate, LOOK_GATE_NOTE, criticPolicy, isTournament,
 } from './gate-contract.mjs';
 import { resolveLimits, limitMultiScale, limitHdrmt, levelsSkyRefusal } from './limits.mjs';
+import { tournamentFinishCheck, tournamentCompareWith } from './tournament-agent.mjs';
+export { tournamentFinishCheck, tournamentCompareWith } from './tournament-agent.mjs';
 
 // ============================================================================
 // Helpers
@@ -1236,7 +1238,14 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
   // rubric. ADVISORY (warning) unless the profile sets aesthetic_gate:{blocking:true,min_score}
   // (only after >=8 user-rated pairs for that class). Never blocks starless/narrowband.
   // Infra failures (no verdict/render error) are advisory only.
-  if (opts.aesthetic ?? (mode === 'run')) try {
+  if ((opts.aesthetic ?? (mode === 'run')) && isTournament(brief) && brief?._tournament?.winner && !isStarless && !brief?.dataDescription?.narrowband) {
+    // decisionMode "tournament" (2026-12-10): the critic compares this image with prep's quick finish of the winning
+    // recipe side by side; a medium/high preference for the quick finish blocks a real finish, at most
+    // tournament.maxFinishRejections times. Dry runs (run_quality_gates) only report. Errors are advisory.
+    const tc = await tournamentFinishCheck(ctx, store, brief, viewId, { finishCall: !!opts.finishCall && !isEmergency });
+    report.tournament = tc.verdict ? { winner: tc.verdict.winner, confidence: tc.verdict.confidence, reasons: tc.verdict.reasons || [], flaws: tc.verdict.flaws || {}, block: tc.block } : null;
+    if (tc.block) fail('aesthetic', tc.message); else warnings.push(tc.message);
+  } else if (opts.aesthetic ?? (mode === 'run')) try {
     let ag = brief?.processingProfile?.aesthetic_gate;
     // gatePolicy "defects" (2026-12-08): the critic's eye replaces the look gates as the thing that drives the run.
     // Without it the M33 trial finished on its first try (nothing blocked) at almost the old stretch, while the
@@ -1645,12 +1654,14 @@ export const TOOL_CATALOG = {
         properties: {
           view_id: { type: 'string', description: 'View ID to critique' },
           phase: { type: 'string', enum: ['composition_critic', 'finish'], description: 'Critic stage. Only these phases spawn the judge (cost guard).' },
-          label: { type: 'string', description: 'Short label for the critique JPEG (e.g. "COMP_balanced")' }
+          label: { type: 'string', description: 'Short label for the critique JPEG (e.g. "COMP_balanced")' },
+          compare_with: { type: 'string', description: 'Tournament mode: "baseline" or a variant_id; the critic says which of the two looks better' }
         },
         required: ['view_id', 'phase']
       }
     },
-    handler: async (ctx, store, brief, input) => {
+    handler: async (ctx, store, brief, input, agentName) => {
+      if (input.compare_with != null && input.compare_with !== '') return tournamentCompareWith(ctx, store, brief, input, agentName);
       if (input.phase !== 'composition_critic' && input.phase !== 'finish') {
         return { type: 'text', text: `vision_aesthetic_critic SKIPPED: phase="${input.phase}" is not a critic phase (cost guard). Pass phase="composition_critic" or "finish".` };
       }

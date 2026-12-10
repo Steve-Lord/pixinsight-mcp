@@ -488,6 +488,11 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
     }
   }
   if (prepResult.inventory) brief._inventory = prepResult.inventory;
+  // decisionMode "tournament": prep's recipe-stage result is the finish check's baseline (persisted for --resume-agent).
+  if (prepResult.tournament) {
+    brief._tournament = { ...prepResult.tournament, baselineId: 'baseline' };
+    try { store.saveBrief(brief); } catch { /* */ }
+  }
   // Prep's sensor-clipped-core flag edits brief.processingProfile.core_burn: persist it so --resume-agent keeps it.
   if (brief.sensorClippedCore || brief.hdrMergedCore) { try { store.saveBrief(brief); } catch { /* */ } }
   const inventoryText = (() => {
@@ -515,6 +520,12 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
   // ================================================================
   if (opts.prepOnly) {
     console.log('\n--- PREP-ONLY: stopping before the creative agent ---');
+    if (prepResult.tournament) {
+      const t = prepResult.tournament;
+      console.log(`  Recipe tournament: winner ${t.winner} (ranking ${t.ranking.join(' > ')})${t.failed?.length ? `; skipped ${t.failed.map(f => `${f.recipe} (${f.error})`).join(', ')}` : ''}`);
+      for (const v of t.verdicts) console.log(`    ${v.a} vs ${v.b}: ${v.winner} (${v.confidence})${v.reasons?.[0] ? ` - ${v.reasons[0]}` : ''}`);
+      for (const [n, c] of Object.entries(t.candidates)) console.log(`    ${n}: ${c.overview}`);
+    }
     try { console.log('  Views: ' + (await ctx.listImages()).map(i => `${i.id} ${i.width}x${i.height}`).join(', ')); } catch { /* */ }
     process.exit(0);
   }
@@ -548,6 +559,11 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
     const nxt = p.tools?.NXT;
     return `### Prep recipe applied (from the processing profile)\n- Stretch: target_median=${p.stretch?.target_median ?? 'n/a'}, headroom=${p.stretch?.headroom ?? 'n/a'}; linear NXT ${nxt?.denoise_linear ?? 'n/a'}, post-stretch NXT ${nxt?.denoise_post_stretch ?? 'n/a'}; SXT applied on linear data (stars delivered LINEAR).\n${appliedBlock}`;
   })();
+  const tournamentNote = (() => {
+    const t = brief._tournament; if (!t?.winner) return '';
+    const w = t.candidates[t.winner];
+    return `\n### Recipe tournament (prep)\n- Ranking ${t.ranking.join(' > ')}; the working image holds the ${t.winner} stretch with post-stretch NXT, stars NOT blended.${t.failed?.length ? ` Skipped: ${t.failed.map(f => `${f.recipe} (${f.error})`).join('; ')}.` : ''}\n- The finish check's baseline is prep's quick finish of ${t.winner} (stars blended, nothing else): \`${w.quickXisf}\`, rendered at ${w.overview}.\n`;
+  })();
   const dustNote = brief.processingProfile?.ifn
     ? '\n### Dust gate\nFinish Gate 3e will reject greyed/crushed dust — Branch B must run inject_l_ifn + lift_dust and verify with measure_dust_coverage.\n'
     : '';
@@ -559,7 +575,7 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
     : '';
   const initialText = `## DETERMINISTIC PREP COMPLETE — it has been done for you.
 
-${prepRecipe}${clippedCoreNote}${hdrCoreNote}
+${prepRecipe}${tournamentNote}${clippedCoreNote}${hdrCoreNote}
 ### Working assets ready in PixInsight:
 ${viewsList}
 
