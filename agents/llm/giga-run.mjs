@@ -27,9 +27,12 @@ import { getStats, measureUniformity, measureLumTilt, subtractSkyPlane } from '.
 import { ArtifactStore, getBestVariant } from '../artifact-store.mjs';
 import { generateBrief } from '../classifier.mjs';
 import { MaxAgent } from './engine-max.mjs';
-import { buildToolSet, formatCriticalSummary } from './tools.mjs';
-import { gatePolicy, GATE_POLICIES } from './gate-contract.mjs';
+import { buildToolSet, formatCriticalSummary, evaluateFinishGates } from './tools.mjs';
+import { gatePolicy, GATE_POLICIES, isTournament } from './gate-contract.mjs';
 import { resolveDecisionMode, applyDecisionMode } from './tournament.mjs';
+import { buildFinalists } from './finalists.mjs';
+import { createRunComparator } from './pairwise-critic.mjs';
+import { preferencesDir, appendRunIndex } from './preferences.mjs';
 import { resolveAgentModels, parseModelFlags, fallbackFired, formatModelTable } from './agent-models.mjs';
 import { generateDiagnosticViews } from './vision.mjs';
 import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
@@ -840,16 +843,35 @@ RULES:
     finalSelection = pp.finalSelection; exportSource = pp.exportSource;
   }
 
+  // decisionMode "tournament": three finalists (agent finish, runner-up quick finish, a bracket of the finish); the
+  // critic's round-robin pick is exported, the user picks later (scripts/pick.mjs or the editor's picker page).
+  let fin = null;
+  if (isTournament(brief) && brief._tournament?.winner && finalSelection && fs.existsSync(finalSelection.variant_path)) {
+    try {
+      console.log('\n--- Tournament: building three finalists ---');
+      fin = await buildFinalists(ctx, {
+        store, brief, finalSelection, outputDir, targetName, prefsDir: preferencesDir(), log: console.log,
+        compare: createRunComparator(brief, { baseDir: store.baseDir, log: console.log }),
+        evaluateDefects: async (_c, id) => {
+          const g = await evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false });
+          return [...new Set((g.failedGates || []).map(x => x.gate))];
+        },
+      });
+      exportSource = `${exportSource} -> finalist ${fin.criticPick.label} (the critic's pick)`;
+    } catch (e) { console.error(`  [finalists] failed (${e.message}): exporting the agent's finish`); fin = null; }
+  }
+
   let starredPath = null, starsError = null;
   // Export from the artifact
   try {
     if (finalSelection && fs.existsSync(finalSelection.variant_path)) {
+      const exportPath = fin?.criticPick.xisf ?? finalSelection.variant_path;
       console.log(`  Export source: ${exportSource}`);
-      console.log(`  Final artifact: ${finalSelection.variant_id} → ${finalSelection.variant_path}`);
+      console.log(`  Final artifact: ${finalSelection.variant_id} → ${exportPath}`);
 
       // Open the saved XISF in PI, export as XISF + PNG
       const r = await ctx.pjsr(`
-        var w = ImageWindow.open('${finalSelection.variant_path.replace(/'/g, "\\'")}');
+        var w = ImageWindow.open('${exportPath.replace(/'/g, "\\'")}');
         if (w.length === 0) throw new Error('Failed to open variant XISF');
         var win = w[0];
         win.show();
@@ -886,6 +908,12 @@ RULES:
           const st = addRgbStars(starsPlan, xisfPath, path.join(outputDir, `${targetName}_giga_RGBstars`));
           starredPath = st.jpg; console.log(`  Saved (with stars): ${st.xisf}`); console.log(`  Saved (with stars): ${st.jpg}`);
         } catch (e) { starsError = e.message; console.error(`  [stars] FAILED: ${e.message}`); }
+      }
+      if (fin) {
+        try {
+          appendRunIndex(preferencesDir(), { runId: store.runId, target: targetName, classification: brief.target?.classification || null, finalistsJson: fin.finalistsJson, ts: Date.now() });
+          console.log(`  Finalists: ${fin.finalistsJson} (critic's pick ${fin.criticPick.label}; ranking ${fin.ranking.join(' > ')})`);
+        } catch (e) { console.error(`  [finalists] run index not written: ${e.message}`); }
       }
       if (opts.approve) {
         try { approveExport({ brief, store, xisfPath, variantPath: finalSelection.variant_path, targetName, requestedRunId: opts.approveRunId }); }
