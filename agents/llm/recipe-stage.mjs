@@ -10,6 +10,7 @@ import { centreCropRect, rankRoundRobin } from './tournament.mjs';
 import { renderFromView } from './candidate-render.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
 import { cloneImage, closeImage } from '../ops/image-mgmt.mjs';
+import { starRolloffExpr } from '../ops/star-guards.mjs';
 
 export const GHS3_RECIPE_DEFAULTS = Object.freeze({ D1: 4, b1: 7.5, HP1: 0.875, D2: 1.5, b2: 4, HP2: 0.85, D3: 0.75, b3: 2.5, HP3: 0.8, colour: 'luminance' });
 
@@ -24,6 +25,25 @@ export class RecipeStageEmpty extends Error {
 
 const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 const refused = (text) => /REFUSED|FAIL/.test(String(text || ''));
+
+/**
+ * The quick finish's star layer, the way the agent is told to make it: stretch_stars, check_star_layer_integrity,
+ * and on a clipped-stars FAIL the documented soft roll-off (starRolloffExpr) and one more check.
+ * (M33 prep 2026-12-10: max 1.0 at 0.06 % of pixels failed the check, so every quick finish was starless.)
+ */
+export async function prepareQuickStars(ctx, brief, id, tools) {
+  const run = (name, input) => tools[name].handler(ctx, null, brief, input);
+  const a = await run('stretch_stars', { view_id: id });
+  if (refused(a?.text)) return { ok: false, text: a?.text || '' };
+  let b = await run('check_star_layer_integrity', { view_id: id });
+  let text = `${a?.text || ''}\n${b?.text || ''}`;
+  if (refused(b?.text) && /CLIPPED/.test(b?.text || '')) {
+    const pm = await run('run_pixelmath', { view_id: id, expression: starRolloffExpr() });
+    b = await run('check_star_layer_integrity', { view_id: id });
+    text += `\nsoft roll-off: ${pm?.text || ''}\n${b?.text || ''}`;
+  }
+  return { ok: !refused(b?.text), text };
+}
 
 export const DEFAULT_OPS = {
   async dims(ctx, id) {
@@ -52,9 +72,7 @@ export const DEFAULT_OPS = {
   },
   async prepareStars(ctx, brief, id) {
     const { TOOL_CATALOG } = await import('./tools.mjs');
-    const a = await TOOL_CATALOG.stretch_stars.handler(ctx, null, brief, { view_id: id });
-    const b = await TOOL_CATALOG.check_star_layer_integrity.handler(ctx, null, brief, { view_id: id });
-    return { ok: !refused(a?.text) && !refused(b?.text), text: `${a?.text || ''}\n${b?.text || ''}` };
+    return prepareQuickStars(ctx, brief, id, TOOL_CATALOG);
   },
   async blendStars(ctx, brief, targetId, starsId) {
     const { TOOL_CATALOG } = await import('./tools.mjs');

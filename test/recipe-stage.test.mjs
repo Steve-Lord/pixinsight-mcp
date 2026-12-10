@@ -113,3 +113,19 @@ test('ghs3Params: user recipe defaults, profile ghs2 wins', () => {
   assert.equal(ghs3Params({}).D3, 0.75); assert.equal(ghs3Params({ ghs2: { D1: 3 } }).D1, 3);
   assert.deepEqual(GHS3_RECIPE_DEFAULTS, { D1: 4, b1: 7.5, HP1: 0.875, D2: 1.5, b2: 4, HP2: 0.85, D3: 0.75, b3: 2.5, HP3: 0.8, colour: 'luminance' });
 });
+
+test('quick-finish stars: a clipped star layer gets the documented soft roll-off, then a second check', async () => {
+  const { prepareQuickStars } = await import('../agents/llm/recipe-stage.mjs');
+  const { starRolloffExpr } = await import('../agents/ops/star-guards.mjs');
+  const calls = []; let checks = 0;
+  const tools = {
+    stretch_stars: { handler: async (_c, _s, _b, i) => { calls.push(['stretch', i.view_id]); return { text: 'Stars stretched' }; } },
+    check_star_layer_integrity: { handler: async () => { calls.push(['check']); return { text: ++checks === 1 ? '[STAR INTEGRITY: FAIL] CLIPPED STARS: max=1.0000' : '[STAR INTEGRITY: PASS]' }; } },
+    run_pixelmath: { handler: async (_c, _s, _b, i) => { calls.push(['pm', i.view_id, i.expression]); return { text: 'PixelMath applied' }; } },
+  };
+  const r = await prepareQuickStars({}, {}, 'M33__qs', tools);
+  assert.equal(r.ok, true);
+  assert.deepEqual(calls, [['stretch', 'M33__qs'], ['check'], ['pm', 'M33__qs', starRolloffExpr()], ['check']]);
+  checks = 0; tools.check_star_layer_integrity.handler = async () => ({ text: '[STAR INTEGRITY: FAIL] CLIPPED STARS' });
+  assert.equal((await prepareQuickStars({}, {}, 'M33__qs', tools)).ok, false);
+});

@@ -134,3 +134,25 @@ test('createRunComparator: taste, examples and model from the brief', async () =
   assert.match(seen[0].rubric, /Vivid and high contrast\./);
   assert.ok(listedFiles(seen[0].prompt).includes(path.join(prefsDir, 'thumbs', 'M33_aaaa.jpg')));
 });
+
+test('parsePairVerdict tolerates prose and fences around the JSON, braces in the prose, and "Image A" winners', () => {
+  const j = { winner: 'B', confidence: 'medium', reasons: ['r'], flaws: { A: [], B: [] } };
+  assert.equal(parsePairVerdict('Looking at {both} images.\n```json\n' + JSON.stringify(j) + '\n```\nDone {ok}.').winner, 'B');
+  assert.equal(parsePairVerdict(JSON.stringify({ ...j, winner: 'Image A' })).winner, 'A');
+  assert.equal(parsePairVerdict(JSON.stringify({ ...j, winner: 'A.' })).winner, 'A');
+  assert.equal(parsePairVerdict(JSON.stringify({ ...j, confidence: 'Medium-high' })).confidence, 'medium');
+  assert.equal(parsePairVerdict(JSON.stringify({ ...j, winner: 'both' })), null);
+});
+
+test('an unreadable judge answer is saved for diagnosis', async () => {
+  const baseDir = tmp(), img = path.join(baseDir, 'a.jpg'), img2 = path.join(baseDir, 'b.jpg');
+  fs.writeFileSync(img, 'x'); fs.writeFileSync(img2, 'y');
+  const X = { id: 'seti', overview: img, crop: img }, Y = { id: 'mas', overview: img2, crop: img2 };
+  let n = 0;
+  const judge = async () => (++n === 1 ? 'I cannot decide.' : null);
+  const v = await compareCandidates(X, Y, { baseDir, rubricText: 'r', exampleImages: [], judge, label: 'recipe_seti_mas' });
+  assert.match(v.error, /no parseable verdict/);
+  const dir = path.join(baseDir, 'critiques', 'unparsed');
+  assert.equal(fs.readFileSync(path.join(dir, 'recipe_seti_mas-1.txt'), 'utf8'), 'I cannot decide.');
+  assert.match(fs.readFileSync(path.join(dir, 'recipe_seti_mas-2.txt'), 'utf8'), /no text/);
+});

@@ -73,18 +73,43 @@ export function buildCompareRubric({ taste = '', exampleNotes = [], exampleImage
 const strList = (v, max) => (Array.isArray(v) ? v.map(String).filter(Boolean).slice(0, max) : []);
 
 /** Parse the judge's answer; null for anything that is not a well-formed verdict. */
+/** Every balanced {...} block of the text, last first (the answer usually ends the text). */
+function jsonBlocks(text) {
+  const out = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '{') continue;
+    let depth = 0, inStr = false, esc = false;
+    for (let j = i; j < text.length; j++) {
+      const c = text[j];
+      if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) { out.push(text.slice(i, j + 1)); break; }
+    }
+  }
+  return out.reverse();
+}
+
+/**
+ * The judge's JSON verdict, or null. Tolerant of prose or a code fence around the JSON, braces in the prose
+ * (M33 tournament prep 2026-12-10: 2 of 6 Opus answers were unreadable to the first, greedy parser),
+ * winners written "Image A" / "A." and confidences like "Medium-high" (the first level named wins).
+ */
 export function parsePairVerdict(text) {
   if (!text) return null;
-  const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) return null;
-  let obj;
-  try { obj = JSON.parse(m[0]); } catch { return null; }
-  const w = String(obj.winner ?? '').trim();
-  const winner = /^tie$/i.test(w) ? 'tie' : /^[AB]$/i.test(w) ? w.toUpperCase() : null;
-  if (!winner) return null;
-  const confidence = obj.confidence == null ? 'low' : String(obj.confidence).toLowerCase();
-  if (!CONFIDENCE.includes(confidence)) return null;
-  return { winner, confidence, reasons: strList(obj.reasons, 6), flaws: { A: strList(obj.flaws?.A, 8), B: strList(obj.flaws?.B, 8) } };
+  for (const block of jsonBlocks(String(text))) {
+    let obj;
+    try { obj = JSON.parse(block); } catch { continue; }
+    if (!obj || typeof obj !== 'object' || obj.winner == null) continue;
+    const w = String(obj.winner).trim();
+    const m = w.match(/^(?:image|version|candidate)?\s*([AB])\b/i);
+    const winner = /^tie\b/i.test(w) ? 'tie' : m ? m[1].toUpperCase() : null;
+    if (!winner) return null;
+    const cm = String(obj.confidence ?? 'low').toLowerCase().match(/\b(low|medium|high)\b/);
+    if (!cm) return null;
+    return { winner, confidence: cm[1], reasons: strList(obj.reasons, 6), flaws: { A: strList(obj.flaws?.A, 8), B: strList(obj.flaws?.B, 8) } };
+  }
+  return null;
 }
 
 const uniq = (arr) => [...new Set(arr)];
@@ -159,14 +184,24 @@ export async function compareCandidates(X, Y, { baseDir, model = 'opus', rubricT
     } catch { /* judge again */ }
   }
 
-  const opts = { model, maxTurns: Math.max(6, 4 + exampleImages.length + 2), log, baseDir };
+  const opts = { model, maxTurns: Math.max(8, 4 + exampleImages.length + 4), log, baseDir };
   let first, second;
+  const raw = [];
   try {
     log(`judging ${X.id} vs ${Y.id} (${model}, both orders)`);
-    first = parsePairVerdict(await judge(pairPrompt(X, Y, exampleImages), rubricText, opts));
-    second = parsePairVerdict(await judge(pairPrompt(Y, X, exampleImages), rubricText, opts));
+    raw.push(await judge(pairPrompt(X, Y, exampleImages), rubricText, opts)); first = parsePairVerdict(raw[0]);
+    raw.push(await judge(pairPrompt(Y, X, exampleImages), rubricText, opts)); second = parsePairVerdict(raw[1]);
   } catch (e) { return failed(`judge failed: ${e.message}`); }
-  if (!first || !second) return failed(`judge produced no parseable verdict (${[first, second].filter(Boolean).length} of 2 calls)`);
+  if (!first || !second) {
+    if (baseDir) {   // keep the unreadable answers: the error alone does not say what went wrong
+      try {
+        const dir = path.join(baseDir, 'critiques', 'unparsed'); fs.mkdirSync(dir, { recursive: true });
+        const stem = String(label || key).replace(/[^A-Za-z0-9_-]/g, '_');
+        [first, second].forEach((v, i) => { if (!v) fs.writeFileSync(path.join(dir, `${stem}-${i + 1}.txt`), raw[i] ?? '(no text: spawn error or max turns)'); });
+      } catch { /* diagnosis only */ }
+    }
+    return failed(`judge produced no parseable verdict (${[first, second].filter(Boolean).length} of 2 calls)`);
+  }
 
   const combined = combineSwapped(first, second);
   if (cachePath) {
