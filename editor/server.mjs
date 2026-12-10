@@ -4,6 +4,8 @@ import path from 'path';
 import os from 'os';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
+import { listRuns, resolveImage, submitPick } from './finalists-api.mjs';
+import { preferencesDir } from '../agents/llm/preferences.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_PATH = path.join(os.homedir(), '.pixinsight-mcp', 'pipeline-config.json');
@@ -276,6 +278,33 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: e.message }));
     }
+    return;
+  }
+
+  // Tournament finalists picker (decisionMode "tournament"); preferencesDir() honours PIXINSIGHT_PREFS_DIR.
+  if (req.method === 'GET' && url.pathname === '/finalists') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(fs.readFileSync(path.join(__dirname, 'finalists.html'), 'utf-8'));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/finalists') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(listRuns(preferencesDir())));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/finalists/image') {
+    const p = resolveImage(preferencesDir(), url.searchParams.get('run'), url.searchParams.get('label'), url.searchParams.get('kind'));
+    if (!p) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
+    fs.createReadStream(p).pipe(res);
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/finalists/pick') {
+    let body = null;
+    try { body = JSON.parse(await readBody(req)); } catch { /* 400 below */ }
+    const r = submitPick(preferencesDir(), body);
+    res.writeHead(r.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(r.json));
     return;
   }
 
