@@ -18,6 +18,7 @@
 // the reference. See processing-knowledge.md "Frame-filling galaxy".
 // ============================================================================
 
+import { limitMaskedGalaxyParams } from '../llm/limits.mjs';
 import { computeGHSCoefficients, buildGHSExpr, ghsApplyPjsr } from './stretch.mjs';
 import { STAR_MIN_STRENGTH, STAR_MIN_TOP, starCurveRefusal, starBlendInput } from './star-guards.mjs';
 
@@ -338,14 +339,15 @@ ${halo}`;
 }
 
 /** Run the masked finish on viewId. Returns { report, params } or { error }. */
-export async function maskedGalaxyFinish(ctx, viewId, input = {}, profileBlock = {}, { capped: capAgent = false } = {}) {
-  let params = resolveMaskedGalaxyParams(input, profileBlock), capped = [];
+export async function maskedGalaxyFinish(ctx, viewId, input = {}, profileBlock = {}, { capped: capAgent = false, limits = false } = {}) {
+  let params = resolveMaskedGalaxyParams(input, profileBlock), capped = [], limited = [];
+  if (limits) ({ params, limited } = limitMaskedGalaxyParams(params, profileBlock));   // tournament: profile values are limits
   if (capAgent) ({ params, capped } = capMaskedGalaxyParams(params));
   const r = await ctx.pjsr(maskedGalaxyFinishPjsr(viewId, params));
-  if (r.status === 'error') return { error: r.error?.message || 'PJSR error', params, capped };
+  if (r.status === 'error') return { error: r.error?.message || 'PJSR error', params, capped, limited };
   let report;
-  try { report = JSON.parse((r.outputs?.consoleOutput || '').trim()); } catch { return { error: 'unreadable report: ' + (r.outputs?.consoleOutput || '').slice(0, 200), params, capped }; }
-  return { report, params, capped };
+  try { report = JSON.parse((r.outputs?.consoleOutput || '').trim()); } catch { return { error: 'unreadable report: ' + (r.outputs?.consoleOutput || '').slice(0, 200), params, capped, limited }; }
+  return { report, params, capped, limited };
 }
 
 /** One-line text summary for the agent. Pure. */
@@ -363,6 +365,7 @@ export function maskedGalaxyReportText(res) {
     (r.colourStage ? `  colour stage: ${JSON.stringify(r.colourStage)}, galaxy mean ratio ${JSON.stringify(r.galaxyMeanRatio)}${r.MGF_sat != null ? `, satellite mask mean ${r.MGF_sat}` : ''}\n` : '') +
     (r.MGF_halo != null ? `  halo SCNR ${p.halo_scnr} (band mask mean ${r.MGF_halo})\n` : '') +
     `  params: scnr ${p.scnr}, chroma_blur ${p.chroma_blur}, core ${p.core_lo}-${p.core_hi} window x${p.core_window}, disc ${p.disc_lo}-${p.disc_hi}, hdrmt ${p.hdrmt_layers}, lhe ${JSON.stringify(p.lhe)}, sat ${JSON.stringify(p.saturation_curve)}` +
+    (res.limited?.length ? `\n  LIMITED (profile): ${res.limited.join(', ')}` : '') +
     (res.capped?.length ? `\n  CAPPED (validated limits for this recipe): ${res.capped.join(', ')}` : '') +
     (warn.length ? `\n  ⚠️ ${warn.join('\n  ⚠️ ')}` : '');
 }

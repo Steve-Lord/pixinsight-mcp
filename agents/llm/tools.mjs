@@ -45,8 +45,9 @@ export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
   saturationLimits, STAR_COUNT_WARN, REF_COLOR_EMD, REF_COVERAGE_DELTA, REF_PALETTE_L1, REF_LAB_EMD, gateThreshold, contrastGateFor, subjectGatesAdvisory, starMinContrast,
-  isAdvisoryLookGate, LOOK_GATE_NOTE, criticPolicy,
+  isAdvisoryLookGate, LOOK_GATE_NOTE, criticPolicy, isTournament,
 } from './gate-contract.mjs';
+import { resolveLimits, limitMultiScale, limitHdrmt, levelsSkyRefusal } from './limits.mjs';
 
 // ============================================================================
 // Helpers
@@ -2474,7 +2475,8 @@ export const TOOL_CATALOG = {
         required: ['view_id', 'layers']
       }
     },
-    handler: async (ctx, _store, _brief, input) => {
+    handler: async (ctx, _store, brief, rawInput) => {
+      const { input, limited } = isTournament(brief) ? limitHdrmt(rawInput, resolveLimits(brief)) : { input: rawInput, limited: [] };
       const inverted = input.inverted ? 'true' : 'false';
       const toLightness = (input.to_lightness !== false) ? 'true' : 'false';
       const preserveHue = (input.preserve_hue !== false) ? 'true' : 'false';
@@ -2505,7 +2507,7 @@ export const TOOL_CATALOG = {
         execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'run_hdrmt');
       `, 'run_hdrmt');
       const stats = await getStats(ctx, input.view_id);
-      return { type: 'text', text: `HDRMT complete (layers=${input.layers}, inverted=${inverted}). ${statsLine(stats)}` };
+      return { type: 'text', text: `HDRMT complete (layers=${input.layers}, inverted=${inverted}). ${statsLine(stats)}${limited.length ? `\nLIMITED (profile): ${limited.join(', ')}` : ''}` };
     }
   },
 
@@ -3003,6 +3005,14 @@ export const TOOL_CATALOG = {
     },
     handler: async (ctx, _store, brief, input) => {
       const sh = Math.max(0, Math.min(0.5, input.shadows ?? 0)), mt = Math.max(0.001, Math.min(0.999, input.midtones ?? 0.5)), hi = Math.max(0.5, Math.min(1, input.highlights ?? 1));
+      if (isTournament(brief)) {
+        const lim = resolveLimits(brief);
+        if (lim.min_sky != null) {
+          const bf = await measureBackgroundFloor(ctx, input.view_id);
+          const refusal = levelsSkyRefusal(bf.bgLevel, { shadows: sh, midtones: mt, highlights: hi }, lim);
+          if (refusal) return { type: 'text', text: refusal };
+        }
+      }
       await pjsrOrThrow(ctx, `var P = new HistogramTransformation; P.H = [[0,0.5,1,0,1],[0,0.5,1,0,1],[0,0.5,1,0,1],[${sh},${mt},${hi},0,1],[0,0.5,1,0,1]];
         execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'adjust_levels');`, 'adjust_levels');
       const st = await getStats(ctx, input.view_id);
@@ -5643,7 +5653,8 @@ export const TOOL_CATALOG = {
         required: ['view_id']
       }
     },
-    handler: async (ctx, _store, brief, input) => {
+    handler: async (ctx, _store, brief, rawInput) => {
+      const { input, limited } = isTournament(brief) ? limitMultiScale(rawInput, resolveLimits(brief)) : { input: rawInput, limited: [] };
       // POLICY BLOCK: emission nebulae must use shell_detail_enhance instead
       const classification = brief?.target?.classification || '';
       if (classification.includes('emission')) {
@@ -5679,7 +5690,8 @@ export const TOOL_CATALOG = {
           `  Before: detail=${result.before.detailScore.toFixed(6)}, brightPx=${result.before.brightPixels}\n` +
           `  After:  detail=${result.after.detailScore.toFixed(6)}, brightPx=${result.after.brightPixels}\n` +
           `  Improvement: ${result.improvement > 0 ? '+' : ''}${result.improvement.toFixed(1)}%\n` +
-          `  Params: LHE fine=${result.params.lhe.fine.r}/${result.params.lhe.fine.a} mid=${result.params.lhe.mid.r}/${result.params.lhe.mid.a} large=${result.params.lhe.large.r}/${result.params.lhe.large.a} | HDRMT=${result.params.hdrmt.applied ? result.params.hdrmt.layers + 'L' : 'off'}`
+          `  Params: LHE fine=${result.params.lhe.fine.r}/${result.params.lhe.fine.a} mid=${result.params.lhe.mid.r}/${result.params.lhe.mid.a} large=${result.params.lhe.large.r}/${result.params.lhe.large.a} | HDRMT=${result.params.hdrmt.applied ? result.params.hdrmt.layers + 'L' : 'off'}` +
+          (limited.length ? `\n  LIMITED (profile): ${limited.join(', ')}` : '')
       };
     }
   },
@@ -5718,7 +5730,7 @@ export const TOOL_CATALOG = {
       }
     },
     handler: async (ctx, _store, brief, input) => {
-      const res = await maskedGalaxyFinish(ctx, input.view_id, input, brief?.processingProfile?.masked_galaxy || {}, { capped: true });
+      const res = await maskedGalaxyFinish(ctx, input.view_id, input, brief?.processingProfile?.masked_galaxy || {}, { capped: true, limits: isTournament(brief) });
       return { type: 'text', text: maskedGalaxyReportText(res) };
     }
   },
