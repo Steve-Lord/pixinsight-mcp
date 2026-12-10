@@ -78,8 +78,9 @@ export function buildCritiqueRubric(context = {}) {
   return lines.concat(ctxLines).join('\n');
 }
 
-async function renderCritiqueJpeg(ctx, viewId, jpegPath, maxDim) {
-  await ctx.pjsr(`
+/** Overview JPEG of a view, longest side at most maxDim (Mitchell-Netravali); the source view is never modified. */
+export async function renderOverviewJpeg(ctx, viewId, jpegPath, maxDim) {
+  const r = await ctx.pjsr(`
     var srcW = ImageWindow.windowById('${viewId}');
     if (srcW.isNull) throw new Error('View not found: ${viewId}');
     var img = srcW.mainView.image;
@@ -104,8 +105,10 @@ async function renderCritiqueJpeg(ctx, viewId, jpegPath, maxDim) {
     tmp.forceClose();
     'OK';
   `);
+  if (r?.status === 'error') throw new Error(`overview render failed: ${r.error?.message || 'PJSR error'}`);
   return jpegPath;
 }
+const renderCritiqueJpeg = renderOverviewJpeg;
 
 /** Centre 1:1 crop (cropDim px) of the full-resolution image via the shared WI-15 renderCropJpeg; source never modified. */
 async function renderCenterCrop(ctx, viewId, jpegPath, cropDim) {
