@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildFinalists, finalistsRecord, BRACKET_CURVES } from '../agents/llm/finalists.mjs';
 
-function fakeOps({ throwOnCrop = null } = {}) {
+function fakeOps({ throwOnCrop = null, blendThrows = false } = {}) {
   const views = new Map();   // id -> { src, curves: [] }
   const calls = [];
   const need = (id) => { if (!views.has(id)) throw new Error(`no view ${id}`); return views.get(id); };
@@ -20,19 +20,20 @@ function fakeOps({ throwOnCrop = null } = {}) {
     async close(_ctx, id) { views.delete(id); },
     async dims(_ctx, id) { need(id); return { w: 2000, h: 3000 }; },
     async curves(_ctx, id, which) { need(id).curves.push(which); calls.push(['curves', id, which]); },
+    async blend(_ctx, id, file, weight) { if (blendThrows) throw new Error('size mismatch'); need(id).curves.push(`between(${fs.readFileSync(file, 'utf8')},${weight})`); },
     async save(_ctx, id, file) { const v = need(id); write(file, `${v.src}${v.curves.length ? '+' + v.curves.join('+') : ''}`); },
     async overview(_ctx, id, file, maxDim) { need(id); write(file, `${id}@${maxDim}`); },
     async crop(_ctx, id, file, rect) { need(id); if (throwOnCrop && throwOnCrop.test(id)) throw new Error('crop failed'); write(file, `${id}:${rect.x0},${rect.y0}`); },
   };
 }
 
-function setup({ runnerUp = 'seti' } = {}) {
+function setup({ runnerUp = 'seti', bracket = 'bolder' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finalists-'));
   const mk = (rel, s) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };
   const variant = mk('run/variants/variant_7.xisf', 'agent');
   const quick = { ghs3: mk('run/prep/recipes/ghs3/quick.xisf', 'quick-ghs3'), seti: mk('run/prep/recipes/seti/quick.xisf', 'quick-seti') };
   const brief = {
-    decisionMode: 'tournament', tournament: { bracket: 'bolder' }, target: { name: 'M33', classification: 'galaxy_spiral' },
+    decisionMode: 'tournament', tournament: { bracket }, target: { name: 'M33', classification: 'galaxy_spiral' },
     _inventory: { centre: [1000, 1500] },
     _tournament: { winner: 'ghs3', runnerUp, candidates: { ghs3: { quickXisf: quick.ghs3 }, ...(runnerUp ? { seti: { quickXisf: quick.seti } } : {}) } },
   };
@@ -108,4 +109,20 @@ test('finalistsRecord is the finalists.json content', () => {
   assert.deepEqual(rec, { version: 1, runId: 'r', target: 'M33', classification: 'galaxy_spiral', criticPick: 'A', ranking: ['A'], verdicts: [], finalists: [f] });
   assert.deepEqual(Object.keys(BRACKET_CURVES), ['bolder', 'gentler']);
   assert.deepEqual(BRACKET_CURVES.bolder.S, [[0, 0], [0.5, 0.58], [1, 1]]);
+});
+
+test('between bracket: C is a 50/50 blend of A with the quick finish of the winning recipe', async () => {
+  const ops = fakeOps(), { args } = setup({ bracket: 'between' });
+  const fin = await buildFinalists({}, { ...args, ops, compare: preferB, evaluateDefects: async () => [] });
+  assert.equal(fin.finalists[2].how, 'halfway between A and the quick finish (ghs3)');
+  assert.equal(fs.readFileSync(fin.finalists[2].xisf, 'utf8'), 'agent+between(quick-ghs3,0.5)');
+  assert.deepEqual(ops.openIds(), []);
+});
+
+test('between bracket that cannot be blended (e.g. a cropped finish) falls back to gentler', async () => {
+  const ops = fakeOps({ blendThrows: true }), { args } = setup({ bracket: 'between' });
+  const fin = await buildFinalists({}, { ...args, ops, compare: preferB, evaluateDefects: async () => [] });
+  assert.equal(fin.finalists[2].how, 'gentler version of A');
+  assert.equal(fs.readFileSync(fin.finalists[2].xisf, 'utf8'), 'agent+gentler');
+  assert.deepEqual(ops.openIds(), []);
 });

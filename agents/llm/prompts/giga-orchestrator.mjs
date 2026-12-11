@@ -85,7 +85,7 @@ Prep stretched this image ${recipes.length} ways (${recipes.join(', ')}) and an 
 - Profile values are LIMITS in this mode: tools refuse or clamp settings beyond them and say so. Do not fight a limit; change the approach.
 - Do not redo the global stretch unless the critic says the image is dim or flat.
 - Check yourself with vision_aesthetic_critic compare_with="baseline" (or a variant_id); you have ${T.maxAgentComparisons ?? 6} comparisons.
-- Your finish is one of three finalists the user chooses from, with the runner-up recipe (${t.runnerUp || 'none'}) and a ${T.bracket || 'bolder'} version of your image, so commit to a clear look rather than a compromise.
+- Your finish is one of three finalists the user chooses from, with the runner-up recipe (${t.runnerUp || 'none'}) and ${(T.bracket || 'between') === 'between' ? 'a version halfway between your image and that quick finish' : `a ${T.bracket} version of your image`}, so commit to a clear look rather than a compromise.
 `;
 }
 

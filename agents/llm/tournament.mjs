@@ -4,12 +4,12 @@
 
 export const RECIPE_NAMES = Object.freeze(['seti', 'ghs3', 'mas']);
 const DECISION_MODES = ['gates', 'tournament'];
-const BRACKETS = ['bolder', 'gentler'];
+const BRACKETS = Object.freeze(['between', 'bolder', 'gentler']);
 
 export const TOURNAMENT_DEFAULTS = Object.freeze({
   recipes: RECIPE_NAMES,
   finalists: 3,
-  bracket: 'bolder',
+  bracket: 'between',   // 2026-12-11 (IC1396): a bolder C only pushed further; the user wanted a less extreme one
   maxFinishRejections: 2,
   maxAgentComparisons: 6,
 });

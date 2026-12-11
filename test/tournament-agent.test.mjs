@@ -130,7 +130,7 @@ test('tournament prompt section replaces the defects block; gates prompts unchan
   assert.doesNotMatch(sp, /GATE POLICY: DEFECTS ONLY/);
   assert.match(sp, /Prep stretched this image 3 ways \(seti, ghs3, mas\) and an independent critic compared them side by side: ghs3 won \(seti vs ghs3: ghs3 won \(high, brighter disc with stronger arms\); seti vs mas: seti won \(medium, cleaner sky\); ghs3 vs mas: tie\)\. You start from the ghs3 stretch\./);
   assert.match(sp, /at most 2 times/); assert.match(sp, /you have 6 comparisons/);
-  assert.match(sp, /with the runner-up recipe \(seti\) and a bolder version of your image/);
+  assert.match(sp, /with the runner-up recipe \(seti\) and a version halfway between your image and that quick finish/);
   const gates = { ...M33 }; delete gates.decisionMode;
   assert.doesNotMatch(buildGigaOrchestratorPrompt(generateBrief(gates, {}), gates), /DECISION MODE: TOURNAMENT/);
 });

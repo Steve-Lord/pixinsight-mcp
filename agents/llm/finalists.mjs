@@ -1,6 +1,7 @@
 // Finalists (decisionMode "tournament", spec section 4): three versions the user chooses from.
 //   A = the agent's finish, B = prep's quick finish of the runner-up recipe (the winner's when there is none),
-//   C = A with a global bracket curve (bolder, or gentler when bolder adds clipping or oversaturation).
+//   C = halfway between A and the winning recipe's quick finish (default "between"), or A through a global
+//       curve ("bolder", falling back to "gentler" when bolder adds clipping or oversaturation).
 // The side-by-side critic ranks them round robin; its pick is what the run exports. Each finalist is saved as
 // XISF + PNG with three JPEGs (full, core crop, edge crop) and a thumb in the preferences folder; every defect gate
 // result is recorded, nothing is removed. All PixInsight work goes through `ops`, so tests run without PixInsight.
@@ -36,6 +37,20 @@ export const DEFAULT_OPS = {
       var S = new CurvesTransformation; S.S = [${pts(c.S)}]; if (!S.executeOn(v, false)) throw new Error('bracket S curve failed'); 'ok';`);
     if (r.status === 'error') throw new Error(`bracket ${which} on ${id}: ${r.error?.message}`);
   },
+  // C for the "between" bracket: (1-weight)*A + weight*other, other opened from its XISF; sizes must match.
+  async blend(ctx, id, file, weight) {
+    const tmp = '__fin_blend';
+    await openXisfAs(ctx, file, tmp);
+    try {
+      const r = await ctx.pjsr(`var a = ImageWindow.windowById('${id}'), b = ImageWindow.windowById('${tmp}');
+        if (a.isNull || b.isNull) throw new Error('blend: view missing');
+        var ia = a.mainView.image, ib = b.mainView.image;
+        if (ia.width !== ib.width || ia.height !== ib.height || ia.numberOfChannels !== ib.numberOfChannels) throw new Error('blend: size mismatch ' + ia.width + 'x' + ia.height + ' vs ' + ib.width + 'x' + ib.height);
+        var P = new PixelMath; P.expression = '${1 - weight}*$T + ${weight}*${tmp}'; P.useSingleExpression = true; P.createNewImage = false;
+        if (!P.executeOn(a.mainView, false)) throw new Error('blend PixelMath failed'); 'ok';`);
+      if (r.status === 'error') throw new Error(`blend ${id}: ${r.error?.message}`);
+    } finally { await closeImage(ctx, tmp); }
+  },
   async save(ctx, id, file) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const r = await ctx.pjsr(`var w = ImageWindow.windowById('${id}'); if (w.isNull) throw new Error('no view ${id}');
@@ -57,7 +72,7 @@ export function finalistsRecord({ runId, target, classification, finalists, verd
  * Throws on a PixInsight error (the caller then exports the agent's finish as before); every view it opened is closed.
  */
 export async function buildFinalists(ctx, { store, brief, finalSelection, outputDir, targetName, compare, evaluateDefects, prefsDir, log = () => {}, ops = DEFAULT_OPS }) {
-  const t = brief._tournament, bracket = brief.tournament?.bracket || 'bolder';
+  const t = brief._tournament, bracket = brief.tournament?.bracket || 'between';
   const quick = (t.runnerUp && t.candidates[t.runnerUp]) ? { recipe: t.runnerUp, xisf: t.candidates[t.runnerUp].quickXisf } : { recipe: t.winner, xisf: t.candidates[t.winner].quickXisf };
   const centre = brief._inventory?.centre || null;
   const base = (L) => path.join(outputDir, `${targetName}_finalist_${L}`);
@@ -97,17 +112,22 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
     await openAs(quick.xisf, viewId('B'));
     finalists.push(await finish('B', `quick finish (${quick.recipe})`, viewId('B'), await defectsOf(viewId('B'))));
     await closeView(viewId('B'));
-    // C: a bracket of A; bolder falls back to gentler when it adds clipping or oversaturation that A did not have
+    // C: "between" = halfway between A and prep's quick finish of the winning recipe (same stretch, less of the
+    // agent's push; falls back to gentler when the two cannot be blended, e.g. a cropped finish); "bolder"/"gentler"
+    // = a global curve on A, bolder falling back to gentler when it adds clipping or oversaturation A did not have
     let which = bracket, defC;
     for (;;) {
       await openAs(finalists[0].xisf, viewId('C'));
-      await ops.curves(ctx, viewId('C'), which);
+      if (which === 'between') {
+        try { await ops.blend(ctx, viewId('C'), t.candidates[t.winner].quickXisf, 0.5); }
+        catch (e) { log(`  [finalists] between bracket not possible (${e.message}): gentler instead`); await closeView(viewId('C')); which = 'gentler'; continue; }
+      } else await ops.curves(ctx, viewId('C'), which);
       defC = await defectsOf(viewId('C'));
       const added = defC.filter(d => CLIP_DEFECTS.has(d) && !defA.includes(d));
       if (which === 'bolder' && added.length) { log(`  [finalists] bolder bracket adds ${added.join(', ')}: gentler instead`); await closeView(viewId('C')); which = 'gentler'; continue; }
       break;
     }
-    finalists.push(await finish('C', `${which} version of A`, viewId('C'), defC));
+    finalists.push(await finish('C', which === 'between' ? `halfway between A and the quick finish (${t.winner})` : `${which} version of A`, viewId('C'), defC));
     await closeView(viewId('C'));
   } finally {
     for (const id of [...open]) { try { await closeView(id); } catch { /* */ } }
