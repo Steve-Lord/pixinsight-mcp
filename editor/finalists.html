@@ -131,7 +131,11 @@
     return fetch('/api/steering?run=' + encodeURIComponent(runId)).then(function (r) { if (!r.ok) throw new Error('no steering set for ' + runId); return r.json(); })
       .then(function (v) { view = v; $('content').hidden = false; render(keep); }).catch(function (e) { say(e.message); });
   }
-  $('run').addEventListener('change', function () { say(''); load(runs[this.selectedIndex].runId, false); });
+  $('run').addEventListener('change', function () {
+    say(''); var id = runs[this.selectedIndex].runId;
+    history.replaceState(null, '', '?run=' + encodeURIComponent(id));   // the address opens this run again
+    load(id, false);
+  });
   $('groups').addEventListener('click', function (e) {
     var t = e.target, L;
     if ((L = t.dataset.steer)) {
@@ -176,7 +180,11 @@
     runs = list;
     if (!runs.length) { $('empty').hidden = false; return; }
     $('run').innerHTML = runs.map(function (r) { return '<option>' + esc(r.target + ' · ' + r.runId + ' · ' + new Date(r.ts).toISOString().slice(0, 16).replace('T', ' ')) + '</option>'; }).join('');
-    load(runs[0].runId, false);
+    // ?run=<id> (full id or its short hex part) opens that run; otherwise the newest
+    var want = new URLSearchParams(location.search).get('run'), i = 0;
+    if (want) runs.forEach(function (r, k) { if (r.runId === want || r.runId.slice(-want.length - 1) === '_' + want) i = k; });
+    $('run').selectedIndex = i;
+    load(runs[i].runId, false);
   });
 })();
 </script>
