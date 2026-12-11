@@ -50,7 +50,7 @@ export function describe(a) {
     case 'saturation': return `saturation ${pct(a.amount)}`;
     case 'stretch': return `stretch ${a.amount >= 0 ? 'more' : 'less'} (${a.amount > 0 ? '+' : ''}${a.amount})`;
     case 'stars': return `stars at ${Math.round(a.strength * 100)}%`;
-    case 'detail_colour': return `detail from ${a.detail}, colour and sky level from ${a.colour}`;
+    case 'detail_colour': return `detail from ${a.detail}, smoothed colour and sky level from ${a.colour}`;
     default: return 'stop: no change';
   }
 }
@@ -63,12 +63,38 @@ export function passOptions(applied) {
     if (a.name === 'hue') o.rot = -a.degrees * Math.PI / 180;   // pinned by test: +degrees lifts green in a red (towards orange)
     if (a.name === 'saturation') o.sat = 1 + a.amount;
     if (a.name === 'stars') o.k = a.strength;
-    if (a.name === 'detail_colour') o.dc = true;
+    if (a.name === 'detail_colour') { o.dc = true; o.chromaRadius = 3; }   // colour is taken from a 7x7 mean: its grain stays out
   }
   return o;
 }
 
 // ES5 on purpose: embedded verbatim in the PJSR pass.
+// Box mean of radius r in place, separable, over the part of the window inside the image (so edges keep their level).
+const BLUR_SRC = `function __blur(a, w, h, r) {
+  var t = new Float32Array(Math.max(w, h)), x, y, i, s, cnt;
+  for (y = 0; y < h; y++) {
+    var row = y * w; s = 0; cnt = 0;
+    for (x = 0; x <= r && x < w; x++) { s += a[row + x]; cnt++; }
+    for (x = 0; x < w; x++) {
+      t[x] = s / cnt;
+      if (x + r + 1 < w) { s += a[row + x + r + 1]; cnt++; }
+      if (x - r >= 0) { s -= a[row + x - r]; cnt--; }
+    }
+    for (x = 0; x < w; x++) a[row + x] = t[x];
+  }
+  for (x = 0; x < w; x++) {
+    s = 0; cnt = 0;
+    for (y = 0; y <= r && y < h; y++) { s += a[y * w + x]; cnt++; }
+    for (y = 0; y < h; y++) {
+      t[y] = s / cnt;
+      if (y + r + 1 < h) { s += a[(y + r + 1) * w + x]; cnt++; }
+      if (y - r >= 0) { s -= a[(y - r) * w + x]; cnt--; }
+    }
+    for (y = 0; y < h; y++) a[y * w + x] = t[y];
+  }
+}`;
+export function blurFn() { return new Function(`${BLUR_SRC}; return __blur;`)(); }   // eslint-disable-line no-new-func
+
 const PIXEL_SRC = `function __steerPass(R, G, B, dR, dG, dB, cR, cG, cB, n, o) {
   var cs = Math.cos(o.rot), sn = Math.sin(o.rot), m = o.m, doM = Math.abs(m - 0.5) > 1e-9;
   function mtf(x) { return ((m - 1) * x) / ((2 * m - 1) * x - m); }
@@ -108,6 +134,7 @@ const Q = (s) => JSON.stringify(String(s));
 /** PJSR for one pass: read the inputs, run __steerPass, screen the stars at k, save three files, close everything. */
 export function pixelPassCode({ starless, stars, detail, colour, outStarless, outStars, outImage, options }) {
   return `${PIXEL_SRC}
+${BLUR_SRC}
 var __wins = [];
 function __open(f) { var ws = ImageWindow.open(f); if (!ws || ws.length < 1) throw new Error('cannot open ' + f);
   for (var i = 1; i < ws.length; i++) ws[i].forceClose(); __wins.push(ws[0]); return ws[0]; }
@@ -125,6 +152,7 @@ try {
   ${detail ? `D = __read(__open(${Q(detail)}));` : ''}
   ${colour ? `C = __read(__open(${Q(colour)}));` : ''}
   if (o.dc && (!D || !C || D[0].length !== n || C[0].length !== n)) throw new Error('detail/colour images differ in size from the starting image');
+  if (o.dc && o.chromaRadius) for (var c = 0; c < 3; c++) __blur(C[c], W, H, o.chromaRadius);
   if (o.dc) {   // dcShift: move the detail image's luminance so its sky (median) sits at the colour image's sky level
     var yd = [], yc = [], st = Math.max(1, Math.floor(n / 200000));
     for (var s = 0; s < n; s += st) { yd.push(0.2126 * D[0][s] + 0.7152 * D[1][s] + 0.0722 * D[2][s]); yc.push(0.2126 * C[0][s] + 0.7152 * C[1][s] + 0.0722 * C[2][s]); }

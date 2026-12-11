@@ -123,6 +123,9 @@ prep (linear, starless + linear stars)
   -> finalists: A agent finish, B runner-up quick finish, C bolder/gentler bracket of A
        round robin -> critic's pick exported as <target>_giga.*; <target>_finalists.json
   -> user pick (editor /finalists or agents/llm/pick.mjs): export swapped, preference records, optional approve
+  -> steering (editor /finalists): whole set (recipe stage R-*, finalists, steered D, E, ...); words under any image
+       -> Haiku reading -> fixed adjustments (one pixel pass on starless+stars) or agent route (giga-run warm start, 30 turns)
+       -> new image in <run>/steering.json; discard (reason, frees XISF) or settle (export, frees the rest of the run)
 ```
 
 Preferences live in `~/.pixinsight-mcp/preferences/` (override with `PIXINSIGHT_PREFS_DIR`): `taste.md` (the user's words), `picks.jsonl` (one record per losing finalist), `runs.jsonl` (tournament runs for the picker) and `thumbs/` (approved images and finalists). The critic's rubric is built from these per run, so each user's critic learns from that user's own images. Narrowband, starless deliverables and warm starts fall back to gates mode with a warning.

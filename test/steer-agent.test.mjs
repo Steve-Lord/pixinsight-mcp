@@ -43,3 +43,10 @@ test('agentSteer returns the image giga-run wrote, or fails with its last lines'
   await assert.rejects(agentSteer({ set, from: [{ label: 'A', how: 'h', xisf: '/a.xisf' }], words: 'w', outDir }, { run: async () => ({ code: 1, tail: 'boom at the end' }) }), /agent steer failed \(exit 1\): boom at the end/);
   await assert.rejects(agentSteer({ set: { runId: 'run_x', outputDir: '/nowhere' }, from: [{ label: 'A', xisf: '/a' }], words: 'w', outDir }, { roots: [], run: async () => ({ code: 0 }) }), /no config found/);
 });
+
+test('a best-effort agent finish is labelled in plain words', async () => {
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agst-'));
+  const r = await agentSteer({ set: { runId: 'run_x', configPath: '/c.json' }, from: [{ label: 'A', xisf: '/a' }], words: 'w', outDir },
+    { run: async () => { fs.writeFileSync(path.join(outDir, 'image.xisf'), 'x'); fs.writeFileSync(path.join(outDir, 'steer-result.json'), JSON.stringify({ summary: 'agent steer: RECOVERED best-effort (no passing finish)' })); return { code: 0 }; } });
+  assert.equal(r.summary, 'agent steer (best effort: its finish did not pass the gates)');
+});

@@ -41,5 +41,5 @@ test('nonsense answer -> could not read', async () => {
 test('JSON inside prose is found', async () => {
   const r = await readSteer({ words: 'detail of ghs3 with A colour', from: ['R-ghs3', 'A'], set,
     judge: judgeSays('Sure. Here it is:\n```json\n{"route":"adjust","adjustments":[{"name":"detail_colour","detail":"R-ghs3","colour":"A"}],"reason":"r"}\n```\nDone.') });
-  assert.equal(r.summary, 'detail from R-ghs3, colour and sky level from A');
+  assert.equal(r.summary, 'detail from R-ghs3, smoothed colour and sky level from A');
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { ADJUSTMENTS, normaliseAdjustments, passOptions, pixelFn, xisfDims, applyAdjustments, pixelPassCode } from '../agents/llm/steer-adjust.mjs';
+import { ADJUSTMENTS, normaliseAdjustments, passOptions, pixelFn, blurFn, xisfDims, applyAdjustments, pixelPassCode } from '../agents/llm/steer-adjust.mjs';
 
 const px = (r, g, b, o, d = null, c = null) => {
   const f = pixelFn();
@@ -97,4 +97,19 @@ test('the PJSR pass is ES5-style, quotes paths and always closes its windows', (
   assert.ok(code.includes(JSON.stringify("/a b/it's.xisf")));
   assert.match(code, /finally/);
   assert.match(code, /dcShift/);   // the sky-level shift is measured in the pass
+});
+
+test('detail_colour smooths the colour image before taking its colour (chroma grain)', () => {
+  assert.equal(passOptions([{ name: 'detail_colour', detail: 'X', colour: 'Y' }]).chromaRadius, 3);
+  assert.equal(passOptions([{ name: 'stretch', amount: 0.1 }]).chromaRadius, undefined);
+  const blur = blurFn();
+  const W = 15, H = 15, flat = new Float32Array(W * H).fill(0.4);
+  blur(flat, W, H, 3);
+  assert.ok(flat.every(v => Math.abs(v - 0.4) < 1e-6), 'a flat image stays flat, edges included');
+  const imp = new Float32Array(W * H); imp[7 * W + 7] = 49;
+  blur(imp, W, H, 3);
+  assert.ok(Math.abs(imp[7 * W + 7] - 1) < 1e-5 && Math.abs(imp[4 * W + 4] - 1) < 1e-5 && imp[3 * W + 7] === 0, `7x7 box: ${imp[7 * W + 7]}, ${imp[4 * W + 4]}, ${imp[3 * W + 7]}`);
+  assert.ok(Math.abs(imp.reduce((a, v) => a + v, 0) - 49) < 1e-3, 'mass kept away from the edges');
+  const code = pixelPassCode({ starless: '/a', stars: '/b', detail: '/d', colour: '/c', outStarless: '/x', outStars: '/y', outImage: '/z', options: passOptions([{ name: 'detail_colour', detail: 'X', colour: 'Y' }]) });
+  assert.match(code, /__blur\(C\[c\], W, H, o\.chromaRadius\)/);
 });

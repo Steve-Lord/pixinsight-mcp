@@ -64,5 +64,6 @@ export async function agentSteer({ set, from, words, outDir }, { run = runNode, 
   }
   let summary = 'agent steer';
   try { summary = JSON.parse(fs.readFileSync(path.join(outDir, 'steer-result.json'), 'utf8')).summary || summary; } catch { /* default */ }
+  if (/RECOVERED best-effort/i.test(summary)) summary = 'agent steer (best effort: its finish did not pass the gates)';
   return { xisf, summary };
 }
