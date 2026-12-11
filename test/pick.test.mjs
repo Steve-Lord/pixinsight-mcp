@@ -142,3 +142,17 @@ test('skipMissing: a discarded (deleted) finalist does not stop a pick of anothe
   assert.equal(r.criticCopy, null);
   assert.throws(() => applyPick({ finalistsJson, pick: 'B', prefsDir, registryPath, approvedDir, skipMissing: true }), /missing on disk/);
 });
+
+test('repeating the same pick (a second submit, or settling on it) records nothing new; a new note or label does', () => {
+  const { out, finalistsJson, prefsDir, registryPath, approvedDir } = setup({ criticPick: 'B' });
+  const a = applyPick({ finalistsJson, pick: 'C', prefsDir, registryPath, approvedDir });
+  assert.equal(a.records, 2);
+  const again = applyPick({ finalistsJson, pick: 'C', prefsDir, registryPath, approvedDir });
+  assert.equal(again.records, 0); assert.equal(readPicks(prefsDir).length, 2);
+  assert.equal(read(`${out}/M33_giga.xisf`), 'c', 'the export is still written');
+  const noted = applyPick({ finalistsJson, pick: 'C', note: 'darker sky', prefsDir, registryPath, approvedDir });
+  assert.equal(noted.records, 2);
+  assert.equal(applyPick({ finalistsJson, pick: 'C', note: 'darker sky', prefsDir, registryPath, approvedDir }).records, 0);
+  assert.equal(applyPick({ finalistsJson, pick: 'A', prefsDir, registryPath, approvedDir }).records, 2);
+  assert.equal(readPicks(prefsDir).length, 6);
+});

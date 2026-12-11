@@ -40,10 +40,13 @@ export function applyPick({ finalistsJson, pick, note = '', approve = false, pre
   else for (const ext of ['xisf', 'png']) fs.rmSync(`${criticBase}.${ext}`, { force: true });
 
   const side = (f) => ({ label: f.label, how: f.how, path: f.xisf });
-  const records = rec.finalists.filter(f => f.label !== pick).map(f => ({
+  // the same pick again (a second submit, or settling on the picked finalist) teaches nothing new: no records,
+  // so one choice is not counted twice among the critic's examples. A new note is new information.
+  const repeat = rec.userPick?.label === pick && String(note || '') === String(rec.userPick.note || '');
+  const records = repeat ? [] : rec.finalists.filter(f => f.label !== pick).map(f => ({
     ts, runId: rec.runId, target: rec.target, classification: rec.classification, chosen: side(chosen), over: side(f), note, criticPick: rec.criticPick,
   }));
-  appendPickRecords(prefsDir, records);
+  if (records.length) appendPickRecords(prefsDir, records);
   rec.userPick = { label: pick, note, ts };
   fs.writeFileSync(finalistsJson, JSON.stringify(rec, null, 2));
 
