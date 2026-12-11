@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { appendRunIndex } from '../agents/llm/preferences.mjs';
 import { loadSteeringSet, saveSteeringSet } from '../agents/llm/steering-set.mjs';
-import { steeringView, resolveSteeringImage, steerRequest, discardRequest, settleRequest, createQueue } from '../editor/steering-api.mjs';
+import { steeringView, resolveSteeringImage, steerRequest, discardRequest, settleRequest, createQueue, isJsonRequest } from '../editor/steering-api.mjs';
 
 const RUN = 'run_2026-12-11_abcd1234';
 const touch = (f, s = 'x') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };
@@ -91,4 +91,31 @@ test('recover requeues queued jobs and fails working ones', async () => {
   assert.deepEqual(started, ['jq']);
   const after = loadSteeringSet(f.prefsDir, RUN, f.opts);
   assert.equal(after.jobs.find(j => j.id === 'jw').state, 'failed'); assert.match(after.jobs.find(j => j.id === 'jw').error, /editor restarted/);
+});
+
+test('a steer process that ends without finishing its job marks it failed (review I1)', async () => {
+  const f = fixture();
+  const set = loadSteeringSet(f.prefsDir, RUN, f.opts);
+  set.jobs.push({ id: 'jx', from: ['A'], words: 'a', state: 'queued', ts: 1 }); saveSteeringSet(set);
+  const q = createQueue({ prefsDir: f.prefsDir, runsDir: f.runsDir, run: async () => 1 });
+  q.enqueue(RUN, 'jx'); await q.idle();
+  const j = loadSteeringSet(f.prefsDir, RUN, f.opts).jobs.find(x => x.id === 'jx');
+  assert.equal(j.state, 'failed'); assert.match(j.error, /exit 1/);
+});
+
+test('the queue waits while a pipeline run uses PixInsight, and says when it is busy (review I4)', async () => {
+  let free = false; const started = [];
+  const q = createQueue({ run: async (r, j) => { started.push(j); }, canRun: () => free, waitMs: 5 });
+  assert.equal(q.busy(), false);
+  q.enqueue('r', 'j1');
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual(started, []); assert.equal(q.busy(), true);
+  free = true; await q.idle();
+  assert.deepEqual(started, ['j1']); assert.equal(q.busy(), false);
+});
+
+test('destructive routes accept JSON bodies only (review M2: no cross-site form posts)', () => {
+  assert.equal(isJsonRequest('application/json'), true);
+  assert.equal(isJsonRequest('application/json; charset=utf-8'), true);
+  for (const t of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', undefined, '']) assert.equal(isJsonRequest(t), false, String(t));
 });

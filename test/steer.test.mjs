@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { appendRunIndex } from '../agents/llm/preferences.mjs';
-import { loadSteeringSet } from '../agents/llm/steering-set.mjs';
+import { loadSteeringSet, saveSteeringSet, nextLabel, discardCandidate } from '../agents/llm/steering-set.mjs';
 import { enqueueSteer, runSteerJob } from '../agents/llm/steer.mjs';
 
 const RUN = 'run_2026-12-11_abcd1234';
@@ -40,7 +40,7 @@ function fakeDeps({ alive = true, reading = { route: 'adjust', adjustments: [{ n
 test('enqueue rejects discarded or unknown labels and empty words', () => {
   const f = fixture();
   const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
-  set.candidates.find(c => c.label === 'C').status = 'discarded';
+  set.candidates.find(c => c.label === 'C').status = 'discarded'; saveSteeringSet(set);
   assert.throws(() => enqueueSteer(set, { from: ['A'], words: '   ' }), /words/);
   assert.throws(() => enqueueSteer(set, { from: ['C'], words: 'x' }), /C is discarded/);
   assert.throws(() => enqueueSteer(set, { from: ['Q'], words: 'x' }), /no candidate Q/);
@@ -114,4 +114,24 @@ test('a job that is not queued is not run again', async () => {
   await runSteerJob({ prefsDir: f.prefsDir, runId: RUN, jobId: j.id, runsDir: f.runsDir, deps });
   await assert.rejects(runSteerJob({ prefsDir: f.prefsDir, runId: RUN, jobId: j.id, runsDir: f.runsDir, deps }), /is done, not queued/);
   assert.equal(calls.adjust.length, 1);
+});
+
+test('a steer queued or a discard made while another steer runs survives its commit (review C1, I3)', async () => {
+  const f = fixture(), { deps } = fakeDeps();
+  const j1 = enqueueSteer(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }), { from: ['A'], words: 'more orange' });
+  let j2 = null, labelMidRun = null;
+  const inner = deps.applyAdjustments;
+  deps.applyAdjustments = async (ctx, a) => {   // the editor acts while the pass runs
+    const live = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+    j2 = enqueueSteer(live, { from: ['B'], words: 'brighter' });
+    discardCandidate(live, 'C', 'too pink', {});
+    labelMidRun = nextLabel(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }));
+    return inner(ctx, a);
+  };
+  await runSteerJob({ prefsDir: f.prefsDir, runId: RUN, jobId: j1.id, runsDir: f.runsDir, deps });
+  const disk = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  assert.equal(disk.jobs.find(j => j.id === j2.id)?.state, 'queued');
+  assert.equal(disk.candidates.find(c => c.label === 'C').status, 'discarded');
+  assert.equal(disk.candidates.find(c => c.label === 'D')?.kind, 'steer');
+  assert.equal(labelMidRun, 'E', 'D is reserved while its steer runs');
 });

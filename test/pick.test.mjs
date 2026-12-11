@@ -132,3 +132,13 @@ test('steeringCommand: --discard needs --reason; --settle settles the run', asyn
   assert.deepEqual(picks, ['A']);
   assert.equal(steeringCommand(['--run', RUN], { prefsDir, runsDir }), null);   // not a steering command
 });
+
+test('skipMissing: a discarded (deleted) finalist does not stop a pick of another (review I2)', () => {
+  const { out, finalistsJson, prefsDir, registryPath, approvedDir } = setup({ criticPick: 'B' });
+  fs.rmSync(path.join(out, 'M33_finalist_B.xisf'));   // the critic's pick was discarded
+  assert.throws(() => applyPick({ finalistsJson, pick: 'C', prefsDir, registryPath, approvedDir }), /missing on disk/);
+  const r = applyPick({ finalistsJson, pick: 'C', prefsDir, registryPath, approvedDir, skipMissing: true });
+  assert.equal(fs.readFileSync(`${out}/M33_giga.xisf`, 'utf8'), 'c');
+  assert.equal(r.criticCopy, null);
+  assert.throws(() => applyPick({ finalistsJson, pick: 'B', prefsDir, registryPath, approvedDir, skipMissing: true }), /missing on disk/);
+});

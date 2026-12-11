@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { listTournamentRuns } from '../agents/llm/preferences.mjs';
-import { loadSteeringSet, saveSteeringSet, discardCandidate, settleRun, DEFAULT_RUNS_DIR } from '../agents/llm/steering-set.mjs';
+import { loadSteeringSet, updateSteeringSet, discardCandidate, settleRun, DEFAULT_RUNS_DIR } from '../agents/llm/steering-set.mjs';
 import { enqueueSteer } from '../agents/llm/steer.mjs';
 import { applyPick as realApplyPick } from '../agents/llm/pick.mjs';
 
@@ -82,20 +82,41 @@ export function settleRequest(prefsDir, body, { runsDir = DEFAULT_RUNS_DIR, appl
 function spawnSteer(runId, jobId) {
   return new Promise((resolve) => {
     const p = spawn(process.execPath, [path.join(__dirname, '..', 'agents', 'llm', 'steer.mjs'), '--run', runId, '--job', jobId], { stdio: 'ignore' });
-    p.on('close', resolve); p.on('error', resolve);
+    p.on('close', (code) => resolve(code)); p.on('error', () => resolve(-1));
   });
 }
 
+/** The steering POST routes take JSON only: a cross-site form or text/plain post cannot reach them (review M2). */
+export function isJsonRequest(contentType) {
+  return /^application\/json\s*(;|$)/i.test(String(contentType || '').trim());
+}
+
 /** One steer at a time. run(runId, jobId) -> Promise; it never needs to reject (steer.mjs records failures). */
-export function createQueue({ run = spawnSteer, prefsDir = null, runsDir = DEFAULT_RUNS_DIR } = {}) {
+export function createQueue({ run = spawnSteer, prefsDir = null, runsDir = DEFAULT_RUNS_DIR, canRun = () => true, waitMs = 30000 } = {}) {
   const pending = [];
   let busy = false, waiters = [];
+  // A steer process that ended without finishing its job (killed, crashed before it could record) fails the job (review I1)
+  const failIfUnfinished = (runId, jobId, code) => {
+    if (!prefsDir || !fs.existsSync(path.join(runsDir, runId, 'steering.json'))) return;
+    try {
+      const set = tryLoad(prefsDir, runId, runsDir);
+      if (!set) return;
+      updateSteeringSet(set, (s) => {
+        const j = s.jobs.find(x => x.id === jobId);
+        if (j && (j.state === 'queued' || j.state === 'working')) { j.state = 'failed'; j.error = `the steer process ended (exit ${code}) before finishing`; j.finished = Date.now(); }
+      });
+    } catch { /* the set is unreadable: nothing to mark */ }
+  };
   const drain = async () => {
     if (busy) return;
     busy = true;
     while (pending.length) {
+      // never alongside a pipeline run: both would drive PixInsight (review I4)
+      while (!canRun()) await new Promise(r => setTimeout(r, waitMs));
       const { runId, jobId } = pending[0];
-      try { await run(runId, jobId); } catch { /* recorded by steer.mjs */ }
+      let code = null;
+      try { code = await run(runId, jobId); } catch (e) { code = e.message; }
+      failIfUnfinished(runId, jobId, code);
       pending.shift();
     }
     busy = false;
@@ -104,6 +125,7 @@ export function createQueue({ run = spawnSteer, prefsDir = null, runsDir = DEFAU
   const q = {
     enqueue(runId, jobId) { pending.push({ runId, jobId }); setImmediate(drain); },
     size: () => pending.length,
+    busy: () => busy || pending.length > 0,
     idle: () => new Promise(r => { if (!busy && !pending.length) setImmediate(r); else waiters.push(r); }),
     /** After an editor restart: queued jobs run again; jobs left working by the dead editor are failed. */
     recover() {
@@ -113,12 +135,11 @@ export function createQueue({ run = spawnSteer, prefsDir = null, runsDir = DEFAU
         if (!fs.existsSync(f)) continue;
         const set = tryLoad(prefsDir, e.runId, runsDir);
         if (!set) continue;
-        let changed = false;
-        for (const j of set.jobs) {
-          if (j.state === 'working') { j.state = 'failed'; j.error = 'editor restarted while this steer was running'; changed = true; }
-          else if (j.state === 'queued') q.enqueue(e.runId, j.id);
-        }
-        if (changed) saveSteeringSet(set);
+        const queued = updateSteeringSet(set, (s) => {
+          for (const j of s.jobs) if (j.state === 'working') { j.state = 'failed'; j.error = 'editor restarted while this steer was running'; j.finished = Date.now(); }
+          return s.jobs.filter(j => j.state === 'queued').map(j => j.id);
+        });
+        for (const id of queued) q.enqueue(e.runId, id);
       }
     },
   };

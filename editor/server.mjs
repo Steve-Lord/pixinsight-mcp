@@ -5,7 +5,7 @@ import os from 'os';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { listRuns, resolveImage, submitPick } from './finalists-api.mjs';
-import { steeringView, resolveSteeringImage, steerRequest, discardRequest, settleRequest, createQueue } from './steering-api.mjs';
+import { steeringView, resolveSteeringImage, steerRequest, discardRequest, settleRequest, createQueue, isJsonRequest } from './steering-api.mjs';
 import { preferencesDir } from '../agents/llm/preferences.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -86,6 +86,11 @@ const server = http.createServer(async (req, res) => {
     if (runningProcess) {
       res.writeHead(409, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Pipeline already running' }));
+      return;
+    }
+    if (steerQueue.busy()) {   // a steer is driving PixInsight
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'A steer is running or queued; run the pipeline when the steers are done' }));
       return;
     }
     const script = path.join(__dirname, '..', 'scripts', 'run-pipeline.mjs');
@@ -315,6 +320,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (req.method === 'POST' && ['/api/steering/steer', '/api/steering/discard', '/api/steering/settle'].includes(url.pathname)) {
+    if (!isJsonRequest(req.headers['content-type'])) { res.writeHead(415, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'JSON body required' })); return; }
     let body = null;
     try { body = JSON.parse(await readBody(req)); } catch { /* 400 below */ }
     const prefs = preferencesDir();
@@ -338,7 +344,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // One steer at a time; steers left queued by a previous editor run start again.
-const steerQueue = createQueue({ prefsDir: preferencesDir() });
+const steerQueue = createQueue({ prefsDir: preferencesDir(), canRun: () => !runningProcess });
 steerQueue.recover();
 
 server.listen(PORT, () => {

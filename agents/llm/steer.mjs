@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preferencesDir } from './preferences.mjs';
-import { loadSteeringSet, saveSteeringSet, nextLabel, DEFAULT_RUNS_DIR } from './steering-set.mjs';
+import { loadSteeringSet, updateSteeringSet, nextLabel, DEFAULT_RUNS_DIR } from './steering-set.mjs';
 import { readSteer } from './steer-read.mjs';
 import { applyAdjustments, xisfDims } from './steer-adjust.mjs';
 import { starSplit } from '../ops/finish-tools.mjs';
@@ -23,15 +23,17 @@ export function enqueueSteer(set, { from, words }) {
   const w = String(words ?? '').trim();
   if (!w) throw new Error('a steer needs words');
   if (!Array.isArray(from) || !from.length || from.length > 2) throw new Error('a steer starts from one or two labels');
-  for (const L of from) {
-    const c = set.candidates.find(x => x.label === L);
-    if (!c) throw new Error(`no candidate ${L} in ${set.runId}`);
-    if (c.status !== 'live') throw new Error(`${L} is ${c.status}`);
-  }
-  const job = { id: `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, from: [...from], words: w, state: 'queued', ts: Date.now() };
-  set.jobs.push(job);
-  saveSteeringSet(set);
-  return job;
+  return updateSteeringSet(set, (s) => {   // checked against the set as it is on disk now
+    if (s.state !== 'open') throw new Error(`${s.runId} is settled`);
+    for (const L of from) {
+      const c = s.candidates.find(x => x.label === L);
+      if (!c) throw new Error(`no candidate ${L} in ${s.runId}`);
+      if (c.status !== 'live') throw new Error(`${L} is ${c.status}`);
+    }
+    const job = { id: `j${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, from: [...from], words: w, state: 'queued', ts: Date.now() };
+    s.jobs.push(job);
+    return { ...job };
+  });
 }
 
 /** JPEGs for a steered image: full frame, 1:1 centre and 1:1 edge crops, as the finalists have. */
@@ -65,25 +67,31 @@ function labelsToSplit(job, reading) {
  */
 export async function runSteerJob({ prefsDir, runId, jobId, runsDir = DEFAULT_RUNS_DIR, deps, log = () => {} }) {
   const set = loadSteeringSet(prefsDir, runId, { runsDir });
-  const job = set.jobs.find(j => j.id === jobId);
-  if (!job) throw new Error(`no job ${jobId} in ${runId}`);
-  if (job.state !== 'queued') throw new Error(`job ${jobId} is ${job.state}, not queued`);
-  job.state = 'working'; job.started = Date.now(); saveSteeringSet(set);
+  // every change goes through updateSteeringSet: steers queued, discards made meanwhile are kept (review C1)
+  const mutateJob = (fn) => updateSteeringSet(set, (s) => fn(s.jobs.find(j => j.id === jobId), s));
+  const job = mutateJob((j) => {
+    if (!j) throw new Error(`no job ${jobId} in ${runId}`);
+    if (j.state !== 'queued') throw new Error(`job ${jobId} is ${j.state}, not queued`);
+    j.state = 'working'; j.started = Date.now();
+    return { ...j };
+  });
   let outDir = null;
   try {
     if (!(await deps.ping())) throw new Error('PixInsight is not running (the watcher did not answer); start it and steer again');
     const reading = await deps.readSteer({ words: job.words, from: job.from, set });
     log(`  [steer] ${job.from.join('+')}: "${job.words}" -> ${reading.summary}`);
     const cand = (L) => set.candidates.find(c => c.label === L && c.status === 'live');
+    // reserve the new label and mark the images this steer reads (a discard of them is refused meanwhile)
+    const label = mutateJob((j, s) => { j.uses = labelsToSplit(job, reading); const L = nextLabel(s); j.label = L; return L; });
+    outDir = path.join(set.runDir, 'steer', label);
+    fs.rmSync(outDir, { recursive: true, force: true });   // a free label's folder is a failed steer's leftover
     for (const L of labelsToSplit(job, reading)) {
       const c = cand(L);
       if (!c) throw new Error(`${L} is not a live image in this run`);
       if (c.starless && c.stars && fs.existsSync(c.starless) && fs.existsSync(c.stars)) continue;
       const s = await deps.starSplit(deps.ctx, { input: c.xisf, outDir: path.join(set.runDir, 'steer', 'split', L), linear: false });
-      c.starless = s.starless; c.stars = s.stars; saveSteeringSet(set);
+      updateSteeringSet(set, (fresh) => { const x = fresh.candidates.find(o => o.label === L); if (x) { x.starless = s.starless; x.stars = s.stars; } });
     }
-    const label = nextLabel(set);
-    outDir = path.join(set.runDir, 'steer', label);
     const from = cand(job.from[0]);
     let res;
     if (reading.route === 'agent') {
@@ -94,15 +102,16 @@ export async function runSteerJob({ prefsDir, runId, jobId, runsDir = DEFAULT_RU
       res = await deps.applyAdjustments(deps.ctx, { from: { label: from.label, starless: from.starless, stars: from.stars }, others, adjustments: reading.adjustments, outDir });
     }
     const jpg = await deps.render(deps.ctx, res.xisf, outDir, { centre: set.centre || null });
-    set.candidates.push({ label, kind: 'steer', how: res.summary || reading.summary, xisf: res.xisf, starless: res.starless, stars: res.stars, jpg,
-      parents: [...job.from], words: job.words, reading: { route: reading.route, adjustments: reading.adjustments, dropped: reading.dropped, reason: reading.reason }, status: 'live' });
-    job.state = 'done'; job.result = label; job.finished = Date.now();
+    mutateJob((j, s) => {
+      s.candidates.push({ label, kind: 'steer', how: res.summary || reading.summary, xisf: res.xisf, starless: res.starless, stars: res.stars, jpg,
+        parents: [...job.from], words: job.words, reading: { route: reading.route, adjustments: reading.adjustments, dropped: reading.dropped, reason: reading.reason }, status: 'live' });
+      j.state = 'done'; j.result = label; j.finished = Date.now();
+    });
   } catch (e) {
-    job.state = 'failed'; job.error = e.message; job.finished = Date.now();
     if (outDir) fs.rmSync(outDir, { recursive: true, force: true });
+    mutateJob((j) => { j.state = 'failed'; j.error = e.message; j.finished = Date.now(); });
     log(`  [steer] failed: ${e.message}`);
   }
-  saveSteeringSet(set);
   return set;
 }
 

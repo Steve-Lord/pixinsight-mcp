@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { appendRunIndex, readPicks } from '../agents/llm/preferences.mjs';
-import { loadSteeringSet, saveSteeringSet, nextLabel, discardCandidate, settleRun, insideAllowed, openSteeringRunIds } from '../agents/llm/steering-set.mjs';
+import { loadSteeringSet, saveSteeringSet, updateSteeringSet, nextLabel, discardCandidate, settleRun, insideAllowed, openSteeringRunIds } from '../agents/llm/steering-set.mjs';
 
 const RUN = 'run_2026-12-11_abcd1234';
 const touch = (f, s = 'x') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };
@@ -57,11 +57,13 @@ test('discard needs a reason and deletes only XISF files', () => {
   const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
   const c = set.candidates.find(x => x.label === 'C');
   c.starless = touch(path.join(f.runDir, 'steer/split/C/starless.xisf')); c.stars = touch(path.join(f.runDir, 'steer/split/C/stars.xisf'));
+  saveSteeringSet(set);
   assert.throws(() => discardCandidate(set, 'C', '  ', { prefsDir: f.prefsDir }), /reason/);
   const r = discardCandidate(set, 'C', 'too pink', { prefsDir: f.prefsDir });
   assert.deepEqual(r.deleted.sort(), [c.xisf, c.starless, c.stars].sort());
   assert.ok(!fs.existsSync(c.xisf)); assert.ok(fs.existsSync(c.jpg.full));
-  assert.equal(c.status, 'discarded'); assert.equal(c.discardReason, 'too pink');
+  const c2 = set.candidates.find(x => x.label === 'C');   // the caller's copy is refreshed from disk
+  assert.equal(c2.status, 'discarded'); assert.equal(c2.discardReason, 'too pink');
   const rec = readPicks(f.prefsDir).at(-1);
   assert.equal(rec.kind, 'discard'); assert.equal(rec.label, 'C'); assert.equal(rec.reason, 'too pink'); assert.equal(rec.runId, RUN);
   assert.equal(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }).candidates.find(x => x.label === 'C').status, 'discarded');
@@ -72,9 +74,9 @@ test('discard needs a reason and deletes only XISF files', () => {
 test('discard refuses the final and a candidate a queued steer starts from', () => {
   const f = fixture();
   const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
-  set.jobs.push({ id: 'j1', from: ['R-mas', 'A'], words: 'x', state: 'queued', ts: 1 });
+  set.jobs.push({ id: 'j1', from: ['R-mas', 'A'], words: 'x', state: 'queued', ts: 1 }); saveSteeringSet(set);
   assert.throws(() => discardCandidate(set, 'A', 'bad', { prefsDir: f.prefsDir }), /still queued/);
-  set.candidates.find(c => c.label === 'B').status = 'final';
+  set.candidates.find(c => c.label === 'B').status = 'final'; saveSteeringSet(set);
   assert.throws(() => discardCandidate(set, 'B', 'bad', { prefsDir: f.prefsDir }), /final/);
 });
 
@@ -82,7 +84,7 @@ test('paths outside the run and output folders are never deleted', () => {
   const f = fixture();
   const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
   const elsewhere = touch(path.join(f.root, 'elsewhere', 'precious.xisf'));
-  set.candidates.find(c => c.label === 'B').xisf = elsewhere;
+  set.candidates.find(c => c.label === 'B').xisf = elsewhere; saveSteeringSet(set);   // a tampered set on disk
   const r = discardCandidate(set, 'B', 'dull', { prefsDir: f.prefsDir });
   assert.deepEqual(r.skipped, [elsewhere]); assert.ok(fs.existsSync(elsewhere));
   assert.equal(insideAllowed(set, path.join(f.runDir, 'a/../../x.xisf')), false);
@@ -110,6 +112,7 @@ test('settling on a steered image copies it and records its words', () => {
   const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
   const xisf = touch(path.join(f.runDir, 'steer/D/image.xisf'), 'steered');
   set.candidates.push({ label: 'D', kind: 'steer', how: 'hue +8° towards orange', xisf, jpg: { full: touch(path.join(f.runDir, 'steer/D/full.jpg')) }, parents: ['A'], words: 'more orange', status: 'live' });
+  saveSteeringSet(set);
   settleRun(set, 'D', { prefsDir: f.prefsDir, applyPick: () => { throw new Error('not for steered images'); } });
   assert.equal(fs.readFileSync(path.join(f.outputDir, 'M_giga.xisf'), 'utf8'), 'steered');
   assert.ok(fs.existsSync(xisf));
@@ -126,4 +129,55 @@ test('openSteeringRunIds lists open sets with steering begun', () => {
   set.state = 'settled'; saveSteeringSet(set);
   assert.deepEqual([...openSteeringRunIds(f.runsDir)], []);
   assert.deepEqual([...openSteeringRunIds(path.join(f.root, 'missing'))], []);
+});
+
+test('a stale copy of the set never undoes a newer write (review C1)', () => {
+  const f = fixture();
+  const stale = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  const other = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  discardCandidate(other, 'C', 'too pink', { prefsDir: f.prefsDir });
+  updateSteeringSet(stale, (s) => { s.jobs.push({ id: 'j1', from: ['A'], words: 'w', state: 'queued', ts: 1 }); });
+  discardCandidate(stale, 'B', 'too dim', { prefsDir: f.prefsDir });
+  const disk = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  assert.equal(disk.candidates.find(c => c.label === 'C').status, 'discarded');
+  assert.equal(disk.candidates.find(c => c.label === 'B').status, 'discarded');
+  assert.deepEqual(disk.jobs.map(j => j.id), ['j1']);
+  assert.equal(stale.candidates.find(c => c.label === 'C').status, 'discarded', 'the caller\'s copy is refreshed');
+  assert.ok(!fs.existsSync(path.join(f.runDir, 'steering.json.lock')));
+});
+
+test('labels reserved by running steers are not handed out again (review I3)', () => {
+  const set = { candidates: ['A', 'B', 'C'].map(label => ({ label })), jobs: [{ state: 'working', label: 'D' }, { state: 'failed', label: 'E' }] };
+  assert.equal(nextLabel(set), 'E');
+});
+
+test('discard refuses an image a running steer reads as detail or colour (review M3)', () => {
+  const f = fixture();
+  const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  updateSteeringSet(set, (s) => { s.jobs.push({ id: 'j1', from: ['A'], uses: ['A', 'R-ghs3'], words: 'w', state: 'working', ts: 1 }); });
+  assert.throws(() => discardCandidate(set, 'R-ghs3', 'noisy', { prefsDir: f.prefsDir }), /still working/);
+});
+
+test('settling on a finalist asks the pick to skip discarded finalists (review I2)', () => {
+  const f = fixture();
+  const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  discardCandidate(set, 'A', 'too noisy', { prefsDir: f.prefsDir });
+  const calls = [];
+  settleRun(set, 'B', { prefsDir: f.prefsDir, applyPick: (a) => { calls.push(a); return { exported: 'x' }; } });
+  assert.equal(calls[0].skipMissing, true);
+});
+
+test('settling on a steered image keeps the earlier export and leaves a viewable JPEG (review I5)', () => {
+  const f = fixture();
+  touch(path.join(f.outputDir, 'M_giga.xisf'), 'newer run'); touch(path.join(f.outputDir, 'M_giga.png'), 'png');
+  touch(path.join(f.outputDir, 'M_giga_previous.xisf'), 'oldest');
+  const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  const xisf = touch(path.join(f.runDir, 'steer/D/image.xisf'), 'steered');
+  updateSteeringSet(set, (s) => { s.candidates.push({ label: 'D', kind: 'steer', how: 'h', xisf, jpg: { full: touch(path.join(f.runDir, 'steer/D/full.jpg'), 'jpeg') }, parents: ['A'], words: 'w', status: 'live' }); });
+  const r = settleRun(set, 'D', { prefsDir: f.prefsDir, applyPick: () => { throw new Error('no'); } });
+  assert.equal(fs.readFileSync(path.join(f.outputDir, 'M_giga.xisf'), 'utf8'), 'steered');
+  assert.equal(fs.readFileSync(path.join(f.outputDir, 'M_giga.jpg'), 'utf8'), 'jpeg');
+  assert.equal(fs.readFileSync(path.join(f.outputDir, 'M_giga_previous.xisf'), 'utf8'), 'oldest', 'an older backup is not overwritten');
+  const kept = r.exported.previous;
+  assert.ok(kept && fs.readFileSync(kept.xisf, 'utf8') === 'newer run' && fs.existsSync(kept.png), JSON.stringify(r.exported));
 });

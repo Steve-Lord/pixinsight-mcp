@@ -22,12 +22,13 @@ const copyPair = (from, toBase) => {
 };
 
 /** @returns {{ exported: string, criticCopy: string|null, records: number, approved: string|null }} */
-export function applyPick({ finalistsJson, pick, note = '', approve = false, prefsDir = preferencesDir(), registryPath = REGISTRY_PATH, approvedDir = APPROVED_DIR, now = new Date() }) {
+export function applyPick({ finalistsJson, pick, note = '', approve = false, prefsDir = preferencesDir(), registryPath = REGISTRY_PATH, approvedDir = APPROVED_DIR, now = new Date(), skipMissing = false }) {
   const rec = JSON.parse(fs.readFileSync(finalistsJson, 'utf8'));
   const labels = (rec.finalists || []).map(f => f.label);
   const chosen = rec.finalists.find(f => f.label === pick);
   if (!chosen) throw new Error(`pick must be one of ${labels.join(', ')} (got ${JSON.stringify(pick)})`);
-  for (const f of rec.finalists) if (!fs.existsSync(f.xisf)) throw new Error(`finalist ${f.label} is missing on disk: ${f.xisf}`);
+  // skipMissing (settling a steering set): finalists the user discarded are gone; the chosen one must still exist
+  for (const f of rec.finalists) if (!fs.existsSync(f.xisf) && !(skipMissing && f.label !== pick)) throw new Error(`finalist ${f.label} is missing on disk: ${f.xisf}`);
   const outDir = path.dirname(finalistsJson), base = path.join(outDir, `${rec.target}_giga`), criticBase = `${base}_critic`;
   const critic = rec.finalists.find(f => f.label === rec.criticPick) || null;
   const ts = now.toISOString();
@@ -35,7 +36,7 @@ export function applyPick({ finalistsJson, pick, note = '', approve = false, pre
   // the export: the chosen finalist, plus a copy of the critic's when the user disagreed
   copyPair(chosen, base);
   let criticCopy = null;
-  if (critic && critic.label !== pick) { copyPair(critic, criticBase); criticCopy = `${criticBase}.xisf`; }
+  if (critic && critic.label !== pick && fs.existsSync(critic.xisf)) { copyPair(critic, criticBase); criticCopy = `${criticBase}.xisf`; }
   else for (const ext of ['xisf', 'png']) fs.rmSync(`${criticBase}.${ext}`, { force: true });
 
   const side = (f) => ({ label: f.label, how: f.how, path: f.xisf });
