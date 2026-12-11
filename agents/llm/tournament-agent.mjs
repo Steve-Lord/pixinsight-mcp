@@ -50,6 +50,8 @@ export async function tournamentFinishCheck(ctx, store, brief, viewId, { finishC
     const v = await cmp(cand, base, { label: `finish_${safeId(viewId)}` });
     if (v?.error) return { verdict: v, block: false, message: `TOURNAMENT CRITIC SKIPPED: ${v.error} (advisory - inspect visually).` };
     const reasons = (v.reasons || []).join('; ') || 'none given';
+    // a starless quick finish (its star layer could not be blended) is no fair baseline: never block on it
+    if (t.candidates?.[t.winner]?.applied?.starsBlended === false) return { verdict: v, block: false, message: `Tournament side by side against prep's quick finish (${t.winner}), which has no stars (its star layer could not be blended), so advisory only: ${nameOf(v.winner, viewId)} preferred (${v.confidence}). Reasons: ${reasons}.` };
     const used = brief._tournamentRejections || 0;
     if (finishCall && finishBlocked(v, 'baseline') && used < max) {
       brief._tournamentRejections = used + 1;

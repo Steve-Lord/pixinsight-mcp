@@ -65,3 +65,11 @@ test('submitPick validates and calls applyPick', () => {
   const e = submitPick(prefsDir, { runId: 'run_x', pick: 'A' }, failing);
   assert.equal(e.status, 500); assert.match(e.json.error, /disk full/);
 });
+
+test('a run index entry pointing at another run\'s finalists.json is ignored', () => {
+  const { prefsDir, finalistsJson } = fixture();
+  appendRunIndex(prefsDir, { runId: 'run_y', target: 'M33', classification: 'galaxy_spiral', finalistsJson, ts: 9 });
+  assert.equal(resolveImage(prefsDir, 'run_y', 'A', 'full'), null);
+  assert.equal(submitPick(prefsDir, { runId: 'run_y', pick: 'A' }, { applyPick: () => ({}) }).status, 404);
+  assert.deepEqual(listRuns(prefsDir).map(r => r.runId), ['run_x']);
+});

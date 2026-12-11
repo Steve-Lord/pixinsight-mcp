@@ -147,3 +147,9 @@ test('M33 tournament render equals its golden snapshot (regenerate deliberately 
   if (process.env.UPDATE_GOLDEN || !fs.existsSync(g)) fs.writeFileSync(g, sp);
   assert.equal(sp, fs.readFileSync(g, 'utf-8'));
 });
+
+test('a starless baseline never blocks the finish', async () => {
+  const brief = freshBrief(); brief._tournament.candidates.ghs3.applied = { starsBlended: false };
+  const r = await tournamentFinishCheck({}, store, brief, 'M33', { finishCall: true, compare: verdict('baseline', 'high'), render: fakeRender() });
+  assert.equal(r.block, false); assert.match(r.message, /no stars/); assert.equal(brief._tournamentRejections ?? 0, 0);
+});

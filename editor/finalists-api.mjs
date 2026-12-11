@@ -10,7 +10,7 @@ function runRecord(prefsDir, runId) {
   const r = listTournamentRuns(prefsDir).find(x => x.runId === runId);
   if (!r) return null;
   const rec = readRec(r.finalistsJson);
-  return rec ? { entry: r, rec } : null;
+  return rec && rec.runId === r.runId ? { entry: r, rec } : null;   // an index entry pointing at another run's file is stale
 }
 
 const verdictLine = (v) => `${v.a} vs ${v.b}: ${v.winner === 'tie' ? 'tie' : `${v.winner} preferred`} (${v.confidence})${v.reasons?.length ? `: ${v.reasons.join('; ')}` : ''}`;
@@ -19,7 +19,7 @@ const verdictLine = (v) => `${v.a} vs ${v.b}: ${v.winner === 'tie' ? 'tie' : `${
 export function listRuns(prefsDir) {
   return listTournamentRuns(prefsDir).map(r => {
     const rec = readRec(r.finalistsJson);
-    if (!rec?.finalists) return null;
+    if (!rec?.finalists || rec.runId !== r.runId) return null;
     return {
       runId: r.runId, target: rec.target ?? r.target, classification: rec.classification ?? r.classification, ts: r.ts,
       finalists: rec.finalists.map(f => ({ label: f.label, how: f.how, defects: f.defects || [] })),

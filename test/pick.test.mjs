@@ -108,3 +108,9 @@ test('findFinalists resolves a run id or its short form through the run index', 
   assert.equal(findFinalists(prefsDir, 'abcd1234'), finalistsJson);
   assert.throws(() => findFinalists(prefsDir, 'nope'), /no tournament run matches/);
 });
+
+test('findFinalists refuses an index entry whose finalists.json belongs to another run', () => {
+  const { prefsDir, finalistsJson } = setup();
+  appendRunIndex(prefsDir, { runId: 'run_2026-12-11_00000000', target: 'M33', classification: 'galaxy_spiral', finalistsJson, ts: 2 });
+  assert.throws(() => findFinalists(prefsDir, 'run_2026-12-11_00000000'), /belongs to run_2026-12-10_abcd1234/);
+});

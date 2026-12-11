@@ -63,8 +63,8 @@ export const DEFAULT_OPS = {
 };
 
 /** The finalists.json content (pure). */
-export function finalistsRecord({ runId, target, classification, finalists, verdicts, ranking }) {
-  return { version: 1, runId, target, classification, criticPick: ranking[0], ranking, verdicts, finalists };
+export function finalistsRecord({ runId, target, classification, finalists, verdicts, ranking, criticPick = ranking[0] }) {
+  return { version: 1, runId, target, classification, criticPick, ranking, verdicts, finalists };
 }
 
 /**
@@ -75,7 +75,12 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
   const t = brief._tournament, bracket = brief.tournament?.bracket || 'between';
   const quick = (t.runnerUp && t.candidates[t.runnerUp]) ? { recipe: t.runnerUp, xisf: t.candidates[t.runnerUp].quickXisf } : { recipe: t.winner, xisf: t.candidates[t.winner].quickXisf };
   const centre = brief._inventory?.centre || null;
-  const base = (L) => path.join(outputDir, `${targetName}_finalist_${L}`);
+  // Files carry the run's short id so a rerun into the same outputDir never overwrites an earlier run's finalists
+  const runTag = store?.runId ? `_${String(store.runId).split('_').pop()}` : '';
+  const base = (L) => path.join(outputDir, `${targetName}${runTag}_finalist_${L}`);
+  // A quick finish whose star layer could not be blended back is starless: it is marked, never exported as the
+  // critic's pick, and never blended into C
+  const starless = (recipe) => t.candidates[recipe]?.applied?.starsBlended === false;
   const viewId = (L) => `${targetName}_fin_${L}`;
   fs.mkdirSync(outputDir, { recursive: true });
   fs.mkdirSync(path.join(prefsDir, 'thumbs'), { recursive: true });
@@ -110,12 +115,15 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
     await closeView(viewId('A'));
     // B: the runner-up recipe's quick finish
     await openAs(quick.xisf, viewId('B'));
-    finalists.push(await finish('B', `quick finish (${quick.recipe})`, viewId('B'), await defectsOf(viewId('B'))));
+    const defB = await defectsOf(viewId('B'));
+    if (starless(quick.recipe)) defB.push('no stars');
+    finalists.push(await finish('B', `quick finish (${quick.recipe})${starless(quick.recipe) ? ', no stars' : ''}`, viewId('B'), defB));
     await closeView(viewId('B'));
     // C: "between" = halfway between A and prep's quick finish of the winning recipe (same stretch, less of the
     // agent's push; falls back to gentler when the two cannot be blended, e.g. a cropped finish); "bolder"/"gentler"
     // = a global curve on A, bolder falling back to gentler when it adds clipping or oversaturation A did not have
     let which = bracket, defC;
+    if (which === 'between' && starless(t.winner)) { log(`  [finalists] the ${t.winner} quick finish has no stars: gentler instead of between`); which = 'gentler'; }
     for (;;) {
       await openAs(finalists[0].xisf, viewId('C'));
       if (which === 'between') {
@@ -143,10 +151,11 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
   }
   const { ranking } = rankRoundRobin(['A', 'B', 'C'], verdicts, 'A');
   const out = finalists.map(({ coreRect, ...f }) => f);
-  const rec = finalistsRecord({ runId: store?.runId, target: targetName, classification: brief.target?.classification || null, finalists: out, verdicts, ranking });
-  const finalistsJson = path.join(outputDir, `${targetName}_finalists.json`);
+  const exportable = ranking.find(L => !out.find(f => f.label === L).defects.includes('no stars')) || 'A';
+  const rec = finalistsRecord({ runId: store?.runId, target: targetName, classification: brief.target?.classification || null, finalists: out, verdicts, ranking, criticPick: exportable });
+  const finalistsJson = path.join(outputDir, `${targetName}${runTag}_finalists.json`);
   fs.writeFileSync(finalistsJson, JSON.stringify(rec, null, 2));
-  const pick = out.find(f => f.label === ranking[0]);
-  log(`  [finalists] critic's pick: ${pick.label} (${pick.how}); ranking ${ranking.join(' > ')}`);
+  const pick = out.find(f => f.label === rec.criticPick);
+  log(`  [finalists] critic's pick: ${pick.label} (${pick.how}); ranking ${ranking.join(' > ')}${pick.label !== ranking[0] ? ` (${ranking[0]} has no stars, so it is not exported)` : ''}`);
   return { finalistsJson, criticPick: { label: pick.label, xisf: pick.xisf, png: pick.png }, finalists: out, ranking, verdicts };
 }

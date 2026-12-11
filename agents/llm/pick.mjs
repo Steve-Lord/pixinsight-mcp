@@ -55,6 +55,9 @@ export function findFinalists(prefsDir, runId) {
   const runs = listTournamentRuns(prefsDir);
   const hit = runs.find(r => r.runId === runId) || runs.find(r => String(r.runId).endsWith(`_${runId}`));
   if (!hit) throw new Error(`no tournament run matches ${runId} (known: ${runs.slice(0, 5).map(r => r.runId).join(', ') || 'none'})`);
+  let owner = null;
+  try { owner = JSON.parse(fs.readFileSync(hit.finalistsJson, 'utf8')).runId; } catch { /* missing file: applyPick reports it */ }
+  if (owner && owner !== hit.runId) throw new Error(`${hit.finalistsJson} belongs to ${owner}, not ${hit.runId} (a later run into the same folder replaced it)`);
   return hit.finalistsJson;
 }
 
