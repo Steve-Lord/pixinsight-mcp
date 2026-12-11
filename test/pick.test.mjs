@@ -114,3 +114,21 @@ test('findFinalists refuses an index entry whose finalists.json belongs to anoth
   appendRunIndex(prefsDir, { runId: 'run_2026-12-11_00000000', target: 'M33', classification: 'galaxy_spiral', finalistsJson, ts: 2 });
   assert.throws(() => findFinalists(prefsDir, 'run_2026-12-11_00000000'), /belongs to run_2026-12-10_abcd1234/);
 });
+
+test('steeringCommand: --discard needs --reason; --settle settles the run', async () => {
+  const { steeringCommand } = await import('../agents/llm/pick.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pickcmd-'));
+  const prefsDir = path.join(root, 'prefs'), runsDir = path.join(root, 'runs'), out = path.join(root, 'out');
+  const RUN = 'run_2026-12-11_feed0001';
+  const t = (f) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); return f; };
+  const fin = (L) => ({ label: L, how: L, xisf: t(path.join(out, `${L}.xisf`)), jpg: { full: t(path.join(out, `${L}.jpg`)) }, defects: [] });
+  const finalistsJson = path.join(out, 'fin.json');
+  fs.writeFileSync(finalistsJson, JSON.stringify({ runId: RUN, target: 'M', classification: 'c', finalists: ['A', 'B', 'C'].map(fin) }));
+  appendRunIndex(prefsDir, { runId: RUN, target: 'M', classification: 'c', finalistsJson, ts: 1 });
+  assert.throws(() => steeringCommand(['--run', RUN, '--discard', 'B'], { prefsDir, runsDir }), /--reason/);
+  assert.match(steeringCommand(['--run', RUN, '--discard', 'B', '--reason', 'dull'], { prefsDir, runsDir }), /Discarded B/);
+  const picks = [];
+  assert.match(steeringCommand(['--run', RUN, '--settle', 'A'], { prefsDir, runsDir, applyPick: (a) => { picks.push(a.pick); return { exported: 'e' }; } }), /Settled on A/);
+  assert.deepEqual(picks, ['A']);
+  assert.equal(steeringCommand(['--run', RUN], { prefsDir, runsDir }), null);   // not a steering command
+});

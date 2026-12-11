@@ -142,7 +142,7 @@ export function openSteeringRunIds(runsDir) {
   let names = [];
   try { names = fs.readdirSync(runsDir); } catch { return out; }
   for (const n of names) {
-    try { if (readJson(path.join(runsDir, n, FILE)).state === 'open') out.add(n); } catch { /* none */ }
+    try { const s = readJson(path.join(runsDir, n, FILE)); if (s.state === 'open' && (s.jobs || []).length) out.add(n); } catch { /* none */ }
   }
   return out;
 }

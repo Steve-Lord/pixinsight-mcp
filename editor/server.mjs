@@ -5,6 +5,7 @@ import os from 'os';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { listRuns, resolveImage, submitPick } from './finalists-api.mjs';
+import { steeringView, resolveSteeringImage, steerRequest, discardRequest, settleRequest, createQueue } from './steering-api.mjs';
 import { preferencesDir } from '../agents/llm/preferences.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -299,6 +300,30 @@ const server = http.createServer(async (req, res) => {
     fs.createReadStream(p).pipe(res);
     return;
   }
+  // Steering (spec 2026-12-11-steering-design): the whole set of a run, steers queued one at a time
+  if (req.method === 'GET' && url.pathname === '/api/steering') {
+    const v = steeringView(preferencesDir(), url.searchParams.get('run'));
+    res.writeHead(v ? 200 : 404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(v || { error: 'no such run' }));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/steering/image') {
+    const p = resolveSteeringImage(preferencesDir(), url.searchParams.get('run'), url.searchParams.get('label'), url.searchParams.get('kind'));
+    if (!p) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
+    fs.createReadStream(p).pipe(res);
+    return;
+  }
+  if (req.method === 'POST' && ['/api/steering/steer', '/api/steering/discard', '/api/steering/settle'].includes(url.pathname)) {
+    let body = null;
+    try { body = JSON.parse(await readBody(req)); } catch { /* 400 below */ }
+    const prefs = preferencesDir();
+    const r = url.pathname.endsWith('/steer') ? steerRequest(prefs, body, { queue: steerQueue })
+      : url.pathname.endsWith('/discard') ? discardRequest(prefs, body) : settleRequest(prefs, body);
+    res.writeHead(r.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(r.json));
+    return;
+  }
   if (req.method === 'POST' && url.pathname === '/api/finalists/pick') {
     let body = null;
     try { body = JSON.parse(await readBody(req)); } catch { /* 400 below */ }
@@ -311,6 +336,10 @@ const server = http.createServer(async (req, res) => {
   res.writeHead(404);
   res.end('Not found');
 });
+
+// One steer at a time; steers left queued by a previous editor run start again.
+const steerQueue = createQueue({ prefsDir: preferencesDir() });
+steerQueue.recover();
 
 server.listen(PORT, () => {
   console.log(`Pipeline Editor running at http://localhost:${PORT}`);

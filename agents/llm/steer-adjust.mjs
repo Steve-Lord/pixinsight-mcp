@@ -12,7 +12,7 @@ export const ADJUSTMENTS = Object.freeze({
   hue: { degrees: [-20, 20], meaning: 'positive = warmer, towards orange; negative = cooler, towards magenta/blue' },
   saturation: { amount: [-0.5, 0.5], meaning: 'relative: +0.2 = 20% more colour, -0.2 = 20% less' },
   stars: { strength: [0.3, 1.5], meaning: 'star layer strength: 0.7 = smaller/fainter stars, 1 = unchanged, 1.3 = stronger' },
-  detail_colour: { detail: 'label', colour: 'label', meaning: 'brightness/detail of one image with the colour of another (labels from the set)' },
+  detail_colour: { detail: 'label', colour: 'label', meaning: 'the structure/detail of one image with the colour and sky darkness of another (labels from the set)' },
   stop: { meaning: 'no change: this is as far as the stretch should go' },
 });
 const ORDER = ['detail_colour', 'stretch', 'hue', 'saturation', 'stars', 'stop'];
@@ -50,7 +50,7 @@ export function describe(a) {
     case 'saturation': return `saturation ${pct(a.amount)}`;
     case 'stretch': return `stretch ${a.amount >= 0 ? 'more' : 'less'} (${a.amount > 0 ? '+' : ''}${a.amount})`;
     case 'stars': return `stars at ${Math.round(a.strength * 100)}%`;
-    case 'detail_colour': return `detail from ${a.detail}, colour from ${a.colour}`;
+    case 'detail_colour': return `detail from ${a.detail}, colour and sky level from ${a.colour}`;
     default: return 'stop: no change';
   }
 }
@@ -76,10 +76,9 @@ const PIXEL_SRC = `function __steerPass(R, G, B, dR, dG, dB, cR, cG, cB, n, o) {
   for (var i = 0; i < n; i++) {
     var r = R[i], g = G[i], b = B[i], y, cr, cb;
     if (o.dc) {
-      y = 0.2126 * dR[i] + 0.7152 * dG[i] + 0.0722 * dB[i];
+      y = c01(0.2126 * dR[i] + 0.7152 * dG[i] + 0.0722 * dB[i] + (o.dcShift || 0));
       var yc = 0.2126 * cR[i] + 0.7152 * cG[i] + 0.0722 * cB[i];
-      cr = cR[i] - yc; cb = cB[i] - yc;
-      r = y + cr; b = y + cb; g = (y - 0.2126 * r - 0.0722 * b) / 0.7152;
+      if (yc > 1e-3) { r = y * cR[i] / yc; g = y * cG[i] / yc; b = y * cB[i] / yc; } else { r = y; g = y; b = y; }
     }
     if (doM) { r = mtf(c01(r)); g = mtf(c01(g)); b = mtf(c01(b)); }
     y = 0.2126 * r + 0.7152 * g + 0.0722 * b; cr = r - y; cb = b - y;
@@ -126,6 +125,12 @@ try {
   ${detail ? `D = __read(__open(${Q(detail)}));` : ''}
   ${colour ? `C = __read(__open(${Q(colour)}));` : ''}
   if (o.dc && (!D || !C || D[0].length !== n || C[0].length !== n)) throw new Error('detail/colour images differ in size from the starting image');
+  if (o.dc) {   // dcShift: move the detail image's luminance so its sky (median) sits at the colour image's sky level
+    var yd = [], yc = [], st = Math.max(1, Math.floor(n / 200000));
+    for (var s = 0; s < n; s += st) { yd.push(0.2126 * D[0][s] + 0.7152 * D[1][s] + 0.0722 * D[2][s]); yc.push(0.2126 * C[0][s] + 0.7152 * C[1][s] + 0.0722 * C[2][s]); }
+    yd.sort(function (a, b) { return a - b; }); yc.sort(function (a, b) { return a - b; });
+    o.dcShift = yc[yc.length >> 1] - yd[yd.length >> 1];
+  }
   __steerPass(S[0], S[1], S[2], D && D[0], D && D[1], D && D[2], C && C[0], C && C[1], C && C[2], n, o);
   __write(S, W, H, ${Q(outStarless)});
   var K = __read(__open(${Q(stars)}));

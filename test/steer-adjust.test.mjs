@@ -41,10 +41,15 @@ test('the pixel function: identity, hue towards orange, saturation, stretch, det
   assert.ok(bright[0] > 0.25, `stretch more brightens mid-tones: ${bright}`);
   const dim = px(0.2, 0.2, 0.2, passOptions([{ name: 'stretch', amount: -0.2 }]));
   assert.ok(dim[0] < 0.17);
-  // detail_colour: luminance of the detail pixel, chroma of the colour pixel
-  const dc = px(0.1, 0.1, 0.1, passOptions([{ name: 'detail_colour', detail: 'X', colour: 'Y' }]), [0.5, 0.5, 0.5], [0.3, 0.1, 0.1]);
-  assert.ok(Math.abs(Y(dc) - 0.5) < 1e-6);
-  assert.ok(Math.abs((dc[0] - Y(dc)) - (0.3 - Y([0.3, 0.1, 0.1]))) < 1e-6);
+  // detail_colour: the detail pixel's luminance moved by dcShift (sky level of the colour image), with the colour
+  // image's colour as proportions of its luminance, so a dim colour image still gives its full saturation
+  const o = { ...passOptions([{ name: 'detail_colour', detail: 'X', colour: 'Y' }]), dcShift: -0.1 };
+  const dc = px(0.1, 0.1, 0.1, o, [0.5, 0.5, 0.5], [0.15, 0.05, 0.05]);
+  assert.ok(Math.abs(Y(dc) - 0.4) < 1e-6, `luminance ${Y(dc)}`);
+  const yc = Y([0.15, 0.05, 0.05]);
+  assert.ok(Math.abs(dc[0] / Y(dc) - 0.15 / yc) < 1e-6 && Math.abs(dc[2] / Y(dc) - 0.05 / yc) < 1e-6, `ratios ${dc}`);
+  const dark = px(0.1, 0.1, 0.1, { ...o, dcShift: 0 }, [0.2, 0.2, 0.2], [0, 0, 0]);   // black colour pixel: grey, no blow-up
+  assert.deepEqual(dark.map(v => +v.toFixed(6)), [0.2, 0.2, 0.2]);
   const clipped = px(0.99, 0.5, 0.0, passOptions([{ name: 'saturation', amount: 0.5 }]));
   assert.ok(clipped.every(v => v >= 0 && v <= 1));
 });
@@ -91,4 +96,5 @@ test('the PJSR pass is ES5-style, quotes paths and always closes its windows', (
   assert.ok(!/=>|\blet\b|\bconst\b|`/.test(code), 'no arrows, let, const or template literals');
   assert.ok(code.includes(JSON.stringify("/a b/it's.xisf")));
   assert.match(code, /finally/);
+  assert.match(code, /dcShift/);   // the sky-level shift is measured in the pass
 });

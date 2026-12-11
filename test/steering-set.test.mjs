@@ -117,9 +117,11 @@ test('settling on a steered image copies it and records its words', () => {
   assert.equal(rec.kind, 'steer-final'); assert.equal(rec.words, 'more orange'); assert.equal(rec.label, 'D');
 });
 
-test('openSteeringRunIds lists only open sets', () => {
+test('openSteeringRunIds lists open sets with steering begun', () => {
   const f = fixture();
   const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  assert.deepEqual([...openSteeringRunIds(f.runsDir)], []);   // only looked at: not protected
+  set.jobs.push({ id: 'j1', from: ['A'], words: 'x', state: 'done', ts: 1 }); saveSteeringSet(set);
   assert.deepEqual([...openSteeringRunIds(f.runsDir)], [RUN]);
   set.state = 'settled'; saveSteeringSet(set);
   assert.deepEqual([...openSteeringRunIds(f.runsDir)], []);

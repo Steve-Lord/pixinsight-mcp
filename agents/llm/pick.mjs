@@ -3,6 +3,9 @@
 //   node agents/llm/pick.mjs                              list recent tournament runs
 //   node agents/llm/pick.mjs --run <runId>                show that run's finalists and the critic's pick
 //   node agents/llm/pick.mjs --run <runId> --pick <A|B|C> [--note "..."] [--approve]
+//   node agents/llm/pick.mjs --run <runId> --discard <label> --reason "..."   steering: a dead end, files freed
+//   node agents/llm/pick.mjs --run <runId> --settle <label>                    steering: final; working files freed
+//   (steer from an image with agents/llm/steer.mjs --run <runId> --from <label> --words "...")
 // Picking copies the chosen finalist over <target>_giga.{xisf,png} (the critic's pick is kept as
 // <target>_giga_critic.* when they differ), records one preference per losing finalist in picks.jsonl, writes
 // userPick into finalists.json, and with --approve registers the pick as an approved image.
@@ -11,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendPickRecords, listTournamentRuns, preferencesDir } from './preferences.mjs';
 import { approveImage, REGISTRY_PATH, APPROVED_DIR } from './approve.mjs';
+import { loadSteeringSet, discardCandidate, settleRun, DEFAULT_RUNS_DIR } from './steering-set.mjs';
 
 const copyPair = (from, toBase) => {
   fs.copyFileSync(from.xisf, `${toBase}.xisf`);
@@ -61,9 +65,26 @@ export function findFinalists(prefsDir, runId) {
   return hit.finalistsJson;
 }
 
+/** --discard / --settle on a run's steering set; returns the message, or null when argv is not one of them. */
+export function steeringCommand(argv, { prefsDir = preferencesDir(), runsDir = DEFAULT_RUNS_DIR, applyPick: pick = applyPick } = {}) {
+  const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+  const runId = arg('--run'), discard = arg('--discard'), settle = arg('--settle');
+  if (!runId || (!discard && !settle)) return null;
+  const set = loadSteeringSet(prefsDir, runId, { runsDir });
+  if (discard) {
+    if (!arg('--reason')) throw new Error('--discard needs --reason "why it is a dead end"');
+    const r = discardCandidate(set, discard, arg('--reason'), { prefsDir });
+    return `Discarded ${discard}: ${r.deleted.length} file(s) deleted${r.skipped.length ? `, ${r.skipped.length} outside the run left alone` : ''}`;
+  }
+  const r = settleRun(set, settle, { prefsDir, applyPick: pick });
+  return `Settled on ${settle}: ${r.deleted.length} working file(s) deleted; exported ${r.exported?.exported || r.exported?.xisf || ''}`;
+}
+
 function main(argv) {
   const arg = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
   const prefsDir = preferencesDir();
+  const steering = steeringCommand(argv, { prefsDir });
+  if (steering) { console.log(steering); return; }
   const runId = arg('--run');
   if (!runId) {
     const runs = listTournamentRuns(prefsDir);

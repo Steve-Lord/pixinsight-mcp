@@ -40,9 +40,9 @@ test('cleanOrphanSwap deletes only entries older than PI start', async () => {
 test('an open steering run is protected', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hyg-steer-'));
   fs.mkdirSync(path.join(root, 'run_2026-12-11_open0001'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'run_2026-12-11_open0001', 'steering.json'), JSON.stringify({ state: 'open' }));
+  fs.writeFileSync(path.join(root, 'run_2026-12-11_open0001', 'steering.json'), JSON.stringify({ state: 'open', jobs: [{ id: 'j1' }] }));
   fs.mkdirSync(path.join(root, 'run_2026-12-11_done0001'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'run_2026-12-11_done0001', 'steering.json'), JSON.stringify({ state: 'settled' }));
+  fs.writeFileSync(path.join(root, 'run_2026-12-11_done0001', 'steering.json'), JSON.stringify({ state: 'settled', jobs: [{ id: 'j1' }] }));
   const protect = collectProtectedRuns({ runsDir: root, ledgerPath: path.join(root, 'none'), approvedPath: path.join(root, 'none') });
   assert.ok(protect.has('run_2026-12-11_open0001'));
   assert.ok(!protect.has('run_2026-12-11_done0001'));
