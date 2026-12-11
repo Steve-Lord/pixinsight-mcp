@@ -1,0 +1,146 @@
+// Steering set (spec docs/superpowers/specs/2026-12-11-steering-design.md): every image of a tournament run the
+// user can steer from, discard or settle on, kept as <runDir>/steering.json.
+//   Candidates: finalists A/B/C (from finalists.json), recipe quick finishes R-<recipe> (prep/recipes), steered
+//   images D, E, ... (added by steer.mjs). Jobs: the steers queued or run from them.
+// Deletions only ever touch files inside the run folder or the run's output folder.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { listTournamentRuns, appendPickRecords } from './preferences.mjs';
+
+export const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.pixinsight-mcp', 'runs');
+const FILE = 'steering.json';
+
+const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+
+/** Load the run's steering set, building it from finalists.json + the recipe stage the first time. */
+export function loadSteeringSet(prefsDir, runId, { runsDir = DEFAULT_RUNS_DIR } = {}) {
+  const runDir = path.join(runsDir, runId);
+  const file = path.join(runDir, FILE);
+  if (fs.existsSync(file)) return { ...readJson(file), runDir };
+  const entry = listTournamentRuns(prefsDir).find(r => r.runId === runId);
+  if (!entry) throw new Error(`no tournament run ${runId}`);
+  const fin = readJson(entry.finalistsJson);
+  if (fin.runId !== runId) throw new Error(`${entry.finalistsJson} belongs to ${fin.runId}, not ${runId}`);
+  const candidates = fin.finalists.map(f => ({ label: f.label, kind: 'finalist', how: f.how, xisf: f.xisf, jpg: { ...f.jpg }, parents: [], status: 'live', defects: f.defects || [] }));
+  const recDir = path.join(runDir, 'prep', 'recipes');
+  let recipes = [];
+  try { recipes = readJson(path.join(recDir, 'tournament.json')).ranking || []; } catch { /* no recipe stage */ }
+  for (const r of recipes) {
+    const xisf = path.join(recDir, r, 'quick.xisf');
+    if (!fs.existsSync(xisf)) continue;
+    candidates.push({ label: `R-${r}`, kind: 'recipe', how: `prep's quick finish (${r})`, xisf,
+      jpg: { full: path.join(recDir, r, `${r}.jpg`), core: path.join(recDir, r, `${r}_crop.jpg`) }, parents: [], status: 'live' });
+  }
+  const set = { version: 1, runId, target: fin.target, classification: fin.classification, state: 'open',
+    outputDir: path.dirname(entry.finalistsJson), finalistsJson: entry.finalistsJson, finalLabel: null, candidates, jobs: [], runDir };
+  saveSteeringSet(set);
+  return set;
+}
+
+export function saveSteeringSet(set) {
+  fs.mkdirSync(set.runDir, { recursive: true });
+  const { runDir, ...rest } = set;
+  const file = path.join(runDir, FILE), tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(rest, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+/** The next free single letter after A, B, C. */
+export function nextLabel(set) {
+  const used = new Set(set.candidates.map(c => c.label));
+  for (let i = 3; i < 26; i++) { const L = String.fromCharCode(65 + i); if (!used.has(L)) return L; }
+  for (let i = 1; ; i++) if (!used.has(`Z${i}`)) return `Z${i}`;
+}
+
+export function insideAllowed(set, file) {
+  const f = path.resolve(String(file));
+  return [set.runDir, set.outputDir].filter(Boolean).some(d => { const r = path.resolve(d); return f === r || f.startsWith(r + path.sep); });
+}
+
+function removeFiles(set, files, unlink) {
+  const deleted = [], skipped = [];
+  for (const f of [...new Set(files.filter(Boolean))]) {
+    if (!insideAllowed(set, f)) { skipped.push(f); continue; }
+    if (!fs.existsSync(f)) continue;
+    unlink(f); deleted.push(f);
+  }
+  return { deleted, skipped };
+}
+
+const xisfOf = (c) => [c.xisf, c.starless, c.stars];
+const busyWith = (set, label) => set.jobs.find(j => (j.state === 'queued' || j.state === 'working') && j.from.includes(label));
+
+function getCandidate(set, label) {
+  const c = set.candidates.find(x => x.label === label);
+  if (!c) throw new Error(`no candidate ${label} in ${set.runId}`);
+  return c;
+}
+
+const record = (set, c, extra) => ({ ts: new Date().toISOString(), runId: set.runId, target: set.target, classification: set.classification, label: c.label, how: c.how, ...extra });
+
+/** Mark a candidate a dead end: its XISF files go at once, its JPEGs and record stay, the reason teaches the critic. */
+export function discardCandidate(set, label, reason, { prefsDir, unlink = fs.unlinkSync } = {}) {
+  const why = String(reason ?? '').trim();
+  if (!why) throw new Error('a discard needs a reason');
+  const c = getCandidate(set, label);
+  if (c.status === 'discarded') throw new Error(`${label} is already discarded`);
+  if (c.status === 'final' || set.finalLabel === label) throw new Error(`${label} is the final; it cannot be discarded`);
+  const job = busyWith(set, label);
+  if (job) throw new Error(`a steer from ${label} is still ${job.state}`);
+  const r = removeFiles(set, xisfOf(c), unlink);
+  c.status = 'discarded'; c.discardReason = why;
+  saveSteeringSet(set);
+  if (prefsDir) appendPickRecords(prefsDir, [record(set, c, { kind: 'discard', reason: why })]);
+  return r;
+}
+
+/**
+ * Settle the run on `label`: export it as <target>_giga, keep its XISF and every JPEG and record, delete the
+ * other working XISF (other candidates, their splits, the agent's saved versions, the recipe images).
+ * Finalists A/B/C export through applyPick (which also records the pick); other candidates are copied.
+ */
+export function settleRun(set, label, { prefsDir, applyPick, unlink = fs.unlinkSync } = {}) {
+  if (set.state === 'settled') throw new Error(`${set.runId} is already settled on ${set.finalLabel}`);
+  const c = getCandidate(set, label);
+  if (c.status === 'discarded') throw new Error(`${label} was discarded`);
+  const job = set.jobs.find(j => j.state === 'queued' || j.state === 'working');
+  if (job) throw new Error(`a steer is still ${job.state}; settle when it has finished`);
+  let exported;
+  if (c.kind === 'finalist') {
+    exported = applyPick({ finalistsJson: set.finalistsJson, pick: label, note: '', approve: false, prefsDir });
+  } else {
+    const base = path.join(set.outputDir, `${set.target}_giga`);
+    fs.copyFileSync(c.xisf, `${base}.xisf`);
+    // the PNG of the earlier export no longer matches: keep it under another name rather than delete it
+    if (fs.existsSync(`${base}.png`)) fs.renameSync(`${base}.png`, `${base}_previous.png`);
+    exported = { xisf: `${base}.xisf` };
+    if (prefsDir) appendPickRecords(prefsDir, [record(set, c, { kind: 'steer-final', words: c.words || '', parents: c.parents || [] })]);
+  }
+  const files = [];
+  for (const o of set.candidates) {
+    if (o === c) { files.push(o.starless, o.stars); continue; }
+    files.push(...xisfOf(o));
+  }
+  const gd = path.join(set.runDir, 'giga_orchestrator');
+  if (fs.existsSync(gd)) for (const v of fs.readdirSync(gd)) files.push(path.join(gd, v, 'image.xisf'));
+  const rd = path.join(set.runDir, 'prep', 'recipes');
+  if (fs.existsSync(rd)) for (const r of fs.readdirSync(rd)) files.push(path.join(rd, r, 'stretched.xisf'), path.join(rd, r, 'quick.xisf'));
+  const keep = path.resolve(c.xisf);
+  const r = removeFiles(set, files.filter(f => f && path.resolve(f) !== keep), unlink);
+  for (const o of set.candidates) if (o !== c && o.status === 'live') o.status = 'settled-away';
+  c.status = 'final'; set.finalLabel = label; set.state = 'settled';
+  saveSteeringSet(set);
+  return { ...r, exported };
+}
+
+/** Run ids whose steering set is still open (protected from start-up cleanup). */
+export function openSteeringRunIds(runsDir) {
+  const out = new Set();
+  let names = [];
+  try { names = fs.readdirSync(runsDir); } catch { return out; }
+  for (const n of names) {
+    try { if (readJson(path.join(runsDir, n, FILE)).state === 'open') out.add(n); } catch { /* none */ }
+  }
+  return out;
+}

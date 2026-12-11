@@ -240,6 +240,7 @@ async function main() {
   try {
     const protect = collectProtectedRuns({
       runId: store.runId, baseRun: opts.baseRun,
+      runsDir: store.runsDir,   // open steering sets are protected
       ledgerPath: path.join(home, '.pixinsight-mcp', 'ledger.json'),
       approvedPath: path.join(__dirname, '..', 'calibration', 'approved-images.json'),
     });

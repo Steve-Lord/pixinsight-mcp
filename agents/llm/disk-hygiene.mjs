@@ -1,4 +1,5 @@
 // WI-24: disk hygiene helpers (old-run cleanup, orphan PI swap cleanup, cache caps).
+import { openSteeringRunIds } from './steering-set.mjs';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -27,9 +28,9 @@ export function runIdsFromPaths(obj, out = new Set()) {
   return out;
 }
 
-/** Protected run ids: current run, base run, ledger champions, approved-image registry. */
-export function collectProtectedRuns({ runId, baseRun, ledgerPath, approvedPath } = {}) {
-  const protect = new Set();
+/** Protected run ids: current run, base run, ledger champions, approved-image registry, open steering sets. */
+export function collectProtectedRuns({ runId, baseRun, ledgerPath, approvedPath, runsDir } = {}) {
+  const protect = runsDir ? openSteeringRunIds(runsDir) : new Set();
   if (runId) protect.add(runId);
   if (baseRun) protect.add(baseRun);
   try {
