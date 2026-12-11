@@ -74,7 +74,7 @@ const strList = (v, max) => (Array.isArray(v) ? v.map(String).filter(Boolean).sl
 
 /** Parse the judge's answer; null for anything that is not a well-formed verdict. */
 /** Every balanced {...} block of the text, last first (the answer usually ends the text). */
-function jsonBlocks(text) {
+export function jsonBlocks(text) {
   const out = [];
   for (let i = 0; i < text.length; i++) {
     if (text[i] !== '{') continue;
