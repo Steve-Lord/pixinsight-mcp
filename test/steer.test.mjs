@@ -17,6 +17,7 @@ function fixture() {
   const fin = (L) => ({ label: L, how: `how ${L}`, xisf: touch(path.join(outputDir, `fin_${L}.xisf`)), jpg: { full: touch(path.join(outputDir, `${L}.jpg`)) }, defects: [] });
   const finalistsJson = touch(path.join(outputDir, 'fin.json'), JSON.stringify({ runId: RUN, target: 'M', classification: 'emission_nebula', finalists: ['A', 'B', 'C'].map(fin) }));
   appendRunIndex(prefsDir, { runId: RUN, target: 'M', classification: 'emission_nebula', finalistsJson, ts: 1 });
+  touch(path.join(runsDir, RUN, 'brief.json'), JSON.stringify({ _inventory: { centre: [40, 30] } }));
   return { root, prefsDir, runsDir, runDir: path.join(runsDir, RUN) };
 }
 
@@ -32,7 +33,7 @@ function fakeDeps({ alive = true, reading = { route: 'adjust', adjustments: [{ n
       if (adjustThrows) throw new Error('PixInsight said no');
       return { xisf: touch(path.join(outDir, 'image.xisf')), starless: path.join(outDir, 'starless.xisf'), stars: touch(path.join(outDir, 'stars.xisf')), notes: [] };
     },
-    render: async (ctx, xisf, outDir) => { calls.render.push(xisf); return { full: touch(path.join(outDir, 'full.jpg')), core: touch(path.join(outDir, 'core.jpg')), edge: touch(path.join(outDir, 'edge.jpg')) }; },
+    render: async (ctx, xisf, outDir, opts) => { calls.render.push({ xisf, centre: opts?.centre }); return { full: touch(path.join(outDir, 'full.jpg')), core: touch(path.join(outDir, 'core.jpg')), edge: touch(path.join(outDir, 'edge.jpg')) }; },
   } };
 }
 
@@ -57,6 +58,7 @@ test('adjust route adds candidate D with the reading as its how', async () => {
   assert.equal(D.kind, 'steer'); assert.equal(D.how, 'hue +8° towards orange'); assert.deepEqual(D.parents, ['A']); assert.equal(D.words, 'more orange');
   assert.equal(D.xisf, path.join(f.runDir, 'steer/D/image.xisf')); assert.ok(D.jpg.edge && D.starless && D.stars);
   assert.equal(set.jobs[0].state, 'done'); assert.equal(set.jobs[0].result, 'D');
+  assert.deepEqual(calls.render[0].centre, [40, 30]);   // the run's target centre, as the finalists' crops
   assert.equal(calls.adjust[0].from.label, 'A'); assert.equal(calls.adjust[0].from.starless, path.join(f.runDir, 'steer/split/A/starless.xisf'));
   assert.equal(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }).candidates.find(c => c.label === 'D').how, 'hue +8° towards orange');
 });

@@ -32,7 +32,9 @@ export function loadSteeringSet(prefsDir, runId, { runsDir = DEFAULT_RUNS_DIR } 
     candidates.push({ label: `R-${r}`, kind: 'recipe', how: `prep's quick finish (${r})`, xisf,
       jpg: { full: path.join(recDir, r, `${r}.jpg`), core: path.join(recDir, r, `${r}_crop.jpg`) }, parents: [], status: 'live' });
   }
-  const set = { version: 1, runId, target: fin.target, classification: fin.classification, state: 'open',
+  let centre = null;   // the finalists' 1:1 core crop is centred on the target, from the run's brief
+  try { centre = readJson(path.join(runDir, 'brief.json'))._inventory?.centre || null; } catch { /* image centre */ }
+  const set = { version: 1, runId, target: fin.target, classification: fin.classification, state: 'open', centre,
     outputDir: path.dirname(entry.finalistsJson), finalistsJson: entry.finalistsJson, finalLabel: null, candidates, jobs: [], runDir };
   saveSteeringSet(set);
   return set;

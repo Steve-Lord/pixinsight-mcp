@@ -115,7 +115,7 @@ function __open(f) { var ws = ImageWindow.open(f); if (!ws || ws.length < 1) thr
 function __read(w) { var im = w.mainView.image, n = im.width * im.height, r = new Rect(0, 0, im.width, im.height), out = [];
   for (var c = 0; c < 3; c++) { var a = new Float32Array(n); im.getSamples(a, r, Math.min(c, im.numberOfChannels - 1)); out.push(a); } return out; }
 function __write(chs, w, h, f) { var ow = new ImageWindow(w, h, 3, 32, true, true, '__steer_out'); __wins.push(ow);
-  var v = ow.mainView, r = new Rect(0, 0, w, h); v.beginProcess(UndoFlag_NoSwapFile);
+  var v = ow.mainView, r = new Rect(0, 0, w, h); v.beginProcess();
   for (var c = 0; c < 3; c++) v.image.setSamples(chs[c], r, c); v.endProcess();
   if (File.exists(f)) File.remove(f); ow.saveAs(f, false, false, false, false); ow.forceClose(); }
 var __res;

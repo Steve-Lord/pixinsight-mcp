@@ -35,13 +35,13 @@ export function enqueueSteer(set, { from, words }) {
 }
 
 /** JPEGs for a steered image: full frame, 1:1 centre and 1:1 edge crops, as the finalists have. */
-export async function renderCandidate(ctx, xisf, outDir) {
+export async function renderCandidate(ctx, xisf, outDir, { centre = null } = {}) {
   const id = '__steer_render', { w, h } = xisfDims(xisf);
   const jpg = { full: path.join(outDir, 'full.jpg'), core: path.join(outDir, 'core.jpg'), edge: path.join(outDir, 'edge.jpg') };
   await openXisfAs(ctx, xisf, id);
   try {
     await renderOverviewJpeg(ctx, id, jpg.full, 1500);
-    await renderCropJpeg(ctx, id, jpg.core, centreCropRect(w, h));
+    await renderCropJpeg(ctx, id, jpg.core, centreCropRect(w, h, { centre }));
     await renderCropJpeg(ctx, id, jpg.edge, centreCropRect(w, h, { centre: [w / 4, h / 4] }));
   } finally { await closeImage(ctx, id).catch(() => {}); }
   return jpg;
@@ -93,7 +93,7 @@ export async function runSteerJob({ prefsDir, runId, jobId, runsDir = DEFAULT_RU
       const others = Object.fromEntries(set.candidates.filter(c => c.starless).map(c => [c.label, { starless: c.starless }]));
       res = await deps.applyAdjustments(deps.ctx, { from: { label: from.label, starless: from.starless, stars: from.stars }, others, adjustments: reading.adjustments, outDir });
     }
-    const jpg = await deps.render(deps.ctx, res.xisf, outDir);
+    const jpg = await deps.render(deps.ctx, res.xisf, outDir, { centre: set.centre || null });
     set.candidates.push({ label, kind: 'steer', how: res.summary || reading.summary, xisf: res.xisf, starless: res.starless, stars: res.stars, jpg,
       parents: [...job.from], words: job.words, reading: { route: reading.route, adjustments: reading.adjustments, dropped: reading.dropped, reason: reading.reason }, status: 'live' });
     job.state = 'done'; job.result = label; job.finished = Date.now();
