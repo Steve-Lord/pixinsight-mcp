@@ -108,6 +108,9 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--intent') opts.intent = args[++i];
   else if (args[i] === '--base-run') opts.baseRun = args[++i];   // B1 warm-start
   else if (args[i] === '--keep-runs') opts.keepRuns = parseInt(args[++i], 10);   // WI-24
+  else if (args[i] === '--base-image' && args[i + 1]) opts.baseImage = args[++i];   // steer: warm-start from this image of --base-run
+  else if (args[i] === '--max-turns' && args[i + 1]) opts.maxTurns = parseInt(args[++i], 10);   // steer: turn cap
+  else if (args[i] === '--steer-out' && args[i + 1]) opts.steerOut = args[++i];   // steer: write the finish here; no finalists, no export
   else if (args[i] === '--core-specialist') opts.coreSpecialist = true;   // C-tier phase 1
   else if (args[i] === '--post-pass-only' && args[i + 1]) { opts.postPassOnly = args[++i]; opts.coreSpecialist = true; }   // WI-27: run ONLY the core-specialist post-pass on an existing run
   else if (args[i] === '--dry-run') opts.dryRun = true;
@@ -358,7 +361,7 @@ async function main() {
   let baseSelection = null;
   if (opts.baseRun) {
     console.log(`\n--- Phase 1 SKIPPED — warm-starting from base run ${opts.baseRun} ---`);
-    const loaded = await loadBaseRunAsPrep(ctx, opts.baseRun, config.files?.targetName || 'Target', { config });
+    const loaded = await loadBaseRunAsPrep(ctx, opts.baseRun, config.files?.targetName || 'Target', { config, baseImage: opts.baseImage });
     prepResult = loaded.prepResult;
     baseSelection = loaded.selection;
     console.log(`  Loaded base winner: ${baseSelection.variant_id} (${baseSelection.variant_path})`);
@@ -653,7 +656,7 @@ RULES:
   // emergency budget with the star gate still failing — size does not drive the turn count, the
   // agent spends whatever it has on branches. Uniform +20% for now; the real fix is a reserved
   // finish phase (TODO: state machine) so star repair happens before the emergency relaxation.
-  const mainMaxTurns = Math.round(AGENT_MODELS.giga_orchestrator.maxTurns * 1.2);
+  const mainMaxTurns = Number.isFinite(opts.maxTurns) && opts.maxTurns > 0 ? opts.maxTurns : Math.round(AGENT_MODELS.giga_orchestrator.maxTurns * 1.2);
   console.log(`  Turn budget: maxTurns=${mainMaxTurns} (base ${AGENT_MODELS.giga_orchestrator.maxTurns} x1.2)`);
   const agent = new MaxAgent('giga_orchestrator', {
     systemPrompt,
@@ -848,7 +851,7 @@ RULES:
   // decisionMode "tournament": three finalists (agent finish, runner-up quick finish, a bracket of the finish); the
   // critic's round-robin pick is exported, the user picks later (scripts/pick.mjs or the editor's picker page).
   let fin = null;
-  if (isTournament(brief) && brief._tournament?.winner && finalSelection && fs.existsSync(finalSelection.variant_path)) {
+  if (!opts.steerOut && isTournament(brief) && brief._tournament?.winner && finalSelection && fs.existsSync(finalSelection.variant_path)) {
     try {
       console.log('\n--- Tournament: building three finalists ---');
       fin = await buildFinalists(ctx, {
@@ -864,8 +867,18 @@ RULES:
   }
 
   let starredPath = null, starsError = null;
-  // Export from the artifact
-  try {
+  // Export from the artifact. A steer (--steer-out) writes its finish to the steer folder instead: the user's
+  // <target>_giga export and the finalists stay as they are.
+  if (opts.steerOut) {
+    try {
+      if (!finalSelection || !fs.existsSync(finalSelection.variant_path)) throw new Error('the agent saved no final image');
+      fs.mkdirSync(opts.steerOut, { recursive: true });
+      fs.copyFileSync(finalSelection.variant_path, path.join(opts.steerOut, 'image.xisf'));
+      const notes = finalSelection.notes ? String(typeof finalSelection.notes === 'string' ? finalSelection.notes : JSON.stringify(finalSelection.notes)).slice(0, 160) : '';
+      fs.writeFileSync(path.join(opts.steerOut, 'steer-result.json'), JSON.stringify({ runId: store.runId, variant: finalSelection.variant_id, summary: `agent steer${notes ? `: ${notes}` : ''}` }, null, 2));
+      console.log(`  Steer result: ${path.join(opts.steerOut, 'image.xisf')}`);
+    } catch (e) { console.error(`  Steer result not written: ${e.message}`); process.exitCode = 1; }
+  } else try {
     if (finalSelection && fs.existsSync(finalSelection.variant_path)) {
       const exportPath = fin?.criticPick.xisf ?? finalSelection.variant_path;
       console.log(`  Export source: ${exportSource}`);
@@ -948,7 +961,8 @@ RULES:
   // P3c: Record competitive-attempt outcomes to the cross-run promotion ledger
   // (loss-aware learning — prunes approaches that never win, fast-tracks winners)
   try {
-    recordOutcomes(ledgerKey(brief), store);
+    if (opts.steerOut) console.log('  Ledger recording skipped: a steer is a touch-up, its scratch run is removed');
+    else recordOutcomes(ledgerKey(brief), store);
   } catch (e) {
     console.log(`  Ledger recording skipped: ${e.message}`);
   }
@@ -984,6 +998,11 @@ RULES:
       const closed = await closeRunWindows(ctx, startWindowIds, console.log);
       if (closed.length) console.log(`  Closed ${closed.length} run window(s) in PixInsight (--keep-windows to keep them).`);
     } catch (e) { console.log(`  Window cleanup skipped: ${e.message}`); }
+  }
+  // A steer's own run folder is scratch (its result is in --steer-out): keep its summary, free the rest
+  if (opts.steerOut) {
+    try { fs.copyFileSync(path.join(store.baseDir, 'trace-summary.md'), path.join(opts.steerOut, 'agent-trace-summary.md')); } catch { /* none */ }
+    try { fs.rmSync(store.baseDir, { recursive: true, force: true }); console.log(`  Removed the steer's scratch run ${store.runId}`); } catch (e) { console.log(`  Scratch run not removed: ${e.message}`); }
   }
 }
 

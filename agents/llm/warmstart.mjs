@@ -56,7 +56,11 @@ export function resolveBaseWinner(baseRunId) {
  * prepResult equivalent to what runDeterministicPrep returns.
  */
 export async function loadBaseRunAsPrep(ctx, baseRunId, targetName, opts = {}) {
-  const { xisfPath, selection } = resolveBaseWinner(baseRunId);
+  // opts.baseImage (a steer): start from that image of the run instead of its winner
+  const { xisfPath, selection } = opts.baseImage
+    ? { xisfPath: opts.baseImage, selection: { variant_id: path.basename(opts.baseImage, '.xisf'), variant_path: opts.baseImage, notes: null } }
+    : resolveBaseWinner(baseRunId);
+  if (!fs.existsSync(xisfPath)) throw new Error(`base image not found: ${xisfPath}`);
   const r = await ctx.send('open_image', '__internal__', { filePath: xisfPath });
   if (r.status === 'error') throw new Error(`Failed to open base winner ${xisfPath}: ${r.error?.message}`);
   await closeCropMasksAndRename(ctx, r.outputs?.id, 'rgb');

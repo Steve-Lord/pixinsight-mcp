@@ -1,0 +1,45 @@
+// Agent route for steers the fixed adjustments cannot do (spec 2026-12-11-steering-design "Agent steers")
+import test from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { agentSteerArgs, steerIntent, findRunConfig, agentSteer } from '../agents/llm/steer-agent.mjs';
+
+test('the instruction carries the words and the starting image', () => {
+  const t = steerIntent({ label: 'A', how: 'agent finish (mas)' }, 'bring back the faint cloud without changing the colour');
+  assert.match(t, /USER STEER from A \(agent finish \(mas\)\)/);
+  assert.match(t, /"bring back the faint cloud without changing the colour"/);
+  assert.match(t, /do only what the words ask/i);
+});
+
+test('the command line warm-starts from the image with a turn cap, no cleanup and its own output folder', () => {
+  const a = agentSteerArgs({ configPath: '/c.json', runId: 'run_x', from: { label: 'A', how: 'h', xisf: '/a.xisf' }, words: 'w', outDir: '/o' });
+  const val = (k) => a[a.indexOf(k) + 1];
+  assert.equal(val('--config'), '/c.json'); assert.equal(val('--base-run'), 'run_x'); assert.equal(val('--base-image'), '/a.xisf');
+  assert.equal(val('--max-turns'), '30'); assert.equal(val('--steer-out'), '/o'); assert.equal(val('--keep-runs'), '1000');
+  assert.match(val('--intent'), /USER STEER from A/);
+  assert.match(a[0], /giga-run\.mjs$/);
+});
+
+test('findRunConfig finds the config whose outputDir is the run\'s output folder', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-'));
+  fs.mkdirSync(path.join(root, 'IC1396'));
+  fs.writeFileSync(path.join(root, 'IC1396', 'a.json'), JSON.stringify({ files: { outputDir: '/x/agentic_tournament' } }));
+  fs.writeFileSync(path.join(root, 'IC1396', 'b.json'), JSON.stringify({ files: { outputDir: '/x/agentic_tournament2' } }));
+  fs.writeFileSync(path.join(root, 'IC1396', 'broken.json'), '{');
+  assert.equal(findRunConfig({ outputDir: '/x/agentic_tournament2' }, { roots: [root] }), path.join(root, 'IC1396', 'b.json'));
+  assert.equal(findRunConfig({ outputDir: '/nowhere' }, { roots: [root] }), null);
+  assert.equal(findRunConfig({ outputDir: '/nowhere', configPath: '/given.json' }, { roots: [root] }), '/given.json');
+});
+
+test('agentSteer returns the image giga-run wrote, or fails with its last lines', async () => {
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agst-'));
+  const set = { runId: 'run_x', outputDir: '/o', configPath: '/c.json' };
+  const ok = await agentSteer({ set, from: [{ label: 'A', how: 'h', xisf: '/a.xisf' }], words: 'w', outDir },
+    { run: async () => { fs.writeFileSync(path.join(outDir, 'image.xisf'), 'x'); fs.writeFileSync(path.join(outDir, 'steer-result.json'), JSON.stringify({ summary: 'agent: lifted the cloud' })); return { code: 0, tail: '' }; } });
+  assert.equal(ok.xisf, path.join(outDir, 'image.xisf')); assert.equal(ok.summary, 'agent: lifted the cloud');
+  fs.rmSync(path.join(outDir, 'image.xisf'));
+  await assert.rejects(agentSteer({ set, from: [{ label: 'A', how: 'h', xisf: '/a.xisf' }], words: 'w', outDir }, { run: async () => ({ code: 1, tail: 'boom at the end' }) }), /agent steer failed \(exit 1\): boom at the end/);
+  await assert.rejects(agentSteer({ set: { runId: 'run_x', outputDir: '/nowhere' }, from: [{ label: 'A', xisf: '/a' }], words: 'w', outDir }, { roots: [], run: async () => ({ code: 0 }) }), /no config found/);
+});
