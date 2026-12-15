@@ -85,7 +85,13 @@ For the adaptive variants:
 
   Each added pass gets the largest D in [0.2, 5] that keeps all three true. There are at most 4 passes. If a pass would need D below 0.2, stop.
 - **Predicted sky noise** = σ × the product of each curve's slope at the sky level. This is the noise brake.
-- **The noise limit** is a constant, calibrated once and offline. Compare the predicted noise with the measured `bgNoise` (native `background_noise`, goal 0.015) on the recipe outputs already on disk (IC1805 `run_2026-12-11_7e384fcd`, M33 `run_..._8b431dc9` if its recipe images survive). Then pick the predicted value that matches bgNoise 0.015 after the post-stretch NXT 0.25.
+- **The noise limit** calibrates itself on each image (changed while building it: no earlier run keeps its linear starless image, so offline calibration was not possible):
+  - The fixed variant runs first, and its measured `bgNoise` after the post-stretch NXT is compared with its predicted noise.
+  - The limit = 0.015 ÷ (measured ÷ predicted).
+  - If the fixed variant fails or its noise can't be measured, the adaptive variants have no brake, and the measured check and retry still apply.
+- **Changed while building it:**
+  - A pass aimed above the sky darkens the sky, so pass 1's sky aim is searched over 0.3–1.5 × target. The kept plan's final sky lands in 0.8–1.2 × target.
+  - The pipeline's `headroom` is highlight headroom, so the sky ceiling is 1.2 × target and the bright band ceiling is min(0.90, 1 − headroom).
 - **Duplicate check:** if an adaptive plan's aim points and D values are within 15 % of another variant's, drop it. The faint and body bands sit close together on small or flat targets.
 
 ### 3. Stretch, check, retry once

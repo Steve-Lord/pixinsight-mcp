@@ -31,13 +31,26 @@ function buildSet(prefsDir, runId, runDir) {
   if (fin.runId !== runId) throw new Error(`${entry.finalistsJson} belongs to ${fin.runId}, not ${runId}`);
   const candidates = fin.finalists.map(f => ({ label: f.label, kind: 'finalist', how: f.how, xisf: f.xisf, jpg: { ...f.jpg }, parents: [], status: 'live', defects: f.defects || [] }));
   const recDir = path.join(runDir, 'prep', 'recipes');
-  let recipes = [];
-  try { recipes = readJson(path.join(recDir, 'tournament.json')).ranking || []; } catch { /* no recipe stage */ }
-  for (const r of recipes) {
-    const xisf = path.join(recDir, r, 'quick.xisf');
-    if (!fs.existsSync(xisf)) continue;
-    candidates.push({ label: `R-${r}`, kind: 'recipe', how: `prep's quick finish (${r})`, xisf,
-      jpg: { full: path.join(recDir, r, `${r}.jpg`), core: path.join(recDir, r, `${r}_crop.jpg`) }, parents: [], status: 'live' });
+  let t = {};
+  try { t = readJson(path.join(recDir, 'tournament.json')); } catch { /* no recipe stage */ }
+  // paths from tournament.json when it has them (a GHS round's winner lives in its variant's folder); older runs: <recipe>/
+  const recipeCard = (r, c, how) => {
+    const xisf = c?.quickXisf || path.join(recDir, r, 'quick.xisf');
+    if (!fs.existsSync(xisf)) return null;
+    return { label: `R-${r}`, kind: 'recipe', how, xisf,
+      jpg: { full: c?.overview || path.join(recDir, r, `${r}.jpg`), core: c?.crop || path.join(recDir, r, `${r}_crop.jpg`) }, parents: [], status: 'live' };
+  };
+  for (const r of t.ranking || []) {
+    const c = t.candidates?.[r], v = c?.applied?.variant;
+    const card = recipeCard(r, c, v ? `prep's quick finish (${r}: ${v})` : `prep's quick finish (${r})`);
+    if (card) candidates.push(card);
+  }
+  for (const [r, sub] of Object.entries(t.subRounds || {})) {
+    for (const v of sub.ranking || []) {
+      if (v === sub.winner) continue;
+      const card = recipeCard(v, sub.candidates?.[v], `prep's quick finish (${v}, lost the GHS round to ${sub.winner})`);
+      if (card) candidates.push(card);
+    }
   }
   let centre = null;   // the finalists' 1:1 core crop is centred on the target, from the run's brief
   try { centre = readJson(path.join(runDir, 'brief.json'))._inventory?.centre || null; } catch { /* image centre */ }

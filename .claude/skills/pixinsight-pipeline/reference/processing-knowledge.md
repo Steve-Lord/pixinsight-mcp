@@ -988,3 +988,14 @@ mean |diff| 0.0036, p99 0.017, visually identical in a 100% crop. Implemented as
 - "keep all this detail but with A's colour" (R-ghs3 with A): an absolute colour-difference transfer (E) kept R-ghs3's grey sky and washed-out pink, because A is dim. Taking A's colour as proportions of its luminance and moving R-ghs3's sky median to A's (F) gives R-ghs3's structure in A's crimson on A's dark sky, but grainy: R-ghs3's quick-finish luminance itself is noisy. Smoothing A's colour (7x7 mean, H) changes little; the grain is in the detail image.
 - "this is right but too dim, stretch it more" from A -> stretch +0.15 (I): A brighter and still smooth; the most useful of the night.
 - "reduce the grain in the faint areas and the sky without softening the nebula's edges" from F -> agent route (G, 23 tool calls, ~10 min, Sonnet). The nebula is brighter and filled in, but there is still grain, and green chroma blotches appeared in the dark lanes; the finish never passed the gates. A noise steer needs a starting image that is not already noise-limited.
+
+## Adaptive GHS round (2026-12-15, branch feat/recipe-tournament, not yet run live)
+
+Why: the fixed ghs3 numbers (the user's M33 D/b/HP, with SP2 and SP3 at the sky + 0.04 and + 0.015) won on M33 but were flagged for noise and clipped highlights on IC1805 (Canon 30D). The user judges GHS by eye, says the aim points depend on the image, and backs off when noise shows. So the tournament's ghs3 is now a round of the fixed recipe plus scene-aimed `ghs-faint` / `ghs-body` variants, with a noise brake, judged by the critic (SKILL.md "GHS round").
+
+Lessons from building it:
+- A GHS pass aimed above the sky darkens the sky (it trades shadow for contrast at SP): on an M33-like scene a body-aimed second pass took the sky from 0.07 to 0.047. Plan the passes together, and pick pass 1's sky aim so the FINAL sky lands at the target.
+- The prep `headroom` (0.05 default, IC1805 0.12) is highlight headroom (seti keeps the top free), not a sky allowance.
+- The noise brake needs a scale: σ × the product of the curves' slopes at the sky predicts the sky grain only up to a factor (the post-stretch NXT and the bgNoise metric's own scale). The fixed variant's measured bgNoise calibrates it per image. No earlier run keeps its linear starless image (the prep cache holds the combined RGB before gradient removal, SPCC and SXT), so offline calibration was not possible.
+- Measuring noise as the MAD of the darkest 20 % of block means underestimates it about 2× (a cut-off tail), so use the median spread inside those blocks.
+- Smoke check on the cached IC1805 combined RGB (gradient and stars still in): sky 0.0047, σ 4.7e-5, faint/body only 3 % above the sky, 85 % of blocks "signal". The bands only separate on the flattened starless image, so judge the round on a live run.

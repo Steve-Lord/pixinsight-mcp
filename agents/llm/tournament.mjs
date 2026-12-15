@@ -12,6 +12,7 @@ export const TOURNAMENT_DEFAULTS = Object.freeze({
   bracket: 'between',   // 2026-12-11 (IC1396): a bolder C only pushed further; the user wanted a less extreme one
   maxFinishRejections: 2,
   maxAgentComparisons: 6,
+  ghsAdaptive: true,    // 2026-12-15: ghs3 is a round of ghs-fixed / ghs-faint / ghs-body (agents/llm/ghs-adaptive.mjs)
 });
 
 const nonNegInt = (v, name) => {
@@ -36,12 +37,15 @@ export function resolveDecisionMode(config, { narrowband = false, starless = fal
   if (finalists !== 3) throw new Error(`tournament.finalists must be 3 in this version (got ${JSON.stringify(finalists)})`);
   const bracket = t.bracket ?? TOURNAMENT_DEFAULTS.bracket;
   if (!BRACKETS.includes(bracket)) throw new Error(`tournament.bracket must be one of ${BRACKETS.join(', ')} (got ${JSON.stringify(bracket)})`);
+  const ghsAdaptive = t.ghsAdaptive ?? TOURNAMENT_DEFAULTS.ghsAdaptive;
+  if (typeof ghsAdaptive !== 'boolean') throw new Error(`tournament.ghsAdaptive must be true or false (got ${JSON.stringify(ghsAdaptive)})`);
   const tournament = {
     recipes: [...new Set(recipes)],
     finalists,
     bracket,
     maxFinishRejections: nonNegInt(t.maxFinishRejections ?? TOURNAMENT_DEFAULTS.maxFinishRejections, 'maxFinishRejections'),
     maxAgentComparisons: nonNegInt(t.maxAgentComparisons ?? TOURNAMENT_DEFAULTS.maxAgentComparisons, 'maxAgentComparisons'),
+    ghsAdaptive,
   };
 
   const why = narrowband ? 'a narrowband workflow' : starless ? 'a starless deliverable' : warmStart ? 'a warm start (--base-run)' : null;

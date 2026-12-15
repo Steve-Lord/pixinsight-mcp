@@ -42,6 +42,38 @@ test('builds the set from finalists and the recipe stage', () => {
   assert.equal(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }).candidates[0].how, 'changed');   // reads the saved file
 });
 
+test("lists the GHS round's variants and takes recipe paths from tournament.json", () => {
+  const f = fixture();
+  const rec = (r) => ({ stretchedXisf: touch(path.join(f.runDir, `prep/recipes/${r}/stretched.xisf`)), quickXisf: touch(path.join(f.runDir, `prep/recipes/${r}/quick.xisf`)),
+    overview: touch(path.join(f.runDir, `prep/recipes/${r}/${r}.jpg`)), crop: touch(path.join(f.runDir, `prep/recipes/${r}/${r}_crop.jpg`)) });
+  const faint = rec('ghs-faint'), fixed = rec('ghs-fixed'), body = rec('ghs-body'), mas = rec('mas'), seti = rec('seti');
+  fs.rmSync(path.join(f.runDir, 'prep/recipes/ghs3'), { recursive: true });
+  touch(path.join(f.runDir, 'prep/recipes/tournament.json'), JSON.stringify({ winner: 'mas', runnerUp: 'ghs3', ranking: ['mas', 'ghs3', 'seti'],
+    candidates: { mas, seti, ghs3: { ...faint, applied: { variant: 'ghs-faint' } } },
+    subRounds: { ghs3: { winner: 'ghs-faint', ranking: ['ghs-faint', 'ghs-fixed', 'ghs-body'], candidates: { 'ghs-faint': faint, 'ghs-fixed': fixed, 'ghs-body': body } } } }));
+  const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  assert.deepEqual(set.candidates.filter(c => c.kind === 'recipe').map(c => c.label), ['R-mas', 'R-ghs3', 'R-seti', 'R-ghs-fixed', 'R-ghs-body']);
+  const g = set.candidates.find(c => c.label === 'R-ghs3');
+  assert.equal(g.xisf, faint.quickXisf);
+  assert.equal(g.jpg.full, faint.overview); assert.equal(g.jpg.core, faint.crop);
+  assert.match(g.how, /ghs-faint/);
+  assert.match(set.candidates.find(c => c.label === 'R-ghs-body').how, /lost the GHS round to ghs-faint/);
+  assert.equal(set.candidates.find(c => c.label === 'R-ghs-fixed').xisf, fixed.quickXisf);
+});
+
+test('an older tournament.json without subRounds builds as before', () => {
+  const f = fixture();
+  const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  const recs = set.candidates.filter(c => c.kind === 'recipe');
+  assert.deepEqual(recs.map(c => c.label), ['R-mas', 'R-ghs3']);
+  for (const r of ['mas', 'ghs3']) {
+    const c = recs.find(x => x.label === `R-${r}`);
+    assert.equal(c.xisf, path.join(f.runDir, `prep/recipes/${r}/quick.xisf`));
+    assert.deepEqual(c.jpg, { full: path.join(f.runDir, `prep/recipes/${r}/${r}.jpg`), core: path.join(f.runDir, `prep/recipes/${r}/${r}_crop.jpg`) });
+    assert.equal(c.how, `prep's quick finish (${r})`);
+  }
+});
+
 test('unknown run throws', () => {
   const f = fixture();
   assert.throws(() => loadSteeringSet(f.prefsDir, 'run_x', { runsDir: f.runsDir }), /no tournament run/);

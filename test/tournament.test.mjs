@@ -16,7 +16,7 @@ test('absent or "gates" decisionMode keeps today', () => {
 test('tournament fills defaults and validates', () => {
   const r = resolveDecisionMode({ decisionMode: 'tournament' });
   assert.equal(r.mode, 'tournament');
-  assert.deepEqual(r.tournament, { recipes: ['seti', 'ghs3', 'mas'], finalists: 3, bracket: 'between', maxFinishRejections: 2, maxAgentComparisons: 6 });
+  assert.deepEqual(r.tournament, { recipes: ['seti', 'ghs3', 'mas'], finalists: 3, bracket: 'between', maxFinishRejections: 2, maxAgentComparisons: 6, ghsAdaptive: true });
   assert.throws(() => resolveDecisionMode({ decisionMode: 'eye' }), /decisionMode/);
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { recipes: ['ghs9'] } }), /recipe/);
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { recipes: [] } }), /recipe/);
@@ -24,6 +24,12 @@ test('tournament fills defaults and validates', () => {
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { bracket: 'wild' } }), /bracket/);
   assert.equal(resolveDecisionMode({ decisionMode: 'tournament', tournament: { bracket: 'gentler', recipes: ['ghs3', 'seti'] } }).tournament.bracket, 'gentler');
   assert.equal(resolveDecisionMode({ decisionMode: 'tournament', tournament: { bracket: 'bolder' } }).tournament.bracket, 'bolder');
+});
+
+test('ghsAdaptive defaults on and must be boolean', () => {
+  assert.equal(resolveDecisionMode({ decisionMode: 'tournament' }).tournament.ghsAdaptive, true);
+  assert.equal(resolveDecisionMode({ decisionMode: 'tournament', tournament: { ghsAdaptive: false } }).tournament.ghsAdaptive, false);
+  assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { ghsAdaptive: 'yes' } }), /ghsAdaptive must be true or false/);
 });
 
 test('narrowband, starless and warm start fall back with a warning', () => {

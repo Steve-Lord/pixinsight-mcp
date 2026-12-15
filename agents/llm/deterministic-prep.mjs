@@ -16,8 +16,8 @@ import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
 import { getStats, measureUniformity } from '../ops/stats.mjs';
 import { setiStretch, masStretch, asinhStretch, maskedCoreHdrmt } from '../ops/stretch.mjs';
-import { ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
-import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp } from '../ops/subject-metrics.mjs';
+import { ghsTwoPassStretch, ghsApplyPasses } from '../ops/galaxy-finish.mjs';
+import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp, measureBackgroundNoise } from '../ops/subject-metrics.mjs';
 import { runGC } from '../ops/gradient.mjs';
 import { createLumMask } from '../ops/masks.mjs';
 import { savePreview } from '../ops/preview.mjs';
@@ -35,6 +35,7 @@ import { SEED_FN } from '../ops/solver-seed.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
 import { runRecipeStage, ghs3Params } from './recipe-stage.mjs';
+import { createAdaptiveGhs, resolveAdaptiveCfg, measureGhsScene } from './ghs-adaptive.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1253,7 +1254,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Recipe tournament (decisionMode "tournament", 2026-12-10, agents/llm/recipe-stage.mjs): stretch the starless image
   // several ways (each with post-stretch NXT and a quick star finish), judge the quick finishes side by side and keep
   // the winner in place. Any failure (or no surviving recipe) falls back to the classic single stretch below.
-  let tournamentStretch = null;
+  let tournamentStretch = null, adaptiveGhs = null;
   if (isTournament(brief)) {
     try {
       const { coreCfg, colourCore } = coreGuardSettings(brief);
@@ -1268,10 +1269,31 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
         ${rcExec(`ImageWindow.windowById('${v}').mainView`, `NXT on ${v}`)}
       `, `NXT post-stretch on ${v}`);
       const runDir = opts.runDir || outputDir;
-      log(`  Recipe tournament: ${brief.tournament.recipes.join(', ')} (NXT post-stretch ${nxtPost} each)...`);
+      // Adaptive GHS (2026-12-15, agents/llm/ghs-adaptive.mjs): ghs3 becomes a round of ghs-fixed (today's numbers, run
+      // first: its measured noise calibrates the brake), ghs-faint and ghs-body (aimed from the scene's own levels).
+      let subRounds = {}, noiseCheck = null, retryable = () => false, noiseGoal = 0.015;
+      if (brief.tournament.ghsAdaptive !== false && brief.tournament.recipes.includes('ghs3')) {
+        try {
+          const cfg = resolveAdaptiveCfg(profileStretch);
+          const ga = createAdaptiveGhs({ ctx, targetSky: rgbTarget, headroom, cfg, fixedParams: ghs3Params(profileStretch), log });
+          await ga.measure(targetName);
+          for (const v of ['ghs-fixed', 'ghs-faint', 'ghs-body']) stretchers[v] = ga.stretcher(v);
+          subRounds = { ghs3: { variants: ['ghs-fixed', 'ghs-faint', 'ghs-body'], defaultVariant: 'ghs-fixed' } };
+          noiseGoal = cfg.noiseGoal;
+          noiseCheck = async (v, name) => {
+            const r = await measureBackgroundNoise(ctx, v, { profile: brief.processingProfile });
+            const n = r?.error || !(r?.bgNoise > 0) ? null : r.bgNoise;
+            ga.recordNoise(name, n);
+            return n;
+          };
+          retryable = (n) => ga.retryable(n);
+          adaptiveGhs = { ga, cfg };
+        } catch (e) { log(`  Adaptive GHS unavailable (${e.message}): plain ghs3 recipe`); }
+      }
+      log(`  Recipe tournament: ${brief.tournament.recipes.join(', ')}${subRounds.ghs3 ? ' (ghs3 = round of ghs-fixed, ghs-faint, ghs-body)' : ''} (NXT post-stretch ${nxtPost} each)...`);
       tournamentStretch = await runRecipeStage(ctx, { targetName, starsId: result.views.stars || null, brief, recipes: brief.tournament.recipes,
         outDir: path.join(runDir, 'prep', 'recipes'), stretchers, postStretch, compare: createRunComparator(brief, { baseDir: runDir, log }),
-        defaultRecipe: defaultRecipeFor(profileStretch), log });
+        defaultRecipe: defaultRecipeFor(profileStretch), log, subRounds, noiseCheck, noiseGoal, retryable });
     } catch (e) { log(`  Recipe tournament failed (${e.message}): classic single stretch`); tournamentStretch = null; }
   }
   if (tournamentStretch) {
@@ -1285,7 +1307,9 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       if (!isGalaxyBrief(brief) && brief.processingProfile.masked_galaxy?.enabled !== true) brief.processingProfile.masked_galaxy = { ...(brief.processingProfile.masked_galaxy || {}), enabled: false };
     }
     if (t.winner === 'seti') result.coreGuard = { rgb: info };
-    noteApplied('Recipe tournament', targetName, { winner: t.winner, ranking: t.ranking, failed: t.failed, verdicts: t.verdicts.map(v => ({ a: v.a, b: v.b, winner: v.winner, confidence: v.confidence })) });
+    noteApplied('Recipe tournament', targetName, { winner: t.winner, ranking: t.ranking, failed: t.failed, verdicts: t.verdicts.map(v => ({ a: v.a, b: v.b, winner: v.winner, confidence: v.confidence })),
+      ...(t.subRounds?.ghs3 ? { ghsRound: { winner: t.subRounds.ghs3.winner, ranking: t.subRounds.ghs3.ranking, skipped: t.subRounds.ghs3.skipped, failed: t.subRounds.ghs3.failed,
+        noise: Object.fromEntries(Object.entries(t.subRounds.ghs3.candidates).map(([k, c]) => [k, c.applied.noise ?? null])) } } : {}) });
   } else {
     // Seti stretch RGB (target from processing profile)
     if (profileStretch.method !== 'ghs2' && profileStretch.method !== 'mas') log(`  Seti stretch RGB (target=${rgbTarget}, headroom=${headroom})...`);
@@ -1391,7 +1415,15 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     // Seti stretch L (brighter to extract faint detail, with headroom for HDRMT)
     log(`  Seti stretch L (target=${lTarget.toFixed(2)}, headroom=${Math.max(headroom, 0.05).toFixed(2)})...`);
     const tWin = result.tournament?.winner;   // tournament: L gets the winning recipe
-    if (tWin === 'ghs3') {
+    const ghsVariant = result.tournament?.subRounds?.ghs3?.winner;
+    if (tWin === 'ghs3' && adaptiveGhs && ghsVariant && ghsVariant !== 'ghs-fixed') {
+      // L gets the winning variant's rule, planned on L's own levels and the L target
+      const sL = await measureGhsScene(ctx, 'FILTER_L', adaptiveGhs.cfg);
+      const p = adaptiveGhs.ga.planFor(ghsVariant, sL, { targetSky: lTarget });
+      const g = await ghsApplyPasses(ctx, 'FILTER_L', p.passes, 'channels');
+      log(`  GHS ${ghsVariant} L (tournament): ${p.passes.length} passes, sky ${g.skies.map(x => x.toFixed(4)).join(' -> ')} (planned ${p.predicted.sky.toFixed(4)}, stop ${p.stop})`);
+      noteApplied(`GHS ${ghsVariant} (tournament)`, 'FILTER_L', { passes: p.passes, predicted: p.predicted, stop: p.stop, scene: sL });
+    } else if (tWin === 'ghs3') {
       const g = await ghsTwoPassStretch(ctx, 'FILTER_L', { ...ghs3Params(profileStretch), colour: 'channels' });
       log(`  GHS three-pass L (tournament): SP1=${g.sp1.toExponential(3)} -> sky ${(g.sky3 ?? g.sky2).toFixed(4)}`);
       noteApplied('GHS three-pass (tournament)', 'FILTER_L', { ...g.params, sp1: +g.sp1.toExponential(4) });
