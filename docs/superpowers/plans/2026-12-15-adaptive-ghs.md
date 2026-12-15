@@ -199,7 +199,8 @@ loop while passes < maxPasses and band < goal and no stop:
 - Consumes: `VariantSkipped` (Task 3). Stretchers are now called as `stretcher(viewId, { attempt })`; older stretchers ignore the second argument.
 - Produces: `runRecipeStage` accepts three new options.
   - `subRounds = {}`, e.g. `{ ghs3: { variants: ['ghs-fixed','ghs-faint','ghs-body'], defaultVariant: 'ghs-fixed' } }`. The variants' stretchers live in `stretchers` under the variant names.
-  - `noiseCheck = null`: `async (viewId) => number|null`, run after `postStretch`.
+  - `noiseCheck = null`: `async (viewId, name) => number|null`, run after `postStretch`; `name` is the recipe or variant being prepared.
+  - `noiseGoal = 0.015`: the retry threshold.
   - `retryable = () => false`: `(name) => boolean`.
 - Changes to the output:
   - `candidates[name].applied.noise` is set when measured.
@@ -208,7 +209,7 @@ loop while passes < maxPasses and band < goal and no stop:
   - `tournament.json` includes `subRounds`.
 - How it works:
   - Factor the existing per-recipe body (clone → stretch → postStretch → save → quick finish → render) into one internal `prepareCandidate(name, stretcher)`. Use it for plain recipes and for each variant, with directory `outDir/<variant>`.
-  - After `postStretch`, if `noiseCheck` is given, measure. If noise > 0.015 and `retryable(name)` and this was attempt 0: close the clone, re-clone from the linear target, and run again with `{ attempt: 1 }`. Record `applied.noise`, `applied.attempt` and (on a retry) `applied.firstNoise`.
+  - After `postStretch`, if `noiseCheck` is given, measure. If noise > `noiseGoal` and `retryable(name)` and this was attempt 0: close the clone, re-clone from the linear target, and run again with `{ attempt: 1 }`. Record `applied.noise`, `applied.attempt` and (on a retry) `applied.firstNoise`.
   - `VariantSkipped` goes to `skipped`, not `failed`.
   - Round robin over the surviving variants, with compare label `ghs_${a}_${b}`, using `rankRoundRobin(survivors, verdicts, defaultVariant if it survived, else survivors[0])`.
   - When no variant survives, the recipe goes to `failed` with the error `'no GHS variant survived'`.
@@ -240,7 +241,7 @@ loop while passes < maxPasses and band < goal and no stop:
 - Docs: `.claude/skills/pixinsight-pipeline/SKILL.md`, `.claude/skills/pixinsight-pipeline/reference/processing-knowledge.md`, and the spec (replace its "calibrated once and offline" paragraph with the ruling from Global Constraints).
 
 **Interfaces:**
-- Consumes: `createAdaptiveGhs` (Task 3), and the `runRecipeStage` options `subRounds`, `noiseCheck` and `retryable` (Task 4).
+- Consumes: `createAdaptiveGhs` (Task 3), and the `runRecipeStage` options `subRounds`, `noiseCheck`, `noiseGoal` and `retryable` (Task 4).
 - Produces: `resolveDecisionMode(...).tournament.ghsAdaptive: boolean`. A non-boolean throws `tournament.ghsAdaptive must be true or false`.
 
 The prep wiring, when `brief.tournament.ghsAdaptive`:
@@ -250,9 +251,9 @@ const ga = createAdaptiveGhs({ ctx, targetSky: rgbTarget, headroom, cfg: resolve
 const scene = await ga.measure(targetName); log the scene
 stretchers['ghs-fixed'|'ghs-faint'|'ghs-body'] = ga.stretcher(...)
 subRounds = { ghs3: { variants: ['ghs-fixed','ghs-faint','ghs-body'], defaultVariant: 'ghs-fixed' } }
-noiseCheck = async (v) => { const r = await measureBackgroundNoise(ctx, v, { profile: brief.processingProfile });
-                            return r.error || !(r.bgNoise > 0) ? null : r.bgNoise }
-  (record it with ga.recordNoise(<variant being prepared>, value), via a wrapper that knows the variant name)
+noiseCheck = async (v, name) => { const r = await measureBackgroundNoise(ctx, v, { profile: brief.processingProfile });
+                                  const n = r.error || !(r.bgNoise > 0) ? null : r.bgNoise; ga.recordNoise(name, n); return n }
+noiseGoal = cfg.noiseGoal
 retryable = (n) => ga.retryable(n)
 ```
 
@@ -261,7 +262,7 @@ retryable = (n) => ga.retryable(n)
 - Log every plan: kind, passes (D/b/SP/HP), predicted sky/noise/band, stop reason, measured noise.
 - The L channel (when `tWin === 'ghs3'`): read `result.tournament.subRounds?.ghs3?.winner`.
   - `ghs-fixed` or missing: today's code.
-  - Adaptive: `const sL = await ga.measure('FILTER_L'); const p = ga.planFor(winner, sL); await ghsApplyPasses(ctx, 'FILTER_L', p.passes, 'channels')`. Note it applied, with the plan.
+  - Adaptive: `const sL = await measureGhsScene(ctx, 'FILTER_L', cfg); const p = ga.planFor(winner, sL);` (not `ga.measure`, which would replace the RGB scene and the fixed prediction); await ghsApplyPasses(ctx, 'FILTER_L', p.passes, 'channels')`. Note it applied, with the plan.
 - Steering set (`buildSet`):
   - For each recipe in `ranking`, take `quickXisf`, `overview` and `crop` from `tournament.json`'s `candidates[r]` when present. Otherwise use today's folder convention.
   - `how` for `R-ghs3`: `prep's quick finish (ghs3: ghs-faint)` when it has a variant.
