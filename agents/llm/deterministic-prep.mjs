@@ -100,6 +100,7 @@ export function computeCacheKey(config, brief) {
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/reflection-blue.mjs'), 'utf-8'));
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
+  hash.update(`cornerwedge:${config.prep?.cornerWedge !== false}|`);
   hash.update(`bsfill:${config.prep?.brightStarFill !== false}:${JSON.stringify(config.prep?.brightStarFillOptions || {})}|`);
   hash.update(`class:${brief?.target?.classification || ''}|`);   // prep has class-specific steps (reflection blue / lift)
   hash.update(`spcc:${JSON.stringify(config.spcc || {})}|`);   // camera curves / precalibrated change the colour
@@ -295,6 +296,97 @@ async function autoCropViews(ctx, { targetName, hasL, log }) {
   } else {
     log('  No border detected — full frame kept.');
   }
+}
+
+/**
+ * Corner wedges (spec docs/superpowers/specs/2026-12-15-steer-edges-design.md). A low-coverage stacking wedge in one
+ * corner (rotated frames; IC1805 30D: ~230 x 240 px bottom right, noise 2x the interior) never trips the strip walk.
+ * Pure: corners[c][j][i] flags block i columns in from the corner's side edge and j rows in from its top/bottom edge.
+ * The flagged blocks connected to the corner (at least minBlocks) are its wedge, trimmed on the side that loses less
+ * area, within cap x the frame per side. @returns {{ trim: {left,top,right,bottom}, wedges: [], notes: [] }}
+ */
+export function cornerWedgeTrims({ W, H, bw, bh, corners, cap = 0.18, minBlocks = 3 }) {
+  const trim = { left: 0, top: 0, right: 0, bottom: 0 }, wedges = [], notes = [];
+  const sides = { tl: ['left', 'top'], tr: ['right', 'top'], bl: ['left', 'bottom'], br: ['right', 'bottom'] };
+  for (const [c, [xSide, ySide]] of Object.entries(sides)) {
+    const g = corners?.[c];
+    if (!g?.length || !g[0]?.[0]) continue;
+    const seen = new Set(['0,0']), stack = [[0, 0]];
+    let n = 0, maxI = 0, maxJ = 0;
+    while (stack.length) {
+      const [i, j] = stack.pop(); n++; maxI = Math.max(maxI, i); maxJ = Math.max(maxJ, j);
+      for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+        if (a < 0 || b < 0 || b >= g.length || a >= g[b].length || !g[b][a] || seen.has(`${a},${b}`)) continue;
+        seen.add(`${a},${b}`); stack.push([a, b]);
+      }
+    }
+    if (n < minBlocks) continue;
+    const dx = (maxI + 1) * bw, dy = (maxJ + 1) * bh;
+    // reaching the window's inner edge means the extent that way is unknown (the zone may go on): never trim that side
+    const xOpen = maxI >= g[0].length - 1, yOpen = maxJ >= g.length - 1;
+    if (xOpen && yOpen) { notes.push(`${c}: low coverage fills the corner window (${dx}x${dy} px or more), too big to trim`); continue; }
+    const opts = [{ side: xSide, px: dx, lost: dx * H, ok: !xOpen && dx <= cap * W }, { side: ySide, px: dy, lost: dy * W, ok: !yOpen && dy <= cap * H }]
+      .filter(o => o.ok).sort((p, q) => p.lost - q.lost);
+    if (!opts.length) { notes.push(`${c}: wedge ${dx}x${dy} px left (both trims pass the ${Math.round(cap * 100)} % cap)`); continue; }
+    trim[opts[0].side] = Math.max(trim[opts[0].side], opts[0].px);
+    wedges.push({ corner: c, dx, dy, blocks: n, side: opts[0].side, px: opts[0].px });
+  }
+  return { trim, wedges, notes };
+}
+
+/**
+ * Flag the corner blocks of view `id` (PJSR). Noise is the median |L(x+1,y) - L(x,y)|, which smooth nebula structure
+ * barely moves (a block MAD flagged whole nebula corners on IC1805). A block is low-coverage at >= 2x the interior's
+ * median noise (coverage <= 1/4), or near-black fill (median < 0.25 x the interior's darkest-fifth median).
+ * Cached preps (2026-12-15): M33 and IC1396 corners 0.8-1.6x; IC1805 30D strips 2-3.6x.
+ */
+export async function measureCornerFlags(ctx, id, { block = 48, cap = 0.18, noiseRatio = 2 } = {}) {
+  const r = await ctx.pjsr(`
+    var img=ImageWindow.windowById('${id}').mainView.image, W=img.width, H=img.height, isC=img.isColor, B=${block};
+    function L(x,y){ return isC ? 0.3*img.sample(x,y,0)+0.59*img.sample(x,y,1)+0.11*img.sample(x,y,2) : img.sample(x,y); }
+    function st(x0,y0){ var d=[], v=[]; for(var y=y0;y<y0+B;y+=2) for(var x=x0;x<x0+B-1;x+=2){ var a=L(x,y); v.push(a); d.push(Math.abs(L(x+1,y)-a)); }
+      d.sort(function(a,b){return a-b;}); v.sort(function(a,b){return a-b;}); return {noise:d[d.length>>1], med:v[v.length>>1]}; }
+    var rn=[], rm=[];
+    for(var gy=0; gy<6; gy++) for(var gx=0; gx<6; gx++){ var s=st(Math.floor(W*(0.20+gx*0.10)), Math.floor(H*(0.20+gy*0.10))); rn.push(s.noise); rm.push(s.med); }
+    rn.sort(function(a,b){return a-b;}); rm.sort(function(a,b){return a-b;});
+    var noiseThr=${noiseRatio}*rn[rn.length>>1], blackThr=0.25*rm[Math.floor(rm.length*0.2)];
+    var nx=Math.floor(W*${cap}/B), ny=Math.floor(H*${cap}/B), out={}, C={tl:[0,0],tr:[1,0],bl:[0,1],br:[1,1]};
+    for (var c in C){ var g=[]; for(var j=0;j<ny;j++){ var row=[]; for(var i=0;i<nx;i++){
+        var x0=C[c][0] ? W-(i+1)*B : i*B, y0=C[c][1] ? H-(j+1)*B : j*B, s=st(x0, y0);
+        row.push(s.noise>=noiseThr || s.med<blackThr ? 1 : 0); } g.push(row); }
+      out[c]=g; }
+    JSON.stringify({W:W, H:H, bw:B, bh:B, corners:out});`);
+  const j = JSON.parse(String(r.outputs?.consoleOutput || '').trim() || '{}');
+  if (!j.W) throw new Error(`corner measure failed on ${id}`);
+  return j;
+}
+
+/** Trim corner wedges off the target (and L / narrowband views of the same size) by one DynamicCrop each. */
+async function cornerWedgeCrop(ctx, { targetName, hasL, log }) {
+  const m = await measureCornerFlags(ctx, targetName);
+  if (hasL) {   // L's own wedges count too: OR the flags
+    try { const l = await measureCornerFlags(ctx, 'FILTER_L'); if (l.W === m.W && l.H === m.H) for (const c of Object.keys(m.corners)) m.corners[c] = m.corners[c].map((row, j) => row.map((v, i) => v || l.corners[c][j][i])); } catch { /* L only */ }
+  }
+  const { trim, wedges, notes } = cornerWedgeTrims(m);
+  for (const n of notes) log(`  corner wedge: ${n}`);
+  if (!wedges.length) { log('  Corner wedges: none'); return null; }
+  for (const w of wedges) log(`  corner wedge ${w.corner}: ${w.dx}x${w.dy} px (${w.blocks} blocks) -> trim ${w.side} ${w.px} px`);
+  const ids = [targetName].concat(hasL ? ['FILTER_L'] : []);
+  try {
+    const present = await ctx.pjsr(`['FILTER_Ha','FILTER_S','FILTER_O'].filter(function(id){ var w = ImageWindow.windowById(id); return !w.isNull && w.mainView.image.width === ${m.W} && w.mainView.image.height === ${m.H}; }).join(',');`);
+    for (const id of String(present.outputs?.consoleOutput || '').split(',').filter(Boolean)) ids.push(id);
+  } catch { /* none */ }
+  const cropW = m.W - trim.left - trim.right, cropH = m.H - trim.top - trim.bottom;
+  const cx = (trim.left + cropW / 2) / m.W, cy = (trim.top + cropH / 2) / m.H;
+  for (const id of ids) {
+    await ctx.pjsr(`
+      var w=ImageWindow.windowById('${id}');
+      ${WCS_CLEAR}
+      var P=new DynamicCrop; P.centerX=${cx}; P.centerY=${cy}; P.width=${cropW / m.W}; P.height=${cropH / m.H};
+      P.angle=0; P.scaleX=1; P.scaleY=1; P.executeOn(w.mainView); 'ok';`);
+  }
+  log(`  Corner wedges trimmed: ${m.W}x${m.H} -> ${cropW}x${cropH} (${ids.join(', ')})`);
+  return { trim, wedges };
 }
 
 /** Pure helper: fractional DynamicCrop box for a pixel crop; null when it does not fit the image. */
@@ -1189,6 +1281,10 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   if (F.autoCropBorder || F.forceAlign) {   // forced registration leaves empty bands along the edges: always trim them
     log('\n[PREP] Auto-trimming black + low-coverage edges (post-SPCC)...');
     await autoCropViews(ctx, { targetName, hasL, log });
+  }
+  // Corner wedges (2026-12-15): always checked, trimmed only when a corner holds a low-coverage wedge
+  if (config.prep?.cornerWedge !== false) {
+    try { await cornerWedgeCrop(ctx, { targetName, hasL, log }); } catch (e) { log(`  Corner wedges: skipped (${e.message})`); }
   }
 
   // NXT linear (from profile — gentle for dust profiles to preserve faint IFN)
