@@ -6006,6 +6006,39 @@ wrapHandler('close_image', (b, i) => markStarsBlended(b, i.view_id, false));
 }
 
 // ============================================================================
+// No object stretch on a view with the stars in it (user, 2026-12-15: "nebula and galaxy stretches should definitely
+// not be happening on images with stars in them. the star and object processing will generally require different
+// processing"). IC1805 steer E lifted its combined image with an RGB curve: star pixels 2.00 % -> 2.80 %; M33 run
+// d406e720 lifted its starred final with four RGB curves. Stretch the STARLESS image, then star_protected_blend.
+// Saturation curves, per-channel colour curves, darkening curves and a black point stay allowed.
+// ============================================================================
+export const STAR_STRETCH_TOOLS = ['seti_stretch', 'auto_stretch', 'run_lhe', 'run_hdrmt', 'lift_outer_disc', 'lift_dust',
+  'inject_l_ifn', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance'];
+const LIFT_EPS = 0.005;
+export function starStretchRefusal(name, input = {}, brief) {
+  const v = input?.view_id || input?.target_id;
+  if (!starsBlendedIn(brief, v)) return null;
+  let what = null;
+  if (STAR_STRETCH_TOOLS.includes(name)) what = name;
+  else if (name === 'run_curves' && (input.channel === 'RGB' || input.channel === 'L')
+    && (input.points || []).some(([x, y]) => y > x + LIFT_EPS)) what = `a brightening ${input.channel} curve`;
+  else if (name === 'adjust_levels' && ((input.midtones ?? 0.5) < 0.5 - 1e-6 || (input.highlights ?? 1) < 1 - 1e-6)) what = 'brightening levels';
+  if (!what) return null;
+  return `REFUSED: "${v}" has the stars in it; ${what} would brighten and swell the stars with the object. ` +
+    'Stars and object take different processing: stretch and lift the STARLESS image (in a steer: the `starless` view), ' +
+    'then put the stars back with check_star_layer_integrity and star_protected_blend (strength and reduction set their brightness and size). ' +
+    `To split this image first: clone_image it, then run_sxt(view_id=<clone>, is_linear=false) gives a starless view and a stars view.`;
+}
+for (const name of [...STAR_STRETCH_TOOLS, 'run_curves', 'adjust_levels']) {
+  const h = TOOL_CATALOG[name].handler;
+  TOOL_CATALOG[name].handler = (ctx, store, brief, input, agentName) => {
+    const refused = starStretchRefusal(name, input, brief);
+    return refused ? { type: 'text', text: refused } : h(ctx, store, brief, input, agentName);
+  };
+}
+wrapHandler('run_sxt', (b, i) => markStarsBlended(b, i.view_id, false));   // SXT leaves the view starless
+
+// ============================================================================
 // Tool set builder — agents get different subsets
 // ============================================================================
 

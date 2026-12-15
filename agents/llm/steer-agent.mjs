@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GIGA = path.join(__dirname, 'giga-run.mjs');
-export const AGENT_STEER_MAX_TURNS = 30;
+export const AGENT_STEER_MAX_TURNS = 45;   // 30 ran out on IC1805 steer E (four asks plus a gate repair)
 
 export function steerIntent(from, words) {
   return `USER STEER from ${from.label} (${from.how || 'image from this run'}): "${words}".
@@ -22,16 +22,22 @@ The user judges the result by eye: finish gates and side-by-side checks are advi
 
 /** Warm-start rules for a steer (giga-run --steer-out), in place of the conservative touch-up rules (2026-12-15). */
 export const STEER_RULES = `RULES (steer):
-- Work only where the request points; keep the rest of the image (tonal balance, stars, colour) as it is.
+- Work only where the request points; leave what it does not ask about as it is.
+- Stars and object are processed apart. \`rgb\` is the starting image WITH its stars; \`starless\` and \`stars\` are its starless and star layers.
+  Every stretch, lift, curve, contrast or colour change to the nebula, galaxy or sky goes on \`starless\`, never on \`rgb\`
+  (object stretches on a starred image are refused: they brighten and swell the stars).
+- Then put the stars back: check_star_layer_integrity(view_id="stars"), then star_protected_blend(target_id="starless", stars_id="stars").
+  Smaller or fainter stars: strength below 1 and reduction 1.3-2.0. Stars the request does not mention: strength 1, reduction 1.
+  The blended \`starless\` view is the result: save_variant and finish on it.
 - Make each change visible where it was asked for: compare a before and after preview of that area.
-- Stacking edges, seams and low-coverage wedges at the border: crop_edges, trimming the side that loses least.
+- Stacking edges, seams and low-coverage wedges at the border: crop_edges on the result, trimming the side that loses least.
 - A change placed in one part of the frame: region_mask (corner, side, rect, or one side of a straight line), apply_mask, then curves or levels, remove_mask.
-- Do NOT re-stretch, re-combine or rebuild from linear.
+- Do NOT re-stretch from linear, re-combine channels or rebuild the image.
 - Anything you could not fix goes in the finish notes, in plain words.`;
-
 export function agentSteerArgs({ configPath, runId, from, words, outDir, maxTurns = AGENT_STEER_MAX_TURNS }) {
   return [GIGA, '--config', configPath, '--base-run', runId, '--base-image', from.xisf, '--intent', steerIntent(from, words),
-    '--max-turns', String(maxTurns), '--steer-out', outDir, '--keep-runs', '1000'];
+    '--max-turns', String(maxTurns), '--steer-out', outDir, '--keep-runs', '1000',
+    ...(from.starless && from.stars ? ['--base-starless', from.starless, '--base-stars', from.stars] : [])];
 }
 
 /** The run's config: set.configPath when known, else the config under ~/AstroWork whose files.outputDir is the run's. */

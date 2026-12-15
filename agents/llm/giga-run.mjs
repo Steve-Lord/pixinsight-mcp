@@ -28,7 +28,7 @@ import { getStats, measureUniformity, measureLumTilt, subtractSkyPlane } from '.
 import { ArtifactStore, getBestVariant } from '../artifact-store.mjs';
 import { generateBrief } from '../classifier.mjs';
 import { MaxAgent } from './engine-max.mjs';
-import { buildToolSet, formatCriticalSummary, evaluateFinishGates } from './tools.mjs';
+import { buildToolSet, formatCriticalSummary, evaluateFinishGates, markStarsBlended } from './tools.mjs';
 import { gatePolicy, GATE_POLICIES, isTournament } from './gate-contract.mjs';
 import { resolveDecisionMode, applyDecisionMode } from './tournament.mjs';
 import { buildFinalists } from './finalists.mjs';
@@ -111,6 +111,8 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--keep-runs') opts.keepRuns = parseInt(args[++i], 10);   // WI-24
   else if (args[i] === '--base-image' && args[i + 1]) opts.baseImage = args[++i];   // steer: warm-start from this image of --base-run
   else if (args[i] === '--max-turns' && args[i + 1]) opts.maxTurns = parseInt(args[++i], 10);   // steer: turn cap
+  else if (args[i] === '--base-starless' && args[i + 1]) opts.baseStarless = args[++i];   // steer: the base image's starless layer
+  else if (args[i] === '--base-stars' && args[i + 1]) opts.baseStars = args[++i];   // steer: the base image's star layer
   else if (args[i] === '--steer-out' && args[i + 1]) opts.steerOut = args[++i];   // steer: write the finish here; no finalists, no export
   else if (args[i] === '--core-specialist') opts.coreSpecialist = true;   // C-tier phase 1
   else if (args[i] === '--post-pass-only' && args[i + 1]) { opts.postPassOnly = args[++i]; opts.coreSpecialist = true; }   // WI-27: run ONLY the core-specialist post-pass on an existing run
@@ -363,9 +365,12 @@ async function main() {
   let baseSelection = null;
   if (opts.baseRun) {
     console.log(`\n--- Phase 1 SKIPPED — warm-starting from base run ${opts.baseRun} ---`);
-    const loaded = await loadBaseRunAsPrep(ctx, opts.baseRun, config.files?.targetName || 'Target', { config, baseImage: opts.baseImage });
+    const loaded = await loadBaseRunAsPrep(ctx, opts.baseRun, config.files?.targetName || 'Target', { config, baseImage: opts.baseImage, baseStarless: opts.baseStarless, baseStars: opts.baseStars });
     prepResult = loaded.prepResult;
     baseSelection = loaded.selection;
+    // the base image is a finished composition with its stars in: object stretches on it are refused (starStretchRefusal)
+    if (!brief.dataDescription?.starless) markStarsBlended(brief, 'rgb', true);
+    if (prepResult.views.starless) console.log('  Steer layers open: starless, stars');
     console.log(`  Loaded base winner: ${baseSelection.variant_id} (${baseSelection.variant_path})`);
     console.log(`  Active view: rgb  median=${prepResult.stats.rgb?.median?.toFixed(6)}`);
   } else {

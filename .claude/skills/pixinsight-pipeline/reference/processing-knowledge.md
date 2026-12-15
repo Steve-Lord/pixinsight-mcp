@@ -1023,3 +1023,9 @@ Lessons from building it:
     - Cached preps: M33 and IC1396 corners sit at 0.8–1.6 × the interior. IC1805 30D has low-coverage strips at 2–3.6 ×: left about 140 px, right about 240–290 px (the diagonal wedge), bottom left about 140 px.
     - IC1805's top right is low-coverage across the whole checked area, and the user saw it ("top right has issues"). Too big to trim, so the prep logs it.
   - **Fixes** (spec 2026-12-15-steer-edges-design): every prep now trims corner wedges; steers get `crop_edges` and `region_mask` and new rules; a steer with no visible change is refused.
+- **Steer E on IC1805 30D, toward the user's approved IC1805_30D (run 1f63f975, 2026-12-15).**
+  - Compared with the approved export (`~/AstroWork/export/IC1805_30D.png`), finalist A had the same sky (p20 0.082 vs 0.078) but a much dimmer upper nebula (p95 0.220 vs 0.335). Its nebula saturation was lower and its sky saturation higher (0.42 / 0.35 vs 0.59 / 0.26), and it had more star pixels (2.00 % vs 1.38 %).
+  - The fixed steer adjustments are global: "stretch more" would have lifted the sky p20 from 0.08 to about 0.14, and "more saturation" reddens the sky. Hence the steer words were written to take the agent route.
+  - E (agent): wedges cropped, p95 0.316, sky saturation 0.26 (neutral), but the median rose 0.101 -> 0.130 and star pixels rose to 2.80 %. Its RGB curve lift ran on the combined image. The agent noted "Stars not reduced", and ran out of turns at 30 after a burn-gate repair.
+  - **Causes:** the steer rules said to keep the stars as they were; the agent had only the combined image, although the steer had already split A into starless and star layers; and the turn budget was too small.
+  - **Fix:** the agent gets the layers, all object work goes on `starless`, and the stars are blended back with `star_protected_blend`. The budget is now 45 turns. Object stretches on any starred view are refused (user rule: stars and object take different processing).

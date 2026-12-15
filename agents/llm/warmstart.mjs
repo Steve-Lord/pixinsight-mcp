@@ -83,7 +83,23 @@ export async function loadBaseRunAsPrep(ctx, baseRunId, targetName, opts = {}) {
   const baseline = readDetailBaseline(path.join(home, '.pixinsight-mcp', 'runs', baseRunId));
   if (baseline) prepResult.baselineDetail = baseline;
   try { const pm = JSON.parse(fs.readFileSync(path.join(home, '.pixinsight-mcp', 'runs', baseRunId, 'prep-metrics.json'), 'utf8')); if (pm.inventory) prepResult.inventory = pm.inventory; } catch { /* no inventory in the base run */ }
+  await openSteerLayers(ctx, prepResult, opts);
   return { prepResult, selection };
+}
+
+/**
+ * A steer's starting image split into its starless and star layers (made by the steer before the agent starts), opened
+ * beside `rgb` as the views `starless` and `stars`, so the object is processed without its stars (2026-12-15, IC1805
+ * steer E). No layers given: nothing opens.
+ */
+export async function openSteerLayers(ctx, prepResult, { baseStarless, baseStars } = {}, open = openXisfAs) {
+  if (!baseStarless || !baseStars) return;
+  if (!fs.existsSync(baseStarless)) throw new Error(`starless layer not found: ${baseStarless}`);
+  if (!fs.existsSync(baseStars)) throw new Error(`star layer not found: ${baseStars}`);
+  await open(ctx, baseStarless, 'starless');
+  await open(ctx, baseStars, 'stars');
+  prepResult.views.starless = 'starless';
+  prepResult.views.stars = 'stars';
 }
 
 // --- Gradient-solution snapshot cache ---

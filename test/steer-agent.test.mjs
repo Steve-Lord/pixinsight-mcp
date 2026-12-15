@@ -4,7 +4,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { agentSteerArgs, steerIntent, findRunConfig, agentSteer, STEER_RULES } from '../agents/llm/steer-agent.mjs';
+import { agentSteerArgs, steerIntent, findRunConfig, agentSteer, STEER_RULES, AGENT_STEER_MAX_TURNS } from '../agents/llm/steer-agent.mjs';
 
 test('the instruction carries the words and the starting image', () => {
   const t = steerIntent({ label: 'A', how: 'agent finish (mas)' }, 'bring back the faint cloud without changing the colour');
@@ -28,9 +28,31 @@ test('the command line warm-starts from the image with a turn cap, no cleanup an
   const a = agentSteerArgs({ configPath: '/c.json', runId: 'run_x', from: { label: 'A', how: 'h', xisf: '/a.xisf' }, words: 'w', outDir: '/o' });
   const val = (k) => a[a.indexOf(k) + 1];
   assert.equal(val('--config'), '/c.json'); assert.equal(val('--base-run'), 'run_x'); assert.equal(val('--base-image'), '/a.xisf');
-  assert.equal(val('--max-turns'), '30'); assert.equal(val('--steer-out'), '/o'); assert.equal(val('--keep-runs'), '1000');
+  assert.equal(val('--max-turns'), '45'); assert.equal(val('--steer-out'), '/o'); assert.equal(val('--keep-runs'), '1000');
   assert.match(val('--intent'), /USER STEER from A/);
   assert.match(a[0], /giga-run\.mjs$/);
+  assert.ok(!a.includes('--base-starless') && !a.includes('--base-stars'));   // no split given, none passed
+});
+
+// 2026-12-15 (IC1805 steer E): the agent got only the combined image, so its lift brightened the stars and it never
+// reduced them; the starless/star split the steer already made is now handed over.
+test('the steer passes the starting image\'s starless and star layers when it has them', () => {
+  const a = agentSteerArgs({ configPath: '/c.json', runId: 'run_x', from: { label: 'A', xisf: '/a.xisf', starless: '/s/starless.xisf', stars: '/s/stars.xisf' }, words: 'w', outDir: '/o' });
+  assert.equal(a[a.indexOf('--base-starless') + 1], '/s/starless.xisf');
+  assert.equal(a[a.indexOf('--base-stars') + 1], '/s/stars.xisf');
+});
+
+test('a steer has 45 turns', () => {
+  assert.equal(AGENT_STEER_MAX_TURNS, 45);
+});
+
+test('the steer rules work on the starless layer and set the stars back with star_protected_blend', () => {
+  assert.match(STEER_RULES, /`starless`/);
+  assert.match(STEER_RULES, /`stars`/);
+  assert.match(STEER_RULES, /star_protected_blend/);
+  assert.match(STEER_RULES, /reduction/);
+  assert.match(STEER_RULES, /check_star_layer_integrity/);
+  assert.doesNotMatch(STEER_RULES, /keep[^.\n]*stars/i);   // stars are no longer named as untouchable
 });
 
 test('findRunConfig finds the config whose outputDir is the run\'s output folder', () => {
