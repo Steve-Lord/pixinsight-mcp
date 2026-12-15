@@ -83,17 +83,97 @@ export const DEFAULT_OPS = {
 };
 
 /**
- * @returns {Promise<{winner, runnerUp, ranking, wins, verdicts, failed, cropRect, defaultRecipe, candidates}>}
+ * @returns {Promise<{winner, runnerUp, ranking, wins, verdicts, failed, cropRect, defaultRecipe, candidates, subRounds}>}
  * Throws RecipeStageEmpty when no recipe survives (the linear target is then untouched).
+ *
+ * subRounds (adaptive GHS, 2026-12-15): { ghs3: { variants: [...], defaultVariant } } prepares each variant like a
+ * recipe (its stretcher under the variant name in `stretchers`), judges the variants round robin and hands the winner
+ * on under the recipe name. A variant stretcher throwing VariantSkipped is listed, not judged. noiseCheck(viewId,
+ * name) runs after postStretch; a retryable(name) candidate above noiseGoal is stretched once more with
+ * { attempt: 1 }.
  */
-export async function runRecipeStage(ctx, { targetName, starsId, brief, recipes, outDir, stretchers, postStretch, compare, defaultRecipe, log = () => {}, ops = DEFAULT_OPS }) {
+export async function runRecipeStage(ctx, { targetName, starsId, brief, recipes, outDir, stretchers, postStretch, compare, defaultRecipe, log = () => {}, ops = DEFAULT_OPS,
+  subRounds = {}, noiseCheck = null, noiseGoal = 0.015, retryable = () => false }) {
   fs.mkdirSync(outDir, { recursive: true });
   const { w, h } = await ops.dims(ctx, targetName);
   const cropRect = centreCropRect(w, h);
   const starBrief = { ...brief, _starIntegrity: {} };   // the star tools keep state on the brief: use a copy
   const qs = `${targetName}__qs`;
-  const candidates = {}, failed = [];
+  const candidates = {}, failed = [], subOut = {};
   let starsReady = false;
+  const cand = (pool, n) => ({ id: n, overview: pool[n].overview, crop: pool[n].crop, rect: cropRect });
+  const measure = async (id, name) => {
+    if (!noiseCheck) return null;
+    try { const v = await noiseCheck(id, name); return typeof v === 'number' && Number.isFinite(v) ? v : null; } catch (e) {
+      log(`  [recipes] ${name}: noise check failed (${e.message})`); return null;
+    }
+  };
+
+  // clone -> stretch -> post-stretch NXT (-> noise check, one retry) -> save -> quick finish -> save -> render
+  async function prepareCandidate(name, stretcher) {
+    const safe = name.replace(/[^A-Za-z0-9_]/g, '_');
+    const rId = `${targetName}__r_${safe}`, qId = `${targetName}__q_${safe}`, dir = path.join(outDir, name);
+    try {
+      if (typeof stretcher !== 'function') throw new Error(`no stretcher for recipe ${name}`);
+      await ops.clone(ctx, targetName, rId);
+      let info = await stretcher(rId, { attempt: 0 });
+      await postStretch(rId);
+      let noise = await measure(rId, name), attempt = 0, firstNoise = null;
+      if (noise != null && noise > noiseGoal && retryable(name)) {
+        log(`  [recipes] ${name}: bgNoise ${noise.toFixed(4)} > ${noiseGoal}: one softer retry`);
+        firstNoise = noise; attempt = 1;
+        await ops.close(ctx, rId);
+        await ops.clone(ctx, targetName, rId);
+        info = await stretcher(rId, { attempt: 1 });
+        await postStretch(rId);
+        noise = await measure(rId, name);
+      }
+      const stretchedXisf = path.join(dir, 'stretched.xisf');
+      await ops.save(ctx, rId, stretchedXisf);
+      await ops.clone(ctx, rId, qId);
+      await ops.close(ctx, rId);   // free memory before the quick finish
+      let starsBlended = false, blendNote = null;
+      if (starsReady) {
+        const b = await ops.blendStars(ctx, starBrief, qId, qs);
+        starsBlended = b.ok;
+        if (!b.ok) blendNote = b.text.slice(0, 200);
+      }
+      const quickXisf = path.join(dir, 'quick.xisf');
+      await ops.save(ctx, qId, quickXisf);
+      const c = await ops.render(ctx, qId, dir, name, { rect: cropRect });
+      log(`  [recipes] ${name}: stretched and quick-finished${starsBlended ? '' : ' (no stars)'}${noise != null ? `, bgNoise ${noise.toFixed(4)}` : ''}`);
+      return { stretchedXisf, quickXisf, overview: c.overview, crop: c.crop, applied: { stretch: info ?? null, starsBlended,
+        ...(blendNote ? { blendNote } : {}), ...(noise != null ? { noise } : {}), ...(attempt ? { attempt, firstNoise } : {}) } };
+    } finally {
+      for (const id of [rId, qId]) { try { await ops.close(ctx, id); } catch { /* already closed */ } }
+    }
+  }
+
+  // a recipe made of variants: prepare each, judge them round robin, hand the winner on
+  async function runSubRound(name, { variants, defaultVariant }) {
+    const pool = {}, sFailed = [], skipped = [];
+    for (const v of variants) {
+      try { pool[v] = await prepareCandidate(v, stretchers[v]); } catch (e) {
+        if (e && e.name === 'VariantSkipped') { skipped.push({ variant: v, reason: e.message }); log(`  [recipes] ${v} not made: ${e.message}`); }
+        else { sFailed.push({ variant: v, error: e.message }); log(`  [recipes] ${v} skipped: ${e.message}`); }
+      }
+    }
+    const alive = variants.filter(v => pool[v]);
+    const verdicts = [];
+    for (let i = 0; i < alive.length; i++) for (let j = i + 1; j < alive.length; j++) {
+      const a = alive[i], b = alive[j];
+      const v = await compare(cand(pool, a), cand(pool, b), { label: `ghs_${a}_${b}` });
+      verdicts.push({ a, b, winner: v.winner, confidence: v.confidence, reasons: v.reasons || [], agreed: v.agreed, ...(v.error ? { error: v.error } : {}) });
+      log(`  [recipes] ${a} vs ${b}: ${v.winner} (${v.confidence}${v.error ? `, critic error: ${v.error}` : ''})`);
+    }
+    const rr = alive.length ? rankRoundRobin(alive, verdicts, alive.includes(defaultVariant) ? defaultVariant : alive[0]) : { ranking: [], wins: {}, winner: null };
+    subOut[name] = { winner: rr.winner, ranking: rr.ranking, wins: rr.wins, verdicts, failed: sFailed, skipped, candidates: pool };
+    if (!rr.winner) throw new Error('no GHS variant survived');
+    log(`  [recipes] ${name} round: ${rr.winner} (ranking ${rr.ranking.join(' > ')})`);
+    const wc = pool[rr.winner];
+    return { ...wc, applied: { ...wc.applied, variant: rr.winner } };
+  }
+
   try {
     if (starsId) {
       try {
@@ -104,32 +184,11 @@ export async function runRecipeStage(ctx, { targetName, starsId, brief, recipes,
       } catch (e) { log(`  [recipes] quick-finish stars unavailable (${e.message}): quick finishes stay starless`); }
     }
     for (const name of recipes) {
-      const rId = `${targetName}__r_${name}`, qId = `${targetName}__q_${name}`, dir = path.join(outDir, name);
       try {
-        if (typeof stretchers[name] !== 'function') throw new Error(`no stretcher for recipe ${name}`);
-        await ops.clone(ctx, targetName, rId);
-        const info = await stretchers[name](rId);
-        await postStretch(rId);
-        const stretchedXisf = path.join(dir, 'stretched.xisf');
-        await ops.save(ctx, rId, stretchedXisf);
-        await ops.clone(ctx, rId, qId);
-        await ops.close(ctx, rId);   // free memory before the quick finish
-        let starsBlended = false, blendNote = null;
-        if (starsReady) {
-          const b = await ops.blendStars(ctx, starBrief, qId, qs);
-          starsBlended = b.ok;
-          if (!b.ok) blendNote = b.text.slice(0, 200);
-        }
-        const quickXisf = path.join(dir, 'quick.xisf');
-        await ops.save(ctx, qId, quickXisf);
-        const c = await ops.render(ctx, qId, dir, name, { rect: cropRect });
-        candidates[name] = { stretchedXisf, quickXisf, overview: c.overview, crop: c.crop, applied: { stretch: info ?? null, starsBlended, ...(blendNote ? { blendNote } : {}) } };
-        log(`  [recipes] ${name}: stretched and quick-finished${starsBlended ? '' : ' (no stars)'}`);
+        candidates[name] = subRounds[name] ? await runSubRound(name, subRounds[name]) : await prepareCandidate(name, stretchers[name]);
       } catch (e) {
         failed.push({ recipe: name, error: e.message });
         log(`  [recipes] ${name} skipped: ${e.message}`);
-      } finally {
-        for (const id of [rId, qId]) { try { await ops.close(ctx, id); } catch { /* already closed */ } }
       }
     }
   } finally {
@@ -139,18 +198,17 @@ export async function runRecipeStage(ctx, { targetName, starsId, brief, recipes,
   const survivors = recipes.filter(n => candidates[n]);
   if (!survivors.length) throw new RecipeStageEmpty(`no recipe survived (${failed.map(f => `${f.recipe}: ${f.error}`).join('; ')})`);
 
-  const cand = (n) => ({ id: n, overview: candidates[n].overview, crop: candidates[n].crop, rect: cropRect });
   const verdicts = [];
   for (let i = 0; i < survivors.length; i++) for (let j = i + 1; j < survivors.length; j++) {
     const a = survivors[i], b = survivors[j];
-    const v = await compare(cand(a), cand(b), { label: `recipe_${a}_${b}` });
+    const v = await compare(cand(candidates, a), cand(candidates, b), { label: `recipe_${a}_${b}` });
     verdicts.push({ a, b, winner: v.winner, confidence: v.confidence, reasons: v.reasons || [], agreed: v.agreed, ...(v.error ? { error: v.error } : {}) });
     log(`  [recipes] ${a} vs ${b}: ${v.winner} (${v.confidence}${v.error ? `, critic error: ${v.error}` : ''})`);
   }
   const tieBreak = survivors.includes(defaultRecipe) ? defaultRecipe : survivors[0];
   const { ranking, wins, winner } = rankRoundRobin(survivors, verdicts, tieBreak);
   await ops.assignFromFile(ctx, candidates[winner].stretchedXisf, targetName);
-  const out = { winner, runnerUp: ranking[1] ?? null, ranking, wins, verdicts, failed, cropRect, defaultRecipe, candidates };
+  const out = { winner, runnerUp: ranking[1] ?? null, ranking, wins, verdicts, failed, cropRect, defaultRecipe, candidates, ...(Object.keys(subOut).length ? { subRounds: subOut } : {}) };
   fs.writeFileSync(path.join(outDir, 'tournament.json'), JSON.stringify(out, null, 2));
   log(`  [recipes] winner ${winner} (ranking ${ranking.join(' > ')}); ${targetName} now holds the ${winner} stretch`);
   return out;
