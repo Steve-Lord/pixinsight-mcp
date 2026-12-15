@@ -24,10 +24,12 @@
   .how { color: var(--muted); }
   .defects { color: var(--warn); font-size: 13px; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .viewer { background: #000; border-radius: 8px; overflow: auto; max-height: 82vh; text-align: center; }
-  .viewer img { display: inline-block; cursor: pointer; }
+  /* the caption overlays the top-left corner, outside the scroll box, so its length never moves the image */
+  .viewwrap { position: relative; }
+  .viewwrap .tag { position: absolute; top: 0; left: 0; z-index: 1; max-width: 70%; background: rgba(0,0,0,.7); padding: 2px 8px; border-radius: 8px 0 6px 0; pointer-events: none; }
+  .viewer { background: #000; border-radius: 8px; overflow: auto; max-height: 82vh; }
+  .viewer img { display: block; margin: 0 auto; cursor: pointer; }
   .viewer img.fit { max-width: 100%; }
-  .viewer .tag { position: sticky; top: 0; left: 0; display: inline-block; background: rgba(0,0,0,.7); padding: 2px 8px; border-radius: 0 0 6px 0; float: left; }
   form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; max-width: 720px; }
   textarea { width: 100%; min-height: 54px; }
   .result { white-space: pre-wrap; color: var(--muted); }
@@ -64,7 +66,10 @@
       <select id="flickB" aria-label="Second image to flick"></select>
       <button type="button" id="flick">Flick (space)</button>
     </div>
-    <div class="viewer" id="viewer"><span class="tag" id="viewerTag"></span><img id="viewerImg" alt=""></div>
+    <div class="viewwrap">
+      <span class="tag" id="viewerTag"></span>
+      <div class="viewer" id="viewer"><img id="viewerImg" alt=""></div>
+    </div>
     <div><strong>Steers</strong> <span class="muted" id="queueNote"></span><ul id="jobs" class="jobs"></ul></div>
     <div id="goneBox" hidden><strong>Discarded</strong><ul id="gone" class="gone"></ul></div>
     <div class="result" id="result" role="status"></div>
