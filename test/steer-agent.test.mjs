@@ -4,13 +4,24 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { agentSteerArgs, steerIntent, findRunConfig, agentSteer } from '../agents/llm/steer-agent.mjs';
+import { agentSteerArgs, steerIntent, findRunConfig, agentSteer, STEER_RULES } from '../agents/llm/steer-agent.mjs';
 
 test('the instruction carries the words and the starting image', () => {
   const t = steerIntent({ label: 'A', how: 'agent finish (mas)' }, 'bring back the faint cloud without changing the colour');
   assert.match(t, /USER STEER from A \(agent finish \(mas\)\)/);
   assert.match(t, /"bring back the faint cloud without changing the colour"/);
-  assert.match(t, /do only what the words ask/i);
+  // 2026-12-15 (IC1805 steer D, unchanged from A): fix what the words point at, visibly, or say it cannot
+  assert.match(t, /each problem the words (name|point at)/i);
+  assert.match(t, /before and after/i);
+  assert.match(t, /cannot be fixed.*say so/i);
+  assert.doesNotMatch(t, /smallest change/i);
+});
+
+test('the steer rules replace the minimal touch-up rules and name the edge tools', () => {
+  assert.match(STEER_RULES, /crop_edges/);
+  assert.match(STEER_RULES, /region_mask/);
+  assert.match(STEER_RULES, /visible/i);
+  assert.doesNotMatch(STEER_RULES, /minimal|smallest/i);
 });
 
 test('the command line warm-starts from the image with a turn cap, no cleanup and its own output folder', () => {

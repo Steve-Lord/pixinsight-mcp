@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { appendRunIndex } from '../agents/llm/preferences.mjs';
 import { loadSteeringSet, saveSteeringSet, nextLabel, discardCandidate } from '../agents/llm/steering-set.mjs';
-import { enqueueSteer, runSteerJob } from '../agents/llm/steer.mjs';
+import { enqueueSteer, runSteerJob, isVisibleChange } from '../agents/llm/steer.mjs';
 
 const RUN = 'run_2026-12-11_abcd1234';
 const touch = (f, s = 'x') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };
@@ -134,4 +134,49 @@ test('a steer queued or a discard made while another steer runs survives its com
   assert.equal(disk.candidates.find(c => c.label === 'C').status, 'discarded');
   assert.equal(disk.candidates.find(c => c.label === 'D')?.kind, 'steer');
   assert.equal(labelMidRun, 'E', 'D is reserved while its steer runs');
+});
+
+// ---- no visible change (2026-12-15: IC1805 steer D lowered blue 1 % in the sky; the user saw A twice) ----
+const AGENT = { route: 'agent', adjustments: [], dropped: [], reason: 'local work', summary: 'agent: local work' };
+function agentDeps(change) {
+  const { deps, calls } = fakeDeps({ reading: AGENT });
+  calls.change = [];
+  deps.agentSteer = async ({ outDir }) => ({ xisf: touch(path.join(outDir, 'image.xisf')), summary: 'agent steer: B pulled down in the sky; diagonal edge NOT fixed' });
+  deps.visibleChange = async (ctx, a, b) => { calls.change.push([path.basename(a), path.basename(b)]); return change; };
+  return { deps, calls };
+}
+
+test('isVisibleChange: a size change is visible; otherwise any 3x3 cell with a channel mean |d| >= 0.015', () => {
+  const flat = (v) => Array.from({ length: 9 }, () => [0, 0, v]);
+  assert.equal(isVisibleChange({ sizeChanged: true, cells: [] }), true);
+  assert.equal(isVisibleChange({ sizeChanged: false, cells: flat(0.0105) }), false);   // steer D's top right
+  const one = flat(0); one[2] = [0.016, 0, 0];
+  assert.equal(isVisibleChange({ sizeChanged: false, cells: one }), true);
+});
+
+test('an agent steer with no visible change fails with its notes; no card, folder removed', async () => {
+  const f = fixture(), { deps, calls } = agentDeps({ sizeChanged: false, cells: Array.from({ length: 9 }, () => [0, 0, 0.006]) });
+  const j = enqueueSteer(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }), { from: ['A'], words: 'top right has issues' });
+  const set = await runSteerJob({ prefsDir: f.prefsDir, runId: RUN, jobId: j.id, runsDir: f.runsDir, deps });
+  assert.equal(set.jobs[0].state, 'failed');
+  assert.match(set.jobs[0].error, /no visible change.*diagonal edge NOT fixed/);
+  assert.deepEqual(calls.change, [['fin_A.xisf', 'image.xisf']]);
+  assert.equal(set.candidates.length, 3);
+  assert.ok(!fs.existsSync(path.join(f.runDir, 'steer/D')));
+});
+
+test('an agent steer that changes the image visibly is added', async () => {
+  const f = fixture(), { deps } = agentDeps({ sizeChanged: true, cells: [] });
+  const j = enqueueSteer(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }), { from: ['A'], words: 'crop the edge' });
+  const set = await runSteerJob({ prefsDir: f.prefsDir, runId: RUN, jobId: j.id, runsDir: f.runsDir, deps });
+  assert.equal(set.jobs[0].state, 'done');
+  assert.equal(set.candidates.at(-1).label, 'D');
+});
+
+test('the fixed adjustments are not checked for a visible change (the user asked for exactly them)', async () => {
+  const f = fixture(), { deps } = fakeDeps();
+  let called = false; deps.visibleChange = async () => { called = true; return { sizeChanged: false, cells: [] }; };
+  const j = enqueueSteer(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }), { from: ['A'], words: 'warmer' });
+  const set = await runSteerJob({ prefsDir: f.prefsDir, runId: RUN, jobId: j.id, runsDir: f.runsDir, deps });
+  assert.equal(set.jobs[0].state, 'done'); assert.equal(called, false);
 });

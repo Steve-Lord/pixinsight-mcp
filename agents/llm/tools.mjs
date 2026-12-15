@@ -3149,7 +3149,7 @@ export const TOOL_CATALOG = {
       try { b = cropEdgesBox(W, H, input); } catch (e) { return { type: 'text', text: e.message }; }
       const r = await pjsrOrThrow(ctx, `var w=ImageWindow.windowById('${id}');
         try { if (w.hasAstrometricSolution) w.clearAstrometricSolution(); } catch(_e){}
-        var P=new DynamicCrop; P.centerX=${b.cx}; P.centerY=${b.cy}; P.width=${b.fw}; P.height=${b.fh}; P.angle=0; P.scaleX=1; P.scaleY=1;
+        var P=new DynamicCrop; P.centerX=${b.cx}; P.centerY=${b.cy}; P.width=${b.fw}; P.height=${b.fh}; P.angle=0; P.scaleX=1; P.scaleY=1; P.noGUIMessages=true;
         P.executeOn(w.mainView); w.mainView.image.width+'x'+w.mainView.image.height;`, 'crop_edges');
       const now = String(r?.outputs?.consoleOutput || `${b.w}x${b.h}`).trim();
       return { type: 'text', text: `Cropped ${id}: ${W}x${H} -> ${now} (left ${b.left}, top ${b.top}, right ${b.right}, bottom ${b.bottom}). Masks and other views keep ${W}x${H}: close them and make new masks before using any on ${id}.` };

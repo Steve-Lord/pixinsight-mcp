@@ -383,7 +383,7 @@ async function cornerWedgeCrop(ctx, { targetName, hasL, log }) {
       var w=ImageWindow.windowById('${id}');
       ${WCS_CLEAR}
       var P=new DynamicCrop; P.centerX=${cx}; P.centerY=${cy}; P.width=${cropW / m.W}; P.height=${cropH / m.H};
-      P.angle=0; P.scaleX=1; P.scaleY=1; P.executeOn(w.mainView); 'ok';`);
+      P.angle=0; P.scaleX=1; P.scaleY=1; P.noGUIMessages=true; P.executeOn(w.mainView); 'ok';`);
   }
   log(`  Corner wedges trimmed: ${m.W}x${m.H} -> ${cropW}x${cropH} (${ids.join(', ')})`);
   return { trim, wedges };

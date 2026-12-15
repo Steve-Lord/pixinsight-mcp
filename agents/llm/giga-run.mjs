@@ -3,6 +3,7 @@
 // GIGA Pipeline Runner — Single mega-agent via Claude Max (claude -p subprocess)
 // Uses the giga-orchestrator prompt with ALL tools available.
 // ============================================================================
+import { STEER_RULES } from './steer-agent.mjs';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -639,11 +640,11 @@ Previous selection notes: ${baseSelection?.notes ? JSON.stringify(baseSelection.
 ### Touch-up request
 ${opts.intent ? opts.intent : 'No explicit instruction — make a conservative, single targeted improvement only.'}
 
-RULES:
+${opts.steerOut ? STEER_RULES : `RULES:
 - Apply ONLY targeted, minimal touch-ups that serve the request. Do NOT re-stretch, re-combine, or rebuild from linear.
 - Preserve existing tonal balance, star treatment, and color unless the request explicitly targets them.
 - Measure first (get_stats / measure_* on \`rgb\`), make the smallest change that satisfies the intent, then save_variant and finish.
-- Quality gates still apply — do not regress core contrast, noise, saturation, or star quality.
+- Quality gates still apply — do not regress core contrast, noise, saturation, or star quality.`}
 ## Begin directly: measure \`rgb\`, then apply the touch-up.`
   : `## Intake and prep are done. Begin with the branch generation mission.
 ## Call recall_memory first, then start generating bracketed candidate sets.`}`;

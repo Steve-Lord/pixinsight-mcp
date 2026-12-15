@@ -1016,3 +1016,10 @@ Lessons from building it:
   - GHS round: ghs-faint > ghs-body > ghs-fixed. Both adaptive variants beat the fixed one (medium confidence). faint vs body was a low-confidence tie, and they look almost identical.
   - The adaptive variants show the whole Heart on a dark sky. Next to mas, the nebula is duller and the outer loop sits lower against the sky.
   - Main round: mas > seti > ghs3 (high confidence). Finalists A > C > B; A is the agent finish on mas.
+- **Steer D on IC1805 30D came out the same as A (run 1f63f975, 2026-12-15).**
+  - The user wrote: "Top right definitely has issues, edge line coming in diagonally in bottom right. Not sure if bottom left is nebulosity of noise." D lowered blue by about 1 % in the radial `sky` zone (45 % of the frame) and fixed nothing else.
+  - **Causes.** The agent had no crop tool and no mask for a corner or a straight line. Its rules asked for the smallest change. Prep's strip-walk autocrop can't see a corner wedge, and it was off for IC1805 anyway (no `autoCropBorder`).
+  - **Corner noise.** A block MAD flags whole nebula corners, because it measures the nebula's structure as well as noise. The median |L(x+1,y) − L(x,y)| does not.
+    - Cached preps: M33 and IC1396 corners sit at 0.8–1.6 × the interior. IC1805 30D has low-coverage strips at 2–3.6 ×: left about 140 px, right about 240–290 px (the diagonal wedge), bottom left about 140 px.
+    - IC1805's top right is low-coverage across the whole checked area, and the user saw it ("top right has issues"). Too big to trim, so the prep logs it.
+  - **Fixes** (spec 2026-12-15-steer-edges-design): every prep now trims corner wedges; steers get `crop_edges` and `region_mask` and new rules; a steer with no visible change is refused.

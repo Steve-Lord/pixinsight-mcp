@@ -14,9 +14,20 @@ export const AGENT_STEER_MAX_TURNS = 30;
 
 export function steerIntent(from, words) {
   return `USER STEER from ${from.label} (${from.how || 'image from this run'}): "${words}".
-Start from this image; do only what the words ask, the smallest change that does it, then save_variant and finish.
+Start from this image. Fix each problem the words point at, in the part of the frame they name: the words may describe problems rather than give orders.
+For each one, preview that area before and after (save_and_show_preview, region corner_tl|tr|bl|br, center or {x,y,w,h}) and make a change the user will see there. Leave the rest of the image as it is.
+If a problem cannot be fixed with your tools, say so in the finish notes; do not make a token change instead. Then save_variant and finish.
 The user judges the result by eye: finish gates and side-by-side checks are advice here, not goals.`;
 }
+
+/** Warm-start rules for a steer (giga-run --steer-out), in place of the conservative touch-up rules (2026-12-15). */
+export const STEER_RULES = `RULES (steer):
+- Work only where the request points; keep the rest of the image (tonal balance, stars, colour) as it is.
+- Make each change visible where it was asked for: compare a before and after preview of that area.
+- Stacking edges, seams and low-coverage wedges at the border: crop_edges, trimming the side that loses least.
+- A change placed in one part of the frame: region_mask (corner, side, rect, or one side of a straight line), apply_mask, then curves or levels, remove_mask.
+- Do NOT re-stretch, re-combine or rebuild from linear.
+- Anything you could not fix goes in the finish notes, in plain words.`;
 
 export function agentSteerArgs({ configPath, runId, from, words, outDir, maxTurns = AGENT_STEER_MAX_TURNS }) {
   return [GIGA, '--config', configPath, '--base-run', runId, '--base-image', from.xisf, '--intent', steerIntent(from, words),

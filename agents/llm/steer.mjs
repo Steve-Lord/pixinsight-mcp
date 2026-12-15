@@ -49,8 +49,38 @@ export async function renderCandidate(ctx, xisf, outDir, { centre = null } = {})
   return jpg;
 }
 
+/** Visible change (2026-12-15: IC1805 steer D lowered blue 1 % in the sky, peak cell 0.0105; the user saw A twice):
+ *  a new size, or any cell of a 3x3 grid whose mean |d| in one channel reaches `threshold` (about 4/255). */
+export const VISIBLE_CHANGE = 0.015;
+export function isVisibleChange(m, threshold = VISIBLE_CHANGE) {
+  if (m?.sizeChanged) return true;
+  return (m?.cells || []).some(c => c.some(v => v >= threshold));
+}
+
+/** Per-cell, per-channel mean |new - old| on a 3x3 grid (sampled every 4 px); sizeChanged when the frames differ. */
+export async function measureChange(ctx, oldXisf, newXisf) {
+  const a = '__steer_old', b = '__steer_new';
+  await openXisfAs(ctx, oldXisf, a);
+  try {
+    await openXisfAs(ctx, newXisf, b);
+    const r = await ctx.pjsr(`
+      var A=ImageWindow.windowById('${a}').mainView.image, B=ImageWindow.windowById('${b}').mainView.image;
+      if (A.width!==B.width || A.height!==B.height) JSON.stringify({sizeChanged:true, cells:[]}); else {
+        var W=A.width, H=A.height, nc=Math.min(A.numberOfChannels,B.numberOfChannels), cells=[];
+        for (var gy=0; gy<3; gy++) for (var gx=0; gx<3; gx++) {
+          var x0=Math.floor(gx*W/3), x1=Math.floor((gx+1)*W/3), y0=Math.floor(gy*H/3), y1=Math.floor((gy+1)*H/3), s=[0,0,0], n=0;
+          for (var y=y0; y<y1; y+=4) for (var x=x0; x<x1; x+=4) { for (var c=0; c<nc; c++) s[c]+=Math.abs(B.sample(x,y,c)-A.sample(x,y,c)); n++; }
+          cells.push(s.slice(0,nc).map(function(v){ return v/Math.max(1,n); }));
+        }
+        JSON.stringify({sizeChanged:false, cells:cells}); }`);
+    return JSON.parse(String(r.outputs?.consoleOutput || '').trim());
+  } finally {
+    for (const id of [b, a]) await closeImage(ctx, id).catch(() => {});
+  }
+}
+
 function defaultDeps(ctx) {
-  return { ctx, ping: () => ctx.ping(), starSplit, readSteer, applyAdjustments, render: renderCandidate, agentSteer: null };
+  return { ctx, ping: () => ctx.ping(), starSplit, readSteer, applyAdjustments, render: renderCandidate, agentSteer: null, visibleChange: measureChange };
 }
 
 /** Labels whose starless/stars split the reading needs (the first starting image plus any detail/colour labels). */
@@ -97,6 +127,9 @@ export async function runSteerJob({ prefsDir, runId, jobId, runsDir = DEFAULT_RU
     if (reading.route === 'agent') {
       if (!deps.agentSteer) throw new Error(`the agent route is not available here (${reading.reason || 'no reason given'})`);
       res = await deps.agentSteer({ runId, set, from: job.from.map(cand), words: job.words, outDir });
+      if (deps.visibleChange && !isVisibleChange(await deps.visibleChange(deps.ctx, from.xisf, res.xisf))) {
+        throw new Error(`no visible change from ${from.label}: ${res.summary || 'agent steer'}`);
+      }
     } else {
       const others = Object.fromEntries(set.candidates.filter(c => c.starless).map(c => [c.label, { starless: c.starless }]));
       res = await deps.applyAdjustments(deps.ctx, { from: { label: from.label, starless: from.starless, stars: from.stars }, others, adjustments: reading.adjustments, outDir });
