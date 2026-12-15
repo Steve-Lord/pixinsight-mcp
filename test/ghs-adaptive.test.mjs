@@ -5,6 +5,7 @@ import { computeGHSCoefficients, ghsValue } from '../agents/ops/stretch.mjs';
 import { GHS3_RECIPE_DEFAULTS } from '../agents/llm/recipe-stage.mjs';
 import {
   GHS_ADAPTIVE_DEFAULTS, resolveAdaptiveCfg, planVariant, predictFixed, samePlan, softenPlan, noiseLimitFrom,
+  createAdaptiveGhs, VariantSkipped,
 } from '../agents/llm/ghs-adaptive.mjs';
 
 const M33 = Object.freeze({ sky: 0.0021, sigma: 0.0002, faint: 0.0040, body: 0.0090, bright: 0.060, signalFrac: 0.3 });
@@ -106,4 +107,90 @@ test("a plan only says it stopped at the goal when the band got there", () => {
     const goal = kind === 'faint' ? 0.25 : 0.45;
     if (p.stop === 'goal') assert.ok(p.predicted.band >= 0.9 * goal, `${kind}: stop goal at band ${p.predicted.band}`);
   }
+});
+
+// ---- per-run session (fake PixInsight ops) ----
+function session(scene = M33, extra = {}) {
+  const calls = [];
+  const ops = {
+    async measure(_ctx, id) { calls.push(['measure', id]); return { ...scene }; },
+    async apply(_ctx, id, passes, colour) { calls.push(['apply', id, passes, colour]); return { skies: passes.map(() => 0.1) }; },
+    async applyFixed(_ctx, id, params) { calls.push(['fixed', id, params]); return { sp1: scene.sky, sky1: 0.1, sp2: 0.14, sky2: 0.12 }; },
+  };
+  const ga = createAdaptiveGhs({ ctx: {}, targetSky: 0.10, headroom: 0.12, cfg, fixedParams: GHS3_RECIPE_DEFAULTS, log: () => {}, ops, ...extra });
+  return { ga, calls };
+}
+
+test("fixed runs today's recipe untouched", async () => {
+  const { ga, calls } = session();
+  await ga.measure('M33');
+  const info = await ga.stretcher('ghs-fixed')('v1', { attempt: 0 });
+  const f = calls.find(c => c[0] === 'fixed');
+  assert.deepEqual(f[2], GHS3_RECIPE_DEFAULTS);
+  assert.equal(info.variant, 'ghs-fixed');
+  assert.equal(info.sp1, M33.sky);
+});
+
+test("the fixed variant's noise sets the brake", async () => {
+  const { ga } = session();
+  await ga.measure('M33');
+  await ga.stretcher('ghs-fixed')('v1');
+  ga.recordNoise('ghs-fixed', 0.03);
+  const info = await ga.stretcher('ghs-faint')('v2', { attempt: 0 });
+  const want = noiseLimitFrom(0.03, predictFixed(M33, GHS3_RECIPE_DEFAULTS).predicted.noise, 0.015);
+  assert.ok(Math.abs(info.noiseLimit - want) < 1e-15, `${info.noiseLimit} vs ${want}`);
+  assert.ok(info.plan.predicted.noise <= want + 1e-12);
+});
+
+test('no fixed noise: plans without the brake', async () => {
+  for (const rec of [false, true]) {
+    const { ga, calls } = session();
+    await ga.measure('M33');
+    if (rec) ga.recordNoise('ghs-fixed', null);
+    const info = await ga.stretcher('ghs-faint')('v2');
+    assert.equal(info.noiseLimit, null);
+    assert.ok(calls.some(c => c[0] === 'apply' && c[3] === 'luminance'));
+  }
+});
+
+test('a duplicate variant is skipped without touching pixels', async () => {
+  // equal bands and equal goals give the same plan twice
+  const { ga, calls } = session({ ...M33, faint: 0.005, body: 0.005 }, { cfg: { ...cfg, bodyGoal: cfg.faintGoal } });
+  await ga.measure('M33');
+  await ga.stretcher('ghs-faint')('v2');
+  const before = calls.filter(c => c[0] === 'apply').length;
+  await assert.rejects(ga.stretcher('ghs-body')('v3'), (e) => e instanceof VariantSkipped && /same as ghs-faint/.test(e.message));
+  assert.equal(calls.filter(c => c[0] === 'apply').length, before);
+});
+
+test('low signal: the body variant is skipped, not failed', async () => {
+  const { ga } = session({ ...M33, signalFrac: 0.005, faint: null, body: null });
+  await ga.measure('M33');
+  await assert.rejects(ga.stretcher('ghs-body')('v3'), (e) => e instanceof VariantSkipped && /no signal bands/.test(e.message));
+});
+
+test('attempt 1 softens the last pass', async () => {
+  const { ga, calls } = session();
+  await ga.measure('M33');
+  const first = await ga.stretcher('ghs-faint')('v2', { attempt: 0 });
+  await ga.stretcher('ghs-faint')('v2b', { attempt: 1 });
+  const applied = calls.filter(c => c[0] === 'apply').map(c => c[2]);
+  assert.deepEqual(applied[1], softenPlan(first.plan, 0.7).passes);
+});
+
+test('retryable: adaptive variants only', () => {
+  const { ga } = session();
+  assert.equal(ga.retryable('ghs-fixed'), false);
+  assert.equal(ga.retryable('ghs-faint'), true);
+  assert.equal(ga.retryable('ghs-body'), true);
+  assert.equal(ga.retryable('seti'), false);
+});
+
+test('planFor plans another scene (the L channel) with its own target', async () => {
+  const { ga } = session();
+  await ga.measure('M33');
+  const p = ga.planFor('ghs-body', NEB, { targetSky: 0.15 });
+  assert.equal(p.kind, 'body');
+  assert.ok(p.predicted.sky >= 0.12 - 1e-9 && p.predicted.sky <= 0.18 + 1e-9, `sky ${p.predicted.sky}`);
+  assert.equal(ga.planFor('ghs-fixed', NEB).kind, 'fixed');
 });

@@ -214,6 +214,27 @@ export async function ghsTwoPassStretch(ctx, viewId, opts = {}) {
   return { sp1, sp2, sky1, sky2, sp3, sky3, params: o };
 }
 
+/**
+ * GHS passes [{ D, b, SP, HP }] on viewId in order (LP 0), the same pass code as ghsTwoPassStretch. Returns the sky
+ * luminance after each pass. Used by the adaptive GHS round (agents/llm/ghs-adaptive.mjs).
+ */
+export async function ghsApplyPasses(ctx, viewId, passes, colour = 'luminance') {
+  const q = async (code, what) => {
+    const r = await ctx.pjsr(`${SKY_L}\n${PM}\nvar __v=ImageWindow.windowById('${viewId}'); if(__v.isNull) throw new Error('ghsApplyPasses: no view ${viewId}'); __v=__v.mainView;\n${code}`);
+    if (r.status === 'error') throw new Error(`ghsApplyPasses ${what}: ${r.error?.message || 'PJSR error'}`);
+    return (r.outputs?.consoleOutput || '').trim();
+  };
+  const skies = [];
+  for (let i = 0; i < passes.length; i++) {
+    const { D, b, SP, HP } = passes[i];
+    if (!(HP > SP)) throw new Error(`ghsApplyPasses: pass ${i + 1} HP ${HP} <= SP ${SP}`);
+    const e = ghsPassExpr(computeGHSCoefficients(D, b, SP, 0, HP), colour);
+    const code = colour === 'channels' ? ghsApplyPjsr('__v', { D, b, SP, LP: 0, HP }, e.expression) : `__pm(__v,'${e.expression}','${e.symbols}');`;
+    skies.push(+(await q(`${code} __skyL(__v.image).toFixed(6);`, `pass ${i + 1}`)));
+  }
+  return { skies };
+}
+
 /** Mask window ids created (and left open) by maskedGalaxyFinish. */
 export const MGF_MASKS = Object.freeze({ gal: 'MGF_gal', disc: 'MGF_disc', core: 'MGF_core', sat: 'MGF_sat' });
 

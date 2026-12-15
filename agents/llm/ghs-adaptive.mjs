@@ -3,7 +3,7 @@
 // sky noise, faint/body/bright bands); every GHS pass is evaluated in JS (ghsValue), so each pass's effect on the
 // sky, the aimed band, the brightest structure and the sky noise is known before any pixel changes.
 import { computeGHSCoefficients, ghsValue, ghsSlope } from '../ops/stretch.mjs';
-import { resolveGhs2Params } from '../ops/galaxy-finish.mjs';
+import { resolveGhs2Params, ghsApplyPasses, ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
 
 export const GHS_ADAPTIVE_DEFAULTS = Object.freeze({
   faintPct: 25, bodyPct: 60, brightPct: 99.5, signalK: 3, skyFracPass1: 0.7,
@@ -174,3 +174,114 @@ export function noiseLimitFrom(measured, predicted, goal) {
   if (!(fin(measured) && measured > 0 && fin(predicted) && predicted > 0)) return null;
   return goal / (measured / predicted);
 }
+
+// ---------------------------------------------------------------------------------------------- PixInsight side
+
+/** A variant that is not made (a duplicate of another, or no signal bands): listed, not judged, not a failure. */
+export class VariantSkipped extends Error {
+  constructor(message) { super(message); this.name = 'VariantSkipped'; }
+}
+
+/**
+ * Scene levels of viewId (linear, starless; mono or colour): block means of the Rec.709 luminance over 16 px blocks
+ * sampled every 4 px. Sky = median of the darkest 20 % of block means. sigma = pixel-scale sky noise: the median
+ * standard deviation inside those blocks (Ruling, Task 3: the MAD of a cut-off tail of block means underestimates
+ * the noise about 2x). Signal blocks: mean > sky + signalK * sigma / sqrt(16). faint/body/bright = percentiles of the
+ * signal blocks' means; null bands when the signal fraction is below cfg.minSignalFrac.
+ */
+export async function measureGhsScene(ctx, viewId, cfg = resolveAdaptiveCfg({})) {
+  const r = await ctx.pjsr(`(function(){
+    var w = ImageWindow.windowById('${viewId}'); if (w.isNull) throw new Error('measureGhsScene: no view ${viewId}');
+    var img = w.mainView.image, W = img.width, H = img.height, B = 16, S = 4, col = img.isColor;
+    var means = [], sds = [];
+    for (var by = 0; by + B <= H; by += B) for (var bx = 0; bx + B <= W; bx += B) {
+      var s = 0, s2 = 0, n = 0;
+      for (var y = by; y < by + B; y += S) for (var x = bx; x < bx + B; x += S) {
+        var L = col ? 0.2126*img.sample(x,y,0) + 0.7152*img.sample(x,y,1) + 0.0722*img.sample(x,y,2) : img.sample(x,y,0);
+        s += L; s2 += L*L; n++;
+      }
+      var m = s/n; means.push(m); sds.push(Math.sqrt(Math.max(0, s2/n - m*m)));
+    }
+    var idx = []; for (var i = 0; i < means.length; i++) idx.push(i);
+    idx.sort(function(a, b){ return means[a] - means[b]; });
+    var k = Math.max(1, Math.floor(idx.length * 0.2)), skyM = [], skyS = [];
+    for (var j = 0; j < k; j++) { skyM.push(means[idx[j]]); skyS.push(sds[idx[j]]); }
+    skyS.sort(function(a, b){ return a - b; });
+    var sky = skyM[k >> 1], sigma = skyS[k >> 1], thr = sky + ${cfg.signalK} * sigma / 4;
+    var sig = []; for (var t = 0; t < idx.length; t++) { var v = means[idx[t]]; if (v > thr) sig.push(v); }
+    function pct(p){ if (!sig.length) return null; var q = Math.min(sig.length - 1, Math.max(0, Math.round(p/100*(sig.length - 1)))); return sig[q]; }
+    return JSON.stringify({ sky: sky, sigma: sigma, faint: pct(${cfg.faintPct}), body: pct(${cfg.bodyPct}), bright: pct(${cfg.brightPct}),
+      signalFrac: sig.length / idx.length, blocks: idx.length });
+  })();`);
+  if (r.status === 'error') throw new Error(`measureGhsScene ${viewId}: ${r.error?.message || 'PJSR error'}`);
+  const s = JSON.parse((r.outputs?.consoleOutput || '').trim().split('\n').pop());
+  if (!(s.sky > 0 && s.sky < 0.5 && s.sigma > 0)) throw new Error(`measureGhsScene ${viewId}: implausible sky ${s.sky} / sigma ${s.sigma}`);
+  if (!(s.signalFrac >= cfg.minSignalFrac)) { s.faint = null; s.body = null; }
+  if (s.bright == null) s.bright = s.sky + cfg.signalK * s.sigma;
+  return s;
+}
+
+const KIND = { 'ghs-faint': 'faint', 'ghs-body': 'body' };
+
+/**
+ * One run's adaptive GHS round. measure() once on the linear starless target; then stretcher(variant) for
+ * 'ghs-fixed' (today's recipe, run first) and the adaptive variants, planned lazily so the fixed variant's measured
+ * noise (recordNoise) can set their brake.
+ */
+export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdaptiveCfg({}), fixedParams, log = () => {}, ops = null }) {
+  const o = ops || { measure: measureGhsScene, apply: ghsApplyPasses, applyFixed: ghsTwoPassStretch };
+  let scene = null, fixedPlan = null, noiseLimit = null;
+  const plans = {}, noise = {};
+  const fmt = (p) => p.passes.map(q => `D ${q.D.toFixed(2)} b ${q.b} SP ${q.SP.toPrecision(3)} HP ${q.HP.toFixed(3)}`).join(' | ');
+
+  return {
+    get scene() { return scene; },
+    async measure(viewId) {
+      scene = await o.measure(ctx, viewId, cfg);
+      fixedPlan = predictFixed(scene, fixedParams);
+      log(`  [ghs] scene ${viewId}: sky ${scene.sky.toPrecision(3)} sigma ${scene.sigma.toPrecision(3)} faint ${scene.faint?.toPrecision(3)} body ${scene.body?.toPrecision(3)} bright ${scene.bright?.toPrecision(3)} signal ${(100 * scene.signalFrac).toFixed(1)} %`);
+      return scene;
+    },
+    stretcher(variant) {
+      if (variant === 'ghs-fixed') {
+        return async (viewId) => {
+          const r = await o.applyFixed(ctx, viewId, fixedParams);
+          return { ...r, variant, plan: fixedPlan, scene, noiseLimit: null };
+        };
+      }
+      const kind = KIND[variant];
+      if (!kind) throw new Error(`createAdaptiveGhs: unknown variant ${variant}`);
+      return async (viewId, { attempt = 0 } = {}) => {
+        if (!scene) throw new Error('createAdaptiveGhs: measure() first');
+        let plan = plans[variant];
+        if (!plan) {
+          try { plan = planVariant(scene, kind, { targetSky, headroom, noiseLimit, cfg }); } catch (e) {
+            if (/no signal bands/.test(e.message)) throw new VariantSkipped('no signal bands');
+            throw e;
+          }
+          const others = [['ghs-fixed', fixedPlan], ...Object.entries(plans)];
+          for (const [name, other] of others) if (other && samePlan(plan, other, cfg.dupTol)) throw new VariantSkipped(`same as ${name}`);
+          plans[variant] = plan;
+          log(`  [ghs] ${variant} plan (aim sky ${plan.aim.toPrecision(3)}, stop ${plan.stop}, noise limit ${noiseLimit == null ? 'none' : noiseLimit.toPrecision(3)}): ${fmt(plan)} -> sky ${plan.predicted.sky.toFixed(4)} band ${plan.predicted.band.toFixed(3)} noise ${plan.predicted.noise.toPrecision(3)}`);
+        }
+        const use = attempt ? softenPlan(plan, cfg.retryFactor, cfg.dMin) : plan;
+        if (attempt) log(`  [ghs] ${variant} retry: last pass D ${plan.passes.at(-1).D.toFixed(2)} -> ${use.passes.at(-1).D.toFixed(2)}`);
+        const r = await o.apply(ctx, viewId, use.passes, 'luminance');
+        return { variant, plan: use, scene, noiseLimit, skies: r.skies };
+      };
+    },
+    recordNoise(variant, value) {
+      noise[variant] = value;
+      if (variant === 'ghs-fixed') {
+        noiseLimit = noiseLimitFrom(value, fixedPlan?.predicted.noise, cfg.noiseGoal);
+        log(`  [ghs] ghs-fixed bgNoise ${value == null ? 'unknown' : value.toFixed(4)} -> noise limit ${noiseLimit == null ? 'none (no brake)' : noiseLimit.toPrecision(3)}`);
+      }
+    },
+    retryable: (variant) => variant in KIND,
+    planFor(variant, otherScene, { targetSky: t = targetSky } = {}) {
+      if (variant === 'ghs-fixed') return predictFixed(otherScene, fixedParams);
+      return { ...planVariant(otherScene, KIND[variant], { targetSky: t, headroom, noiseLimit, cfg }) };
+    },
+  };
+}
+
