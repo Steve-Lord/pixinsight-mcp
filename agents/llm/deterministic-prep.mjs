@@ -16,7 +16,7 @@ import { fileURLToPath } from 'url';
 import { execSync } from 'child_process';
 import { getStats, measureUniformity } from '../ops/stats.mjs';
 import { setiStretch, masStretch, asinhStretch, maskedCoreHdrmt } from '../ops/stretch.mjs';
-import { ghsTwoPassStretch, ghsApplyPasses } from '../ops/galaxy-finish.mjs';
+import { ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
 import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp, measureBackgroundNoise } from '../ops/subject-metrics.mjs';
 import { runGC } from '../ops/gradient.mjs';
 import { createLumMask } from '../ops/masks.mjs';
@@ -35,7 +35,7 @@ import { SEED_FN } from '../ops/solver-seed.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
 import { runRecipeStage, ghs3Params } from './recipe-stage.mjs';
-import { createAdaptiveGhs, resolveAdaptiveCfg, measureGhsScene } from './ghs-adaptive.mjs';
+import { createAdaptiveGhs, resolveAdaptiveCfg, stretchLWithVariant } from './ghs-adaptive.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1417,12 +1417,9 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     const tWin = result.tournament?.winner;   // tournament: L gets the winning recipe
     const ghsVariant = result.tournament?.subRounds?.ghs3?.winner;
     if (tWin === 'ghs3' && adaptiveGhs && ghsVariant && ghsVariant !== 'ghs-fixed') {
-      // L gets the winning variant's rule, planned on L's own levels and the L target
-      const sL = await measureGhsScene(ctx, 'FILTER_L', adaptiveGhs.cfg);
-      const p = adaptiveGhs.ga.planFor(ghsVariant, sL, { targetSky: lTarget });
-      const g = await ghsApplyPasses(ctx, 'FILTER_L', p.passes, 'channels');
-      log(`  GHS ${ghsVariant} L (tournament): ${p.passes.length} passes, sky ${g.skies.map(x => x.toFixed(4)).join(' -> ')} (planned ${p.predicted.sky.toFixed(4)}, stop ${p.stop})`);
-      noteApplied(`GHS ${ghsVariant} (tournament)`, 'FILTER_L', { passes: p.passes, predicted: p.predicted, stop: p.stop, scene: sL });
+      // L gets the winning variant's rule, planned on L's own levels and the L target (fixed recipe if that fails)
+      const g = await stretchLWithVariant({ ga: adaptiveGhs.ga, variant: ghsVariant, viewId: 'FILTER_L', targetSky: lTarget, cfg: adaptiveGhs.cfg, log });
+      noteApplied(`GHS ${g.variant} (tournament)`, 'FILTER_L', g.fallback ? { fallback: g.error, ...(g.params || {}) } : { passes: g.plan.passes, predicted: g.plan.predicted, stop: g.plan.stop, scene: g.scene });
     } else if (tWin === 'ghs3') {
       const g = await ghsTwoPassStretch(ctx, 'FILTER_L', { ...ghs3Params(profileStretch), colour: 'channels' });
       log(`  GHS three-pass L (tournament): SP1=${g.sp1.toExponential(3)} -> sky ${(g.sky3 ?? g.sky2).toFixed(4)}`);

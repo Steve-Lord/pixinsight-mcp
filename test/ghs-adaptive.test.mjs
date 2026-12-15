@@ -5,7 +5,7 @@ import { computeGHSCoefficients, ghsValue } from '../agents/ops/stretch.mjs';
 import { GHS3_RECIPE_DEFAULTS } from '../agents/llm/recipe-stage.mjs';
 import {
   GHS_ADAPTIVE_DEFAULTS, resolveAdaptiveCfg, planVariant, predictFixed, samePlan, softenPlan, noiseLimitFrom,
-  createAdaptiveGhs, VariantSkipped,
+  createAdaptiveGhs, VariantSkipped, stretchLWithVariant,
 } from '../agents/llm/ghs-adaptive.mjs';
 
 const M33 = Object.freeze({ sky: 0.0021, sigma: 0.0002, faint: 0.0040, body: 0.0090, bright: 0.060, signalFrac: 0.3 });
@@ -86,8 +86,7 @@ test("predictFixed matches today's SP rule", () => {
 test('samePlan and softenPlan', () => {
   const p = planVariant(M33, 'faint', opts());
   assert.ok(samePlan(p, p, 0.15));
-  const moved = { ...p, passes: p.passes.map((q, i) => (i === 0 ? { ...q, D: q.D * 1.2 } : q)) };
-  assert.ok(!samePlan(p, moved, 0.15));
+  assert.ok(!samePlan(p, softenPlan(p, 0.5), 0.15));
   const s = softenPlan(p, 0.7);
   const last = p.passes.length - 1;
   assert.ok(Math.abs(s.passes[last].D - Math.max(0.2, 0.7 * p.passes[last].D)) < 1e-12);
@@ -193,4 +192,49 @@ test('planFor plans another scene (the L channel) with its own target', async ()
   assert.equal(p.kind, 'body');
   assert.ok(p.predicted.sky >= 0.12 - 1e-9 && p.predicted.sky <= 0.18 + 1e-9, `sky ${p.predicted.sky}`);
   assert.equal(ga.planFor('ghs-fixed', NEB).kind, 'fixed');
+});
+
+// ---- review fixes ----
+test('review I1: the kept plan lands close to the target sky, not at the ceiling', () => {
+  for (const scene of [M33, NEB, { sky: 0.0047, sigma: 0.00005, faint: 0.0060, body: 0.0085, bright: 0.03, signalFrac: 0.6 }]) {
+    for (const kind of ['faint', 'body']) {
+      const p = planVariant(scene, kind, opts());
+      assert.ok(Math.abs(p.predicted.sky - 0.10) <= 0.012, `${kind}: final sky ${p.predicted.sky}`);
+    }
+  }
+});
+
+test('review I2: faint and body that end at the same place are duplicates', async () => {
+  for (const [f, b] of [[0.0025, 0.0026], [0.011, 0.0112]]) {
+    const { ga } = session({ ...M33, faint: f, body: b });
+    await ga.measure('M33');
+    await ga.stretcher('ghs-faint')('v2');
+    await assert.rejects(ga.stretcher('ghs-body')('v3'), (e) => e instanceof VariantSkipped && /same as ghs-faint/.test(e.message), `bands ${f}/${b}`);
+  }
+  // clearly separate bands are both made
+  const { ga } = session();
+  await ga.measure('M33');
+  await ga.stretcher('ghs-faint')('v2');
+  await ga.stretcher('ghs-body')('v3');
+});
+
+test('review I3: a failing adaptive L stretch falls back to the fixed recipe', async () => {
+  const { ga } = session();
+  await ga.measure('M33');
+  const logs = [], calls = [];
+  const ops = {
+    measure: async () => { throw new Error('implausible sky'); },
+    apply: async () => { calls.push('apply'); return { skies: [0.1] }; },
+    fallback: async () => { calls.push('fallback'); return { sp1: 0.001 }; },
+  };
+  const r = await stretchLWithVariant({ ga, variant: 'ghs-body', viewId: 'FILTER_L', targetSky: 0.2, cfg, ops, log: (m) => logs.push(m) });
+  assert.equal(r.fallback, true);
+  assert.deepEqual(calls, ['fallback']);
+  assert.ok(logs.some(m => /implausible sky/.test(m)));
+  // the happy path applies the variant's plan in channels mode
+  const calls2 = [];
+  const ok = await stretchLWithVariant({ ga, variant: 'ghs-faint', viewId: 'FILTER_L', targetSky: 0.2, cfg, log: () => {},
+    ops: { measure: async () => ({ ...M33 }), apply: async (_c, id, passes, colour) => { calls2.push([id, colour, passes.length]); return { skies: passes.map(() => 0.2) }; }, fallback: async () => { throw new Error('no'); } } });
+  assert.equal(ok.fallback, false);
+  assert.equal(calls2[0][0], 'FILTER_L'); assert.equal(calls2[0][1], 'channels');
 });

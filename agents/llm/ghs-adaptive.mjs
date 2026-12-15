@@ -12,10 +12,13 @@ export const GHS_ADAPTIVE_DEFAULTS = Object.freeze({
   dupTol: 0.15, retryFactor: 0.7, noiseGoal: 0.015,
   // Ruling (Task 2): prep's `headroom` is highlight headroom (seti keeps the top `headroom` free), not a sky
   // allowance, so the sky ceiling is its own setting: final sky <= skyCeiling x target. Bright band <= min(brightMax, 1 - headroom).
-  skyCeiling: 1.2,
+  skyCeiling: 1.1,
   // final sky floor (x target) and the pass-1 sky aims searched (x target): see planVariant
-  skyFloor: 0.8,
-  aimFracs: Object.freeze([0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5]),
+  skyFloor: 0.9,
+  // plans reaching within reachTol of the best reach count as equal; then the sky closest to the target wins
+  // (review I1: an exact reach comparison put every faint plan's sky at the ceiling, 20 % brighter than seti/mas)
+  reachTol: 0.03,
+  aimFracs: Object.freeze(Array.from({ length: 35 }, (_, i) => +(0.3 + 0.05 * i).toFixed(2))),   // 0.3 .. 2.0
 });
 
 const D_STEP = 0.01;
@@ -87,7 +90,9 @@ export function planVariant(scene, kind, { targetSky, headroom, noiseLimit = nul
   const byReach = (p, q) => (reach(q) - reach(p)) || (dist(p) - dist(q));
   const byDist = (p, q) => dist(p) - dist(q);
   const both = plans.filter(p => noiseOk(p) && skyOk(p));
-  const chosen = both.length ? pick(both, byReach)
+  const best = both.length ? Math.max(...both.map(reach)) : 0;
+  const near = both.filter(p => reach(p) >= best - cfg.reachTol);
+  const chosen = near.length ? pick(near, byDist)
     : plans.some(noiseOk) ? pick(plans.filter(noiseOk), byDist) : pick(plans, byDist);
   return { kind, ...chosen };
 }
@@ -96,7 +101,8 @@ function planFromAim(start, aimSky, B, cfg, grid) {
   const passes = [];
   let lv = replay(start, []);
   let stop = null;
-  const fails = (n) => (n.band > B.goal ? 'goal' : n.sky > B.skyCeil ? 'sky' : n.bright > B.brightCeil ? 'bright'
+  // the sky ceiling binds a pass that raises the sky; one that brings an over-bright sky down is allowed (review I1)
+  const fails = (n, from = n) => (n.band > B.goal ? 'goal' : n.sky > B.skyCeil && n.sky > from.sky ? 'sky' : n.bright > B.brightCeil ? 'bright'
     : B.noiseLimit != null && n.noise > B.noiseLimit ? 'noise' : null);
 
   // pass 1: aimed at the sky, D chosen so the sky lands at aimSky
@@ -122,16 +128,16 @@ function planFromAim(start, aimSky, B, cfg, grid) {
     let chosen = null;
     for (let i = grid.length - 1; i >= 0; i--) {
       const p = { D: grid[i], b, SP, HP }, n = applyPass(lv, p);
-      if (!fails(n)) { chosen = { p, n }; break; }
+      if (!fails(n, lv)) { chosen = { p, n }; break; }
     }
-    if (!chosen) { stop = fails(applyPass(lv, { D: cfg.dMin, b, SP, HP })) || 'dMin'; break; }
+    if (!chosen) { stop = fails(applyPass(lv, { D: cfg.dMin, b, SP, HP }), lv) || 'dMin'; break; }
     const prev = lv;
     passes.push(chosen.p);
     lv = chosen.n;
     if (lv.band >= 0.98 * B.goal) stop = 'goal';
     else if (chosen.p.D < grid[grid.length - 1]) {
       // held below dMax by a bound: name the bound one step stronger would break; another pass would hit it too
-      stop = fails(applyPass(prev, { ...chosen.p, D: chosen.p.D + D_STEP })) || 'dMin';
+      stop = fails(applyPass(prev, { ...chosen.p, D: chosen.p.D + D_STEP }), prev) || 'dMin';
     }
   }
   return { passes, predicted: { sky: lv.sky, noise: lv.noise, band: lv.band, bright: lv.bright }, stop, start, aim: aimSky };
@@ -154,10 +160,17 @@ export function predictFixed(scene, ghs3Params) {
 
 const rel = (a, b) => Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b), 1e-12);
 
-/** Same pass count and every pass's SP and D within tol (relative). */
+/**
+ * Duplicates: the same pass count with every pass's SP and D within tol (relative), or (review I2) two adaptive plans
+ * that end at the same place: predicted sky, band and bright all within tol, however the passes were split.
+ */
 export function samePlan(p, q, tol) {
-  if (!p || !q || p.passes.length !== q.passes.length) return false;
-  return p.passes.every((a, i) => rel(a.SP, q.passes[i].SP) <= tol && rel(a.D, q.passes[i].D) <= tol);
+  if (!p || !q) return false;
+  const params = p.passes.length === q.passes.length
+    && p.passes.every((a, i) => rel(a.SP, q.passes[i].SP) <= tol && rel(a.D, q.passes[i].D) <= tol);
+  if (params) return true;
+  const a = p.predicted, b = q.predicted;
+  return a.band != null && b.band != null && rel(a.sky, b.sky) <= tol && rel(a.band, b.band) <= tol && rel(a.bright, b.bright) <= tol;
 }
 
 /** A copy with the last pass's D x factor (not below dMin), predictions recomputed. */
@@ -235,6 +248,7 @@ export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdapt
   const fmt = (p) => p.passes.map(q => `D ${q.D.toFixed(2)} b ${q.b} SP ${q.SP.toPrecision(3)} HP ${q.HP.toFixed(3)}`).join(' | ');
 
   return {
+    ctx, fixedParams,
     get scene() { return scene; },
     async measure(viewId) {
       scene = await o.measure(ctx, viewId, cfg);
@@ -254,6 +268,9 @@ export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdapt
       return async (viewId, { attempt = 0 } = {}) => {
         if (!scene) throw new Error('createAdaptiveGhs: measure() first');
         let plan = plans[variant];
+        if (!plan && kind === 'body' && scene.faint != null && scene.body != null && rel(scene.faint, scene.body) <= cfg.dupTol) {
+          throw new VariantSkipped(`same as ghs-faint (faint and body levels within ${Math.round(100 * cfg.dupTol)} %)`);
+        }
         if (!plan) {
           try { plan = planVariant(scene, kind, { targetSky, headroom, noiseLimit, cfg }); } catch (e) {
             if (/no signal bands/.test(e.message)) throw new VariantSkipped('no signal bands');
@@ -285,3 +302,26 @@ export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdapt
   };
 }
 
+
+/**
+ * The L channel of an LRGB tournament run with an adaptive GHS winner: measure L, plan the winner's rule on L's own
+ * levels and target, apply in channels mode. Any failure (implausible L sky, no signal bands on L, a PJSR error)
+ * falls back to the fixed recipe (ops.fallback) instead of ending the prep (review I3).
+ */
+export async function stretchLWithVariant({ ga, variant, viewId, targetSky, cfg, log = () => {}, ops = null }) {
+  const o = ops || {
+    measure: measureGhsScene, apply: ghsApplyPasses,
+    fallback: (ctx, id) => ghsTwoPassStretch(ctx, id, { ...ga.fixedParams, colour: 'channels' }),
+  };
+  try {
+    const scene = await o.measure(ga.ctx, viewId, cfg);
+    const plan = ga.planFor(variant, scene, { targetSky });
+    const r = await o.apply(ga.ctx, viewId, plan.passes, 'channels');
+    log(`  GHS ${variant} L (tournament): ${plan.passes.length} passes, sky ${r.skies.map(x => x.toFixed(4)).join(' -> ')} (planned ${plan.predicted.sky.toFixed(4)}, stop ${plan.stop})`);
+    return { fallback: false, variant, plan, scene, skies: r.skies };
+  } catch (e) {
+    log(`  GHS ${variant} L failed (${e.message}): fixed three-pass GHS on L instead`);
+    const r = await o.fallback(ga.ctx, viewId);
+    return { fallback: true, variant: 'ghs-fixed', error: e.message, ...r };
+  }
+}
