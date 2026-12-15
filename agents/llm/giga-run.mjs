@@ -167,6 +167,7 @@ async function main() {
   const savedBrief = opts.resumeAgent ? new ArtifactStore(opts.resumeAgent).loadBrief() : null;
   if (opts.resumeAgent && !savedBrief) { console.error(`Cannot resume: no brief.json in run ${opts.resumeAgent}`); process.exit(1); }
   const brief = savedBrief || generateBrief(config, { intent: opts.intent });
+  if (opts.steerOut) brief.steer = true;   // a steer sees the edge tools (crop_edges, region_mask; tool-scope steer_only)
   // WI-08: explicit per-agent model table (CLI > config.models > defaults)
   const AGENT_MODELS = resolveAgentModels(parseModelFlags(args), config);
   brief.models = { ...(brief.models || {}), critic: AGENT_MODELS.aesthetic_critic.model };

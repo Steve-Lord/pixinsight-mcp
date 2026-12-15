@@ -41,6 +41,7 @@ import { skyLevelVerdict } from '../ops/brightness.mjs';
 import { maskedLiftView, LIFT_DEFAULTS } from '../ops/finish-tools.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
+import { regionMaskSpec, regionMaskPixelMath, cropEdgesBox } from '../ops/region-tools.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
@@ -3094,6 +3095,64 @@ export const TOOL_CATALOG = {
         var w = new ImageWindow(${W}, ${H}, 1, 32, true, false, '${id}'); w.mainView.beginProcess(); w.mainView.image.fill(0); w.mainView.endProcess();
         var P = new PixelMath; P.expression = '${up}*${dn}'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; P.executeOn(w.mainView); w.show();`, 'zone_mask');
       return { type: 'text', text: `Zone mask ${id}: ${input.zone} (r ${Math.round(r0)}-${r1 < 99 * rd ? Math.round(r1) : 'edge'} px around (${cx}, ${cy}), feather ${Math.round(f)} px).` };
+    }
+  },
+
+  // Steer edge tools (spec 2026-12-15-steer-edges-design): shown to a steer only (tool-scope rule steer_only)
+  region_mask: {
+    category: 'masks',
+    definition: {
+      name: 'region_mask',
+      description: 'Feathered mask over part of the frame: a corner (corner_tl|tr|bl|br) or side (top|bottom|left|right) of `size` x the frame, a rect {x,y,w,h} in px, or one side of a straight line through (x0,y0)-(x1,y1), the side holding keep {x,y} (a diagonal stacking seam or wedge). Use for a change the user placed in one part of the frame; apply_mask, then curves/levels.',
+      input_schema: { type: 'object', properties: {
+        region: { type: 'string', enum: ['corner_tl', 'corner_tr', 'corner_bl', 'corner_br', 'top', 'bottom', 'left', 'right', 'rect', 'line'] },
+        size: { type: 'number', description: 'Corner/side extent as a fraction of the frame (default 0.3)' },
+        rect: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } } },
+        line: { type: 'object', properties: { x0: { type: 'number' }, y0: { type: 'number' }, x1: { type: 'number' }, y1: { type: 'number' }, keep: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } } } },
+        feather: { type: 'number', description: 'Edge feather in px (default 3 % of the short side)' },
+        output_id: { type: 'string', description: 'New mask view id (default REGION_<region>)' },
+        reference_id: { type: 'string', description: 'View whose size the mask takes (default rgb)' } }, required: ['region'] }
+    },
+    handler: async (ctx, _store, _brief, input) => {
+      const ref = String(input.reference_id || 'rgb').replace(/'/g, '');
+      const dims = await ctx.pjsr(`var w=ImageWindow.windowById('${ref}'); w.isNull ? 'missing' : w.mainView.image.width+'x'+w.mainView.image.height;`);
+      const d = String(dims.outputs?.consoleOutput || '').trim();
+      if (!/^\d+x\d+$/.test(d)) return { type: 'text', text: `region_mask: no view ${ref}; pass reference_id.` };
+      const [W, H] = d.split('x').map(Number);
+      let spec;
+      try { spec = regionMaskSpec({ W, H, region: input.region, size: input.size, rect: input.rect, line: input.line, feather: input.feather }); }
+      catch (e) { return { type: 'text', text: `region_mask: ${e.message}` }; }
+      const id = String(input.output_id || `REGION_${input.region}`).replace(/[^A-Za-z0-9_]/g, '_');
+      await pjsrOrThrow(ctx, `var o=ImageWindow.windowById('${id}'); if(!o.isNull) o.forceClose();
+        var w = new ImageWindow(${W}, ${H}, 1, 32, true, false, '${id}'); w.mainView.beginProcess(); w.mainView.image.fill(0); w.mainView.endProcess();
+        var P = new PixelMath; P.expression = '${regionMaskPixelMath(spec)}'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; P.executeOn(w.mainView); w.show();`, 'region_mask');
+      return { type: 'text', text: `Region mask ${id}: ${input.region} on ${W}x${H}, feather ${Math.round(spec.f)} px. apply_mask it on the view, then curves/levels; remove_mask after.` };
+    }
+  },
+
+  crop_edges: {
+    category: 'image_mgmt',
+    definition: {
+      name: 'crop_edges',
+      description: 'Trim pixels off the sides of a view (DynamicCrop, at most 25 % per side): removes a stacking edge, seam or low-coverage wedge at the border, choosing the side that loses least. Masks and other views keep the old size: close them and make new masks after. Preview the corner before and after.',
+      input_schema: { type: 'object', properties: {
+        view_id: { type: 'string', description: 'View to crop (default rgb)' },
+        left: { type: 'number' }, top: { type: 'number' }, right: { type: 'number' }, bottom: { type: 'number' } } }
+    },
+    handler: async (ctx, _store, _brief, input) => {
+      const id = String(input.view_id || 'rgb').replace(/'/g, '');
+      const dims = await ctx.pjsr(`var w=ImageWindow.windowById('${id}'); w.isNull ? 'missing' : w.mainView.image.width+'x'+w.mainView.image.height;`);
+      const d = String(dims.outputs?.consoleOutput || '').trim();
+      if (!/^\d+x\d+$/.test(d)) return { type: 'text', text: `crop_edges: no view ${id}.` };
+      const [W, H] = d.split('x').map(Number);
+      let b;
+      try { b = cropEdgesBox(W, H, input); } catch (e) { return { type: 'text', text: e.message }; }
+      const r = await pjsrOrThrow(ctx, `var w=ImageWindow.windowById('${id}');
+        try { if (w.hasAstrometricSolution) w.clearAstrometricSolution(); } catch(_e){}
+        var P=new DynamicCrop; P.centerX=${b.cx}; P.centerY=${b.cy}; P.width=${b.fw}; P.height=${b.fh}; P.angle=0; P.scaleX=1; P.scaleY=1;
+        P.executeOn(w.mainView); w.mainView.image.width+'x'+w.mainView.image.height;`, 'crop_edges');
+      const now = String(r?.outputs?.consoleOutput || `${b.w}x${b.h}`).trim();
+      return { type: 'text', text: `Cropped ${id}: ${W}x${H} -> ${now} (left ${b.left}, top ${b.top}, right ${b.right}, bottom ${b.bottom}). Masks and other views keep ${W}x${H}: close them and make new masks before using any on ${id}.` };
     }
   },
 
