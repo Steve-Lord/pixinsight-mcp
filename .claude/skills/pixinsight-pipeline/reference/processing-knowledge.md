@@ -1008,3 +1008,11 @@ Lessons from building it:
   - With the black point added (sky − 3σ, backing off as needed), the IC1805 plan under the calibrated brake ends with the nebula band at 0.136 over a 0.10 sky (was 0.107 over 0.105), at a predicted bgNoise of about 0.015.
   - Smoke check on the cached IC1805 RGB: the black-pointed plan matched the measured sky within 1.4 % and the faint level within 6 %.
   - `ghsApplyPasses` reports the IMAGE median after each pass, not the planner's darkest-20 % sky. Compare plans with `measureGhsScene` on the result instead.
+- **IC1805 30D rerun with the black point (run 1f63f975, 2026-12-15, completed).**
+  - Black point 0.0146 (the 5σ back-off).
+  - ghs-faint: planned noise 0.0251, but measured bgNoise 0.0191 against a 0.015 goal. One retry softened the last pass (D 0.35 → 0.24) and gave 0.0167.
+  - ghs-body: measured 0.0193, retried, gave 0.0170.
+  - The planner's noise prediction ran about 25 % low on this data.
+  - GHS round: ghs-faint > ghs-body > ghs-fixed. Both adaptive variants beat the fixed one (medium confidence). faint vs body was a low-confidence tie, and they look almost identical.
+  - The adaptive variants show the whole Heart on a dark sky. Next to mas, the nebula is duller and the outer loop sits lower against the sky.
+  - Main round: mas > seti > ghs3 (high confidence). Finalists A > C > B; A is the agent finish on mas.
