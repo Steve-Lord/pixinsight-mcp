@@ -5,7 +5,7 @@
 import { createBridgeContext } from '../agents/ops/bridge.mjs';
 import { openXisfAs } from '../agents/llm/prep-cache-util.mjs';
 import { cloneImage, closeImage } from '../agents/ops/image-mgmt.mjs';
-import { createAdaptiveGhs, resolveAdaptiveCfg } from '../agents/llm/ghs-adaptive.mjs';
+import { createAdaptiveGhs, resolveAdaptiveCfg, measureGhsScene } from '../agents/llm/ghs-adaptive.mjs';
 import { GHS3_RECIPE_DEFAULTS } from '../agents/llm/recipe-stage.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -27,8 +27,10 @@ try {
   }
   await cloneImage(ctx, SRC, CL);
   const info = await ga.stretcher('ghs-faint')(CL, { attempt: 0 });
-  console.log('applied faint, measured skies', JSON.stringify(info.skies), 'predicted after pass 1',
-    (await import('../agents/ops/stretch.mjs')).ghsValue((await import('../agents/ops/stretch.mjs')).computeGHSCoefficients(info.plan.passes[0].D, info.plan.passes[0].b, info.plan.passes[0].SP, 0, info.plan.passes[0].HP), scene.sky).toFixed(4));
+  // compare like with like: re-measure the stretched clone the way the planner measures (darkest-20 % sky, bands)
+  const after = await measureGhsScene(ctx, CL, cfg);
+  const pr = info.plan.predicted;
+  console.log(`faint applied: measured sky ${after.sky.toFixed(4)} (planned ${pr.sky.toFixed(4)}), measured faint level ${after.faint?.toFixed(3)} (planned band ${pr.band.toFixed(3)}), image medians after each pass ${JSON.stringify(info.skies)}`);
 } finally {
   for (const id of [CL, SRC]) { try { await closeImage(ctx, id); } catch { /* not open */ } }
 }

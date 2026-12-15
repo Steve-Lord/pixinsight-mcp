@@ -999,3 +999,12 @@ Lessons from building it:
 - The noise brake needs a scale: σ × the product of the curves' slopes at the sky predicts the sky grain only up to a factor (the post-stretch NXT and the bgNoise metric's own scale). The fixed variant's measured bgNoise calibrates it per image. No earlier run keeps its linear starless image (the prep cache holds the combined RGB before gradient removal, SPCC and SXT), so offline calibration was not possible.
 - Measuring noise as the MAD of the darkest 20 % of block means underestimates it about 2× (a cut-off tail), so use the median spread inside those blocks.
 - Smoke check on the cached IC1805 combined RGB (gradient and stars still in): sky 0.0047, σ 4.7e-5, faint/body only 3 % above the sky, 85 % of blocks "signal". The bands only separate on the flattened starless image, so judge the round on a live run.
+- **Live IC1805 30D prep (run 64d77ecc, 2026-12-15; stopped in prep because the `claude` CLI login had expired, so every critic call failed with "this login reached its time limit"; run `claude auth login`).**
+  - The linear starless sky was 0.0157 with σ 2.1e-4, and the faint/body/bright levels only 2 / 3 / 25 % above it: a faint nebula on a raised background.
+  - ghs-fixed: bgNoise 0.0379 (2.5 × the goal), all the structure but on a bright, grainy grey sky.
+  - ghs-faint, without a black point: one pass, bgNoise 0.0013, the nebula almost invisible.
+  - mas: bgNoise 0.0112, deep red on a dark sky, still the best by eye. seti: bgNoise 0.0044.
+  - Lesson: GHS from 0 cannot separate a nebula that sits 2 % above the background level. Set a black point first, as seti does with its 5σ black point and a GHS user does with the shadow clip.
+  - With the black point added (sky − 3σ, backing off as needed), the IC1805 plan under the calibrated brake ends with the nebula band at 0.136 over a 0.10 sky (was 0.107 over 0.105), at a predicted bgNoise of about 0.015.
+  - Smoke check on the cached IC1805 RGB: the black-pointed plan matched the measured sky within 1.4 % and the faint level within 6 %.
+  - `ghsApplyPasses` reports the IMAGE median after each pass, not the planner's darkest-20 % sky. Compare plans with `measureGhsScene` on the result instead.

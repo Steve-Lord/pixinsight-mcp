@@ -3,9 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeGHSCoefficients, ghsValue } from '../agents/ops/stretch.mjs';
 import { GHS3_RECIPE_DEFAULTS } from '../agents/llm/recipe-stage.mjs';
+import { ghsApplyPasses } from '../agents/ops/galaxy-finish.mjs';
 import {
   GHS_ADAPTIVE_DEFAULTS, resolveAdaptiveCfg, planVariant, predictFixed, samePlan, softenPlan, noiseLimitFrom,
-  createAdaptiveGhs, VariantSkipped, stretchLWithVariant,
+  createAdaptiveGhs, VariantSkipped, stretchLWithVariant, blackPointScene,
 } from '../agents/llm/ghs-adaptive.mjs';
 
 const M33 = Object.freeze({ sky: 0.0021, sigma: 0.0002, faint: 0.0040, body: 0.0090, bright: 0.060, signalFrac: 0.3 });
@@ -26,7 +27,7 @@ test('resolveAdaptiveCfg: defaults, profile overrides, non-finite values fall ba
 test('pass 1 is aimed at the sky and the final sky lands near the target', () => {
   for (const scene of [M33, NEB]) for (const kind of ['faint', 'body']) {
     const p = planVariant(scene, kind, opts());
-    assert.equal(p.passes[0].SP, scene.sky);
+    assert.equal(p.passes[0].SP, blackPointScene(scene, cfg).scene.sky);   // the sky after the black point
     assert.ok(p.predicted.sky >= 0.08 - 1e-9 && p.predicted.sky <= 0.12 + 1e-9, `${kind}: final sky ${p.predicted.sky}`);
   }
 });
@@ -35,12 +36,12 @@ test('faint reaches its goal without the brake', () => {
   const p = planVariant(M33, 'faint', opts());
   assert.ok(p.predicted.band >= 0.98 * 0.25, `band ${p.predicted.band}`);
   assert.equal(p.stop, 'goal');
-  assert.ok(p.passes.length >= 2);
+  assert.ok(p.passes.length >= 1);
   assert.ok(p.predicted.sky <= 0.12 + 1e-9, `sky ${p.predicted.sky}`);
 });
 
 test('body aims higher than faint', () => {
-  const f = planVariant(M33, 'faint', opts()), b = planVariant(M33, 'body', opts());
+  const f = planVariant(NEB, 'faint', opts()), b = planVariant(NEB, 'body', opts());
   assert.ok(b.passes[1].SP > f.passes[1].SP, `body SP2 ${b.passes[1].SP} vs faint ${f.passes[1].SP}`);
 });
 
@@ -68,7 +69,8 @@ test('every plan is valid on a frame-filling nebula', () => {
 test('low signal: faint aims at S + 3 sigma, body refuses', () => {
   const s = { ...M33, signalFrac: 0.005, faint: null, body: null };
   const p = planVariant(s, 'faint', opts());
-  const expected = ghsValue(coef(p.passes[0]), 0.0021 + 3 * 0.0002);
+  const bs = blackPointScene(s, cfg).scene;
+  const expected = ghsValue(coef(p.passes[0]), bs.sky + 3 * bs.sigma);
   assert.ok(Math.abs(p.passes[1].SP - expected) < 1e-9, `SP2 ${p.passes[1].SP} vs ${expected}`);
   assert.throws(() => planVariant(s, 'body', opts()), /no signal bands/);
 });
@@ -113,7 +115,7 @@ function session(scene = M33, extra = {}) {
   const calls = [];
   const ops = {
     async measure(_ctx, id) { calls.push(['measure', id]); return { ...scene }; },
-    async apply(_ctx, id, passes, colour) { calls.push(['apply', id, passes, colour]); return { skies: passes.map(() => 0.1) }; },
+    async apply(_ctx, id, passes, colour, o) { calls.push(['apply', id, passes, colour, o]); return { skies: passes.map(() => 0.1) }; },
     async applyFixed(_ctx, id, params) { calls.push(['fixed', id, params]); return { sp1: scene.sky, sky1: 0.1, sp2: 0.14, sky2: 0.12 }; },
   };
   const ga = createAdaptiveGhs({ ctx: {}, targetSky: 0.10, headroom: 0.12, cfg, fixedParams: GHS3_RECIPE_DEFAULTS, log: () => {}, ops, ...extra });
@@ -211,8 +213,8 @@ test('review I2: faint and body that end at the same place are duplicates', asyn
     await ga.stretcher('ghs-faint')('v2');
     await assert.rejects(ga.stretcher('ghs-body')('v3'), (e) => e instanceof VariantSkipped && /same as ghs-faint/.test(e.message), `bands ${f}/${b}`);
   }
-  // clearly separate bands are both made
-  const { ga } = session();
+  // clearly separate bands are both made (on M33 a single D 5 pass takes both bands past their goals: one plan)
+  const { ga } = session(NEB);
   await ga.measure('M33');
   await ga.stretcher('ghs-faint')('v2');
   await ga.stretcher('ghs-body')('v3');
@@ -237,4 +239,52 @@ test('review I3: a failing adaptive L stretch falls back to the fixed recipe', a
     ops: { measure: async () => ({ ...M33 }), apply: async (_c, id, passes, colour) => { calls2.push([id, colour, passes.length]); return { skies: passes.map(() => 0.2) }; }, fallback: async () => { throw new Error('no'); } } });
   assert.equal(ok.fallback, false);
   assert.equal(calls2[0][0], 'FILTER_L'); assert.equal(calls2[0][1], 'channels');
+});
+
+// ---- black point (2026-12-15, after the live IC1805 30D prep: sky 0.0157 linear, nebula only 2 % above it) ----
+const IC = Object.freeze({ sky: 0.0157, sigma: 0.000206, faint: 0.0160, body: 0.0162, bright: 0.0197, signalFrac: 0.729 });
+
+test('blackPointScene moves the black point to sky - 3 sigma and rescales the levels', () => {
+  const { scene, blackPoint } = blackPointScene(IC, cfg);
+  const bp = 0.0157 - 3 * 0.000206;
+  assert.ok(Math.abs(blackPoint - bp) < 1e-12);
+  const t = (x) => (x - bp) / (1 - bp);
+  assert.ok(Math.abs(scene.sky - t(0.0157)) < 1e-12);
+  assert.ok(Math.abs(scene.faint - t(0.0160)) < 1e-12);
+  assert.ok(Math.abs(scene.bright - t(0.0197)) < 1e-12);
+  assert.ok(Math.abs(scene.sigma - 0.000206 / (1 - bp)) < 1e-12);
+  assert.equal(blackPointScene(IC, { ...cfg, bpSigma: 0 }).blackPoint, 0);
+});
+
+test('with the black point the faint band of a low-contrast nebula clears the sky', () => {
+  const p = planVariant(IC, 'faint', opts());
+  assert.ok(p.blackPoint > 0.015, `black point ${p.blackPoint}`);
+  assert.ok(p.predicted.band - p.predicted.sky >= 0.05, `band ${p.predicted.band} vs sky ${p.predicted.sky}`);
+  assert.ok(Math.abs(p.predicted.sky - 0.10) <= 0.012, `sky ${p.predicted.sky}`);
+});
+
+test('faint and body are compared after the black point: IC1805 keeps both variants', async () => {
+  const { ga, calls } = session(IC);
+  await ga.measure('IC1805');
+  await ga.stretcher('ghs-faint')('v2');
+  await ga.stretcher('ghs-body')('v3');
+  const applied = calls.filter(c => c[0] === 'apply');
+  assert.equal(applied.length, 2);
+  assert.ok(applied[0][4]?.blackPoint > 0.015, `apply got ${JSON.stringify(applied[0][4])}`);
+});
+
+test('ghsApplyPasses sets the black point before the passes', async () => {
+  const codes = [];
+  const ctx = { pjsr: async (code) => { codes.push(code); return { status: 'ok', outputs: { consoleOutput: '0.1' } }; } };
+  const passes = [{ D: 2, b: 7.5, SP: 0.001, HP: 0.8 }];
+  const r = await ghsApplyPasses(ctx, 'V', passes, 'luminance', { blackPoint: 0.015 });
+  assert.equal(codes.length, 2);
+  assert.match(codes[0], /\(Lx-0\.015\)\/0\.985/);
+  assert.deepEqual(r.skies, [0.1]);
+  const mono = [];
+  await ghsApplyPasses({ pjsr: async (c) => { mono.push(c); return { status: 'ok', outputs: { consoleOutput: '0.1' } }; } }, 'V', passes, 'channels', { blackPoint: 0.015 });
+  assert.match(mono[0], /\(\$T-0\.015\)\/0\.985/);
+  const none = [];
+  await ghsApplyPasses({ pjsr: async (c) => { none.push(c); return { status: 'ok', outputs: { consoleOutput: '0.1' } }; } }, 'V', passes, 'luminance');
+  assert.equal(none.length, 1);
 });

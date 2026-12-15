@@ -218,12 +218,20 @@ export async function ghsTwoPassStretch(ctx, viewId, opts = {}) {
  * GHS passes [{ D, b, SP, HP }] on viewId in order (LP 0), the same pass code as ghsTwoPassStretch. Returns the sky
  * luminance after each pass. Used by the adaptive GHS round (agents/llm/ghs-adaptive.mjs).
  */
-export async function ghsApplyPasses(ctx, viewId, passes, colour = 'luminance') {
+export async function ghsApplyPasses(ctx, viewId, passes, colour = 'luminance', { blackPoint = 0 } = {}) {
   const q = async (code, what) => {
     const r = await ctx.pjsr(`${SKY_L}\n${PM}\nvar __v=ImageWindow.windowById('${viewId}'); if(__v.isNull) throw new Error('ghsApplyPasses: no view ${viewId}'); __v=__v.mainView;\n${code}`);
     if (r.status === 'error') throw new Error(`ghsApplyPasses ${what}: ${r.error?.message || 'PJSR error'}`);
     return (r.outputs?.consoleOutput || '').trim();
   };
+  if (blackPoint > 0) {
+    // black point first: x -> max(0, (x - bp) / (1 - bp)); on luminance with RGB scaled by Lnew/Lold (colour kept)
+    const bp = +blackPoint.toFixed(8), den = +(1 - bp).toFixed(8);
+    const code = colour === 'luminance'
+      ? `__pm(__v,'Lx=0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]; Ly=max(0,(Lx-${bp})/${den}); min(1,max(0,$T*Ly/max(Lx,0.0000001)))','Lx,Ly');`
+      : `__pm(__v,'max(0,($T-${bp})/${den})','');`;
+    await q(`${code} __skyL(__v.image).toFixed(6);`, 'black point');
+  }
   const skies = [];
   for (let i = 0; i < passes.length; i++) {
     const { D, b, SP, HP } = passes[i];

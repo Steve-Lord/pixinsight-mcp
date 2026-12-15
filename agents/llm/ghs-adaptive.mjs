@@ -18,6 +18,12 @@ export const GHS_ADAPTIVE_DEFAULTS = Object.freeze({
   // plans reaching within reachTol of the best reach count as equal; then the sky closest to the target wins
   // (review I1: an exact reach comparison put every faint plan's sky at the ceiling, 20 % brighter than seti/mas)
   reachTol: 0.03,
+  // black point at sky - bpSigma x sigma before the passes (2026-12-15, live IC1805 30D: linear sky 0.0157 with the
+  // nebula only 2 % above it; stretching from 0 left the nebula on the pedestal). 0 = no black point.
+  bpSigma: 3,
+  // when the strongest pass (dMax) cannot lift a black-pointed sky to the target (high-SNR data: sky - 3 sigma leaves
+  // almost nothing), the black point backs off through these multiples of sigma (0 = none); the first that lands wins
+  bpBackoff: Object.freeze([5, 8, 13, 20, 35, 60, 100, 0]),
   aimFracs: Object.freeze(Array.from({ length: 35 }, (_, i) => +(0.3 + 0.05 * i).toFixed(2))),   // 0.3 .. 2.0
 });
 
@@ -38,6 +44,14 @@ export function resolveAdaptiveCfg(profileStretch) {
 }
 
 const coef = (p) => computeGHSCoefficients(p.D, p.b, p.SP, 0, p.HP);
+
+/** The scene after a black point at sky - bpSigma x sigma: every level x -> max(0, (x - bp) / (1 - bp)). */
+export function blackPointScene(scene, cfg = resolveAdaptiveCfg({})) {
+  const bp = cfg.bpSigma > 0 ? Math.max(0, scene.sky - cfg.bpSigma * scene.sigma) : 0;
+  if (!(bp > 0)) return { scene: { ...scene }, blackPoint: 0 };
+  const t = (x) => (x == null ? null : Math.max(0, (x - bp) / (1 - bp)));
+  return { scene: { ...scene, sky: t(scene.sky), faint: t(scene.faint), body: t(scene.body), bright: t(scene.bright), sigma: scene.sigma / (1 - bp) }, blackPoint: bp };
+}
 
 /** Levels after one pass: every level through the curve; noise scaled by the curve's slope at the sky. */
 function applyPass(lv, pass) {
@@ -66,8 +80,21 @@ const dGrid = (cfg) => {
  * its fixed "pass 1 at 0.7 x target").
  * @returns {{kind, passes: {D,b,SP,HP}[], predicted: {sky,noise,band,bright}, stop, start, aim}}
  */
-export function planVariant(scene, kind, { targetSky, headroom, noiseLimit = null, cfg = resolveAdaptiveCfg({}) }) {
+export function planVariant(rawScene, kind, { targetSky, headroom, noiseLimit = null, cfg = resolveAdaptiveCfg({}) }) {
   if (kind !== 'faint' && kind !== 'body') throw new Error(`planVariant: unknown kind ${kind}`);
+  const ks = cfg.bpSigma > 0 ? [cfg.bpSigma, ...cfg.bpBackoff.filter(k => k === 0 || k > cfg.bpSigma)] : [0];
+  let last = null;
+  for (const k of ks) {
+    const p = planWithBlackPoint(rawScene, kind, { targetSky, headroom, noiseLimit, cfg: { ...cfg, bpSigma: k } });
+    if (p.landed) { delete p.landed; return p; }
+    last = last || p;   // nothing lands: the most aggressive black point's closest plan
+  }
+  delete last.landed;
+  return last;
+}
+
+function planWithBlackPoint(rawScene, kind, { targetSky, headroom, noiseLimit, cfg }) {
+  const { scene, blackPoint } = blackPointScene(rawScene, cfg);
   const lowSignal = !(scene.signalFrac >= cfg.minSignalFrac) || scene.faint == null || scene.body == null;
   let band;
   if (lowSignal) {
@@ -94,7 +121,7 @@ export function planVariant(scene, kind, { targetSky, headroom, noiseLimit = nul
   const near = both.filter(p => reach(p) >= best - cfg.reachTol);
   const chosen = near.length ? pick(near, byDist)
     : plans.some(noiseOk) ? pick(plans.filter(noiseOk), byDist) : pick(plans, byDist);
-  return { kind, ...chosen };
+  return { kind, blackPoint, bpSigma: cfg.bpSigma, ...chosen, landed: both.length > 0 };
 }
 
 function planFromAim(start, aimSky, B, cfg, grid) {
@@ -268,7 +295,8 @@ export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdapt
       return async (viewId, { attempt = 0 } = {}) => {
         if (!scene) throw new Error('createAdaptiveGhs: measure() first');
         let plan = plans[variant];
-        if (!plan && kind === 'body' && scene.faint != null && scene.body != null && rel(scene.faint, scene.body) <= cfg.dupTol) {
+        const bs = blackPointScene(scene, cfg).scene;   // compare the bands as the passes will see them
+        if (!plan && kind === 'body' && bs.faint != null && bs.body != null && rel(bs.faint, bs.body) <= cfg.dupTol) {
           throw new VariantSkipped(`same as ghs-faint (faint and body levels within ${Math.round(100 * cfg.dupTol)} %)`);
         }
         if (!plan) {
@@ -279,11 +307,11 @@ export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdapt
           const others = [['ghs-fixed', fixedPlan], ...Object.entries(plans)];
           for (const [name, other] of others) if (other && samePlan(plan, other, cfg.dupTol)) throw new VariantSkipped(`same as ${name}`);
           plans[variant] = plan;
-          log(`  [ghs] ${variant} plan (aim sky ${plan.aim.toPrecision(3)}, stop ${plan.stop}, noise limit ${noiseLimit == null ? 'none' : noiseLimit.toPrecision(3)}): ${fmt(plan)} -> sky ${plan.predicted.sky.toFixed(4)} band ${plan.predicted.band.toFixed(3)} noise ${plan.predicted.noise.toPrecision(3)}`);
+          log(`  [ghs] ${variant} plan (black point ${(plan.blackPoint || 0).toPrecision(4)}, aim sky ${plan.aim.toPrecision(3)}, stop ${plan.stop}, noise limit ${noiseLimit == null ? 'none' : noiseLimit.toPrecision(3)}): ${fmt(plan)} -> sky ${plan.predicted.sky.toFixed(4)} band ${plan.predicted.band.toFixed(3)} noise ${plan.predicted.noise.toPrecision(3)}`);
         }
         const use = attempt ? softenPlan(plan, cfg.retryFactor, cfg.dMin) : plan;
         if (attempt) log(`  [ghs] ${variant} retry: last pass D ${plan.passes.at(-1).D.toFixed(2)} -> ${use.passes.at(-1).D.toFixed(2)}`);
-        const r = await o.apply(ctx, viewId, use.passes, 'luminance');
+        const r = await o.apply(ctx, viewId, use.passes, 'luminance', { blackPoint: use.blackPoint || 0 });
         return { variant, plan: use, scene, noiseLimit, skies: r.skies };
       };
     },
@@ -316,7 +344,7 @@ export async function stretchLWithVariant({ ga, variant, viewId, targetSky, cfg,
   try {
     const scene = await o.measure(ga.ctx, viewId, cfg);
     const plan = ga.planFor(variant, scene, { targetSky });
-    const r = await o.apply(ga.ctx, viewId, plan.passes, 'channels');
+    const r = await o.apply(ga.ctx, viewId, plan.passes, 'channels', { blackPoint: plan.blackPoint || 0 });
     log(`  GHS ${variant} L (tournament): ${plan.passes.length} passes, sky ${r.skies.map(x => x.toFixed(4)).join(' -> ')} (planned ${plan.predicted.sky.toFixed(4)}, stop ${plan.stop})`);
     return { fallback: false, variant, plan, scene, skies: r.skies };
   } catch (e) {

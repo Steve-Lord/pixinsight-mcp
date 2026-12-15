@@ -143,3 +143,9 @@ For the adaptive variants:
 - Measuring S, σ and the bands with PJSR grid sampling or with the native metrics, whichever reads the linear image without an extra save.
 - The root-finding method for D (bisection is fine).
 - Exactly how the editor's steering view lists the sub-round variants.
+
+## Amendment: black point (2026-12-15, approved by the user after the live IC1805 30D prep)
+
+On IC1805 (30D) the linear sky was 0.0157 and the nebula only 2 % above it. Stretching from 0 left the nebula on that raised background: ghs-faint came out clean but nearly blank.
+
+The adaptive variants now set a black point first, at sky − 3σ: x → max(0, (x − bp) / (1 − bp)), on luminance with RGB scaled by L'/L, or per channel on mono. Planning works on the levels after it. The black point backs off (5, 8, 13, 20, 35, 60, 100σ, then none) when no plan lands the sky in range within the noise limit. ghs-fixed is unchanged.
