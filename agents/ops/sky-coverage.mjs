@@ -235,56 +235,67 @@ export async function levelCoverage(ctx, viewId, cov, { featherPx = 32, edgePx =
 }
 
 /**
- * Edge colour weight per cell: the noise excess of fewer subs, sqrt(max/n) - 1, times k, clamped to [0, 1]
- * (IC1805, 62 subs at most: 52 -> 0.09, 26 -> 0.54, 16 -> 0.97; full coverage 0).
+ * Match the dark-sky colour of each low-coverage piece to the full-coverage sky. Per piece (zonePieces, down to 0.1 %
+ * of the frame, so thin edge strips count): the median colour (each channel minus the pixel mean) of the piece and of
+ * the full-coverage sky is measured on the same luminance band (the full-coverage 2nd-25th percentile); the difference is
+ * added inside the piece, blended across its boundary (zoneWeights) and faded out from sky + lift to sky + lift + span,
+ * so brightness and the Hα are kept. IC1805 run 13522fa2: the blue cast is about the same in every low zone
+ * (16/26/52 subs), which a desaturation by the noise excess of fewer subs could not follow.
+ * @returns {Promise<Array<{ level, cells, shift, sky }>>}
  */
-export function chromaWeights(cov, { k = 1 } = {}) {
+export async function matchEdgeColour(ctx, viewId, cov, { featherPx = 32, minFrac = 0.001, lift = SKY_TAPER.lift, span = SKY_TAPER.span } = {}) {
   let mx = 0;
   for (const v of cov.grid) if (v > mx) mx = v;
-  return Float64Array.from(cov.grid, (n) => (n >= mx ? 0 : n <= 0 ? 1 : Math.min(1, Math.max(0, k * (Math.sqrt(mx / n) - 1)))));
-}
-
-/**
- * Desaturate the sky of the low-coverage edges: each pixel moves toward its own mean (brightness kept) by
- * a = w * taper(L), w from chromaWeights (bilinear between cells), taper 1 up to sky + lift and 0 by sky + lift + span,
- * sky = the 20th percentile of the full-coverage luminance. IC1805 run 273d1eca: the edges kept a broad blue-purple
- * cast after levelling (16 subs: darkest-pixel B-R +0.020 vs -0.014 at full coverage); a colour blur did nothing.
- */
-export async function desaturateEdges(ctx, viewId, cov, { k = 1, lift = SKY_TAPER.lift, span = SKY_TAPER.span } = {}) {
-  const w = chromaWeights(cov, { k });
-  let maxWeight = 0;
-  for (const v of w) if (v > maxWeight) maxWeight = v;
-  if (maxWeight < 0.05) return { skipped: true, maxWeight };
-  const wq = enc(w, (v) => Math.round(v * 20));
-  const r = await ctx.pjsr(`
-    var view=ImageWindow.windowById('${viewId}').mainView, img=view.image, W=img.width, H=img.height, cw=${cov.w}, ch=${cov.h}, f=${cov.factor};
-    if (Math.ceil(W/f)!==cw||Math.ceil(H/f)!==ch) throw new Error('frame size '+W+'x'+H+' does not match the coverage map');
-    var wq='${wq}', lift=${lift}, span=${span};
-    var ls=[];
-    for (var y=0;y<H;y+=8) for (var x=0;x<W;x+=8) { if (wq.charCodeAt(Math.min(ch-1,Math.floor(y/f))*cw+Math.min(cw-1,Math.floor(x/f)))!==65) continue;
-      ls.push((img.sample(x,y,0)+img.sample(x,y,1)+img.sample(x,y,2))/3); }
-    ls.sort(function(p,q){return p-q;});
-    var sky=ls.length? ls[Math.floor(0.2*(ls.length-1))] : 0, cells=0;
-    function wt(x,y){ var gx=Math.max(0,Math.min(cw-1,(x+0.5)/f-0.5)), gy=Math.max(0,Math.min(ch-1,(y+0.5)/f-0.5)), x0=Math.floor(gx), y0=Math.floor(gy), x1=Math.min(cw-1,x0+1), y1=Math.min(ch-1,y0+1), ax=gx-x0, ay=gy-y0;
-      function q(i,j){ return (wq.charCodeAt(j*cw+i)-65)/20; }
-      return (q(x0,y0)*(1-ax)+q(x1,y0)*ax)*(1-ay)+(q(x0,y1)*(1-ax)+q(x1,y1)*ax)*ay; }
-    var wrow=new Float32Array(W), o=[new Float32Array(W),new Float32Array(W),new Float32Array(W)];
-    view.beginProcess();
-    for (var y=0;y<H;y++) {
-      var any=false; for (var x=0;x<W;x++){ wrow[x]=wt(x,y); if (wrow[x]>0) any=true; }
-      if (!any) continue;
-      var rect=new Rect(0,y,W,y+1);
-      for (var k=0;k<3;k++) img.getSamples(o[k],rect,k);
-      for (var x=0;x<W;x++) { if (!(wrow[x]>0)) continue;
-        var L=(o[0][x]+o[1][x]+o[2][x])/3, t=Math.max(0,Math.min(1,1-(L-sky-lift)/span)), a=wrow[x]*t;
-        if (!(a>0)) continue; cells++;
-        for (var k=0;k<3;k++) o[k][x]=L+(1-a)*(o[k][x]-L); }
-      for (var k=0;k<3;k++) img.setSamples(o[k],rect,k);
-    }
-    view.endProcess();
-    JSON.stringify({cells:cells, sky:sky});`);
-  if (r.status === 'error') throw new Error(`edge desaturation: ${r.error?.message}`);
-  return { maxWeight, ...JSON.parse(r.outputs?.consoleOutput || '{}') };
+  const out = [];
+  for (const level of coverageZones(cov, { minFrac })) for (const piece of zonePieces(cov, level, { minFrac })) {
+    const w = zoneWeights(piece, level, { featherPx });
+    const role = enc(piece.grid, (v) => (v === level ? 1 : v === mx ? 2 : 0));
+    const wq = enc(w, (v) => Math.round(v * 20));
+    let r0 = Infinity, r1 = -1;
+    for (let c = 0; c < w.length; c++) if (w[c] > 0) { const y = Math.floor(c / cov.w); if (y < r0) r0 = y; if (y > r1) r1 = y; }
+    if (r1 < 0) continue;
+    const y0 = r0 * cov.factor, y1 = (r1 + 1) * cov.factor;
+    const r = await ctx.pjsr(`
+      var view=ImageWindow.windowById('${viewId}').mainView, img=view.image, W=img.width, H=img.height, cw=${cov.w}, ch=${cov.h}, f=${cov.factor};
+      if (Math.ceil(W/f)!==cw||Math.ceil(H/f)!==ch) throw new Error('frame size '+W+'x'+H+' does not match the coverage map');
+      var role='${role}', wq='${wq}', lift=${lift}, span=${span}, y0=${y0}, y1=Math.min(H,${y1});
+      function cell(x,y){ return Math.min(ch-1,Math.floor(y/f))*cw+Math.min(cw-1,Math.floor(x/f)); }
+      var P=[], R=[];
+      for (var y=0;y<H;y+=4) for (var x=0;x<W;x+=4) { var c=role.charCodeAt(cell(x,y))-65; if (!c || (c===2 && (x%8||y%8))) continue;
+        var a=img.sample(x,y,0), b=img.sample(x,y,1), d=img.sample(x,y,2), L=(a+b+d)/3; (c===1?P:R).push([L,a-L,b-L,d-L]); }
+      // both sides in the same absolute band, the full-coverage sky's own darkest range (2nd-25th percentile): a
+      // percentile band of each side took in faint Hα on the full-coverage side and over-reddened the edges (IC1805)
+      R.sort(function(p,q){return p[0]-q[0];});
+      var lo=R.length? R[Math.floor(0.02*(R.length-1))][0] : 0, hi=R.length? R[Math.floor(0.25*(R.length-1))][0] : 0, sky=R.length? R[Math.floor(0.2*(R.length-1))][0] : 0;
+      function band(list){ var m=[], s=list.filter(function(e){return e[0]>=lo && e[0]<=hi;}); if (s.length<50) return null;
+        for (var k=1;k<4;k++){ var v=s.map(function(e){return e[k];}); v.sort(function(p,q){return p-q;}); m.push(v[Math.floor(0.5*(v.length-1))]); } return m; }
+      var cp=band(P), cr=band(R);
+      if (!cp || !cr) { JSON.stringify({skipped:true}); } else {
+        var sh=[cr[0]-cp[0], cr[1]-cp[1], cr[2]-cp[2]];
+        function wt(x,y){ var gx=Math.max(0,Math.min(cw-1,(x+0.5)/f-0.5)), gy=Math.max(0,Math.min(ch-1,(y+0.5)/f-0.5)), x0=Math.floor(gx), yy0=Math.floor(gy), x1=Math.min(cw-1,x0+1), yy1=Math.min(ch-1,yy0+1), ax=gx-x0, ay=gy-yy0;
+          function q(i,j){ return (wq.charCodeAt(j*cw+i)-65)/20; }
+          return (q(x0,yy0)*(1-ax)+q(x1,yy0)*ax)*(1-ay)+(q(x0,yy1)*(1-ax)+q(x1,yy1)*ax)*ay; }
+        var wrow=new Float32Array(W), o=[new Float32Array(W),new Float32Array(W),new Float32Array(W)];
+        view.beginProcess();
+        for (var y=y0;y<y1;y++) {
+          var any=false; for (var x=0;x<W;x++){ wrow[x]=wt(x,y); if (wrow[x]>0) any=true; }
+          if (!any) continue;
+          var rect=new Rect(0,y,W,y+1);
+          for (var k=0;k<3;k++) img.getSamples(o[k],rect,k);
+          for (var x=0;x<W;x++) { if (!(wrow[x]>0)) continue;
+            var L=(o[0][x]+o[1][x]+o[2][x])/3, a=wrow[x]*Math.max(0,Math.min(1,1-(L-sky-lift)/span));
+            if (!(a>0)) continue;
+            for (var k=0;k<3;k++) o[k][x]=Math.max(0,Math.min(1,o[k][x]+a*sh[k])); }
+          for (var k=0;k<3;k++) img.setSamples(o[k],rect,k);
+        }
+        view.endProcess();
+        JSON.stringify({shift:sh, sky:sky, n:[P.length,R.length]});
+      }`);
+    if (r.status === 'error') throw new Error(`edge colour ${level}: ${r.error?.message}`);
+    const res = JSON.parse(r.outputs?.consoleOutput || '{}');
+    if (!res.skipped) out.push({ level, cells: piece.cells, shift: res.shift, sky: res.sky });
+  }
+  return out;
 }
 
 /**
@@ -292,7 +303,7 @@ export async function desaturateEdges(ctx, viewId, cov, { k = 1, lift = SKY_TAPE
  * sky with the taper. 2026-12-16 IC1805 run 00760a97: the linear pass measured steps of ~0.0001, which the stretch
  * turned into a visible blue band across the top right; the same levelling on the stretched image removes it.
  */
-export async function stretchedSkyPass(ctx, viewId, { cov = null, log = () => {}, level = levelCoverage, desat = desaturateEdges, neutral = neutralizeSky } = {}) {
+export async function stretchedSkyPass(ctx, viewId, { cov = null, log = () => {}, level = levelCoverage, match = matchEdgeColour, neutral = neutralizeSky } = {}) {
   let zones = [];
   if (cov) {
     try {
@@ -300,9 +311,8 @@ export async function stretchedSkyPass(ctx, viewId, { cov = null, log = () => {}
       for (const z of zones) log(`  ${viewId} coverage ${z.level}: offsets R/G/B ${z.offsets.map(v => v.toFixed(4)).join('/')}`);
     } catch (e) { log(`  ${viewId} coverage levelling: skipped (${e.message})`); }
     try {
-      const c = await desat(ctx, viewId, cov);
-      if (!c?.skipped) log(`  ${viewId} low-coverage sky desaturated (weight up to ${c.maxWeight.toFixed(2)}, sky ${Number(c.sky).toFixed(4)})`);
-    } catch (e) { log(`  ${viewId} edge desaturation: skipped (${e.message})`); }
+      for (const p of await match(ctx, viewId, cov)) log(`  ${viewId} coverage ${p.level} sky colour shift R/G/B ${p.shift.map(v => v.toFixed(4)).join('/')}`);
+    } catch (e) { log(`  ${viewId} edge sky colour: skipped (${e.message})`); }
   }
   let sky = null;
   try {
