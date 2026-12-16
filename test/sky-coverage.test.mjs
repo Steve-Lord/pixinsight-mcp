@@ -171,3 +171,44 @@ test('levelCoverage measures and levels each separate piece of a zone on its own
   assert.deepEqual(out.map(z => z.level), [16, 16]);
   assert.ok(out.every(z => typeof z.cells === 'number' && z.cells > 0));
 });
+
+// 2026-12-16 run 273d1eca steer D: levelled edges still mottled blue-purple (16 subs: darkest-pixel B-R +0.020 vs
+// -0.014 at full coverage). Their sky is desaturated, more where fewer subs went in.
+test('edge colour weights follow the noise excess of fewer subs: none at full coverage, nearly full at a quarter', async () => {
+  const { chromaWeights } = await import('../agents/ops/sky-coverage.mjs');
+  const m = cov(4, 1, (x) => [62, 52, 26, 16][x]);
+  const w = chromaWeights(m);
+  assert.equal(w[0], 0);
+  assert.ok(w[1] > 0.05 && w[1] < 0.15);   // sqrt(62/52)-1 = 0.09
+  assert.ok(w[2] > 0.45 && w[2] < 0.6);    // 0.54
+  assert.ok(w[3] > 0.9 && w[3] <= 1);      // 0.97
+});
+
+// a Gaussian colour blur did nothing visible there (a broad cast, not speckle): the sky in those zones is desaturated,
+// fading out above the sky so the Hα keeps its colour
+test('desaturateEdges greys the low-coverage sky by the coverage weight, faded out above the sky; skips a full-coverage map', async () => {
+  const { desaturateEdges } = await import('../agents/ops/sky-coverage.mjs');
+  const codes = [];
+  const ctx = { pjsr: async (c) => { codes.push(c); return { status: 'ok', outputs: { consoleOutput: '{"cells":2,"sky":0.05}' } }; } };
+  const r = await desaturateEdges(ctx, 'starless', cov(4, 4, (x) => (x === 0 ? 16 : 62)));
+  assert.equal(codes.length, 1);
+  assert.doesNotMatch(codes[0], /Convolution/);
+  assert.match(codes[0], /does not match the coverage map/);
+  assert.match(codes[0], /lift=0\.02, span=0\.15/);   // SKY_TAPER: full at sky + 0.02, none by sky + 0.17
+  assert.ok(r.maxWeight > 0.9);
+  assert.equal(r.sky, 0.05);
+  codes.length = 0;
+  const none = await desaturateEdges(ctx, 'starless', cov(4, 4, () => 62));
+  assert.equal(codes.length, 0);
+  assert.equal(none.skipped, true);
+});
+
+test('stretchedSkyPass levels, then desaturates the edges, then neutralises', async () => {
+  const { stretchedSkyPass } = await import('../agents/ops/sky-coverage.mjs');
+  const calls = [];
+  await stretchedSkyPass({}, 'v', { cov: { grid: [] }, log: () => {},
+    level: async () => { calls.push('level'); return []; },
+    desat: async () => { calls.push('desat'); return { maxWeight: 1, sky: 0.05 }; },
+    neutral: async () => { calls.push('neutral'); return { blocks: 1, refs: [0, 0, 0], offsets: [0, 0, 0], tapered: true }; } });
+  assert.deepEqual(calls, ['level', 'desat', 'neutral']);
+});

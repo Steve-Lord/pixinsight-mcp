@@ -235,17 +235,74 @@ export async function levelCoverage(ctx, viewId, cov, { featherPx = 32, edgePx =
 }
 
 /**
+ * Edge colour weight per cell: the noise excess of fewer subs, sqrt(max/n) - 1, times k, clamped to [0, 1]
+ * (IC1805, 62 subs at most: 52 -> 0.09, 26 -> 0.54, 16 -> 0.97; full coverage 0).
+ */
+export function chromaWeights(cov, { k = 1 } = {}) {
+  let mx = 0;
+  for (const v of cov.grid) if (v > mx) mx = v;
+  return Float64Array.from(cov.grid, (n) => (n >= mx ? 0 : n <= 0 ? 1 : Math.min(1, Math.max(0, k * (Math.sqrt(mx / n) - 1)))));
+}
+
+/**
+ * Desaturate the sky of the low-coverage edges: each pixel moves toward its own mean (brightness kept) by
+ * a = w * taper(L), w from chromaWeights (bilinear between cells), taper 1 up to sky + lift and 0 by sky + lift + span,
+ * sky = the 20th percentile of the full-coverage luminance. IC1805 run 273d1eca: the edges kept a broad blue-purple
+ * cast after levelling (16 subs: darkest-pixel B-R +0.020 vs -0.014 at full coverage); a colour blur did nothing.
+ */
+export async function desaturateEdges(ctx, viewId, cov, { k = 1, lift = SKY_TAPER.lift, span = SKY_TAPER.span } = {}) {
+  const w = chromaWeights(cov, { k });
+  let maxWeight = 0;
+  for (const v of w) if (v > maxWeight) maxWeight = v;
+  if (maxWeight < 0.05) return { skipped: true, maxWeight };
+  const wq = enc(w, (v) => Math.round(v * 20));
+  const r = await ctx.pjsr(`
+    var view=ImageWindow.windowById('${viewId}').mainView, img=view.image, W=img.width, H=img.height, cw=${cov.w}, ch=${cov.h}, f=${cov.factor};
+    if (Math.ceil(W/f)!==cw||Math.ceil(H/f)!==ch) throw new Error('frame size '+W+'x'+H+' does not match the coverage map');
+    var wq='${wq}', lift=${lift}, span=${span};
+    var ls=[];
+    for (var y=0;y<H;y+=8) for (var x=0;x<W;x+=8) { if (wq.charCodeAt(Math.min(ch-1,Math.floor(y/f))*cw+Math.min(cw-1,Math.floor(x/f)))!==65) continue;
+      ls.push((img.sample(x,y,0)+img.sample(x,y,1)+img.sample(x,y,2))/3); }
+    ls.sort(function(p,q){return p-q;});
+    var sky=ls.length? ls[Math.floor(0.2*(ls.length-1))] : 0, cells=0;
+    function wt(x,y){ var gx=Math.max(0,Math.min(cw-1,(x+0.5)/f-0.5)), gy=Math.max(0,Math.min(ch-1,(y+0.5)/f-0.5)), x0=Math.floor(gx), y0=Math.floor(gy), x1=Math.min(cw-1,x0+1), y1=Math.min(ch-1,y0+1), ax=gx-x0, ay=gy-y0;
+      function q(i,j){ return (wq.charCodeAt(j*cw+i)-65)/20; }
+      return (q(x0,y0)*(1-ax)+q(x1,y0)*ax)*(1-ay)+(q(x0,y1)*(1-ax)+q(x1,y1)*ax)*ay; }
+    var wrow=new Float32Array(W), o=[new Float32Array(W),new Float32Array(W),new Float32Array(W)];
+    view.beginProcess();
+    for (var y=0;y<H;y++) {
+      var any=false; for (var x=0;x<W;x++){ wrow[x]=wt(x,y); if (wrow[x]>0) any=true; }
+      if (!any) continue;
+      var rect=new Rect(0,y,W,y+1);
+      for (var k=0;k<3;k++) img.getSamples(o[k],rect,k);
+      for (var x=0;x<W;x++) { if (!(wrow[x]>0)) continue;
+        var L=(o[0][x]+o[1][x]+o[2][x])/3, t=Math.max(0,Math.min(1,1-(L-sky-lift)/span)), a=wrow[x]*t;
+        if (!(a>0)) continue; cells++;
+        for (var k=0;k<3;k++) o[k][x]=L+(1-a)*(o[k][x]-L); }
+      for (var k=0;k<3;k++) img.setSamples(o[k],rect,k);
+    }
+    view.endProcess();
+    JSON.stringify({cells:cells, sky:sky});`);
+  if (r.status === 'error') throw new Error(`edge desaturation: ${r.error?.message}`);
+  return { maxWeight, ...JSON.parse(r.outputs?.consoleOutput || '{}') };
+}
+
+/**
  * After a stretch, on the stretched (starless) view: level the low-coverage zones again, then neutralise on the empty
  * sky with the taper. 2026-12-16 IC1805 run 00760a97: the linear pass measured steps of ~0.0001, which the stretch
  * turned into a visible blue band across the top right; the same levelling on the stretched image removes it.
  */
-export async function stretchedSkyPass(ctx, viewId, { cov = null, log = () => {}, level = levelCoverage, neutral = neutralizeSky } = {}) {
+export async function stretchedSkyPass(ctx, viewId, { cov = null, log = () => {}, level = levelCoverage, desat = desaturateEdges, neutral = neutralizeSky } = {}) {
   let zones = [];
   if (cov) {
     try {
       zones = await level(ctx, viewId, cov);
       for (const z of zones) log(`  ${viewId} coverage ${z.level}: offsets R/G/B ${z.offsets.map(v => v.toFixed(4)).join('/')}`);
     } catch (e) { log(`  ${viewId} coverage levelling: skipped (${e.message})`); }
+    try {
+      const c = await desat(ctx, viewId, cov);
+      if (!c?.skipped) log(`  ${viewId} low-coverage sky desaturated (weight up to ${c.maxWeight.toFixed(2)}, sky ${Number(c.sky).toFixed(4)})`);
+    } catch (e) { log(`  ${viewId} edge desaturation: skipped (${e.message})`); }
   }
   let sky = null;
   try {

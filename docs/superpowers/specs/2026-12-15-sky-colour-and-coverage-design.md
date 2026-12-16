@@ -57,3 +57,4 @@ The block size, sample stride, and how the weights are interpolated inside PJSR.
 - The offset is full inside the zone and blended ±32 px across the boundary (a ramp from 0 at the boundary left the step at the line).
 - The levelling and a tapered empty-sky neutralisation run again on each stretched starless image after its post-stretch NXT (`stretchedSkyPass`), because the stretch makes tiny linear steps visible. A frame that no longer matches the map is refused.
 - Steers get `level_coverage` and must not mask a low-coverage zone for its own curves or colour.
+- After the levelling, the sky of the low-coverage zones is desaturated by w = sqrt(max/n) − 1 (clamped to 1), faded out from sky + 0.02 to sky + 0.17 (`desaturateEdges`), before the neutralisation. A colour blur was tried first and did nothing on IC1805.
