@@ -65,7 +65,7 @@ const RULES = [
     id: 'steer_only',
     reason: 'edge crops and region masks are for a steer, which fixes what the user placed in the frame; a run keeps the full frame for its finalists and comparisons',
     when: (b) => !b?.steer,
-    tools: ['crop_edges', 'region_mask'],
+    tools: ['crop_edges', 'region_mask', 'level_coverage'],
   },
   {
     id: 'starless',

@@ -30,8 +30,9 @@ export const STEER_RULES = `RULES (steer):
   Smaller or fainter stars: strength below 1 and reduction 1.3-2.0. Stars the request does not mention: strength 1, reduction 1.
   The blended \`starless\` view is the result: save_variant and finish on it.
 - Make each change visible where it was asked for: compare a before and after preview of that area.
-- A low-coverage zone (a darker, noisier or tinted band from fewer subs): level it, do not crop it away: region_mask over the zone,
-  then per-channel curves on \`starless\` to match the sky beside it. crop_edges (at most 6 % per side) is for a thin single-night strip or seam only.
+- A low-coverage zone (a darker, noisier or tinted band or wedge from fewer subs): level_coverage on \`starless\`; do not crop it away,
+  and never mask the zone for its own curves or colour (a mask edge across the sky shows as a line). crop_edges (at most 6 % per side) is for a thin
+  single-night strip only. Sky changes go on the whole sky alike.
 - A colour cast over the whole sky (teal, green, blue): run_background_neutralization on \`starless\` (it references the empty sky).
 - A change placed in one part of the frame: region_mask (corner, side, rect, or one side of a straight line), apply_mask, then curves or levels, remove_mask.
 - Do NOT re-stretch from linear, re-combine channels or rebuild the image.

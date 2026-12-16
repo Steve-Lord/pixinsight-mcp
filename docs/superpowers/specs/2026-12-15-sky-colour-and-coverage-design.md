@@ -49,3 +49,11 @@ Short design. Approved by the user ("Yes, build both") after the IC1805 30D stee
 ## Left to the builder
 
 The block size, sample stride, and how the weights are interpolated inside PJSR.
+
+## Changes after the first live run (2026-12-16, IC1805 run 00760a97)
+
+- The levelling measures the median step on 64 px strips either side of each boundary (not a 20th percentile within 256 px).
+- Each separate (4-connected) piece of a zone, at least 0.5 % of the frame, gets its own offset.
+- The offset is full inside the zone and blended ±32 px across the boundary (a ramp from 0 at the boundary left the step at the line).
+- The levelling and a tapered empty-sky neutralisation run again on each stretched starless image after its post-stretch NXT (`stretchedSkyPass`), because the stretch makes tiny linear steps visible. A frame that no longer matches the map is refused.
+- Steers get `level_coverage` and must not mask a low-coverage zone for its own curves or colour.

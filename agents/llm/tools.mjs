@@ -42,7 +42,7 @@ import { maskedLiftView, LIFT_DEFAULTS } from '../ops/finish-tools.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 import { regionMaskSpec, regionMaskPixelMath, cropEdgesBox } from '../ops/region-tools.mjs';
-import { neutralizeSky } from '../ops/sky-coverage.mjs';
+import { neutralizeSky, findCoverageMap, stretchedSkyPass } from '../ops/sky-coverage.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
@@ -3125,6 +3125,25 @@ export const TOOL_CATALOG = {
         var w = new ImageWindow(${W}, ${H}, 1, 32, true, false, '${id}'); w.mainView.beginProcess(); w.mainView.image.fill(0); w.mainView.endProcess();
         var P = new PixelMath; P.expression = '${regionMaskPixelMath(spec)}'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; P.executeOn(w.mainView); w.show();`, 'region_mask');
       return { type: 'text', text: `Region mask ${id}: ${input.region} on ${W}x${H}, feather ${Math.round(spec.f)} px. apply_mask it on the view, then curves/levels; remove_mask after.` };
+    }
+  },
+
+  level_coverage: {
+    category: 'calibration',
+    definition: {
+      name: 'level_coverage',
+      description: 'Level the low-coverage zones of the stack (bands or wedges from fewer subs) against the sky beside them, from the stack coverage map, then neutralise on the empty sky. No mask edge. Use on starless.',
+      input_schema: { type: 'object', properties: { view_id: { type: 'string' } }, required: ['view_id'] }
+    },
+    handler: async (ctx, _store, brief, input) => {
+      const src = brief?.coverageSource;
+      const d = await ctx.pjsr(`var i=ImageWindow.windowById('${input.view_id}').mainView.image; JSON.stringify({W:i.width,H:i.height});`);
+      const { W, H } = JSON.parse(d.outputs?.consoleOutput || '{}');
+      const cov = src ? findCoverageMap({ rgbPath: src.rgbPath, W, H, explicit: src.explicit }) : null;
+      if (!cov) return { type: 'text', text: `No coverage map matches "${input.view_id}" (${W}x${H}): nothing levelled. Leave the zone, or crop a thin strip with crop_edges.` };
+      const lines = [];
+      await stretchedSkyPass(ctx, input.view_id, { cov, log: (s) => lines.push(s.trim()) });
+      return { type: 'text', text: `Levelled against the stack coverage map:\n${lines.join('\n')}` };
     }
   },
 

@@ -171,6 +171,8 @@ async function main() {
   if (opts.resumeAgent && !savedBrief) { console.error(`Cannot resume: no brief.json in run ${opts.resumeAgent}`); process.exit(1); }
   const brief = savedBrief || generateBrief(config, { intent: opts.intent });
   if (opts.steerOut) brief.steer = true;   // a steer sees the edge tools (crop_edges, region_mask; tool-scope steer_only)
+  // level_coverage finds the stack's coverage map beside the RGB master (or files.coverage)
+  if (opts.steerOut) brief.coverageSource = { rgbPath: config.files?.RGB || config.files?.R || null, explicit: config.files?.coverage || null };
   // WI-08: explicit per-agent model table (CLI > config.models > defaults)
   const AGENT_MODELS = resolveAgentModels(parseModelFlags(args), config);
   brief.models = { ...(brief.models || {}), critic: AGENT_MODELS.aesthetic_critic.model };

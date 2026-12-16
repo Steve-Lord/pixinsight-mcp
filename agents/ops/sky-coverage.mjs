@@ -64,6 +64,29 @@ export function coverageZones(cov, { minFrac = 0.005 } = {}) {
   return [...n.entries()].filter(([v, c]) => v > 0 && v < mx && c >= minFrac * cov.grid.length).map(([v]) => v).sort((a, b) => b - a);
 }
 
+/**
+ * The separate (4-connected) pieces of a zone, each at least minFrac of the frame, largest first. Each piece comes as a
+ * copy of the map in which the zone's other pieces read 0, so the seam and weights of one piece ignore the others.
+ */
+export function zonePieces(cov, level, { minFrac = 0.005 } = {}) {
+  const { w, h, grid } = cov, seen = new Uint8Array(grid.length), pieces = [];
+  for (let s = 0; s < grid.length; s++) {
+    if (seen[s] || grid[s] !== level) continue;
+    const cells = [s]; seen[s] = 1;
+    for (let k = 0; k < cells.length; k++) {
+      const i = cells[k], x = i % w, y = (i - x) / w;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+        if (j >= 0 && !seen[j] && grid[j] === level) { seen[j] = 1; cells.push(j); }
+      }
+    }
+    if (cells.length < minFrac * grid.length) continue;
+    const g = Array.from(grid, (v) => (v === level ? 0 : v));
+    for (const i of cells) g[i] = level;
+    pieces.push({ ...cov, grid: g, cells: cells.length });
+  }
+  return pieces.sort((a, b) => b.cells - a.cells);
+}
+
 /** Chamfer (1, sqrt 2) distance in cells from every cell to the nearest source cell. */
 function distanceFrom(cov, isSource) {
   const { w, h } = cov, INF = 1e9, d = new Float64Array(w * h).fill(INF), D = Math.SQRT2;
@@ -81,12 +104,19 @@ function distanceFrom(cov, isSource) {
   return d;
 }
 
-/** Offset weight per cell for the zone at `level`: 0 outside and at its boundary with higher coverage, 1 by featherPx inside. */
-export function zoneWeights(cov, level, { featherPx = 128 } = {}) {
-  const feather = featherPx / cov.factor;
-  const d = distanceFrom(cov, (i) => cov.grid[i] > level);
+/** Offset weight per cell for the zone at `level`: 1 inside, 0.5 on its boundary with higher coverage, 0 by featherPx outside. */
+export function zoneWeights(cov, level, { featherPx = 32 } = {}) {
+  // full offset inside the zone, blended across the boundary over +-featherPx (half inside, half on the higher side):
+  // a ramp that started at 0 on the boundary left the step at the line (IC1805 top strip, 2026-12-16)
+  const half = featherPx / cov.factor;
+  const dIn = distanceFrom(cov, (i) => cov.grid[i] > level);     // zone cells: distance to the higher side
+  const dOut = distanceFrom(cov, (i) => cov.grid[i] === level);  // higher cells: distance to the zone
   const w = new Float64Array(cov.grid.length);
-  for (let i = 0; i < w.length; i++) if (cov.grid[i] === level) w[i] = Math.min(1, Math.max(0, (d[i] - 0.5) / feather));
+  const blend = (s) => Math.min(1, Math.max(0, 0.5 + s / (2 * half)));
+  for (let i = 0; i < w.length; i++) {
+    if (cov.grid[i] === level) w[i] = blend(dIn[i] - 0.5);
+    else if (cov.grid[i] > level) w[i] = blend(0.5 - dOut[i]);
+  }
   return w;
 }
 
@@ -159,18 +189,20 @@ const enc = (arr, f) => Array.from(arr, v => String.fromCharCode(65 + f(v))).joi
 /**
  * Level each low-coverage zone of a full-frame colour view against the higher-coverage sky across its boundary (PJSR),
  * highest coverage first. Per channel, the step between the medians of the two seam strips is removed from the zone,
- * feathered inward from the boundary. Medians, not low percentiles: the zone is noisier, and a noisier strip has a lower
+ * blended across the boundary. Medians, not low percentiles: the zone is noisier, and a noisier strip has a lower
  * 20th percentile at the same level (IC1805: a p20 match lifted the top-right zone into a lighter band).
- * @returns {Array<{ level, offsets, zoneMedian, seamMedian }>}
+ * Each separate piece of a zone is measured and levelled on its own (IC1805's 16-sub level is three pieces).
+ * @returns {Array<{ level, cells, offsets, zoneMedian, seamMedian }>}
  */
-export async function levelCoverage(ctx, viewId, cov, { featherPx = 128, edgePx = 64 } = {}) {
+export async function levelCoverage(ctx, viewId, cov, { featherPx = 32, edgePx = 64 } = {}) {
   const out = [];
-  for (const level of coverageZones(cov)) {
-    const w = zoneWeights(cov, level, { featherPx });
-    const role = enc(seamCells(cov, level, { edgePx }), v => v);
+  for (const level of coverageZones(cov)) for (const piece of zonePieces(cov, level)) {
+    const w = zoneWeights(piece, level, { featherPx });
+    const role = enc(seamCells(piece, level, { edgePx }), v => v);
     const wq = enc(w, v => Math.round(v * 20));
     const r = await ctx.pjsr(`
       var view=ImageWindow.windowById('${viewId}').mainView, img=view.image, W=img.width, H=img.height, cw=${cov.w}, ch=${cov.h}, f=${cov.factor};
+      if (Math.ceil(W/f)!==cw||Math.ceil(H/f)!==ch) throw new Error('frame size '+W+'x'+H+' does not match the coverage map');
       var role='${role}', wq='${wq}';
       function cell(x,y){ return Math.min(ch-1,Math.floor(y/f))*cw+Math.min(cw-1,Math.floor(x/f)); }
       var z=[[],[],[]], g=[[],[],[]];
@@ -197,7 +229,28 @@ export async function levelCoverage(ctx, viewId, cov, { featherPx = 128, edgePx 
       }`);
     if (r.status === 'error') throw new Error(`coverage level ${level}: ${r.error?.message}`);
     const res = JSON.parse(r.outputs?.consoleOutput || '{}');
-    if (!res.skipped) out.push({ level, offsets: res.off, zoneMedian: res.zp, seamMedian: res.gp });
+    if (!res.skipped) out.push({ level, cells: piece.cells, offsets: res.off, zoneMedian: res.zp, seamMedian: res.gp });
   }
   return out;
+}
+
+/**
+ * After a stretch, on the stretched (starless) view: level the low-coverage zones again, then neutralise on the empty
+ * sky with the taper. 2026-12-16 IC1805 run 00760a97: the linear pass measured steps of ~0.0001, which the stretch
+ * turned into a visible blue band across the top right; the same levelling on the stretched image removes it.
+ */
+export async function stretchedSkyPass(ctx, viewId, { cov = null, log = () => {}, level = levelCoverage, neutral = neutralizeSky } = {}) {
+  let zones = [];
+  if (cov) {
+    try {
+      zones = await level(ctx, viewId, cov);
+      for (const z of zones) log(`  ${viewId} coverage ${z.level}: offsets R/G/B ${z.offsets.map(v => v.toFixed(4)).join('/')}`);
+    } catch (e) { log(`  ${viewId} coverage levelling: skipped (${e.message})`); }
+  }
+  let sky = null;
+  try {
+    sky = await neutral(ctx, viewId, { cov, taper: 'auto' });
+    log(`  ${viewId} empty-sky neutralisation: ${sky.blocks} blocks, offsets R/G/B ${sky.offsets.map(v => v.toFixed(4)).join('/')}${sky.tapered ? ' (tapered)' : ''}`);
+  } catch (e) { log(`  ${viewId} empty-sky neutralisation: skipped (${e.message})`); }
+  return { zones, sky };
 }

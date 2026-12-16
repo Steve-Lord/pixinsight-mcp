@@ -45,11 +45,15 @@ test('zones are the coverage levels below the maximum with at least 0.5 % of the
   assert.deepEqual(coverageZones(m), [26, 16]);   // 5 covers one cell: dropped
 });
 
-test('a zone weight is 0 at its boundary and ramps to 1 by the feather inside it', () => {
+test('a zone takes the full offset, blended across its boundary', () => {
   const m = cov(100, 100, (x, y) => (y < 40 ? 26 : 62));
-  const w = zoneWeights(m, 26, { featherPx: 128 });   // 16 cells
-  assert.equal(w[50 * 100 + 50], 0);                   // full coverage: untouched
-  assert.ok(w[39 * 100 + 50] > 0 && w[39 * 100 + 50] < 0.15);   // one cell inside
+  // 2026-12-16: a weight that ramped up from 0 at the boundary left the step at the line itself (IC1805 top strip
+  // unchanged); the zone takes the full offset and the blend straddles the boundary
+  const w = zoneWeights(m, 26, { featherPx: 16 });     // 8 px cells: +-2 cells either side of the line
+  assert.equal(w[50 * 100 + 50], 0);                   // full coverage, away from the line: untouched
+  assert.ok(w[39 * 100 + 50] > 0.5 && w[39 * 100 + 50] < 1);   // one cell inside: past half
+  assert.ok(w[40 * 100 + 50] > 0 && w[40 * 100 + 50] < 0.5);   // one cell outside: a little
+  assert.equal(w[36 * 100 + 50], 1);                   // four cells inside: full
   assert.equal(w[10 * 100 + 50], 1);                   // deep inside
 });
 
@@ -112,4 +116,58 @@ test('the run_background_neutralization tool neutralises on the empty sky', asyn
   const r = await TOOL_CATALOG.run_background_neutralization.handler(ctx, null, {}, { view_id: 'starless' });
   assert.match(r.text, /empty sky/i);
   assert.match(r.text, /R\/G\/B \+0\.0250\/\+0\.0000\/\+0\.0000/);
+});
+
+// 2026-12-16 IC1805 run 00760a97: the linear levelling found ~0.0001 steps; the stretch made them a blue band (A, steer E)
+test('stretchedSkyPass levels coverage zones, then neutralises the sky tapered, on the stretched view', async () => {
+  const { stretchedSkyPass } = await import('../agents/ops/sky-coverage.mjs');
+  const calls = [], logs = [];
+  const cov = { w: 4, h: 4, factor: 8, grid: new Array(16).fill(62) };
+  const r = await stretchedSkyPass({}, 'IC1805__r_mas', { cov, log: (s) => logs.push(s),
+    level: async (_c, v, c) => { calls.push(['level', v, c === cov]); return [{ level: 26, offsets: [0.002, 0.011, 0.014] }]; },
+    neutral: async (_c, v, o) => { calls.push(['neutral', v, o.taper, o.cov === cov]); return { blocks: 139, refs: [0.05, 0.07, 0.07], offsets: [0.02, 0, 0], tapered: true }; } });
+  assert.deepEqual(calls, [['level', 'IC1805__r_mas', true], ['neutral', 'IC1805__r_mas', 'auto', true]]);
+  assert.equal(r.zones.length, 1);
+  assert.match(logs.join('\n'), /coverage 26.*0\.0110/);
+});
+
+test('stretchedSkyPass without a coverage map only neutralises, and a levelling failure does not stop it', async () => {
+  const { stretchedSkyPass } = await import('../agents/ops/sky-coverage.mjs');
+  const calls = [], logs = [];
+  const neutral = async () => { calls.push('neutral'); return { blocks: 12, refs: [0, 0, 0], offsets: [0, 0, 0], tapered: true }; };
+  await stretchedSkyPass({}, 'v', { cov: null, log: () => {}, level: async () => { calls.push('level'); return []; }, neutral });
+  assert.deepEqual(calls, ['neutral']);
+  calls.length = 0;
+  await stretchedSkyPass({}, 'v', { cov: { grid: [] }, log: (s) => logs.push(s), level: async () => { throw new Error('boom'); }, neutral });
+  assert.deepEqual(calls, ['neutral']);
+  assert.match(logs.join('\n'), /skipped \(boom\)/);
+});
+
+// prep may crop (corner wedges, autocrop) after reading the map; a cropped frame would be levelled in the wrong place
+test('levelCoverage refuses a frame that no longer matches the coverage map', async () => {
+  const { levelCoverage } = await import('../agents/ops/sky-coverage.mjs');
+  const grid = []; for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) grid.push(x > 30 ? 26 : 62);
+  const codes = [];
+  const ctx = { pjsr: async (c) => { codes.push(c); return { status: 'error', error: { message: 'frame size does not match the coverage map' } }; } };
+  await assert.rejects(levelCoverage(ctx, 'v', { w: 40, h: 40, factor: 8, grid }), /does not match/);
+  assert.match(codes[0], /Math\.ceil\(W\/f\)!==cw\|\|Math\.ceil\(H\/f\)!==ch/);
+});
+
+// 2026-12-16: IC1805's 16-sub level is three separate pieces (top strip, left edge, bottom-left corner); one offset for
+// all of them left the top strip half levelled, with its line at y ~200 px
+test('levelCoverage measures and levels each separate piece of a zone on its own', async () => {
+  const { levelCoverage, zonePieces } = await import('../agents/ops/sky-coverage.mjs');
+  const grid = []; for (let y = 0; y < 60; y++) for (let x = 0; x < 80; x++) grid.push(y < 6 ? 16 : (x < 3 ? 16 : 62));
+  // the top strip and the left edge touch: one piece; a separate bottom-right patch is a second piece
+  for (let y = 50; y < 60; y++) for (let x = 60; x < 80; x++) grid[y * 80 + x] = 16;
+  const cov = { w: 80, h: 60, factor: 8, grid };
+  const pieces = zonePieces(cov, 16);
+  assert.equal(pieces.length, 2);
+  assert.ok(pieces.every(p => p.grid.filter(v => v === 16).length > 0 && p.grid.length === grid.length));
+  const codes = [];
+  const ctx = { pjsr: async (c) => { codes.push(c); return { status: 'ok', outputs: { consoleOutput: '{"off":[0.01,0.01,0.01],"zp":[0,0,0],"gp":[0,0,0]}' } }; } };
+  const out = await levelCoverage(ctx, 'v', cov);
+  assert.equal(codes.filter(c => /var role=/.test(c)).length, 2);
+  assert.deepEqual(out.map(z => z.level), [16, 16]);
+  assert.ok(out.every(z => typeof z.cells === 'number' && z.cells > 0));
 });

@@ -25,7 +25,7 @@ import { measureDetailBaseline, measureSignalInventory } from '../ops/subject-me
 import { measureBaselineTexture, recordPsfField } from '../ops/quality-gates.mjs';
 import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs';
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
-import { findCoverageMap, levelCoverage, neutralizeSky } from '../ops/sky-coverage.mjs';
+import { findCoverageMap, levelCoverage, neutralizeSky, stretchedSkyPass } from '../ops/sky-coverage.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
 import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
 import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflectionLiftReport } from '../ops/reflection-blue.mjs';
@@ -102,6 +102,7 @@ export function computeCacheKey(config, brief) {
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
   hash.update(`cornerwedge:${config.prep?.cornerWedge !== false}|`);
+  hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/sky-coverage.mjs'), 'utf-8'));
   hash.update(`skyneutral:v1:${config.prep?.skyNeutral !== false}|covlevel:v1:${config.prep?.coverageLevel !== false}|`);
   hash.update(`bsfill:${config.prep?.brightStarFill !== false}:${JSON.stringify(config.prep?.brightStarFillOptions || {})}|`);
   hash.update(`class:${brief?.target?.classification || ''}|`);   // prep has class-specific steps (reflection blue / lift)
@@ -376,7 +377,7 @@ async function skyAndCoverage(ctx, { config, targetName, log, noteApplied = () =
   try {
     const d = await ctx.pjsr(`var i=ImageWindow.windowById('${targetName}').mainView.image; JSON.stringify({W:i.width,H:i.height,c:i.isColor});`);
     const { W, H, c } = JSON.parse(d.outputs?.consoleOutput || '{}');
-    if (!c) return;
+    if (!c) return null;
     if (!F.centerCrop) cov = findCoverageMap({ rgbPath: F.RGB || F.R, W, H, explicit: F.coverage || null });
     if (config.prep?.coverageLevel !== false && cov) {
       log('\n[PREP] Levelling low-coverage zones against the sky across their boundary...');
@@ -385,12 +386,13 @@ async function skyAndCoverage(ctx, { config, targetName, log, noteApplied = () =
       if (lv.length) noteApplied('Low-coverage levelling', targetName, { zones: lv.map(z => z.level) });
     } else if (!cov) log(`  Coverage map: none found${F.centerCrop ? ' (centerCrop: offsets unknown)' : ''}; low-coverage zones not levelled`);
   } catch (e) { log(`  Coverage levelling: skipped (${e.message})`); }
-  if (config.prep?.skyNeutral === false) return;
+  if (config.prep?.skyNeutral === false) return cov;
   try {
     const ns = await neutralizeSky(ctx, targetName, { cov, taper: false });
     log(`  Empty-sky neutralisation: ${ns.blocks} blocks, sky R/G/B ${ns.refs.map(v => v.toFixed(5)).join('/')} -> offsets ${ns.offsets.map(v => v.toFixed(5)).join('/')}`);
     noteApplied('Empty-sky neutralisation', targetName, { offsets: ns.offsets.map(v => +v.toFixed(6)) });
   } catch (e) { log(`  Empty-sky neutralisation: skipped (${e.message})`); }
+  return cov;
 }
 
 /** Trim corner wedges off the target (and L / narrowband views of the same size) by one DynamicCrop each. */
@@ -1309,7 +1311,10 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
 
   // Low-coverage levelling + empty-sky neutralisation (spec 2026-12-15-sky-colour-and-coverage-design), on the full
   // frame after SPCC (SPCC re-neutralises on the whole image, which took faint Hα for sky on IC1805: teal sky).
-  await skyAndCoverage(ctx, { config, targetName, log, noteApplied });
+  // the map is kept for the pass after the stretch (2026-12-16): stretching turns tiny linear steps into visible bands
+  const coverageMap = await skyAndCoverage(ctx, { config, targetName, log, noteApplied });
+  const afterStretch = (v) => (config.prep?.coverageLevel === false && config.prep?.skyNeutral === false) ? null
+    : stretchedSkyPass(ctx, v, { cov: config.prep?.coverageLevel === false ? null : coverageMap, log });
 
   // AUTOCROP (moved here, post-SPCC): SPCC needed a valid WCS on the full-frame
   // combined; cropping drops the solution. Now trim the black + low-coverage edges
@@ -1395,11 +1400,14 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
         ghs3: (v) => ghsTwoPassStretch(ctx, v, ghs3Params(profileStretch)),
         mas: (v) => masStretch(ctx, v, { targetBackground: rgbTarget, ...(profileStretch.mas || {}) }),
       };
-      const postStretch = (v) => pjsrOrDie(`
+      const postStretch = async (v) => {
+        await pjsrOrDie(`
         var P=new NoiseXTerminator;
         ${nxtSettings('P', { denoise: nxtPost })}
         ${rcExec(`ImageWindow.windowById('${v}').mainView`, `NXT on ${v}`)}
       `, `NXT post-stretch on ${v}`);
+        await afterStretch(v);
+      };
       const runDir = opts.runDir || outputDir;
       // Adaptive GHS (2026-12-15, agents/llm/ghs-adaptive.mjs): ghs3 becomes a round of ghs-fixed (today's numbers, run
       // first: its measured noise calibrates the brake), ghs-faint and ghs-body (aimed from the scene's own levels).
@@ -1478,6 +1486,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
     `, 'NXT post-stretch on RGB');
     noteApplied('NXT post-stretch', targetName, { denoise: nxtPost, detail: 0.15 });
+    const sp = await afterStretch(targetName);
+    if (sp) noteApplied('Stretched sky pass', targetName, { zones: sp.zones.map(z => z.level), offsets: sp.sky?.offsets?.map(v => +v.toFixed(5)) || null });
   }
 
   result.views.rgb = targetName;

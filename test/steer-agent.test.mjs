@@ -87,6 +87,7 @@ test('a best-effort agent finish is labelled in plain words', async () => {
 // 2026-12-15 (IC1805 steers E-G): crops took the frame to 78 % and masked curves could not lift a sky-wide teal cast
 test('the steer rules level low-coverage zones instead of cropping them, and neutralise a sky-wide cast', () => {
   assert.match(STEER_RULES, /run_background_neutralization/);
-  assert.match(STEER_RULES, /low-coverage[^\n]*level/i);
+  assert.match(STEER_RULES, /low-coverage[^\n]*level_coverage/i);
+  assert.match(STEER_RULES, /never mask the zone/);   // 2026-12-16 steer D: a masked zone curve drew a blue line across the top right
   assert.match(STEER_RULES, /crop_edges[^\n]*thin/i);
 });

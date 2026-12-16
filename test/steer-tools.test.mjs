@@ -75,4 +75,25 @@ test('the edge tools are shown to a steer only', () => {
   const names = (b) => buildToolSet('giga_orchestrator', [], { brief: b }).definitions.map(d => d.name);
   assert.ok(!names(brief).includes('crop_edges') && !names(brief).includes('region_mask'));
   assert.ok(names({ ...brief, steer: true }).includes('crop_edges') && names({ ...brief, steer: true }).includes('region_mask'));
+  assert.ok(!names(brief).includes('level_coverage') && names({ ...brief, steer: true }).includes('level_coverage'));
+});
+
+// 2026-12-16 steer D: a masked zone curve drew a blue boundary across IC1805's top right; the levelling pass did not
+test('level_coverage finds the stack coverage map for the view and levels it (refused without one)', async () => {
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lvc-'));
+  const grid = []; for (let y = 0; y < 293; y++) for (let x = 0; x < 440; x++) grid.push(x > 400 ? 26 : 62);
+  fs.writeFileSync(path.join(dir, 'coverage_x.json'), JSON.stringify({ w: 440, h: 293, factor: 8, grid }));
+  const codes = [];
+  const ctx = { pjsr: async (c) => { codes.push(c);
+    if (/JSON\.stringify\(\{W:/.test(c)) return { status: 'ok', outputs: { consoleOutput: '{"W":3520,"H":2344}' } };
+    if (/blocks:out/.test(c)) return { status: 'ok', outputs: { consoleOutput: JSON.stringify({ W: 3520, H: 2344, median: 0.1, blocks: [[0, 0, 0.05, 0.06, 0.06]] }) } };
+    if (/var role=/.test(c)) return { status: 'ok', outputs: { consoleOutput: '{"off":[0.001,0.002,0.003],"zp":[0,0,0],"gp":[0,0,0]}' } };
+    return { status: 'ok', outputs: { consoleOutput: 'OK' } }; } };
+  const brief = { steer: true, coverageSource: { rgbPath: path.join(dir, 'master_RGB.xisf'), explicit: null } };
+  const r = await TOOL_CATALOG.level_coverage.handler(ctx, null, brief, { view_id: 'starless' });
+  assert.ok(codes.some(c => /var role=/.test(c)), 'levelled');
+  assert.match(r.text, /coverage 26/);
+  const none = await TOOL_CATALOG.level_coverage.handler(ctx, null, { steer: true }, { view_id: 'starless' });
+  assert.match(none.text, /no coverage map/i);
 });
