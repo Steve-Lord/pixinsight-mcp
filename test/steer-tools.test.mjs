@@ -48,12 +48,14 @@ test('the PixelMath expression gives the same values as the spec', () => {
   }
 });
 
-test('cropEdgesBox: DynamicCrop fractions for the trims; refuses a side over 25 % or a negative trim', () => {
-  const b = cropEdgesBox(3520, 2344, { left: 144, top: 0, right: 288, bottom: 144 });
-  assert.equal(b.w, 3088); assert.equal(b.h, 2200);
-  assert.ok(Math.abs(b.cx - (144 + 3088 / 2) / 3520) < 1e-12 && Math.abs(b.cy - 1100 / 2344) < 1e-12);
-  assert.ok(Math.abs(b.fw - 3088 / 3520) < 1e-12);
-  assert.throws(() => cropEdgesBox(1000, 800, { right: 300 }), /25 %/);
+// 2026-12-15: three steer crops took IC1805 G to 78 % of the frame; a crop takes thin strips only (6 % per side)
+test('cropEdgesBox: DynamicCrop fractions for the trims; refuses a side over 6 % or a negative trim', () => {
+  const b = cropEdgesBox(3520, 2344, { left: 144, top: 0, right: 200, bottom: 120 });
+  assert.equal(b.w, 3176); assert.equal(b.h, 2224);
+  assert.ok(Math.abs(b.cx - (144 + 3176 / 2) / 3520) < 1e-12 && Math.abs(b.cy - 1112 / 2344) < 1e-12);
+  assert.ok(Math.abs(b.fw - 3176 / 3520) < 1e-12);
+  assert.throws(() => cropEdgesBox(1000, 800, { right: 61 }), /6 %/);
+  assert.doesNotThrow(() => cropEdgesBox(1000, 800, { right: 60 }));
   assert.throws(() => cropEdgesBox(1000, 800, { left: -5 }), /negative/);
   assert.throws(() => cropEdgesBox(1000, 800, {}), /nothing to trim/);
 });
@@ -61,7 +63,7 @@ test('cropEdgesBox: DynamicCrop fractions for the trims; refuses a side over 25 
 test('crop_edges runs one DynamicCrop on the view and reports the new size', async () => {
   const codes = [];
   const ctx = { pjsr: async (c) => { codes.push(c); return { status: 'ok', outputs: { consoleOutput: /DynamicCrop/.test(c) ? '3088x2200' : '3520x2344' } }; } };
-  const r = await TOOL_CATALOG.crop_edges.handler(ctx, null, { steer: true }, { view_id: 'rgb', left: 144, right: 288, bottom: 144 });
+  const r = await TOOL_CATALOG.crop_edges.handler(ctx, null, { steer: true }, { view_id: 'rgb', left: 144, right: 200, bottom: 120 });
   const crop = codes.find(c => /DynamicCrop/.test(c));
   assert.ok(crop && /clearAstrometricSolution/.test(crop));
   assert.match(r.text, /3520x2344 -> 3088x2200/);

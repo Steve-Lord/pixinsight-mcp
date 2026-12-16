@@ -58,6 +58,7 @@ export function regionMaskPixelMath(spec) {
 }
 
 /** DynamicCrop box for pixel trims off each side; each side at most 25 % of its dimension. */
+export const CROP_EDGES_MAX = 0.06;
 export function cropEdgesBox(W, H, { left = 0, top = 0, right = 0, bottom = 0 } = {}) {
   const t = { left, top, right, bottom };
   for (const [k, v] of Object.entries(t)) {
@@ -67,7 +68,8 @@ export function cropEdgesBox(W, H, { left = 0, top = 0, right = 0, bottom = 0 } 
   if (t.left + t.right + t.top + t.bottom === 0) throw new Error('crop_edges: nothing to trim');
   for (const [k, v] of Object.entries(t)) {
     const dim = k === 'left' || k === 'right' ? W : H;
-    if (v > 0.25 * dim) throw new Error(`crop_edges: ${k} ${v} px is over 25 % of the frame (${dim} px)`);
+    // thin strips only (2026-12-15: three steer crops took IC1805 G to 78 % of the frame); level a low-coverage zone instead
+    if (v > CROP_EDGES_MAX * dim) throw new Error(`crop_edges: ${k} ${v} px is over 6 % of the frame (${dim} px); level a deeper low-coverage zone (region_mask + per-channel curves) instead of cropping it`);
   }
   const w = W - t.left - t.right, h = H - t.top - t.bottom;
   return { ...t, w, h, cx: (t.left + w / 2) / W, cy: (t.top + h / 2) / H, fw: w / W, fh: h / H };

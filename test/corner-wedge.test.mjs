@@ -11,7 +11,8 @@ const { cornerWedgeTrims } = await import(path.join(ROOT, 'agents/llm/determinis
 // flags[j][i]: block i columns in from the corner's side edge, j rows in from its top/bottom edge
 const grid = (nx, ny, on) => Array.from({ length: ny }, (_, j) => Array.from({ length: nx }, (_, i) => on(i, j)));
 const none = grid(13, 8, () => false);
-const base = { W: 3520, H: 2344, bw: 48, bh: 48, corners: { tl: none, tr: none, bl: none, br: none } };
+// maxTrim 0.18 keeps these the wedge-finding tests; the 4 % default is pinned below (spec 2026-12-15-sky-colour-and-coverage-design)
+const base = { W: 3520, H: 2344, bw: 48, bh: 48, maxTrim: 0.18, corners: { tl: none, tr: none, bl: none, br: none } };
 
 test('no flagged corner block: no trim', () => {
   assert.deepEqual(cornerWedgeTrims(base).trim, { left: 0, top: 0, right: 0, bottom: 0 });
@@ -48,7 +49,7 @@ test('a wedge whose cheaper trim passes the 18 % cap is left, with a note', () =
   const r = cornerWedgeTrims({ ...base, W: 2000, H: 1500, corners: { ...base.corners, br } });
   // right 576 > 0.18*2000 = 360 and bottom 336 > 0.18*1500 = 270: neither fits
   assert.deepEqual(r.trim, { left: 0, top: 0, right: 0, bottom: 0 });
-  assert.match(r.notes.join(' '), /br.*cap/);
+  assert.match(r.notes.join(' '), /br.*trim cap/);
 });
 
 test('a low-coverage zone filling the corner window both ways is too big to judge: left, with a note', () => {
@@ -71,4 +72,16 @@ test('a strip reaching the window edge one way is trimmed on the side whose exte
 test('two corners on the same side take the larger trim', () => {
   const tr = grid(13, 8, (i, j) => i < 3 && j < 6), br = grid(13, 8, (i, j) => i < 5 && j < 6);
   assert.deepEqual(cornerWedgeTrims({ ...base, corners: { ...base.corners, tr, br } }).trim, { left: 0, top: 0, right: 240, bottom: 0 });
+});
+
+// 2026-12-15: trims of 144/288/144 px kept 82 % of IC1805 (the user's version 94 %); low-coverage zones are levelled in
+// prep now, so a trim takes only a thin strip, at most 4 % per side.
+test('by default a trim is at most 4 % of the frame per side; a deeper wedge is left with a note', () => {
+  const { maxTrim, ...def } = base;
+  const thin = grid(13, 8, (i, j) => i < 2 && j < 4);    // 96 px wide <= 0.04 x 3520 = 140.8
+  assert.deepEqual(cornerWedgeTrims({ ...def, corners: { ...def.corners, bl: thin } }).trim, { left: 96, top: 0, right: 0, bottom: 0 });
+  const br = grid(13, 8, (i) => i < 5);                  // 240 px wide > 140.8
+  const r = cornerWedgeTrims({ ...def, corners: { ...def.corners, br } });
+  assert.deepEqual(r.trim, { left: 0, top: 0, right: 0, bottom: 0 });
+  assert.match(r.notes.join(' '), /br.*4 %/);
 });

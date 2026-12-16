@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { appendRunIndex } from '../agents/llm/preferences.mjs';
 import { loadSteeringSet, saveSteeringSet, nextLabel, discardCandidate } from '../agents/llm/steering-set.mjs';
-import { enqueueSteer, runSteerJob, isVisibleChange } from '../agents/llm/steer.mjs';
+import { enqueueSteer, runSteerJob, isVisibleChange, renderCandidate } from '../agents/llm/steer.mjs';
 
 const RUN = 'run_2026-12-11_abcd1234';
 const touch = (f, s = 'x') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); return f; };
@@ -179,4 +179,21 @@ test('the fixed adjustments are not checked for a visible change (the user asked
   const j = enqueueSteer(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }), { from: ['A'], words: 'warmer' });
   const set = await runSteerJob({ prefsDir: f.prefsDir, runId: RUN, jobId: j.id, runsDir: f.runsDir, deps });
   assert.equal(set.jobs[0].state, 'done'); assert.equal(called, false);
+});
+
+// 2026-12-15: renders into a folder that did not exist left PixInsight JPEG-write errors on the user's screen
+test('renderCandidate makes its folder before PixInsight writes into it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rend-'));
+  const xml = '<?xml version="1.0"?><xisf version="1.0"><Image geometry="200:100:3" sampleFormat="Float32"/></xisf>';
+  const head = Buffer.alloc(16); head.write('XISF0100', 0); head.writeUInt32LE(Buffer.byteLength(xml), 8);
+  const xisf = path.join(dir, 'a.xisf'); fs.writeFileSync(xisf, Buffer.concat([head, Buffer.from(xml)]));
+  const outDir = path.join(dir, 'not', 'there', 'yet');
+  let existed = null, listed = 0;
+  const ctx = {
+    listImages: async () => (listed++ ? [{ id: '__steer_render' }] : []),
+    send: async () => ({ status: 'ok', outputs: { id: '__steer_render' } }),
+    pjsr: async () => { if (existed === null) existed = fs.existsSync(outDir); throw new Error('stop here'); },
+  };
+  await assert.rejects(renderCandidate(ctx, xisf, outDir), /stop here/);
+  assert.equal(existed, true);
 });

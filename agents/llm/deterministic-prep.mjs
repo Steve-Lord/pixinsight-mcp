@@ -25,6 +25,7 @@ import { measureDetailBaseline, measureSignalInventory } from '../ops/subject-me
 import { measureBaselineTexture, recordPsfField } from '../ops/quality-gates.mjs';
 import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs';
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
+import { findCoverageMap, levelCoverage, neutralizeSky } from '../ops/sky-coverage.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
 import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
 import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflectionLiftReport } from '../ops/reflection-blue.mjs';
@@ -101,6 +102,7 @@ export function computeCacheKey(config, brief) {
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
   hash.update(`cornerwedge:${config.prep?.cornerWedge !== false}|`);
+  hash.update(`skyneutral:v1:${config.prep?.skyNeutral !== false}|covlevel:v1:${config.prep?.coverageLevel !== false}|`);
   hash.update(`bsfill:${config.prep?.brightStarFill !== false}:${JSON.stringify(config.prep?.brightStarFillOptions || {})}|`);
   hash.update(`class:${brief?.target?.classification || ''}|`);   // prep has class-specific steps (reflection blue / lift)
   hash.update(`spcc:${JSON.stringify(config.spcc || {})}|`);   // camera curves / precalibrated change the colour
@@ -305,7 +307,9 @@ async function autoCropViews(ctx, { targetName, hasL, log }) {
  * The flagged blocks connected to the corner (at least minBlocks) are its wedge, trimmed on the side that loses less
  * area, within cap x the frame per side. @returns {{ trim: {left,top,right,bottom}, wedges: [], notes: [] }}
  */
-export function cornerWedgeTrims({ W, H, bw, bh, corners, cap = 0.18, minBlocks = 3 }) {
+// cap: the corner window searched (18 % of each dimension). maxTrim: the most a trim may take per side (4 %, 2026-12-15:
+// low-coverage zones are levelled in prep instead of cropped; the user's IC1805 kept 94 % of the frame).
+export function cornerWedgeTrims({ W, H, bw, bh, corners, cap = 0.18, maxTrim = 0.04, minBlocks = 3 }) {
   const trim = { left: 0, top: 0, right: 0, bottom: 0 }, wedges = [], notes = [];
   const sides = { tl: ['left', 'top'], tr: ['right', 'top'], bl: ['left', 'bottom'], br: ['right', 'bottom'] };
   for (const [c, [xSide, ySide]] of Object.entries(sides)) {
@@ -325,9 +329,9 @@ export function cornerWedgeTrims({ W, H, bw, bh, corners, cap = 0.18, minBlocks 
     // reaching the window's inner edge means the extent that way is unknown (the zone may go on): never trim that side
     const xOpen = maxI >= g[0].length - 1, yOpen = maxJ >= g.length - 1;
     if (xOpen && yOpen) { notes.push(`${c}: low coverage fills the corner window (${dx}x${dy} px or more), too big to trim`); continue; }
-    const opts = [{ side: xSide, px: dx, lost: dx * H, ok: !xOpen && dx <= cap * W }, { side: ySide, px: dy, lost: dy * W, ok: !yOpen && dy <= cap * H }]
+    const opts = [{ side: xSide, px: dx, lost: dx * H, ok: !xOpen && dx <= maxTrim * W }, { side: ySide, px: dy, lost: dy * W, ok: !yOpen && dy <= maxTrim * H }]
       .filter(o => o.ok).sort((p, q) => p.lost - q.lost);
-    if (!opts.length) { notes.push(`${c}: wedge ${dx}x${dy} px left (both trims pass the ${Math.round(cap * 100)} % cap)`); continue; }
+    if (!opts.length) { notes.push(`${c}: wedge ${dx}x${dy} px left (no side within the ${Math.round(maxTrim * 100)} % trim cap)`); continue; }
     trim[opts[0].side] = Math.max(trim[opts[0].side], opts[0].px);
     wedges.push({ corner: c, dx, dy, blocks: n, side: opts[0].side, px: opts[0].px });
   }
@@ -359,6 +363,34 @@ export async function measureCornerFlags(ctx, id, { block = 48, cap = 0.18, nois
   const j = JSON.parse(String(r.outputs?.consoleOutput || '').trim() || '{}');
   if (!j.W) throw new Error(`corner measure failed on ${id}`);
   return j;
+}
+
+/**
+ * Level the target's low-coverage zones against the sky across their boundary when the stack's coverage map is found,
+ * then neutralise its colour on the empty sky (darkest interior blocks at full coverage). Full frame, linear, RGB only.
+ * Opt out with config.prep.coverageLevel = false / config.prep.skyNeutral = false.
+ */
+async function skyAndCoverage(ctx, { config, targetName, log, noteApplied = () => {} }) {
+  const F = config.files || {};
+  let cov = null;
+  try {
+    const d = await ctx.pjsr(`var i=ImageWindow.windowById('${targetName}').mainView.image; JSON.stringify({W:i.width,H:i.height,c:i.isColor});`);
+    const { W, H, c } = JSON.parse(d.outputs?.consoleOutput || '{}');
+    if (!c) return;
+    if (!F.centerCrop) cov = findCoverageMap({ rgbPath: F.RGB || F.R, W, H, explicit: F.coverage || null });
+    if (config.prep?.coverageLevel !== false && cov) {
+      log('\n[PREP] Levelling low-coverage zones against the sky across their boundary...');
+      const lv = await levelCoverage(ctx, targetName, cov);
+      for (const z of lv) log(`  coverage ${z.level}: offsets R/G/B ${z.offsets.map(v => v.toFixed(5)).join('/')}`);
+      if (lv.length) noteApplied('Low-coverage levelling', targetName, { zones: lv.map(z => z.level) });
+    } else if (!cov) log(`  Coverage map: none found${F.centerCrop ? ' (centerCrop: offsets unknown)' : ''}; low-coverage zones not levelled`);
+  } catch (e) { log(`  Coverage levelling: skipped (${e.message})`); }
+  if (config.prep?.skyNeutral === false) return;
+  try {
+    const ns = await neutralizeSky(ctx, targetName, { cov, taper: false });
+    log(`  Empty-sky neutralisation: ${ns.blocks} blocks, sky R/G/B ${ns.refs.map(v => v.toFixed(5)).join('/')} -> offsets ${ns.offsets.map(v => v.toFixed(5)).join('/')}`);
+    noteApplied('Empty-sky neutralisation', targetName, { offsets: ns.offsets.map(v => +v.toFixed(6)) });
+  } catch (e) { log(`  Empty-sky neutralisation: skipped (${e.message})`); }
 }
 
 /** Trim corner wedges off the target (and L / narrowband views of the same size) by one DynamicCrop each. */
@@ -1274,6 +1306,10 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       if (rb.applied) noteApplied('Reflection hue correction', targetName, { hueBefore: +rb.hueBefore.toFixed(1), hueAfter: +rb.hueAfter.toFixed(1), k: +rb.k.toFixed(3) });
     } catch (e) { log(`  Reflection hue ${targetName}: skipped (${e.message})`); }
   }
+
+  // Low-coverage levelling + empty-sky neutralisation (spec 2026-12-15-sky-colour-and-coverage-design), on the full
+  // frame after SPCC (SPCC re-neutralises on the whole image, which took faint Hα for sky on IC1805: teal sky).
+  await skyAndCoverage(ctx, { config, targetName, log, noteApplied });
 
   // AUTOCROP (moved here, post-SPCC): SPCC needed a valid WCS on the full-frame
   // combined; cropping drops the solution. Now trim the black + low-coverage edges

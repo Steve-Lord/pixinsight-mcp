@@ -40,6 +40,7 @@ export function enqueueSteer(set, { from, words }) {
 export async function renderCandidate(ctx, xisf, outDir, { centre = null } = {}) {
   const id = '__steer_render', { w, h } = xisfDims(xisf);
   const jpg = { full: path.join(outDir, 'full.jpg'), core: path.join(outDir, 'core.jpg'), edge: path.join(outDir, 'edge.jpg') };
+  fs.mkdirSync(outDir, { recursive: true });   // PixInsight cannot write a JPEG into a missing folder (2026-12-15)
   await openXisfAs(ctx, xisf, id);
   try {
     await renderOverviewJpeg(ctx, id, jpg.full, 1500);

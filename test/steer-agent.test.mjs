@@ -83,3 +83,10 @@ test('a best-effort agent finish is labelled in plain words', async () => {
     { run: async () => { fs.writeFileSync(path.join(outDir, 'image.xisf'), 'x'); fs.writeFileSync(path.join(outDir, 'steer-result.json'), JSON.stringify({ summary: 'agent steer: RECOVERED best-effort (no passing finish)' })); return { code: 0 }; } });
   assert.equal(r.summary, 'agent steer (best effort: its finish did not pass the gates)');
 });
+
+// 2026-12-15 (IC1805 steers E-G): crops took the frame to 78 % and masked curves could not lift a sky-wide teal cast
+test('the steer rules level low-coverage zones instead of cropping them, and neutralise a sky-wide cast', () => {
+  assert.match(STEER_RULES, /run_background_neutralization/);
+  assert.match(STEER_RULES, /low-coverage[^\n]*level/i);
+  assert.match(STEER_RULES, /crop_edges[^\n]*thin/i);
+});

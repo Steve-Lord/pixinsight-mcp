@@ -42,6 +42,7 @@ import { maskedLiftView, LIFT_DEFAULTS } from '../ops/finish-tools.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 import { regionMaskSpec, regionMaskPixelMath, cropEdgesBox } from '../ops/region-tools.mjs';
+import { neutralizeSky } from '../ops/sky-coverage.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
@@ -2419,7 +2420,7 @@ export const TOOL_CATALOG = {
     category: 'calibration',
     definition: {
       name: 'run_background_neutralization',
-      description: 'Run BackgroundNeutralization to equalize background levels across channels. Useful after SPCC or as a standalone calibration step.',
+      description: 'Neutralise sky colour on the EMPTY sky (darkest blocks), not the whole image (faint nebula is not sky). Fades out above the sky when stretched. Use on starless.',
       input_schema: {
         type: 'object',
         properties: {
@@ -2429,12 +2430,9 @@ export const TOOL_CATALOG = {
       }
     },
     handler: async (ctx, _store, _brief, input) => {
-      await pjsrOrThrow(ctx, `
-        var P = new BackgroundNeutralization;
-        execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'run_background_neutralization');
-      `, 'run_background_neutralization');
-      const stats = await getStats(ctx, input.view_id);
-      return { type: 'text', text: `Background neutralization complete. Per-channel: R=${stats.perChannel?.R?.median?.toFixed(6)}, G=${stats.perChannel?.G?.median?.toFixed(6)}, B=${stats.perChannel?.B?.median?.toFixed(6)}` };
+      const r = await neutralizeSky(ctx, input.view_id);
+      const s = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(4)}`;
+      return { type: 'text', text: `Background neutralised on the empty sky (${r.blocks} darkest blocks, sky R/G/B ${r.refs.map(v => v.toFixed(4)).join('/')}): offsets R/G/B ${r.offsets.map(s).join('/')}${r.tapered ? `, faded out above the sky (${r.sky.toFixed(4)})` : ', applied everywhere (linear)'}.` };
     }
   },
 
@@ -3134,7 +3132,7 @@ export const TOOL_CATALOG = {
     category: 'image_mgmt',
     definition: {
       name: 'crop_edges',
-      description: 'Trim pixels off the sides of a view (DynamicCrop, at most 25 % per side): removes a stacking edge, seam or low-coverage wedge at the border, choosing the side that loses least. Masks and other views keep the old size: close them and make new masks after. Preview the corner before and after.',
+      description: 'Trim a thin strip off the sides of a view (DynamicCrop, at most 6 % per side): a stacking edge or single-night strip, on the side that loses least. Level deeper low-coverage zones instead. Masks keep the old size: remake them. Preview before and after.',
       input_schema: { type: 'object', properties: {
         view_id: { type: 'string', description: 'View to crop (default rgb)' },
         left: { type: 'number' }, top: { type: 'number' }, right: { type: 'number' }, bottom: { type: 'number' } } }
