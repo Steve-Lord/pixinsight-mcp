@@ -60,6 +60,9 @@ const COMPOSE_TOOLS = new Set([
     // (M81: ha_inject_red was refused in compose and the agent hand-wrote Ha PixelMath instead).
     'ha_inject_red', 'ha_inject_luminance', 'adjust_levels', 'blend_images', 'zone_mask', 'lift_outer_disc',
     'continuous_clamp', 'run_curves', 'run_lhe', 'multi_scale_enhance', 'blend_regions',
+    // 2026-12-16: empty-sky reference, tapered above the sky on stretched images; a steer (warm start, compose) was
+    // refused it although the steer rules ask for it on a sky-wide cast (IC1805 run bb3002bf steer D)
+    'run_background_neutralization',
 ]);
 
 /** Tools restricted to specific states.  Anything NOT here and NOT internal

@@ -357,7 +357,7 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   caps one description at 650 chars and the full giga set at 75k chars (82.8k -> 74.4k after the trim; descriptions 35.4k -> 27.0k).
 - **Denoise before the stars**: `run_nxt` refuses any view with stars blended in (NXT smears star cores; Veil 928ea181). The final
   NXT goes on the starless composition right before `star_protected_blend`; later = restore the pre-star checkpoint, NXT, re-blend.
-- **Sky colour on the empty sky**: `run_background_neutralization` takes its reference from the darkest interior blocks, not the whole image. On a stretched view the offsets fade out from sky + 0.02 to sky + 0.17, so the nebula keeps its colour. Steers use it on `starless` for a cast over the whole sky.
+- **Sky colour on the empty sky**: `run_background_neutralization` takes its reference from the darkest interior blocks, not the whole image. On a stretched view the offsets fade out from sky + 0.02 to sky + 0.17, so the nebula keeps its colour. Steers use it on `starless` for a cast over the whole sky; it is allowed in the compose/finalize states since 2026-12-16 (a steer starts in compose and was refused it before).
 - **Stars and object are processed apart** (user rule, 2026-12-15): object stretches never run on a view with the stars in it.
   `starStretchRefusal` (tools.mjs) refuses on such a view: the stretch tools, the detail lifts (`STAR_STRETCH_TOOLS`), a brightening
   RGB/L `run_curves`, and `adjust_levels` with midtones < 0.5 or highlights < 1. S, per-channel and darkening curves and a black
