@@ -91,3 +91,14 @@ test('the steer rules level low-coverage zones instead of cropping them, and neu
   assert.match(STEER_RULES, /never mask the zone/);   // 2026-12-16 steer D: a masked zone curve drew a blue line across the top right
   assert.match(STEER_RULES, /crop_edges[^\n]*thin/i);
 });
+
+// 2026-12-16 IC1805 run bb3002bf steers D and E: global curves after level_coverage brought the edge tint back
+// (16-sub strip gap B-R 0.009 in A -> 0.020): the sky passes come last on starless, after every curve
+test('the steer rules run level_coverage and the sky neutralisation last, after every curve, before the stars go back', () => {
+  assert.match(STEER_RULES, /level_coverage[^\n]*after every curve/i);
+  const order = STEER_RULES.indexOf('Order on `starless`');
+  assert.ok(order > 0, 'an explicit order line');
+  const line = STEER_RULES.slice(order, STEER_RULES.indexOf('\n', order));
+  assert.ok(line.indexOf('curves') < line.indexOf('level_coverage') && line.indexOf('level_coverage') < line.indexOf('run_background_neutralization')
+    && line.indexOf('run_background_neutralization') < line.indexOf('star_protected_blend'));
+});
