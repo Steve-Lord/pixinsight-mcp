@@ -55,9 +55,8 @@ finalists, critic ranking or picker entry.
 - After the classic chain has built the initial composite (the `targetName` view, which the round clones), and only
   when the brief is a tournament, run `runRecipeStage` (agents/llm/recipe-stage.mjs) with narrowband stretchers:
   - for each channel (H, O, and S for SHO): open its linear starless snapshot (`result.narrowband.linearStarless[key]`).
-    Today the snapshots are written to the run's prep folder only, so on an NB-cache hit they point into an earlier
-    run's folder, which may be gone. The NB cache saves the snapshots too from now on; a tournament run whose cache
-    entry lacks them treats the entry as a miss and runs the channel chain;
+    The NB cache already saves and reloads these snapshots (`saveNbCache` / `loadNbCache`, corrected 2026-12-17);
+    when one is missing on disk the round is skipped with a log line and the classic seti composite stays;
   - stretch it with the recipe:
     - seti: `setiStretch` with the prep's settings (target, hdr 0.25 / 0.35, headroom);
     - ghs3: per-channel adaptive GHS (one `createAdaptiveGhs` instance per channel, measured on that channel) with the

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createNbStretchers } from '../agents/llm/nb-recipes.mjs';
+import { createNbStretchers, runNbTournament } from '../agents/llm/nb-recipes.mjs';
 import { VariantSkipped } from '../agents/llm/ghs-adaptive.mjs';
 
 function fakeOps({ stretchThrows = null, adaptive = null } = {}) {
@@ -132,4 +132,63 @@ test('a stretch error closes every temporary view', async () => {
   const nbs = createNbStretchers({ ctx: {}, ...s, ops });
   await assert.rejects(nbs.stretchers.seti('T__r_seti'), /stretch failed/);
   assert.deepEqual([...ops.openViews], []);
+});
+
+function tournamentSetup({ linear = ['H', 'O'], decisionMode = 'tournament', stageThrows = false } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-tour-'));
+  const linearStarless = Object.fromEntries(linear.map(k => [k, path.join(dir, `FILTER_${k}_linear_starless.xisf`)]));
+  const reloads = [], stageArgs = [], logs = [];
+  const brief = { decisionMode, tournament: { recipes: ['seti', 'ghs3', 'mas'] }, processingProfile: { stretch: {} } };
+  const result = { views: { rgb: 'Rosette' }, stats: {}, narrowband: { workflow: 'HOO', linearStarless, starLayers: {} } };
+  const deps = {
+    exists: (f) => Object.values(linearStarless).includes(f),
+    createNbStretchers: (o) => ({ stretchers: { seti() {}, ghs3() {}, mas() {} }, subRounds: {}, async prepareAdaptive() {}, noiseRecorder() {}, retryable: () => false,
+      channelFiles: (r) => ({ H: path.join(o.outDir, r, 'FILTER_H.xisf'), O: path.join(o.outDir, r, 'FILTER_O.xisf') }) }),
+    async runRecipeStage(_c, a) { stageArgs.push(a); if (stageThrows) throw new Error('critic down'); return { winner: 'mas', ranking: ['mas', 'seti', 'ghs3'], verdicts: [], failed: [], candidates: { mas: { applied: { stretch: {} } } } }; },
+    compare: async () => ({ winner: 'A' }),
+    async reloadChannel(_c, file, id) { reloads.push([file, id]); },
+    async stats(_c, id) { return { median: 0.1, id }; },
+    noise: async () => 0.01,
+  };
+  return { dir, brief, result, deps, reloads, stageArgs, logs, log: (m) => logs.push(m) };
+}
+
+test('runNbTournament runs the round and reloads the winner channels', async () => {
+  const t = tournamentSetup();
+  const out = await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'Rosette', workflow: 'HOO', nb: { palette: 'hoo' }, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: t.deps });
+  assert.equal(out.winner, 'mas');
+  assert.equal(t.stageArgs.length, 1);
+  assert.equal(t.stageArgs[0].starsId, null);
+  assert.equal(t.stageArgs[0].targetName, 'Rosette');
+  assert.deepEqual(t.stageArgs[0].recipes, ['seti', 'ghs3', 'mas']);
+  assert.equal(t.stageArgs[0].outDir, path.join(t.dir, 'prep', 'recipes'));
+  assert.deepEqual(t.reloads, [[path.join(t.dir, 'prep', 'recipes', 'mas', 'FILTER_H.xisf'), 'FILTER_Ha'], [path.join(t.dir, 'prep', 'recipes', 'mas', 'FILTER_O.xisf'), 'FILTER_O']]);
+  assert.equal(t.result.tournament.winner, 'mas');
+  assert.equal(t.brief.processingProfile.stretch.method, 'mas');
+  assert.equal(t.result.stats.ha.id, 'FILTER_Ha');
+  assert.equal(t.result.stats.rgb.id, 'Rosette');
+});
+
+test('a missing linear snapshot skips the round', async () => {
+  const t = tournamentSetup({ linear: ['H'] });
+  const out = await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'Rosette', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: t.deps });
+  assert.equal(out, null);
+  assert.equal(t.stageArgs.length, 0);
+  assert.ok(t.logs.some(m => /linear snapshot/.test(m)), t.logs.join('\n'));
+});
+
+test('not a tournament: nothing runs', async () => {
+  const t = tournamentSetup({ decisionMode: 'classic' });
+  const out = await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'Rosette', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: t.deps });
+  assert.equal(out, null);
+  assert.equal(t.stageArgs.length, 0);
+});
+
+test('a failing round leaves the classic composite', async () => {
+  const t = tournamentSetup({ stageThrows: true });
+  const out = await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'Rosette', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: t.deps });
+  assert.equal(out, null);
+  assert.deepEqual(t.reloads, []);
+  assert.equal(t.result.tournament, undefined);
+  assert.ok(t.logs.some(m => /Recipe tournament failed/.test(m)));
 });

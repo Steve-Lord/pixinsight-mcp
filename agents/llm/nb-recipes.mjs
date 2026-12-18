@@ -6,6 +6,7 @@
 // the agent), and the composite is built the way the prep builds it. A linked stretch of the composite would bury
 // the OIII under the Ha, so the channels are never stretched together.
 // Every PixInsight call goes through `ops`, so tests run without PixInsight.
+import fs from 'node:fs';
 import path from 'node:path';
 import { setiStretch, masStretch } from '../ops/stretch.mjs';
 import { ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
@@ -15,7 +16,12 @@ import { neutralizeSky } from '../ops/sky-coverage.mjs';
 import { rcExec, nxtSettings } from '../ops/rc-astro.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
-import { ghs3Params } from './recipe-stage.mjs';
+import { ghs3Params, runRecipeStage } from './recipe-stage.mjs';
+import { isTournament } from './gate-contract.mjs';
+import { defaultRecipeFor } from './tournament.mjs';
+import { createRunComparator } from './pairwise-critic.mjs';
+import { getStats } from '../ops/stats.mjs';
+import { measureBackgroundNoise } from '../ops/subject-metrics.mjs';
 import { createAdaptiveGhs, resolveAdaptiveCfg, VariantSkipped } from './ghs-adaptive.mjs';
 
 export const NB_CHANNEL_IDS = Object.freeze({ H: 'FILTER_Ha', O: 'FILTER_O', S: 'FILTER_S' });
@@ -137,4 +143,58 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     retryable: (name) => adaptiveOn && (name === 'ghs-faint' || name === 'ghs-body'),
   };
   return out;
+}
+
+/** Open a saved channel and copy it into the open view `id` (the winner's channels replace the prep's). */
+async function reloadChannelDefault(ctx, file, id) {
+  const t = '__nb_reload';
+  await DEFAULT_NB_OPS.open(ctx, file, t);
+  try { await DEFAULT_NB_OPS.assign(ctx, t, id); } finally { await DEFAULT_NB_OPS.close(ctx, t); }
+}
+
+/**
+ * The recipe round on a narrowband prep: runs after the classic chain has built the composite `targetName` (which the
+ * round clones per recipe). On success the composite holds the winner's stretch, FILTER_Ha / FILTER_O / FILTER_S hold
+ * the winner's channels, result.tournament is set (giga-run seeds the finalists from it) and the profile records the
+ * winning method. Returns null (classic composite kept) when the brief is not a tournament, a linear snapshot is
+ * missing, or the round fails.
+ */
+export async function runNbTournament(ctx, { brief, result, targetName, workflow, nb, target, headroom, runDir, log = () => {}, deps = {} }) {
+  if (!isTournament(brief)) return null;
+  const d = {
+    exists: fs.existsSync, createNbStretchers, runRecipeStage, reloadChannel: reloadChannelDefault, stats: getStats,
+    compare: null, noise: async (c, id) => { const r = await measureBackgroundNoise(c, id, { profile: brief.processingProfile }); return r?.error || !(r?.bgNoise > 0) ? null : r.bgNoise; },
+    ...deps,
+  };
+  const keys = workflow === 'SHO' ? ['H', 'O', 'S'] : ['H', 'O'];
+  const lin = result.narrowband?.linearStarless || {};
+  const missing = keys.filter(k => !lin[k] || !d.exists(lin[k]));
+  if (missing.length) { log(`  Recipe tournament skipped: no linear snapshot for ${missing.join(', ')} (classic seti composite kept)`); return null; }
+  const profileStretch = brief.processingProfile?.stretch || {};
+  const outDir = path.join(runDir, 'prep', 'recipes');
+  try {
+    const nbs = d.createNbStretchers({ ctx, channels: Object.fromEntries(keys.map(k => [k, lin[k]])), workflow, nb, target, headroom, profileStretch, outDir,
+      starLayers: result.narrowband.starLayers || {}, log });
+    await nbs.prepareAdaptive();
+    const cfg = resolveAdaptiveCfg(profileStretch);
+    log(`  Recipe tournament (narrowband ${workflow}): ${brief.tournament.recipes.join(', ')}, each channel stretched on its own${nbs.subRounds.ghs3 ? ' (ghs3 = round of ghs-fixed, ghs-faint, ghs-body)' : ''}...`);
+    const t = await d.runRecipeStage(ctx, {
+      targetName, starsId: null, brief, recipes: brief.tournament.recipes, outDir, stretchers: nbs.stretchers, postStretch: nbPostStretch(ctx),
+      compare: d.compare || createRunComparator(brief, { baseDir: runDir, log }), defaultRecipe: defaultRecipeFor(profileStretch), log,
+      subRounds: nbs.subRounds, noiseGoal: cfg.noiseGoal, retryable: nbs.retryable,
+      noiseCheck: async (id, name) => { const n = await d.noise(ctx, id); nbs.noiseRecorder(name, n); return n; },
+    });
+    const files = nbs.channelFiles(t.subRounds?.ghs3?.winner && t.winner === 'ghs3' ? t.subRounds.ghs3.winner : t.winner);
+    for (const k of keys) await d.reloadChannel(ctx, files[k], NB_CHANNEL_IDS[k]);
+    for (const k of keys) result.stats[k === 'H' ? 'ha' : k.toLowerCase()] = await d.stats(ctx, NB_CHANNEL_IDS[k]);
+    result.stats.rgb = await d.stats(ctx, targetName);
+    result.tournament = t;
+    brief.processingProfile = brief.processingProfile || {};
+    brief.processingProfile.stretch = { ...(brief.processingProfile.stretch || {}), method: { ghs3: 'ghs2', mas: 'mas', seti: 'seti' }[t.winner] };
+    log(`  Recipe tournament: ${t.winner} won; ${keys.map(k => NB_CHANNEL_IDS[k]).join(', ')} now hold its channels`);
+    return t;
+  } catch (e) {
+    log(`  Recipe tournament failed (${e.message}): classic seti composite kept`);
+    return null;
+  }
 }
