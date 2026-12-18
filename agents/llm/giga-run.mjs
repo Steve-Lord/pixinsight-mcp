@@ -3,7 +3,7 @@
 // GIGA Pipeline Runner — Single mega-agent via Claude Max (claude -p subprocess)
 // Uses the giga-orchestrator prompt with ALL tools available.
 // ============================================================================
-import { STEER_RULES } from './steer-agent.mjs';
+import { steerRules, steerStarsReuse } from './steer-agent.mjs';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -647,7 +647,7 @@ Previous selection notes: ${baseSelection?.notes ? JSON.stringify(baseSelection.
 ### Touch-up request
 ${opts.intent ? opts.intent : 'No explicit instruction — make a conservative, single targeted improvement only.'}
 
-${opts.steerOut ? STEER_RULES : `RULES:
+${opts.steerOut ? steerRules({ starlessDeliverable: !!brief.dataDescription?.starless }) : `RULES:
 - Apply ONLY targeted, minimal touch-ups that serve the request. Do NOT re-stretch, re-combine, or rebuild from linear.
 - Preserve existing tonal balance, star treatment, and color unless the request explicitly targets them.
 - Measure first (get_stats / measure_* on \`rgb\`), make the smallest change that satisfies the intent, then save_variant and finish.
@@ -884,7 +884,16 @@ ${opts.steerOut ? STEER_RULES : `RULES:
     try {
       if (!finalSelection || !fs.existsSync(finalSelection.variant_path)) throw new Error('the agent saved no final image');
       fs.mkdirSync(opts.steerOut, { recursive: true });
-      fs.copyFileSync(finalSelection.variant_path, path.join(opts.steerOut, 'image.xisf'));
+      if (starsPlan?.stars) {
+        // starless deliverable (2026-12-17): the agent worked starless; the RGB stars go on here, reusing the run's
+        // registration when its finalists recorded one (a full stars step otherwise)
+        const starlessOut = path.join(opts.steerOut, 'image_starless.xisf');
+        fs.copyFileSync(finalSelection.variant_path, starlessOut);
+        const reg = steerStarsReuse({ outputDir, targetName, baseRunId: opts.baseRun });
+        if (reg) starsPlan.stars.reuseReg = reg;
+        try { addRgbStars(starsPlan, starlessOut, path.join(opts.steerOut, 'image')); }
+        catch (e) { console.error(`  [stars] steer result kept starless: ${e.message}`); fs.copyFileSync(starlessOut, path.join(opts.steerOut, 'image.xisf')); }
+      } else fs.copyFileSync(finalSelection.variant_path, path.join(opts.steerOut, 'image.xisf'));
       const notes = finalSelection.notes ? String(typeof finalSelection.notes === 'string' ? finalSelection.notes : JSON.stringify(finalSelection.notes)).slice(0, 160) : '';
       fs.writeFileSync(path.join(opts.steerOut, 'steer-result.json'), JSON.stringify({ runId: store.runId, variant: finalSelection.variant_id, summary: `agent steer${notes ? `: ${notes}` : ''}` }, null, 2));
       console.log(`  Steer result: ${path.join(opts.steerOut, 'image.xisf')}`);

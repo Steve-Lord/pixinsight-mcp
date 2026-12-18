@@ -32,10 +32,18 @@ test('ghsAdaptive defaults on and must be boolean', () => {
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { ghsAdaptive: 'yes' } }), /ghsAdaptive must be true or false/);
 });
 
-test('narrowband, starless and warm start fall back with a warning', () => {
-  for (const f of [{ narrowband: true }, { starless: true }, { warmStart: true }]) {
+test('a starless non-narrowband deliverable and a warm start fall back with a warning', () => {
+  for (const f of [{ starless: true }, { warmStart: true }, { narrowband: true, starless: true, warmStart: true }]) {
     const r = resolveDecisionMode({ decisionMode: 'tournament' }, f);
     assert.equal(r.mode, 'gates'); assert.match(r.warning, /tournament/);
+  }
+});
+
+// 2026-12-17 (narrowband tournament): HOO / SHO runs, starless deliverables with RGB stars included, are covered
+test('narrowband runs, starless or not, stay in tournament mode', () => {
+  for (const f of [{ narrowband: true }, { narrowband: true, starless: true }]) {
+    const r = resolveDecisionMode({ decisionMode: 'tournament' }, f);
+    assert.equal(r.mode, 'tournament'); assert.equal(r.warning, null);
   }
 });
 

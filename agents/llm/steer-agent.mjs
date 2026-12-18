@@ -39,6 +39,28 @@ export const STEER_RULES = `RULES (steer):
 - A change placed in one part of the frame: region_mask (corner, side, rect, or one side of a straight line), apply_mask, then curves or levels, remove_mask.
 - Do NOT re-stretch from linear, re-combine channels or rebuild the image.
 - Anything you could not fix goes in the finish notes, in plain words.`;
+
+/** The steer rules; a starless deliverable (narrowband with RGB stars, 2026-12-17) works on `starless` only: the RGB
+ *  stars go on at export, and the star tools refuse a blend on such a run. */
+export function steerRules({ starlessDeliverable = false } = {}) {
+  if (!starlessDeliverable) return STEER_RULES;
+  const stars = STEER_RULES.slice(STEER_RULES.indexOf('- Then put the stars back:'), STEER_RULES.indexOf('- Make each change visible'));
+  return STEER_RULES
+    .replace(stars, '- Starless deliverable: work on `starless` only and never blend stars; the RGB stars are added after the finish.\n  save_variant and finish on `starless`.\n')
+    .replace('then run_background_neutralization; then star_protected_blend.', 'then run_background_neutralization.');
+}
+
+/** The run's RGB star registration (finalists.json starsReg) for a steer of a starless deliverable, or null. */
+export function steerStarsReuse({ outputDir, targetName, baseRunId, exists = fs.existsSync }) {
+  if (!outputDir) return null;
+  const f = path.join(outputDir, `${targetName}_${String(baseRunId || '').split('_').pop()}_finalists.json`);
+  if (!fs.existsSync(f)) return null;
+  try {
+    const reg = JSON.parse(fs.readFileSync(f, 'utf8')).starsReg;
+    return reg && exists(reg) ? reg : null;
+  } catch { return null; }
+}
+
 export function agentSteerArgs({ configPath, runId, from, words, outDir, maxTurns = AGENT_STEER_MAX_TURNS }) {
   return [GIGA, '--config', configPath, '--base-run', runId, '--base-image', from.xisf, '--intent', steerIntent(from, words),
     '--max-turns', String(maxTurns), '--steer-out', outDir, '--keep-runs', '1000',

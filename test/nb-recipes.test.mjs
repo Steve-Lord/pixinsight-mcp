@@ -192,3 +192,16 @@ test('a failing round leaves the classic composite', async () => {
   assert.equal(t.result.tournament, undefined);
   assert.ok(t.logs.some(m => /Recipe tournament failed/.test(m)));
 });
+
+test('tournament.ghsAdaptive false keeps the plain ghs3 recipe', async () => {
+  const t = tournamentSetup();
+  let prepared = 0;
+  const make = t.deps.createNbStretchers;
+  t.deps.createNbStretchers = (o) => ({ ...make(o), async prepareAdaptive() { prepared++; } });
+  t.brief.tournament.ghsAdaptive = false;
+  await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'Rosette', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: t.deps });
+  assert.equal(prepared, 0);
+  t.brief.tournament.ghsAdaptive = true;
+  await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'Rosette', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: t.deps });
+  assert.equal(prepared, 1);
+});

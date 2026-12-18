@@ -137,6 +137,10 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
 - `measure_palette_balance` takes `palette: 'hoo'`; its notes then say only `cyan/blue X% — OIII not reading: raise o_gain or hoo_o_weight`. The finish palette gate thresholds are unchanged.
 - `maxChannelImbalance` is `null` for SHO/HOO briefs, so the `channel_balanced` hard constraint returns pass ("false-color palette — skipped").
 
+## Recipe tournament on narrowband (2026-12-17)
+
+With `decisionMode: "tournament"` a HOO / SHO config runs the recipe round on its channels: every recipe (seti, adaptive GHS, mas) stretches each linear starless channel on its own, then the composite is built as in prep and the critic judges the composites. The winning recipe's channels are what the agent gets; RGB stars go on every finalist when `files.stars.rgbConfig` is set. Details: SKILL.md, Recipe tournament.
+
 ## Rendered prompt layout for narrowband (giga-orchestrator)
 The broadband sections that do not apply are removed when `brief.dataDescription.narrowband` is true. Broadband renders are byte-identical to `test/golden/prompt-*.txt`.
 - Header: "NARROWBAND <wf> MODE" (no photometric colour calibration, delivered channels only, `Stars: none (starless deliverable)` or the on-disk linear star layer paths, and the `begin_composition` entry rule).

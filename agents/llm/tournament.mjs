@@ -48,7 +48,8 @@ export function resolveDecisionMode(config, { narrowband = false, starless = fal
     ghsAdaptive,
   };
 
-  const why = narrowband ? 'a narrowband workflow' : starless ? 'a starless deliverable' : warmStart ? 'a warm start (--base-run)' : null;
+  // narrowband runs (starless deliverables with RGB stars included) are covered since 2026-12-17 (agents/llm/nb-recipes.mjs)
+  const why = warmStart ? 'a warm start (--base-run)' : (starless && !narrowband) ? 'a starless deliverable' : null;
   if (why) return { mode: 'gates', tournament: null, warning: `decisionMode "tournament" does not cover ${why} yet: running in "gates" mode` };
   return { mode: 'tournament', tournament, warning: null };
 }

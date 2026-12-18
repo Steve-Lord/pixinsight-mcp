@@ -175,7 +175,7 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
   try {
     const nbs = d.createNbStretchers({ ctx, channels: Object.fromEntries(keys.map(k => [k, lin[k]])), workflow, nb, target, headroom, profileStretch, outDir,
       starLayers: result.narrowband.starLayers || {}, log });
-    await nbs.prepareAdaptive();
+    if (brief.tournament?.ghsAdaptive !== false) await nbs.prepareAdaptive();
     const cfg = resolveAdaptiveCfg(profileStretch);
     log(`  Recipe tournament (narrowband ${workflow}): ${brief.tournament.recipes.join(', ')}, each channel stretched on its own${nbs.subRounds.ghs3 ? ' (ghs3 = round of ghs-fixed, ghs-faint, ghs-body)' : ''}...`);
     const t = await d.runRecipeStage(ctx, {

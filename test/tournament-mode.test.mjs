@@ -33,15 +33,16 @@ test('applyDecisionMode: gates mode leaves the brief exactly as it was', () => {
   assert.equal(JSON.stringify(b), before);
 });
 
-test('applyDecisionMode: narrowband, starless and warm start fall back to gates with a warning', () => {
-  const nb = brief({ dataDescription: { narrowband: true } });
+test('applyDecisionMode: a non-narrowband starless deliverable and a warm start fall back to gates; narrowband stays a tournament', () => {
+  const nb = brief({ dataDescription: { narrowband: true, starless: true } });
   const r = applyDecisionMode(nb, { decisionMode: 'tournament' });
-  assert.equal(r.mode, 'gates'); assert.match(r.warning, /narrowband/); assert.equal(nb.decisionMode, undefined);
-  assert.match(applyDecisionMode(brief({ dataDescription: { starless: true } }), { decisionMode: 'tournament' }).warning, /starless/);
+  assert.equal(r.mode, 'tournament'); assert.equal(r.warning, null); assert.equal(nb.decisionMode, 'tournament');   // 2026-12-17
+  const sl = brief({ dataDescription: { starless: true } });
+  assert.match(applyDecisionMode(sl, { decisionMode: 'tournament' }).warning, /starless/); assert.equal(sl.decisionMode, undefined);
   assert.match(applyDecisionMode(brief(), { decisionMode: 'tournament' }, { warmStart: true }).warning, /warm start/);
 });
 
 test('applyDecisionMode: the core specialist is refused in tournament mode, allowed after a fallback', () => {
   assert.throws(() => applyDecisionMode(brief(), { decisionMode: 'tournament' }, { coreSpecialist: true }), /core-specialist/);
-  assert.equal(applyDecisionMode(brief({ dataDescription: { narrowband: true } }), { decisionMode: 'tournament' }, { coreSpecialist: true }).mode, 'gates');
+  assert.equal(applyDecisionMode(brief({ dataDescription: { starless: true } }), { decisionMode: 'tournament' }, { coreSpecialist: true }).mode, 'gates');
 });
