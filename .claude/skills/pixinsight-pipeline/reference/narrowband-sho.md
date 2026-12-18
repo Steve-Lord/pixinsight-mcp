@@ -141,6 +141,22 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
 
 With `decisionMode: "tournament"` a HOO / SHO config runs the recipe round on its channels: every recipe (seti, adaptive GHS, mas) stretches each linear starless channel on its own, then the composite is built as in prep and the critic judges the composites. The winning recipe's channels are what the agent gets; RGB stars go on every finalist when `files.stars.rgbConfig` is set. Details: SKILL.md, Recipe tournament.
 
+**First live run: Rosette HOO from the Seestar LP stack** (2026-12-18, `AstroWork/NGC2239/NGC2239_HOO_tournament.json`, run 04bd553a, Opus critic, Sonnet agent):
+- Linear starless levels are very flat: Ha sky 0.0338, faint 0.0339, body 0.0343, bright 0.0353; OIII sky 0.0229, faint/body 0.0229, bright 0.0231. ghs-body was skipped on OIII (same as ghs-faint: levels within 15 %), so it was skipped for the recipe; ghs-faint beat ghs-fixed (high).
+- seti won the round twice (first attempt seti > mas > ghs3, restart seti > ghs3 > mas; the ghs3/mas verdict was low confidence both times and flipped). Per-channel seti is the classic prep, so agent finish A came out close to the earlier non-tournament HOO (`agentic_hoo3`).
+- Finalists C > A > B. C (50/50 of A and the seti quick finish) won on colour: A's Ha leaned "burnt orange and rust", C read deep crimson. B (ghs3 quick finish) was flat with a grey veil (high). The user kept C.
+- One star registration served A, B, C and the export (register on A, `--reuse-reg` after); C's starless file holds 0.05 % star pixels vs 0.78 % starred, so the stars went on once.
+- Measured (luminance; sat = mean saturation of pixels above p60 / below p30):
+
+  | Image | p50 | p95 | sat nebula | sat sky | stars |
+  |---|---|---|---|---|---|
+  | kept hand blend `agentic_rgb2/Rosette_final` | 0.094 | 0.476 | 0.51 | 0.23 | 0.68 % |
+  | earlier HOO `agentic_hoo3` | 0.096 | 0.471 | 0.53 | 0.18 | 0.87 % |
+  | A agent finish | 0.095 | 0.463 | 0.51 | 0.17 | 0.87 % |
+  | C kept | 0.115 | 0.371 | 0.42 | 0.20 | 0.78 % |
+  | B | 0.170 | 0.281 | 0.27 | 0.14 | 0.71 % |
+- C's lower sky is slightly teal; the RGB stars still lean cyan on the halo (see the HOO-on-RGB blend above for a neutral sky).
+
 ## Rendered prompt layout for narrowband (giga-orchestrator)
 The broadband sections that do not apply are removed when `brief.dataDescription.narrowband` is true. Broadband renders are byte-identical to `test/golden/prompt-*.txt`.
 - Header: "NARROWBAND <wf> MODE" (no photometric colour calibration, delivered channels only, `Stars: none (starless deliverable)` or the on-disk linear star layer paths, and the `begin_composition` entry rule).

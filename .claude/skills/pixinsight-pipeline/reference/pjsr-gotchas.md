@@ -292,6 +292,10 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
 - Unlicensed RC-Astro tools (and rejected PixelMath) make `P.executeOn(view)` return false with the bridge status still 'ok'. Always check it: `rcExec()` (agents/ops/rc-astro.mjs) in prep snippets, `execOrThrow()` (tools.mjs prelude) in agent tools.
 - `UndoFlag_NoSwapFile` is not defined on the V8 runtime; call `view.beginProcess()` without a flag.
 
+## saveAs() into a missing folder returns false, no exception (2026-12-18, PI 1.9.6)
+- `ImageWindow.saveAs(path, ...)` into a folder that does not exist writes nothing and returns false; the bridge status stays 'ok'. The first Rosette HOO tournament (run f66887d3) lost every recipe channel file this way: the channels were saved before the recipe stage created `prep/recipes/<recipe>/`, and the error only showed when the winner's channels were reopened.
+- Make the folder in Node first (`fs.mkdirSync(dir, { recursive: true })`) and check the return value: `if (!w.saveAs(p,false,false,false,false)) throw new Error('saveAs failed: ' + p);`.
+
 
 ## Image.median() on colour images
 `img.median()` on an RGB image does NOT return a per-channel or luminance median: it returned the lowest channel's value
