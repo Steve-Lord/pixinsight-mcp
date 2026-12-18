@@ -71,7 +71,7 @@ export function finalistsRecord({ runId, target, classification, finalists, verd
  * @returns {Promise<{ finalistsJson: string, criticPick: { label, xisf, png }, finalists: object[], ranking, verdicts }>}
  * Throws on a PixInsight error (the caller then exports the agent's finish as before); every view it opened is closed.
  */
-export async function buildFinalists(ctx, { store, brief, finalSelection, outputDir, targetName, compare, evaluateDefects, prefsDir, log = () => {}, ops = DEFAULT_OPS }) {
+export async function buildFinalists(ctx, { store, brief, finalSelection, outputDir, targetName, compare, evaluateDefects, prefsDir, log = () => {}, ops = DEFAULT_OPS, addStars = null }) {
   const t = brief._tournament, bracket = brief.tournament?.bracket || 'between';
   const quick = (t.runnerUp && t.candidates[t.runnerUp]) ? { recipe: t.runnerUp, xisf: t.candidates[t.runnerUp].quickXisf } : { recipe: t.winner, xisf: t.candidates[t.winner].quickXisf };
   const centre = brief._inventory?.centre || null;
@@ -80,7 +80,9 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
   const base = (L) => path.join(outputDir, `${targetName}${runTag}_finalist_${L}`);
   // A quick finish whose star layer could not be blended back is starless: it is marked, never exported as the
   // critic's pick, and never blended into C
-  const starless = (recipe) => t.candidates[recipe]?.applied?.starsBlended === false;
+  // A starless deliverable (narrowband with RGB stars, 2026-12-17: addStars given) builds every finalist starless by
+  // design and puts the RGB stars on each before it is rendered and judged.
+  const starless = (recipe) => !addStars && t.candidates[recipe]?.applied?.starsBlended === false;
   const viewId = (L) => `${targetName}_fin_${L}`;
   fs.mkdirSync(outputDir, { recursive: true });
   fs.mkdirSync(path.join(prefsDir, 'thumbs'), { recursive: true });
@@ -91,9 +93,25 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
 
   // Save the open view as finalist L (XISF, PNG, JPEGs, thumb) and record its defects.
   async function finish(L, how, id, defects) {
-    const { w, h } = await ops.dims(ctx, id);
     const xisf = `${base(L)}.xisf`, png = `${base(L)}.png`;
-    await ops.save(ctx, id, xisf);
+    let starlessXisf = null, starred = false;
+    if (addStars) {
+      // defects were measured on the starless image (as the agent's gates are); stars go on, the view becomes the result
+      starlessXisf = `${base(L)}_starless.xisf`;
+      await ops.save(ctx, id, starlessXisf);
+      try {
+        await addStars(starlessXisf, base(L));
+        await closeView(id);
+        await openAs(xisf, id);
+        starred = true;
+      } catch (e) {
+        log(`  [finalists] ${L}: RGB stars failed (${e.message}): kept starless`);
+        defects.push('no stars');
+        how = `${how}, no stars`;
+      }
+    }
+    const { w, h } = await ops.dims(ctx, id);
+    if (!starred) await ops.save(ctx, id, xisf);
     await ops.save(ctx, id, png);
     const jpg = { full: `${base(L)}_full.jpg`, core: `${base(L)}_core.jpg`, edge: `${base(L)}_edge.jpg` };
     const coreRect = centreCropRect(w, h, { centre }), edgeRect = centreCropRect(w, h, { centre: [w / 4, h / 4] });
@@ -103,7 +121,7 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
     const thumb = thumbPathFor(prefsDir, xisf);
     await ops.overview(ctx, id, thumb, 800);
     log(`  [finalists] ${L}: ${how}${defects.length ? ` (defects: ${defects.join(', ')})` : ''}`);
-    return { label: L, how, xisf, png, jpg, thumb, defects, coreRect };
+    return { label: L, how, xisf, png, jpg, thumb, defects, coreRect, ...(starlessXisf ? { starlessXisf } : {}) };
   }
 
   const finalists = [];
@@ -125,7 +143,7 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
     let which = bracket, defC;
     if (which === 'between' && starless(t.winner)) { log(`  [finalists] the ${t.winner} quick finish has no stars: gentler instead of between`); which = 'gentler'; }
     for (;;) {
-      await openAs(finalists[0].xisf, viewId('C'));
+      await openAs(finalists[0].starlessXisf || finalists[0].xisf, viewId('C'));   // C is built starless like A was
       if (which === 'between') {
         try { await ops.blend(ctx, viewId('C'), t.candidates[t.winner].quickXisf, 0.5); }
         catch (e) { log(`  [finalists] between bracket not possible (${e.message}): gentler instead`); await closeView(viewId('C')); which = 'gentler'; continue; }
@@ -153,9 +171,11 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
   const out = finalists.map(({ coreRect, ...f }) => f);
   const exportable = ranking.find(L => !out.find(f => f.label === L).defects.includes('no stars')) || 'A';
   const rec = finalistsRecord({ runId: store?.runId, target: targetName, classification: brief.target?.classification || null, finalists: out, verdicts, ranking, criticPick: exportable });
+  const starsReg = addStars?.registration ? addStars.registration() : null;
+  if (starsReg) rec.starsReg = starsReg;   // a steer of a finalist reuses the run's RGB star registration
   const finalistsJson = path.join(outputDir, `${targetName}${runTag}_finalists.json`);
   fs.writeFileSync(finalistsJson, JSON.stringify(rec, null, 2));
   const pick = out.find(f => f.label === rec.criticPick);
   log(`  [finalists] critic's pick: ${pick.label} (${pick.how}); ranking ${ranking.join(' > ')}${pick.label !== ranking[0] ? ` (${ranking[0]} has no stars, so it is not exported)` : ''}`);
-  return { finalistsJson, criticPick: { label: pick.label, xisf: pick.xisf, png: pick.png }, finalists: out, ranking, verdicts };
+  return { finalistsJson, criticPick: { label: pick.label, xisf: pick.xisf, png: pick.png, ...(pick.starlessXisf && !pick.defects.includes('no stars') ? { starlessXisf: pick.starlessXisf } : {}) }, finalists: out, ranking, verdicts };
 }

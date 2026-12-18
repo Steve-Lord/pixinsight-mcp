@@ -53,7 +53,7 @@ import { cleanOldRuns, collectProtectedRuns, cleanOrphanSwap, capPrepCache, capG
 import { writeRunArtifacts, mergeRunSummary, makeAgentRunRecord, formatAgentTable } from './run-artifacts.mjs';
 import { getCritiqueUsage } from './aesthetic-critic.mjs';
 import { buildResumePrompt, loadResumeInfo, unattendedNudgeText } from './resume-agent.mjs';
-import { planRgbStars, addRgbStars } from './rgb-stars-step.mjs';
+import { planRgbStars, addRgbStars, makeFinalistStars } from './rgb-stars-step.mjs';
 import { loadBaseRunAsPrep, gradientHash, hasGradientSolution, saveGradientSolution, replayGradientSolution } from './warmstart.mjs';
 
 const home = os.homedir();
@@ -870,6 +870,8 @@ ${opts.steerOut ? STEER_RULES : `RULES:
           const g = await evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false });
           return [...new Set((g.failedGates || []).map(x => x.gate))];
         },
+        // starless deliverable (narrowband with RGB stars): every finalist gets the stars; one registration, reused
+        addStars: starsPlan?.stars ? makeFinalistStars(starsPlan) : null,
       });
       exportSource = `${exportSource} -> finalist ${fin.criticPick.label} (the critic's pick)`;
     } catch (e) { console.error(`  [finalists] failed (${e.message}): exporting the agent's finish`); fin = null; }
@@ -889,7 +891,9 @@ ${opts.steerOut ? STEER_RULES : `RULES:
     } catch (e) { console.error(`  Steer result not written: ${e.message}`); process.exitCode = 1; }
   } else try {
     if (finalSelection && fs.existsSync(finalSelection.variant_path)) {
-      const exportPath = fin?.criticPick.xisf ?? finalSelection.variant_path;
+      // a starred narrowband finalist is exported from its starless file: the stars step below puts the same stars on
+      // (reusing the finalists' registration), so they are never added twice
+      const exportPath = fin?.criticPick.starlessXisf ?? fin?.criticPick.xisf ?? finalSelection.variant_path;
       console.log(`  Export source: ${exportSource}`);
       console.log(`  Final artifact: ${finalSelection.variant_id} → ${exportPath}`);
 

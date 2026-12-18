@@ -137,3 +137,47 @@ test('a starless quick finish is marked, never the critic pick, and never blende
   assert.equal(JSON.parse(fs.readFileSync(fin.finalistsJson, 'utf8')).criticPick, fin.criticPick.label);
   assert.equal(fin.finalists[2].how, 'gentler version of A');   // no 50/50 with a starless quick finish
 });
+
+// Starless deliverable (narrowband with RGB stars, 2026-12-17): every finalist gets the RGB stars before it is
+// rendered and judged; a failed stars step leaves it starless, marked, and not exported while a starred one exists.
+function starsDouble({ failFor = null } = {}) {
+  const calls = [];
+  const addStars = async (starless, outBase) => {
+    calls.push([path.basename(starless), path.basename(outBase)]);
+    if (failFor && outBase.endsWith(`_finalist_${failFor}`)) throw new Error('registration failed');
+    fs.writeFileSync(`${outBase}.xisf`, `starred(${fs.readFileSync(starless, 'utf8')})`);
+    return { xisf: `${outBase}.xisf` };
+  };
+  addStars.registration = () => '/reg/R_finalist_A_stars_stretched_reg.xisf';
+  return { calls, addStars };
+}
+
+test('starless deliverable: every finalist gets the RGB stars, rendered from the starred file', async () => {
+  const ops = fakeOps(), { args } = setup({ bracket: 'between', starless: ['seti', 'ghs3'] }), st = starsDouble();
+  const fin = await buildFinalists({}, { ...args, ops, compare: preferB, evaluateDefects: async () => [], addStars: st.addStars });
+  assert.deepEqual(st.calls, ['A', 'B', 'C'].map(L => [`M33_abcd1234_finalist_${L}_starless.xisf`, `M33_abcd1234_finalist_${L}`]));
+  for (const f of fin.finalists) {
+    assert.equal(f.starlessXisf, f.xisf.replace(/\.xisf$/, '_starless.xisf'));
+    assert.match(fs.readFileSync(f.xisf, 'utf8'), /^starred\(/);
+    assert.ok(!f.defects.includes('no stars'), `${f.label} ${f.defects}`);
+    assert.ok(ops.calls.some(c => c[0] === 'open' && c[1] === path.basename(f.xisf)), `${f.label} rendered from the starred file`);
+  }
+  assert.match(fin.finalists[2].how, /halfway between/);
+  assert.equal(fin.criticPick.label, 'B');
+  assert.equal(JSON.parse(fs.readFileSync(fin.finalistsJson, 'utf8')).starsReg, '/reg/R_finalist_A_stars_stretched_reg.xisf');
+  assert.equal(fin.criticPick.starlessXisf, fin.finalists[1].starlessXisf);   // the main export starts from it
+  assert.deepEqual(ops.openIds(), []);
+});
+
+test('a failed stars step leaves that finalist starless, marked, and not the pick', async () => {
+  const ops = fakeOps(), { args } = setup({ bracket: 'between', starless: ['seti', 'ghs3'] }), st = starsDouble({ failFor: 'B' });
+  const fin = await buildFinalists({}, { ...args, ops, compare: preferB, evaluateDefects: async () => [], addStars: st.addStars });
+  const B = fin.finalists[1];
+  assert.ok(B.defects.includes('no stars'));
+  assert.ok(fs.existsSync(B.xisf));
+  assert.equal(fin.ranking[0], 'B');
+  assert.notEqual(fin.criticPick.label, 'B');
+  assert.match(fs.readFileSync(fin.finalists[0].xisf, 'utf8'), /^starred\(/);
+  assert.match(fs.readFileSync(fin.finalists[2].xisf, 'utf8'), /^starred\(/);
+  assert.deepEqual(ops.openIds(), []);
+});
