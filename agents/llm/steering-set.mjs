@@ -8,6 +8,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { listTournamentRuns, appendPickRecords } from './preferences.mjs';
 
+/**
+ * A starless deliverable's starred export (<target>_giga_RGBstars.{xisf,jpg}, 2026-12-18) follows the user's choice:
+ * xisf and jpg are the chosen starred image, so the export never keeps showing the critic's pick.
+ */
+export function updateStarredExport(base, xisf, jpg) {
+  fs.copyFileSync(xisf, `${base}_RGBstars.xisf`);
+  if (jpg && fs.existsSync(jpg)) fs.copyFileSync(jpg, `${base}_RGBstars.jpg`);
+}
+
 export const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.pixinsight-mcp', 'runs');
 const FILE = 'steering.json';
 
@@ -183,6 +192,8 @@ export function settleRun(set0, label, { prefsDir, applyPick, unlink = fs.unlink
     fs.copyFileSync(c.xisf, `${base}.xisf`);
     let jpg = null;   // a viewable copy next to the export: the run folder's JPEGs go when the run is cleaned up
     if (c.jpg?.full && fs.existsSync(c.jpg.full)) { jpg = `${base}.jpg`; fs.copyFileSync(c.jpg.full, jpg); }
+    // a starless deliverable's starred export follows the settled steer (its image.xisf carries the RGB stars)
+    if (fs.existsSync(`${base}_RGBstars.xisf`)) updateStarredExport(base, c.xisf, c.jpg?.full);
     exported = { xisf: `${base}.xisf`, jpg, previous };
     if (prefsDir) appendPickRecords(prefsDir, [record(set, c, { kind: 'steer-final', words: c.words || '', parents: c.parents || [] })]);
   }

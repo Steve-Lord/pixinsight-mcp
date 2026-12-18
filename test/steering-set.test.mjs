@@ -213,3 +213,15 @@ test('settling on a steered image keeps the earlier export and leaves a viewable
   const kept = r.exported.previous;
   assert.ok(kept && fs.readFileSync(kept.xisf, 'utf8') === 'newer run' && fs.existsSync(kept.png), JSON.stringify(r.exported));
 });
+
+test('settling on a steer of a starless deliverable moves the starred export too', () => {
+  const f = fixture();
+  touch(path.join(f.outputDir, 'M_giga_RGBstars.xisf'), 'critic'); touch(path.join(f.outputDir, 'M_giga_RGBstars.jpg'), 'critic-jpg');
+  const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir });
+  const xisf = touch(path.join(f.runDir, 'steer/D/image.xisf'), 'steered');
+  set.candidates.push({ label: 'D', kind: 'steer', how: 'x', xisf, jpg: { full: touch(path.join(f.runDir, 'steer/D/full.jpg'), 'steered-jpg') }, parents: ['A'], words: 'x', status: 'live' });
+  saveSteeringSet(set);
+  settleRun(set, 'D', { prefsDir: f.prefsDir, applyPick: () => { throw new Error('not for steered images'); } });
+  assert.equal(fs.readFileSync(path.join(f.outputDir, 'M_giga_RGBstars.xisf'), 'utf8'), 'steered');
+  assert.equal(fs.readFileSync(path.join(f.outputDir, 'M_giga_RGBstars.jpg'), 'utf8'), 'steered-jpg');
+});

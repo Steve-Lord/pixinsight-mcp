@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendPickRecords, listTournamentRuns, preferencesDir } from './preferences.mjs';
 import { approveImage, REGISTRY_PATH, APPROVED_DIR } from './approve.mjs';
-import { loadSteeringSet, discardCandidate, settleRun, DEFAULT_RUNS_DIR } from './steering-set.mjs';
+import { loadSteeringSet, discardCandidate, settleRun, updateStarredExport, DEFAULT_RUNS_DIR } from './steering-set.mjs';
 
 const copyPair = (from, toBase) => {
   fs.copyFileSync(from.xisf, `${toBase}.xisf`);
@@ -35,6 +35,8 @@ export function applyPick({ finalistsJson, pick, note = '', approve = false, pre
 
   // the export: the chosen finalist, plus a copy of the critic's when the user disagreed
   copyPair(chosen, base);
+  // starless deliverable (narrowband + RGB stars): the finalists carry the stars; the starred export moves with them
+  if (rec.starsReg || chosen.starlessXisf) updateStarredExport(base, chosen.xisf, chosen.xisf.replace(/\.xisf$/, '.jpg'));
   let criticCopy = null;
   if (critic && critic.label !== pick && fs.existsSync(critic.xisf)) { copyPair(critic, criticBase); criticCopy = `${criticBase}.xisf`; }
   else for (const ext of ['xisf', 'png']) fs.rmSync(`${criticBase}.${ext}`, { force: true });

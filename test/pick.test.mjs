@@ -156,3 +156,32 @@ test('repeating the same pick (a second submit, or settling on it) records nothi
   assert.equal(applyPick({ finalistsJson, pick: 'A', prefsDir, registryPath, approvedDir }).records, 2);
   assert.equal(readPicks(prefsDir).length, 6);
 });
+
+// Starless deliverable (narrowband with RGB stars, 2026-12-18): every finalist is starred, the run's starred export
+// is <target>_giga_RGBstars.{xisf,jpg}; a pick must move it too, or it keeps showing the critic's choice.
+function starlessSetup() {
+  const s = setup({ criticPick: 'B' });
+  const rec = JSON.parse(read(s.finalistsJson));
+  for (const f of rec.finalists) {
+    f.starlessXisf = f.xisf.replace(/\.xisf$/, '_starless.xisf'); fs.writeFileSync(f.starlessXisf, `${f.label.toLowerCase()}-starless`);
+    fs.writeFileSync(f.xisf.replace(/\.xisf$/, '.jpg'), `${f.label.toLowerCase()}-jpg`);
+  }
+  rec.starsReg = path.join(s.out, 'M33_finalist_A_stars_stretched_reg.xisf');
+  fs.writeFileSync(s.finalistsJson, JSON.stringify(rec));
+  fs.writeFileSync(path.join(s.out, 'M33_giga_RGBstars.xisf'), 'b'); fs.writeFileSync(path.join(s.out, 'M33_giga_RGBstars.jpg'), 'b-jpg');
+  return s;
+}
+
+test('starless deliverable: the pick moves the starred export too', () => {
+  const { out, finalistsJson, prefsDir, registryPath, approvedDir } = starlessSetup();
+  applyPick({ finalistsJson, pick: 'A', prefsDir, registryPath, approvedDir });
+  assert.equal(read(`${out}/M33_giga.xisf`), 'a');
+  assert.equal(read(`${out}/M33_giga_RGBstars.xisf`), 'a'); assert.equal(read(`${out}/M33_giga_RGBstars.jpg`), 'a-jpg');
+  assert.equal(read(`${out}/M33_giga_critic.xisf`), 'b');
+});
+
+test('a run with its own stars gets no starred export from a pick', () => {
+  const { out, finalistsJson, prefsDir, registryPath, approvedDir } = setup();
+  applyPick({ finalistsJson, pick: 'A', prefsDir, registryPath, approvedDir });
+  assert.equal(fs.existsSync(`${out}/M33_giga_RGBstars.xisf`), false);
+});
