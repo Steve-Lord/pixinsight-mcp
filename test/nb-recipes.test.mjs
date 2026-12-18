@@ -20,7 +20,7 @@ function fakeOps({ stretchThrows = null, adaptive = null } = {}) {
     async assign(_c, fromId, toId) { need(fromId); calls.push(['assign', fromId, toId]); },
     async seti(_c, id, o) { need(id); if (stretchThrows === id) throw new Error('stretch failed'); calls.push(['seti', id, o]); return { median: 0.1 }; },
     async mas(_c, id, o) { need(id); calls.push(['mas', id, o]); return { median: 0.1 }; },
-    async ghsFixed(_c, id, p) { need(id); calls.push(['ghsFixed', id, p.D1]); return {}; },
+    async ghsFixed(_c, id, p) { need(id); calls.push(['ghsFixed', id, p.D1, p.colour]); return {}; },
     async nxt(_c, id, d) { need(id); calls.push(['nxt', id, d]); },
     async repair(_c, ids, layers, o) { ids.forEach(need); calls.push(['repair', ids, layers, o]); },
     async combine(_c, s, h, o, opts) { [s, h, o].filter(Boolean).forEach(need); openViews.add(opts.output_id); calls.push(['combine', s, h, o, opts]); return { median: 0.1 }; },
@@ -85,8 +85,10 @@ test('per-channel NXT post and star-residual repair follow the config', async ()
   assert.equal(rep[0][3].protect_view, '__nb_H');
 });
 
+const adaptiveSeen = [];
 function fakeAdaptive({ skipOn = null } = {}) {
-  return ({ fixedParams }) => {
+  return ({ fixedParams, colour }) => {
+    adaptiveSeen.push({ colour, fixedColour: fixedParams.colour });
     let measured = null;
     return {
       fixedParams,
@@ -204,4 +206,19 @@ test('tournament.ghsAdaptive false keeps the plain ghs3 recipe', async () => {
   t.brief.tournament.ghsAdaptive = true;
   await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'Rosette', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: t.deps });
   assert.equal(prepared, 1);
+});
+
+// mono channels have no $T[1]/$T[2]: every GHS pass on a channel runs in channels mode (2026-12-17 self-review)
+test('GHS on a mono channel runs in channels mode, fixed and adaptive', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-mono-'));
+  const channels = { H: path.join(dir, 'H.xisf'), O: path.join(dir, 'O.xisf') };
+  for (const f of Object.values(channels)) fs.writeFileSync(f, 'x');
+  const ops = fakeOps({ adaptive: fakeAdaptive() });
+  const nbs = createNbStretchers({ ctx: {}, channels, workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, outDir: path.join(dir, 'out'), ops, log: () => {} });
+  await nbs.stretchers.ghs3('R');
+  assert.deepEqual([...new Set(ops.calls.filter(c => c[0] === 'ghsFixed').map(c => c[3]))], ['channels']);
+  adaptiveSeen.length = 0;
+  await nbs.prepareAdaptive();
+  assert.ok(adaptiveSeen.length > 0);
+  for (const a of adaptiveSeen) { assert.equal(a.colour, 'channels'); assert.equal(a.fixedColour, 'channels'); }
 });

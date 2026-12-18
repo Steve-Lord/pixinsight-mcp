@@ -64,7 +64,8 @@ export const nbPostStretch = (ctx, ops = DEFAULT_NB_OPS) => async (id) => { awai
 export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, log = () => {}, ops = DEFAULT_NB_OPS }) {
   const keys = Object.keys(channels);
   const tmp = (k) => `__nb_${k}`;
-  const fixedParams = ghs3Params(profileStretch);
+  // mono channels: GHS in channels mode (the luminance formula reads $T[1]/$T[2], which a mono channel lacks)
+  const fixedParams = { ...ghs3Params(profileStretch), colour: 'channels' };
   const adaptive = {};   // key -> createAdaptiveGhs instance, one per channel
   let adaptiveOn = false;
   const channelFiles = (recipe) => Object.fromEntries(keys.map(k => [k, path.join(outDir, recipe, `FILTER_${k}.xisf`)]));
@@ -127,7 +128,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
           const id = `__nb_m_${k}`;
           await ops.open(ctx, channels[k], id);
           try {
-            adaptive[k] = ops.adaptive({ ctx, targetSky: target, headroom, cfg, fixedParams, log });
+            adaptive[k] = ops.adaptive({ ctx, targetSky: target, headroom, cfg, fixedParams, colour: 'channels', log });
             await adaptive[k].measure(id);
           } finally { try { await ops.close(ctx, id); } catch { /* */ } }
         }

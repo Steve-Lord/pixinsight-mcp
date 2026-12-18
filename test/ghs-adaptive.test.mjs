@@ -288,3 +288,15 @@ test('ghsApplyPasses sets the black point before the passes', async () => {
   await ghsApplyPasses({ pjsr: async (c) => { none.push(c); return { status: 'ok', outputs: { consoleOutput: '0.1' } }; } }, 'V', passes, 'luminance');
   assert.equal(none.length, 1);
 });
+
+// 2026-12-17 (narrowband tournament): mono channels have no $T[1]/$T[2], so their passes run in channels mode
+test('colour "channels" reaches every pass of an adaptive variant; luminance stays the default', async () => {
+  const mono = session(M33, { colour: 'channels' });
+  await mono.ga.measure('H');
+  await mono.ga.stretcher('ghs-faint')('v1', { attempt: 0 });
+  assert.equal(mono.calls.find(c => c[0] === 'apply')[3], 'channels');
+  const rgb = session();
+  await rgb.ga.measure('RGB');
+  await rgb.ga.stretcher('ghs-faint')('v1', { attempt: 0 });
+  assert.equal(rgb.calls.find(c => c[0] === 'apply')[3], 'luminance');
+});

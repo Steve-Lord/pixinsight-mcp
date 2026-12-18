@@ -268,7 +268,9 @@ const KIND = { 'ghs-faint': 'faint', 'ghs-body': 'body' };
  * 'ghs-fixed' (today's recipe, run first) and the adaptive variants, planned lazily so the fixed variant's measured
  * noise (recordNoise) can set their brake.
  */
-export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdaptiveCfg({}), fixedParams, log = () => {}, ops = null }) {
+// colour: 'luminance' (default, colour images: SPCC ratios kept) or 'channels' (mono narrowband channels, which have no
+// $T[1]/$T[2]; on one channel the two are the same curve).
+export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdaptiveCfg({}), fixedParams, colour = 'luminance', log = () => {}, ops = null }) {
   const o = ops || { measure: measureGhsScene, apply: ghsApplyPasses, applyFixed: ghsTwoPassStretch };
   let scene = null, fixedPlan = null, noiseLimit = null;
   const plans = {}, noise = {};
@@ -311,7 +313,7 @@ export function createAdaptiveGhs({ ctx, targetSky, headroom, cfg = resolveAdapt
         }
         const use = attempt ? softenPlan(plan, cfg.retryFactor, cfg.dMin) : plan;
         if (attempt) log(`  [ghs] ${variant} retry: last pass D ${plan.passes.at(-1).D.toFixed(2)} -> ${use.passes.at(-1).D.toFixed(2)}`);
-        const r = await o.apply(ctx, viewId, use.passes, 'luminance', { blackPoint: use.blackPoint || 0 });
+        const r = await o.apply(ctx, viewId, use.passes, colour, { blackPoint: use.blackPoint || 0 });
         return { variant, plan: use, scene, noiseLimit, skies: r.skies };
       };
     },
