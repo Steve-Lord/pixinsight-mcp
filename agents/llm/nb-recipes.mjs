@@ -37,8 +37,9 @@ async function pjsrOrThrow(ctx, script, what) {
 export const DEFAULT_NB_OPS = {
   open: (ctx, file, id) => openXisfAs(ctx, file, id),
   close: (ctx, id) => closeImage(ctx, id),
-  save: (ctx, id, file) => pjsrOrThrow(ctx, `var w=ImageWindow.windowById('${id}'); if (w.isNull) throw new Error('no view ${id}');
-    var p='${q(file)}'; if (File.exists(p)) File.remove(p); w.saveAs(p,false,false,false,false); if (w.mainView.id!=='${id}') w.mainView.id='${id}'; 'ok';`, `save ${id}`),
+  // the folder first: PJSR saveAs into a missing folder returns false without throwing (Rosette HOO run, 2026-12-18)
+  save: (ctx, id, file) => { fs.mkdirSync(path.dirname(file), { recursive: true }); return pjsrOrThrow(ctx, `var w=ImageWindow.windowById('${id}'); if (w.isNull) throw new Error('no view ${id}');
+    var p='${q(file)}'; if (File.exists(p)) File.remove(p); if (!w.saveAs(p,false,false,false,false)) throw new Error('saveAs failed: ' + p); if (w.mainView.id!=='${id}') w.mainView.id='${id}'; 'ok';`, `save ${id}`); },
   assign: (ctx, fromId, toId) => pjsrOrThrow(ctx, `var t=ImageWindow.windowById('${toId}'), s=ImageWindow.windowById('${fromId}');
     if (t.isNull || s.isNull) throw new Error('assign: view missing');
     t.mainView.beginProcess(); t.mainView.image.assign(s.mainView.image); t.mainView.endProcess(); 'ok';`, `assign ${fromId} -> ${toId}`),

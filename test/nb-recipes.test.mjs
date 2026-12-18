@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createNbStretchers, runNbTournament } from '../agents/llm/nb-recipes.mjs';
+import { createNbStretchers, runNbTournament, DEFAULT_NB_OPS } from '../agents/llm/nb-recipes.mjs';
 import { VariantSkipped } from '../agents/llm/ghs-adaptive.mjs';
 
 function fakeOps({ stretchThrows = null, adaptive = null } = {}) {
@@ -221,4 +221,15 @@ test('GHS on a mono channel runs in channels mode, fixed and adaptive', async ()
   await nbs.prepareAdaptive();
   assert.ok(adaptiveSeen.length > 0);
   for (const a of adaptiveSeen) { assert.equal(a.colour, 'channels'); assert.equal(a.fixedColour, 'channels'); }
+});
+
+// Rosette HOO run 2026-12-18: the channels are saved before the recipe stage makes prep/recipes/<recipe>/, and PJSR
+// saveAs into a missing folder returns false without throwing, so the files were never written.
+test('the default save makes the folder and fails when saveAs returns false', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-save-'));
+  const file = path.join(dir, 'recipes', 'seti', 'FILTER_H.xisf');
+  const scripts = [];
+  await DEFAULT_NB_OPS.save({ pjsr: async (sc) => { scripts.push(sc); return { status: 'ok' }; } }, '__nb_H', file);
+  assert.ok(fs.existsSync(path.dirname(file)), 'recipe folder made');
+  assert.match(scripts[0], /if \(!w\.saveAs\(/, 'a false saveAs throws');
 });
