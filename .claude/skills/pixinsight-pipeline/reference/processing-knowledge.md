@@ -540,8 +540,8 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   ~1.5 px, and a burst of frames to stack would allow stronger sharpening.
 
 ## Lunar lucky-imaging stack from 28 DxO DNGs (2026-12-20, same rig at f/9, 1/320 s, ISO 800, 7:45 PM)
-- Input: 28 DeepPRIME 3 DNGs made from the camera's .ORI files (5184 x 3888, the normal-resolution base frames of Handheld High Res
-  shots; the 50 MP composites were not in the Lightroom folder), ~5.6 s apart. On the fixed tripod the moon drifted ~11 px/s. Opened with
+- Input: 28 DeepPRIME 3 DNGs made from the camera's .ORI files (5184 x 3888, the normal-resolution first frames of **Tripod** High Res
+  shots; the 80 MP .ORF composites were never imported, see "Recovered High Res set" below), ~5.6 s apart. On the fixed tripod the moon drifted ~11 px/s. Opened with
   `"no-clip-highlights"`: disc p99.95 ~0.29, only 1-3 px per channel at the maximum (nothing clipped).
 - **Crop** 1800 px squares centred on each frame's disc light centroid. Four frames had the disc within 25 px of the frame edge; a clamped
   crop started their alignment 110 px off. Pad outside the frame with that channel's sky median instead.
@@ -579,6 +579,113 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   2.63 / detail 13.1 / sky noise 1.47e-5, command 2.68 / 13.0 / 1.35e-5, best single frame 2.10 / 20.4 / 5.2e-5; at 1:1 the two finishes
   are indistinguishable. The whole-limb FWHM spans less than the old right-limb rays (2.12-3.63 vs 2.10-4.73 px over the 28 frames):
   it averages direction-dependent blur. BXT is then run at the stack's own measured FWHM (2.67 here; the hand run used 2.55).
+- **Per-region (alignment-point) frame selection does not pay on 28 frames** (checked 2026-12-21, G channel of the same DNGs, affine-only
+  stacks): scoring band-pass detail (blur1 - blur4 energy / tile mean^2) in 96 px tiles, each tile's own top 10 shared ~7 frames with the
+  limb top 10, the best tile was only 1.17x the 10th best, and a frame's local over/under-performance correlated r 0.40 between the
+  two halves of a tile, 0.30 with neighbours, ~0 beyond 300 px. So the seeing here was mostly whole-frame, plus small local patches
+  the 28 frames cannot sample. Feathered per-tile top-10 stack vs limb top 10: FWHM 2.81 vs 2.80, detail 12.76 vs 12.71 (the +3.8 %
+  detail energy measured on the selecting tiles was selection bias). Local selection needs hundreds of frames (video or burst).
+- DxO DeepPRIME DNGs store the full image as LinearRaw, 16-bit RGB, tiled 144 x 160, lossless JPEG (compression 7); the pixels can be read
+  without PixInsight with a small SOF3 decoder (1.5 s per 20 MP frame in Node; limb FWHM matched PixInsight's import, 2.13 px).
+- **Raw Bayer drizzle from the camera's .ORI files beats the DNG stack at 2x** (2026-12-21, same 28 frames, top 10). Now
+  `moon-lucky --drizzle 2` (see SKILL.md); the numbers below come from the first scratch run, and the command reproduced them
+  (same top 10, stack limb FWHM 3.13 vs 3.12 camera px, 1:1 indistinguishable; 192 s for 28 raws, 46 s of it opening them):
+  - Open with PixInsight's RAW module through a `.ORF`-named symlink (`.ORI` itself opens to an empty window list):
+    `ImageWindow.open(f, '', 'raw cfa')` gives 5220 x 3912 (sensor margins kept; the DNG is 5184 x 3888), 16-bit, view property
+    `PCL:CFASourcePattern` = RGGB, not black-subtracted (sky 0.0039 = 254/65535), 12-bit (moon max DN 3300-3800). PixInsight only opens
+    and saves Float32 (~0.5 s per frame). Node crops 1800 px on the disc at an EVEN origin (RGGB stays at (0,0)), subtracts 254 DN and
+    scales by 16 (the command subtracts each colour's sky median instead and levels the stack to G p99.95 = 0.6, gain ~17). Phase check: disc R/B 0.951 on the raw vs 0.949 on the DNG (DxO's LinearRaw is camera space, no white balance).
+  - Single raw frames are much softer than DxO's DNGs: interpolated-G limb FWHM 3.64-5.34 px vs 2.10-3.57, and stack noise 5-10x
+    (DeepPRIME demosaics, denoises and sharpens). The raw top 10 was a different set (562 565 559 569 567 560 545 547 555 544).
+  - Method: moon-lucky's affine LK + tile shift field on bilinear-interpolated G. Then each raw pixel is mapped through the inverse
+    transform (the affine exactly, the field by two fixed-point steps) and dropped into its own colour plane as a square of side
+    pixfrac x scale, with area-overlap weights. Empty output pixels are filled by normalised convolution (sigma 1.5). At 2x pixfrac 0.6,
+    10 frames leave 3 % of R/B pixels empty (20 frames: 0.08 %); 1.5x pixfrac 0.7 leaves 0.3 %. About 5 s per drizzle in Node.
+  - `limbSharpness` fails on a 2x grid ("no usable limb rays": its +-1 px derivative and fixed windows assume native pixels), so
+    every stack was measured at a common 2x with the windows scaled. Upsampling alone reads a little sharper (DNG stack 2.68 native,
+    2.52 at 1.5x, 2.43 at 2x), so compare only at one scale. Limb FWHM in native px / sky noise x1e5, at 2x:
+
+    | top 10 | before BXT | after BXT (+NXT) |
+    |---|---|---|
+    | DNG, Lanczos (moon-lucky) | 2.41 / 12.3 | 1.39 / 12.2 |
+    | DNG, drizzle 2x pf 0.6 | 2.34 / 18.2 | 1.07 / 18.1 |
+    | raw, bilinear debayer + Lanczos | 3.95 / 56.6 | - |
+    | raw, Bayer drizzle 2x pf 0.6 | 3.12 / 147 | 1.20-1.22 / 117 |
+    | raw, Bayer drizzle 2x, top 20 | 3.75 / 105 | - |
+
+    The raw drizzle gains 0.8 px over the raw debayer stack but stays behind DxO's sharpened frames before BXT. After BXT (lunar mode,
+    diameter = FWHM x scale: 6.24 px at 2x) the limb number mostly reflects the BXT diameter, so the 1:1 view decided.
+  - At 1:1 on the 2x grid, the raw drizzle has the crispest, roundest small craters and no DeepPRIME texture. The DNG drizzle has crisp
+    rims but blocky, streaky artefacts, and the DNG Lanczos stack is softer and blotchy. Downsampled to native, the raw drizzle still
+    shows finer craterlets. The cost is grain. NXT 0.6 on linear data before or after BXT looked the same; a non-linear NXT 0.30 on
+    the finish cleans the grain without losing detail (0.45 starts to soften). 1.5x pixfrac 0.7 is softer than 2x. Kept:
+    `~/Desktop/moon_2026-12-20/10_raw_bayer_drizzle2x_top10_BXT_NXT30.png` (3600 px; BXT 6.24 / 1.0, LHE r256 0.25, NXT 0.30) and the
+    command's `~/Desktop/moon_2026-12-20/lucky_drizzle/moon_final.png` (BXT 6.26).
+  - Why it works: 3.3 um pixels at f/9 undersample (Nyquist ~2.5 um at 550 nm), and the Bayer grid samples R and B at 2x the pixel
+    pitch. The moon's drift (~11 px/s) dithers the frames, which fills in what demosaicing interpolates. Drizzling the DNGs (already
+    demosaiced) gains nothing at 1.5x (2.55 vs Lanczos 2.47) and little at 2x.
+  - **Lateral colour fringe (found by the user, 2026-12-21): the raws keep the lens's lateral chromatic aberration, DxO's DNGs do
+    not.** The first raw drizzles (hand-made and the command's first run) had a green-cyan rim on the upper-left limb (10-11 o'clock)
+    and a magenta-red rim on the right limb, and red/cyan crater edges near the terminator; the DNG stack has none of it. Per frame,
+    affine LK of interpolated R (and B) onto G, each scaled by its disc level: R sits 0.25-1.44 px off G, with scale -5.6e-4 to -9e-4,
+    and the shift grows with the disc's distance from the frame centre (frame 42, disc 1800 px off centre: 1.44 px; frame 69, 900 px
+    off: 0.25-0.52 px). That is magnification about the optical axis, not a Bayer phase error. B is within 0.37 px (scale ~-1e-4).
+    Registering on G alone drops R and B where G was, so the stack kept R 0.7 camera px off G.
+  - Fix (`colourAffines`, now default; `--no-colour-align` to compare): each frame's R and B affine to its own G goes into the drizzle
+    mapping (raw colour pixel -> where G saw it -> registration), so nothing is resampled twice. A colour more than 3 px or 5e-3
+    off, or poorly correlated, is left unaligned with a warning. Stack offset to G in 2x-grid px, scratch test on the command's
+    crops: R (1.41, 0.36) -> (0.09, -0.10), B (0.61, 0.18) -> (0.23, 0.11); the cyan rim went, a faint violet edge at saturation x4
+    stays (B residual / B's wider PSF, which no shift can fix). The command logs and reports the stack's remaining colour offset
+    (`stack.colourOffset`, camera px, warning above 0.2).
+  - Command rerun with it (201 s): per-frame R 0.52-1.27 px, B 0.03-0.37 px; stack offset to G R (0.015, -0.045), B (0.079, 0.04)
+    camera px (was R ~0.7). At 1:1 the cyan rim at 11 o'clock and the red/cyan terminator crater edges are gone, the magenta right
+    limb is much weaker; a thin violet edge shows only at saturation x3. Kept: `lucky_drizzle/moon_final.png`; the first run is in
+    `lucky_drizzle/before_colour_align/`.
+  - **Limb measure made steady (2026-12-21).** It read 3.07-3.26 camera px when the identical G plane of the 2x stack was moved by
+    one pixel (194-248 rays), so the colour-aligned rerun, centred 1 px differently, read 3.25 vs 3.13 and gave BXT diameter 6.51
+    instead of 6.26. The 20-80 % width moved as much (no derivative involved), and denser rays made it worse, so it was not noise
+    in each ray but which stretch of limb was used. Cause: a ray counted only if every 1 deg bin within +-3 deg held a circle
+    point, so each limb mountain or crater (an outlier to the circle) also dropped ~7 deg of good limb round it; which outliers fell
+    in or out changed with a 1 px shift, and seeing varies along the limb. Fix in `limbSharpness`: the usable limb is the arcs of
+    circle points joined across gaps under 3 deg (less 3 deg at each end), with rays every 0.1 deg (was 0.5). Spread under 1 px
+    shifts: stack FWHM 0.245 -> 0.053 camera px (20-80 % 0.214 -> 0.020), raw frame 0.072 -> 0.023; ~1500 rays instead of 200-300;
+    same time (0.2 s per raw frame, 0.8 s on the 3600 px stack). Single frames now read the whole lit limb, which moved them by up
+    to +-0.5 px (frame 42 4.48 -> 4.97, 69 3.85 -> 4.18); the top 10 swapped 69 for 63. A smoothed LSF (sigma 0.25 grid px) only
+    took the noise-raised peak down (+0.13 px) and was left out. Tests: synthetic gibbous disc with 12 limb mountains (rays kept,
+    shift spread < 0.02 px). Command rerun (201 s): stack limb 3.14 camera px (6.29 grid = BXT diameter), colour offset R (0.03, -0.04)
+    B (0.08, 0.05) camera px; at 1:1 as sharp as the first run and without its fringe. Kept: `lucky_drizzle/moon_final.png`.
+- **Recovered High Res set (2026-12-21).** The card, erased in camera, held 60 Tripod High Res shots, `_C200510`-`_C200569`
+  (19:39:49-19:47:26, all 560 mm f/9 1/320 ISO 800). 510-539 were focused by hand; 540-569 are the run the 28 DNGs came from,
+  and 540/541 had never been imported. Each shot has a `.ORF` composite (RGGB Bayer, 10400 x 7792, 16-bit uncompressed, 63 MB, on
+  a half-pixel grid), the `.ORI` first frame and a JPEG (8160 x 6120). They were restored from the exFAT folder entries of a `dd`
+  image (the files were contiguous; the 28 recovered ORIs matched the imported ones byte for byte). Files in
+  `/Volumes/Photos/Recovered/2026-12-20_moon_card/`, runs in `~/Desktop/moon_2026-12-20/recovered_{ori,highres}/`, sheets
+  `cmp_recovered_{detail,disc}.png`.
+  - **First frames, all 60** (`moon-lucky --drizzle 2 --top 10`, 199 s): limb FWHM 3.72-5.60 camera px.
+    - The hand-focused set had the same median as the later set (4.24 vs 4.26) but no sharp tail: best 3.85 vs 3.72, quarter 4.15 vs 4.01.
+    - Only 510 made the top 10 (510 540 541 544 555 560 562 563 565 567).
+    - The stack read 3.15 camera px against 3.14 for the 28-frame top 10, and the two are indistinguishable at 1:1.
+    - More frames from the same few minutes do not help when frames 11-20 are already 4.07-4.15 (compare the top-20 row in the
+      table above).
+  - **The composites lose badly** (`moon-lucky --drizzle 1 --raw-scale 2 --pixfrac 1 --size 3600 --top 10`, 316 s):
+    - Per frame, limb FWHM ran 4.70-12.04 camera px (median about 5.9). Local field rms was 0.45-1.75 camera px (first frames:
+      0.32-0.50).
+    - The stack of 10 read 5.20 camera px (10.4 on its grid, so BXT stopped at its 8 px limit).
+    - At 1:1 it is soft, with horizontal streaks and stepped limb edges.
+    - Cause: Tripod High Res does not align its 8 sensor-shifted exposures, and the moon drifts about 11 px/s across a fixed tripod
+      while they are taken.
+    - For the moon, shoot raw bursts with High Res off. Handheld High Res, which aligns its frames, is untested.
+    - The user meant to shoot Handheld High Res (because the moon moves). Every moon ORF says otherwise: exiftool
+      `Olympus:StackedImage` "Tripod high resolution" (raw `8 8`), 10400 x 7792, ImageStabilization Off. Real Handheld High Res
+      shots (2026-11-25 `_B250469/471/474`) read "Hand-held high resolution" (`11 12`), 8180 x 6132 (50 MP), IS "On, S-IS Auto".
+      The user is sure the High Res menu was set to Handheld. The same body (same serial) did shoot Handheld that afternoon:
+      `_C200507/508` (16:40) were 39.45 MB composites, Handheld size, against 63 MB for Tripod. So the mode changed between 16:41
+      and 19:39 without the user noticing. OM System's OM-3 manual: choosing tripod High Res sets S-IS Off and handheld sets S-IS
+      Auto. Whether turning IS off switches High Res to tripod (the reverse) is unconfirmed; a custom mode recall is another
+      candidate. Check the tag on a test frame before a session.
+  - On the half-pixel composite the limb measure found no rays: its windows assume sensor pixels. Hence `--raw-scale`
+    (`drizzleScales`).
+  - Crops are now reused only when their `.json` sidecar names the same input, since crop numbers follow the input list.
 - Normalised Lanczos-3 is exact at whole- and half-pixel offsets but shifts by -0.020 px at a quarter pixel (first moment of the six
   weights): negligible for stacking, but it is why the warp tests use half-pixel shifts.
 

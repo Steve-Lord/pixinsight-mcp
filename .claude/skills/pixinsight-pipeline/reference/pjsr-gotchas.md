@@ -358,6 +358,10 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
 - Even "simple" loops count: a disc-centroid crop of one 1800 x 1800 RGB image (max per channel, sky padding, clip count) took 15 s in
   PJSR. `moon-lucky` now has PixInsight only open the frame, `setSampleFormat(32, true)` and `saveAs` it (Float32 uncompressed), and
   crops in Node: 0.35 s per frame.
+- **OM System `.ORI` files do not open** (checked 2026-12-21, PI 1.9.6): `ImageWindow.open('x.ORI', '', 'raw cfa')` returns an empty
+  array, no error. They are ORF inside (the base frames kept with Handheld High Res shots): a symlink named `.ORF` opens fine.
+  `moon-lucky --drizzle` makes the link in its work folder (`rawLinkName`). With the `raw cfa` hint a raw opens as ONE channel, the
+  undebayered mosaic, with the Bayer pattern in the view property `PCL:CFASourcePattern` (e.g. "RGGB"), not black-subtracted.
 
 
 ## Process defects from pardovot/pixinsight-mcp, checked against our install (2026-12-05, PI 1.9.6, RC-Astro 2.6.x)
