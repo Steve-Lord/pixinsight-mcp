@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lanczosWarp, affineLK, shiftField, limbSharpness, centreOnDisc, cropOnDisc, listInputs, luckyOpenCode, luckyFinishCode,
-  cfaPhase, cfaInterpolate, cropCfaOnDisc, bayerDrizzle, rawLinkName, colourAffines, colourOffsets } from '../agents/ops/moon-lucky.mjs';
+  cfaPhase, cfaInterpolate, cropCfaOnDisc, bayerDrizzle, rawLinkName, colourAffines, colourOffsets, reusableCrop, drizzleScales } from '../agents/ops/moon-lucky.mjs';
 
 const parses = code => { new vm.Script(code); return true; };
 
@@ -287,6 +287,19 @@ test('listInputs: matching files in name order, and an error when none match', (
   assert.throws(() => listInputs(dir, '\\.tif$'), /no files/);
 });
 
+test('reusableCrop: a crop is reused only for the input its sidecar names, and only while it is newer than that input', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ml-')), a = path.join(dir, 'a.ORI'), b = path.join(dir, 'b.ORI'), crop = path.join(dir, 'cfa_001.xisf');
+  fs.writeFileSync(a, ''); fs.writeFileSync(b, '');
+  const past = new Date(Date.now() - 60000); fs.utimesSync(a, past, past); fs.utimesSync(b, past, past);
+  fs.writeFileSync(crop, '');
+  assert.equal(reusableCrop(crop, a), null, 'no sidecar: not reused');
+  fs.writeFileSync(crop + '.json', JSON.stringify({ input: a, pattern: 'RGGB' }));
+  assert.deepEqual(reusableCrop(crop, a), { input: a, pattern: 'RGGB' });
+  assert.equal(reusableCrop(crop, b), null, 'the same frame number with another input in the list');
+  fs.utimesSync(a, new Date(), new Date(Date.now() + 60000));
+  assert.equal(reusableCrop(crop, a), null, 'input changed after the crop');
+});
+
 test('PJSR snippets parse, pass the BXT settings and refuse bad ones', () => {
   const open = luckyOpenCode({ input: '/r/a b.dng', output: '/w/full.xisf' });
   assert.ok(parses(open));
@@ -335,4 +348,14 @@ test('moon-lucky CLI: frames from --in or --dir, numbers parsed, bad values refu
   assert.equal(moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2', '--no-colour-align'])).colourAlign, false);
   assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '5'])), /drizzle/);
   assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2', '--pixfrac', '1.5'])), /pixfrac/);
+  assert.equal(dz.rawScale, 1);
+  assert.equal(moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '1', '--raw-scale', '2'])).rawScale, 2);
+  assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '1', '--raw-scale', '0.5'])), /raw-scale/);
+  assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--raw-scale', '2'])), /raw-scale.*--drizzle/);
+});
+
+test('drizzleScales: a raw finer than the sensor (High Res composite) widens the limb windows, the colour limit and the LHE radius', () => {
+  assert.deepEqual(drizzleScales({ drizzle: 2, rawScale: 1, lheRadius: 128 }), { rank: 1, stack: 2, colourMaxShift: 3, lheRadius: 256 });
+  assert.deepEqual(drizzleScales({ drizzle: 1, rawScale: 2, lheRadius: 128 }), { rank: 2, stack: 2, colourMaxShift: 6, lheRadius: 256 });
+  assert.deepEqual(drizzleScales({ drizzle: 1.5, rawScale: 2, lheRadius: 100 }), { rank: 2, stack: 3, colourMaxShift: 6, lheRadius: 300 });
 });

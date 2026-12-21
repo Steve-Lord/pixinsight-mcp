@@ -7,7 +7,7 @@
 //   node scripts/astro-tools.mjs masked-lift --in final.xisf --out final_lift [--layers dir] [--mid 0.30 --sigma 12 --k0 2 --fr 0.5 --core-lo 0.45 --core-hi 0.75 --star-strength 1] [--mode channels|luminance] [--no-stars]
 //   node scripts/astro-tools.mjs moon-stack  --raw a.ORF --raw b.ORF --out-dir moon/ [--name moon] [--cfa RGGB] [--no-finish]
 //   node scripts/astro-tools.mjs moon-lucky  (--in a.dng --in b.dng ... | --dir D [--match '\.dng$']) --out-dir moon/ [--name moon] [--top 10] [--size 1800] [--bxt-amount 1] [--lhe-radius 128 --lhe-amount 0.25] [--no-finish]
-//                                            [--drizzle 2 [--pixfrac 0.6] [--no-colour-align]] [--linear-nxt 0.6 --final-nxt 0.3]
+//                                            [--drizzle 2 [--pixfrac 0.6] [--no-colour-align] [--raw-scale 1]] [--linear-nxt 0.6 --final-nxt 0.3]
 //   node scripts/astro-tools.mjs mosaic      --work dir/ [--raw lights/] [--name M] [--scale 2.5] [--sub-scale 2.247] [--no-match] [--plane] [--kappa 3] [--margin 12] [--min-coverage 6 | --crop x0,x1,y0,y1 | --no-crop] [--rebuild]
 //
 // moon-lucky: many short RGB frames (e.g. DxO DNGs) -> rank by limb sharpness, align the best --top (affine + local tile
@@ -15,6 +15,8 @@
 // With --drizzle S the frames are camera raws (default --match: ORF/ORI/CR2/CR3/NEF/ARW/RAF/RW2/PEF) opened as their CFA
 // mosaic and Bayer-drizzled onto a grid S times finer (registration as above; R and B aligned to G in each frame for the
 // lens's lateral colour error unless --no-colour-align); NXT 0.6 after BXT and 0.3 at the end.
+// --raw-scale R: raw pixels per sensor pixel, 2 for an 80 MP OM System Tripod High Res .ORF (use --drizzle 1 and a --size
+// twice the normal one); limb windows, colour limit and LHE radius scale with it, and FWHM is reported in sensor px.
 // masked-lift with --in splits the image first (layers cached in <out>_layers/, reused next time);
 // pass --starless/--stars instead to use existing layers. The PixInsight watcher must be running.
 // mosaic (Seestar mosaic mode): <work>/debayered (from --raw), <work>/grids (plate solutions), <work>/master/<name>.xisf
@@ -53,10 +55,13 @@ export function moonLuckyOptions(a) {
   if (!(pixfrac > 0 && pixfrac <= 1)) throw new Error(`--pixfrac must be in (0, 1] (got ${a.pixfrac})`);
   const inputs = a.in ? [].concat(a.in).map(abs) : listInputs(abs(a.dir), a.match || (drizzle ? '\\.(orf|ori|cr2|cr3|nef|arw|raf|rw2|pef)$' : '\\.dng$'));
   const top = Math.round(+(a.top ?? 10));
+  const rawScale = +(a.rawScale ?? 1);
+  if (a.rawScale != null && drizzle === null) throw new Error('--raw-scale needs --drizzle (it describes camera raws)');
+  if (!(rawScale >= 1 && rawScale <= 4)) throw new Error(`--raw-scale must be raw pixels per sensor pixel, 1 to 4 (got ${a.rawScale})`);
   if (!(top >= 1)) throw new Error(`--top must be a whole number >= 1 (got ${a.top})`);
   return { inputs, outDir: abs(a.outDir), name: a.name || 'moon', top, size: +(a.size ?? 1800), amount: +(a.bxtAmount ?? 1),
     lheRadius: +(a.lheRadius ?? 128), lheAmount: +(a.lheAmount ?? 0.25), finish: !a.noFinish,
-    drizzle, pixfrac, colourAlign: !a.noColourAlign, linearNxt: +(a.linearNxt ?? (drizzle ? 0.6 : 0)), finalNxt: +(a.finalNxt ?? (drizzle ? 0.3 : 0)) };
+    drizzle, pixfrac, rawScale, colourAlign: !a.noColourAlign, linearNxt: +(a.linearNxt ?? (drizzle ? 0.6 : 0)), finalNxt: +(a.finalNxt ?? (drizzle ? 0.3 : 0)) };
 }
 
 async function main() {
