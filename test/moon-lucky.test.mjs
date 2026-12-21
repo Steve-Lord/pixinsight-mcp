@@ -4,7 +4,8 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { lanczosWarp, affineLK, shiftField, limbSharpness, centreOnDisc, cropOnDisc, listInputs, luckyOpenCode, luckyFinishCode } from '../agents/ops/moon-lucky.mjs';
+import { lanczosWarp, affineLK, shiftField, limbSharpness, centreOnDisc, cropOnDisc, listInputs, luckyOpenCode, luckyFinishCode,
+  cfaPhase, cfaInterpolate, cropCfaOnDisc, bayerDrizzle, rawLinkName, colourAffines, colourOffsets } from '../agents/ops/moon-lucky.mjs';
 
 const parses = code => { new vm.Script(code); return true; };
 
@@ -103,6 +104,160 @@ test('limbSharpness: on a gibbous phase it fits the lit limb, wherever it is, an
   }
 });
 
+// A gibbous disc (sun at 0.4 rad, 8 px terminator ramp) whose limb has `bumps` mountains 3 px high and 0.6 deg wide,
+// spread evenly round the disc, plus 2 % seeded noise; sampled from a slightly larger field so it can be shifted.
+function bumpyGibbous(n, R, bumps) {
+  const cx = n / 2, cy = n / 2 + 7, ca = Math.cos(0.4), sa = Math.sin(0.4), at = Array.from({ length: bumps }, (_, k) => 2 * Math.PI * (k + 0.37) / bumps);
+  const rTh = th => R + 3 * at.reduce((s, b) => { let d = Math.abs(th - b) % (2 * Math.PI); if (d > Math.PI) d = 2 * Math.PI - d; return s + Math.exp(-((d * 180 / Math.PI) ** 2) / 0.72); }, 0);
+  const f = (x, y) => { const th = Math.atan2(y - cy, x - cx), sg = 1.5 + 0.7 * Math.sin(3 * th), d = 0.5 * erfc((Math.hypot(x - cx, y - cy) - rTh(th)) / (sg * Math.SQRT2));
+    const X = (x - cx) * ca + (y - cy) * sa, Y = -(x - cx) * sa + (y - cy) * ca, tx = -0.5 * Math.sqrt(Math.max(0, R * R - Y * Y));
+    return 0.002 + d * 0.5 * erfc(-(X - tx) / (8 * Math.SQRT2)); };
+  let seed = 11; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, gauss = () => { let s = 0; for (let i = 0; i < 12; i++) s += rnd(); return s - 6; };
+  const m = n + 8, B = new Float32Array(m * m); for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) B[y * m + x] = f(x - 4, y - 4) * (1 + 0.02 * gauss());
+  return (dx = 0, dy = 0) => { const P = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) P[y * n + x] = B[(y + 4 - dy) * m + x + 4 - dx]; return P; };
+}
+
+// Limb mountains are outliers to the circle. A ray was used only when every 1 deg bin within +-3 deg held a circle
+// point, so each mountain also threw away ~7 deg of good limb round it (real 2x stack: 194-248 rays, depending on
+// a 1 px shift). The usable limb is the arcs of circle points, joined across gaps under 3 deg.
+test('limbSharpness: a mountain on the limb drops only its own rays, not the limb round it', () => {
+  const n = 600, plain = limbSharpness(bumpyGibbous(n, 250, 0)(), n, n), bumpy = limbSharpness(bumpyGibbous(n, 250, 12)(), n, n);
+  assert.ok(bumpy.rays >= 0.9 * plain.rays, `12 mountains: ${bumpy.rays} rays vs ${plain.rays} on the plain limb`);
+  assert.ok(Math.abs(bumpy.fwhm - plain.fwhm) < 0.1, `FWHM ${bumpy.fwhm} vs ${plain.fwhm}`);
+});
+
+test('limbSharpness: a 1 px shift of the same image moves the FWHM by under 0.02 px', () => {
+  const n = 600, img = bumpyGibbous(n, 250, 12), f = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, -1], [2, -1]].map(([dx, dy]) => limbSharpness(img(dx, dy), n, n).fwhm);
+  assert.ok(Math.max(...f) - Math.min(...f) < 0.02, `FWHM over shifts ${f.map(v => v.toFixed(3)).join(' ')}`);
+});
+
+// On a 2x grid the edge points scatter twice as far and the profile windows hold half as much limb: with noise the
+// native-pixel tolerances drop most rays (56 of ~500 here). scale stretches every window and tolerance.
+test('limbSharpness: on a 2x grid, { scale: 2 } keeps the rays and returns the FWHM in grid px', () => {
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const gauss = () => { let s = 0; for (let i = 0; i < 12; i++) s += rnd(); return s - 6; };
+  const n = 800, d = disc(400, 420, 300, 6), P = render(n, (x, y) => 0.002 + d(x, y) * (1 + 0.02 * gauss()));
+  const r = limbSharpness(P, n, n, { scale: 2 });
+  assert.ok(r.rays > 300, `only ${r.rays} rays`);
+  assert.ok(r.fwhm > 13.4 && r.fwhm < 14.6, `FWHM ${r.fwhm} grid px (2.355 * 6 = 14.1)`);
+});
+
+test('cfaPhase: maps each 2 x 2 Bayer pattern to R=0 G=1 B=2 and refuses anything else', () => {
+  const at = pat => { const f = cfaPhase(pat); return [f(0, 0), f(1, 0), f(0, 1), f(1, 1), f(2, 2), f(3, 3)]; };
+  assert.deepEqual(at('RGGB'), [0, 1, 1, 2, 0, 2]);
+  assert.deepEqual(at('BGGR'), [2, 1, 1, 0, 2, 0]);
+  assert.deepEqual(at('GRBG'), [1, 0, 2, 1, 1, 1]);
+  assert.deepEqual(at('GBRG'), [1, 2, 0, 1, 1, 1]);
+  assert.throws(() => cfaPhase('XTRANS'), /Bayer/);
+  assert.throws(() => cfaPhase('RGBG'), /Bayer/);
+});
+
+test('cfaInterpolate: keeps a colour at its own sites and is exact for a linear ramp elsewhere', () => {
+  const n = 16, ramp = (x, y) => 0.1 + 0.01 * x + 0.02 * y, C = render(n, ramp), ph = cfaPhase('RGGB');
+  for (const ch of [0, 1, 2]) {
+    const I = cfaInterpolate(C, n, 'RGGB', ch);
+    for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) assert.ok(Math.abs(I[y * n + x] - ramp(x, y)) < 1e-6, `ch ${ch} at ${x},${y}`);
+    assert.equal(I[2 * n + 2], ph(2, 2) === ch ? C[2 * n + 2] : I[2 * n + 2]);
+  }
+  C[5 * n + 6] = NaN;   // a G site off the frame: its neighbours ignore it
+  const G = cfaInterpolate(C, n, 'RGGB', 1);
+  assert.ok(Math.abs(G[5 * n + 5] - ramp(5, 5)) < 0.02 && G[5 * n + 5] === G[5 * n + 5], 'a missing neighbour is skipped, not spread');
+});
+
+test('cropCfaOnDisc: even origin keeps the pattern, each colour loses its own sky, off-frame pixels are NaN', () => {
+  const W = 600, H = 500, n = 256, sky = [0.010, 0.020, 0.015], d = disc(301, 250, 60, 1), ph = cfaPhase('RGGB');
+  const X = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) X[y * W + x] = sky[ph(x, y)] + 0.3 * d(x, y);
+  const r = cropCfaOnDisc(X, W, H, n, 'RGGB');
+  assert.equal(r.origin[0] % 2, 0); assert.equal(r.origin[1] % 2, 0);
+  assert.ok(Math.abs(r.origin[0] + n / 2 - 301) <= 2 && Math.abs(r.origin[1] + n / 2 - 250) <= 2, `origin ${r.origin}`);
+  assert.deepEqual(r.sky.map(v => +v.toFixed(4)), sky);
+  for (const [x, y] of [[3, 3], [4, 3], [3, 4], [4, 4]]) assert.ok(Math.abs(r.C[y * n + x]) < 1e-6, `sky at ${x},${y} -> ${r.C[y * n + x]}`);
+  assert.ok(Math.abs(r.C[100 * n + 100] - (X[(r.origin[1] + 100) * W + r.origin[0] + 100] - sky[ph(100, 100)])) < 1e-6, 'crop pixel = frame pixel - its colour sky');
+  const edge = cropCfaOnDisc(X, W, H, 512, 'RGGB');   // 512 > H: rows off the frame
+  assert.equal(edge.edge, true);
+  assert.ok(Number.isNaN(edge.C[0]) || Number.isNaN(edge.C[511 * 512]), 'pixels off the frame are NaN');
+  assert.throws(() => cropCfaOnDisc(X, W, H, 255, 'RGGB'), /size/);
+});
+
+test('bayerDrizzle: identity at scale 1 and pixfrac 1 puts every raw pixel back in its own colour plane', () => {
+  const n = 64, C = render(n, (x, y) => ((x * 7 + y * 13) % 17) / 17), ph = cfaPhase('RGGB');
+  const r = bayerDrizzle([{ C, p: [0, 0, 0, 0, 0, 0], field: null }], n, { scale: 1, pixfrac: 1, pattern: 'RGGB' });
+  assert.equal(r.N, n);
+  for (const [x, y] of [[10, 10], [11, 10], [10, 11], [11, 11], [30, 41]]) assert.ok(Math.abs(r.planes[ph(x, y)][y * n + x] - C[y * n + x]) < 1e-6, `at ${x},${y}`);
+  assert.ok(r.planes.every(P => P.every(v => v === v)), 'empty pixels are filled');
+  assert.ok(r.empty[0] > 0.7 && r.empty[1] > 0.45 && r.empty[1] < 0.55, `empty fractions ${r.empty}`);
+});
+
+test('bayerDrizzle: follows the lanczosWarp convention for the affine and the field', () => {
+  const n = 64, C = render(n, (x, y) => ((x * 7 + y * 13) % 17) / 17), ph = cfaPhase('RGGB'), T = 32, ST = 16, gxN = Math.floor((n - T) / ST) + 1;
+  // output(x) = source(x + 3, y - 2): the source pixel (X, Y) lands on output (X - 3, Y + 2)
+  const a = bayerDrizzle([{ C, p: [3, -2, 0, 0, 0, 0], field: null }], n, { scale: 1, pixfrac: 1, pattern: 'RGGB' });
+  for (const [X, Y] of [[20, 20], [21, 20], [21, 21]]) assert.ok(Math.abs(a.planes[ph(X, Y)][(Y + 2) * n + X - 3] - C[Y * n + X]) < 1e-6, `affine, source ${X},${Y}`);
+  const field = { T, ST, gxN, FX: new Array(gxN * gxN).fill(2), FY: new Array(gxN * gxN).fill(1) };
+  const b = bayerDrizzle([{ C, p: [0, 0, 0, 0, 0, 0], field }], n, { scale: 1, pixfrac: 1, pattern: 'RGGB' });
+  for (const [X, Y] of [[30, 30], [31, 30]]) assert.ok(Math.abs(b.planes[ph(X, Y)][(Y - 1) * n + X - 2] - C[Y * n + X]) < 1e-6, `field, source ${X},${Y}`);
+});
+
+test('bayerDrizzle: a frame\'s colour affine moves only that colour\'s pixels, before the registration', () => {
+  const n = 64, C = render(n, (x, y) => ((x * 7 + y * 13) % 17) / 17), ph = cfaPhase('RGGB');
+  // R seen at x + (2, -1) relative to G: the R pixel (X, Y) belongs at (X - 2, Y + 1), then the affine moves it by (-3, +2)
+  const r = bayerDrizzle([{ C, p: [3, -2, 0, 0, 0, 0], field: null, colour: [[2, -1, 0, 0, 0, 0], null, null] }], n, { scale: 1, pixfrac: 1, pattern: 'RGGB' });
+  for (const [X, Y] of [[20, 20], [30, 40]]) { assert.equal(ph(X, Y), 0);
+    assert.ok(Math.abs(r.planes[0][(Y + 1 + 2) * n + X - 2 - 3] - C[Y * n + X]) < 1e-6, `R source ${X},${Y}`); }
+  for (const [X, Y] of [[21, 20], [21, 21]]) assert.ok(Math.abs(r.planes[ph(X, Y)][(Y + 2) * n + X - 3] - C[Y * n + X]) < 1e-6, `G/B source ${X},${Y} unmoved`);
+});
+
+// Lateral chromatic aberration: each colour is the same scene slightly shifted and scaled. A plane that sees
+// f(x - d) aligns with p = +d; one magnified by (1 + k) about the crop centre with p = [0, 0, k, 0, 0, k].
+test('colourAffines: measures R and B against G on a CFA mosaic, whatever their brightness', () => {
+  const n = 256, c = n / 2, f = moon(n, 100), ph = cfaPhase('RGGB'), d = [0.8, -0.4], k = 2e-3;
+  const plane = [(x, y) => 0.5 * f(x - d[0], y - d[1]), f, (x, y) => 0.7 * f(c + (x - c) / (1 + k), c + (y - c) / (1 + k))];
+  const C = render(n, (x, y) => plane[ph(x, y)](x, y));
+  const a = colourAffines(C, n, 'RGGB');
+  assert.equal(a[1], null);
+  assert.ok(Math.abs(a[0][0] - d[0]) < 0.05 && Math.abs(a[0][1] - d[1]) < 0.05, `R shift ${a[0].slice(0, 2)}`);
+  assert.ok([2, 3, 4, 5].every(i => Math.abs(a[0][i]) < 3e-4), `R linear terms ${a[0].slice(2)}`);
+  assert.ok(Math.abs(a[2][2] - k) < 3e-4 && Math.abs(a[2][5] - k) < 3e-4, `B scale ${a[2][2]} ${a[2][5]}`);
+  assert.ok(Math.abs(a[2][0]) < 0.05 && Math.abs(a[2][1]) < 0.05, `B shift ${a[2].slice(0, 2)}`);
+});
+
+test('colourOffsets: R and B of an RGB image measured against its G, each at its own brightness', () => {
+  const n = 256, f = moon(n, 100);
+  const r = colourOffsets([render(n, (x, y) => 0.4 * f(x + 0.6, y)), render(n, f), render(n, (x, y) => 1.3 * f(x, y - 0.3))], n);
+  assert.equal(r[1], null);
+  assert.ok(Math.abs(r[0].p[0] + 0.6) < 0.05 && Math.abs(r[0].p[1]) < 0.05, `R ${r[0].p.slice(0, 2)}`);
+  assert.ok(Math.abs(r[2].p[0]) < 0.05 && Math.abs(r[2].p[1] - 0.3) < 0.05, `B ${r[2].p.slice(0, 2)}`);
+  assert.ok(r[0].corrAffine > 0.99, `corr ${r[0].corrAffine}`);
+});
+
+test('colourAffines: a colour far off its green (not lens colour error) is left alone (null)', () => {
+  const n = 256, f = moon(n, 100), ph = cfaPhase('RGGB');
+  const plane = [(x, y) => f(x - 9, y + 7), f, f];
+  const a = colourAffines(render(n, (x, y) => plane[ph(x, y)](x, y)), n, 'RGGB');
+  assert.equal(a[0], null);
+  assert.ok(a[2] && Math.hypot(a[2][0], a[2][1]) < 0.05, 'B (aligned) is still measured');
+});
+
+// A frame that sees f(x + d) aligns with p = -d (output(x) = frame(x + p) = f(x)). Offsets every 0.5 px over two
+// pixels put R and B samples (every 2nd pixel) at every half pixel too, so the 2x grid is covered symmetrically.
+test('bayerDrizzle: half-pixel dithered frames rebuild a smooth image on a 2x grid', () => {
+  const n = 96, f = (x, y) => 0.4 + 0.2 * Math.sin(0.09 * x) * Math.cos(0.07 * y) + 0.1 * (x + y) / n, offs = [0, 0.5, 1, 1.5];
+  const frames = offs.flatMap(dx => offs.map(dy => ({ C: render(n, (x, y) => f(x + dx, y + dy)), p: [-dx, -dy, 0, 0, 0, 0], field: null })));
+  const r = bayerDrizzle(frames, n, { scale: 2, pixfrac: 0.6, pattern: 'RGGB' });
+  assert.equal(r.N, 2 * n);
+  for (const ch of [0, 1, 2]) for (const [X, Y] of [[60, 60], [101, 80], [130, 140]]) {
+    const v = r.planes[ch][Y * r.N + X], want = f((X + 0.5) / 2 - 0.5, (Y + 0.5) / 2 - 0.5);
+    assert.ok(Math.abs(v - want) < 2e-3, `ch ${ch} at ${X},${Y}: ${v} vs ${want}`);
+  }
+  assert.throws(() => bayerDrizzle(frames, n, { scale: 2, pixfrac: 0, pattern: 'RGGB' }), /pixfrac/);
+});
+
+test('rawLinkName: extensions PixInsight does not read get a twin it does, others are left alone', () => {
+  assert.equal(rawLinkName('/v/_C200562.ORI', 3), 'raw_003.ORF');
+  assert.equal(rawLinkName('/v/_C200562.ori', 12), 'raw_012.ORF');
+  assert.equal(rawLinkName('/v/IMG_1.CR2', 1), null);
+});
+
 test('centreOnDisc: moves the lit disc to the centre and fills the new border with each channel sky', () => {
   const n = 256, sky = [0.01, 0.02, 0.03], d = disc(80, 100, 50, 1);
   const P = [0, 1, 2].map(c => render(n, (x, y) => sky[c] + 0.4 * d(x, y)));
@@ -138,6 +293,17 @@ test('PJSR snippets parse, pass the BXT settings and refuse bad ones', () => {
   assert.match(open, /ImageWindow\.open\("\/r\/a b\.dng", '', "no-clip-highlights"\)/);
   assert.match(open, /setSampleFormat\(32, true\)/);
   assert.doesNotMatch(luckyOpenCode({ input: '/r/a.xisf', output: '/w/full.xisf' }), /no-clip-highlights/);
+  const raw = luckyOpenCode({ input: '/w/raw_001.ORF', output: '/w/full.xisf', cfa: true });
+  assert.ok(parses(raw));
+  assert.match(raw, /ImageWindow\.open\("\/w\/raw_001\.ORF", '', "raw cfa"\)/);
+  assert.match(raw, /numberOfChannels !== 1/);
+  assert.match(raw, /PCL:CFASourcePattern/);
+  assert.doesNotMatch(luckyFinishCode({ input: '/w/stack.xisf', outputBase: '/o/moon', diameter: 2.55, amount: 1 }), /NoiseXTerminator/);
+  const nx = luckyFinishCode({ input: '/w/stack.xisf', outputBase: '/o/moon', diameter: 6.2, amount: 1, linearNxt: 0.6, finalNxt: 0.3 });
+  assert.ok(parses(nx));
+  const bxt = nx.indexOf('B.executeOn'), lin = nx.indexOf('denoise=0.6;'), tone = nx.indexOf("P.newImageId = 'MLF_TONE'"), lhe = nx.indexOf('LH.executeOn'), last = nx.indexOf('denoise=0.3;'), save = nx.indexOf("__save(tw,");
+  assert.ok(bxt > 0 && lin > bxt && tone > lin, 'linear NXT runs after BXT, before the tone');
+  assert.ok(last > lhe && save > last, 'final NXT runs after LHE, before the save');
   const fin = luckyFinishCode({ input: '/w/stack.xisf', outputBase: '/o/moon', diameter: 2.55, amount: 1 });
   assert.ok(parses(fin));
   assert.match(fin, /nonstellar_diameter ?= ?2\.55;/);
@@ -158,4 +324,15 @@ test('moon-lucky CLI: frames from --in or --dir, numbers parsed, bad values refu
   assert.deepEqual(one.inputs, ['/x/one.dng']); assert.equal(one.top, 10); assert.equal(one.finish, true);
   assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--out-dir', '/o'])), /--in or --dir/);
   assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--top', '0'])), /top/);
+  assert.equal(o.drizzle, null);
+  const dz = moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2']));
+  assert.deepEqual(dz.inputs, [path.join(dir, 'a.ORI')]);   // --drizzle reads camera raws by default
+  assert.equal(dz.drizzle, 2); assert.equal(dz.pixfrac, 0.6); assert.equal(dz.linearNxt, 0.6); assert.equal(dz.finalNxt, 0.3);
+  const dz2 = moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '1.5', '--pixfrac', '0.7', '--final-nxt', '0']));
+  assert.equal(dz2.drizzle, 1.5); assert.equal(dz2.pixfrac, 0.7); assert.equal(dz2.finalNxt, 0);
+  assert.equal(o.linearNxt, 0); assert.equal(o.finalNxt, 0);
+  assert.equal(dz.colourAlign, true); assert.equal(dz2.colourAlign, true);
+  assert.equal(moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2', '--no-colour-align'])).colourAlign, false);
+  assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '5'])), /drizzle/);
+  assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2', '--pixfrac', '1.5'])), /pixfrac/);
 });
