@@ -329,6 +329,10 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   AsShotNeutral; rows normalised to sum 1), apply with PixelMath, then gamut-clip negatives toward the pixel mean.
 - **PixelMath `createNewImage` copies the target's sample format.** On a 16-bit integer source, any value >1 or <0 (matrix output, stretch overshoot)
   **wraps around** → cyan/blue blotches. Always set `newImageSampleFormat = PixelMath.prototype.f32` when the source is integer.
+- **DxO PureRAW 6 "compressed" DNGs do not open (2026-12-20).** `ImageWindow.open()` returns an EMPTY array with no error, and
+  `FileFormatInstance.open()` returns false (OM-1 II frame: compressed 7.9 MB vs 48 MB uncompressed; the file was deleted before its codec
+  could be read, so the exact compression is unknown). The 2024 lossy-JPEG-tiled DxO DNGs above opened fine. Fix: re-export from DxO
+  with compression off. Always check `ws.length` after `ImageWindow.open()`.
 
 ## Undo swap and memory, measured (2026-12-04, PI 1.9.6, 20 MP RGB f32, M5 Pro 48 GB)
 - `ProcessInstance.executeOn(view, false)` skips the undo swap copy for that step (documented signature

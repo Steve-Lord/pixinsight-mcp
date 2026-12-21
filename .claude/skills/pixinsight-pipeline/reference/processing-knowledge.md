@@ -515,6 +515,30 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Finish that worked: NXT 0.25/0.15, BXT non-stellar 0.5, tone (x/top)^0.85, gentle S-curve.
 - All of this is `node scripts/astro-tools.mjs moon-stack`.
 
+## Lunar from a single DxO DNG + BXT lunar/planetary (2026-12-20, OM-1 II, 100-400 + MC-14 at 560 mm, f/22, 1/160 s)
+- Input: DxO PureRAW 6 DeepPRIME 3 DNG, exported UNCOMPRESSED (the compressed export does not open, see pjsr-gotchas.md). Opened with
+  `"no-clip-highlights"`: linear, as-shot WB, disc peak 0.11 (EV -1.3), twilight sky 0.0013/0.0019/0.0031. Disc R = 766 px (1.21"/px).
+- **Measure the PSF on the LIT limb, not the terminator.** On a gibbous moon the bounding box edge on the dark side is the terminator: a circle
+  fit there landed inside the disc (R 526 vs 766). Seed the circle from the bbox height and the lit side, refit on the max-gradient edge along rays.
+- **Per-ray alignment:** even the refit circle missed by a median 3.5 px (topography, bright craters at the limb), which smeared the averaged edge
+  to a 14 px "FWHM". Align each ray's normalised profile (sky 18-30 px out, plateau 8-14 px in) on its own 50 % crossing before averaging:
+  LSF FWHM 4.75 px (G), 4.5 (B), 20-80 % width 4.2 px. Expected: Airy FWHM at f/22 ≈ 3.8 px (3.3 µm pixels) plus ~2 px seeing ≈ 4.3 px.
+  The ESF also has a long faint outer tail (scattered twilight light), so 10-90 % widths overstate the PSF.
+- BXT lunar_planetary at diameter 4.5 / amount 0.70: limb 4.75 → 2.5 px, rim +3.5 %, terminator craters and the Tycho ray across
+  Serenitatis clearly sharper (bracket in xterminator-tools.md). Amount 1.0 is crisper but starts to look crunchy.
+- Comparison renders: one shared display (per-channel sky subtract, gain so the original's p99.95 → 0.92, gamma 1/1.8), 1:1 tile sheet of
+  limb + terminator regions. Files in ~/Desktop/moon_2026-12-20/.
+- Channel registration checked first (per-ray 50 % limb crossings per channel, least-squares shift): R−G (−0.11, +0.11), B−G (−0.20, −0.15) px,
+  i.e. no visible dispersion/CA, so no realignment.
+- **Finish (on the BXT linear result):** sky = median outside R+60 per channel (flat: the four corners agree within 1e-5), WB gains from the
+  lit-disc medians minus sky → grey disc (R ×0.944, B ×1.095), divide by p99.95 of the max channel, toe 0.002 (black sky), ×0.98,
+  gamma 1/1.5, CurvesTransformation K [[0,0],[0.30,0.27],[0.70,0.74],[1,1]].
+- **LHE** on the finish through the limb mask (lum > 0.04 → Gaussian σ 6 → (x−0.6)/0.35): fine-scale local contrast (mean |L − blur σ8|
+  inside the mask) no-BXT 17.1 → BXT 25.3 → LHE r64/s1.5/a0.25 28.2 → LHE r128/s2.0/a0.25 30.5; no limb halo, near-white 0.03 %.
+  r128 gives the stronger maria/highland separation and the Copernicus/Tycho rays. ~3.5 s per LHE at 1832 px.
+- The limit of this frame is capture, not processing: f/22 at 560 mm puts the Airy FWHM at ~3.8 px. Wide open (f/8.8) it would be
+  ~1.5 px, and a burst of frames to stack would allow stronger sharpening.
+
 ## SPCC curves for colour masters (2026-11-20)
 - Deterministic prep loads SPCC filter / QE / white-reference curves BY NAME from PixInsight's databases (`library/filters.xspd`, `library/white-references.xspd`) via `agents/ops/spcc-profile.mjs`. The old bundled `scripts/spcc-curves.mjs` (Astronomik Deep Sky + IMX571) is only a fallback for that default mono profile when the database can't be read.
 - Mono: equipment.json `spcc` (config `spcc` overrides). Colour master (`files.RGB`): config `spcc` is required. Use `Canon Full Spectrum` for IR-modified (full-spectrum) Canons and `Canon EOS <model>` for stock ones. QE is `Ideal QE curve` because DSLR/OSC curves already include the sensor.

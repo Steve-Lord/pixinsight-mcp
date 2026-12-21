@@ -120,6 +120,32 @@ P.executeOn(view);
    P.adjustStarHalos = -0.25;
    ```
 
+### Lunar/planetary mode (tested 2026-12-20, PI 1.9.6, single OM-1 II DxO DNG of the gibbous moon)
+```javascript
+var P = new BlurXTerminator;
+P.correct_only = false; P.lunar_planetary = true;
+P.auto_nonstellar_psf = false;      // no stars to measure: the PSF must be given
+P.nonstellar_diameter = 4.5;        // = measured limb LSF FWHM in px
+P.sharpen_nonstellar = 0.70;
+P.sharpen_stars = 0; P.adjust_star_halos = 0;
+P.executeOn(view, false);
+```
+- Set `nonstellar_diameter` to the FWHM measured on the LIT limb (processing-knowledge.md "Lunar from a single DxO DNG").
+- Applied to LINEAR data; 3.4 s on a 1832 px square RGB crop.
+- Bracket, measured on the limb (LSF FWHM px / bright rim inside the limb, % of the plateau; original 4.75 / 1.9 %):
+
+  | diameter | amount | FWHM | rim |
+  |---|---|---|---|
+  | 3.0 | 0.70 | 2.50 | 5.5 % |
+  | **4.5** | **0.70** | **2.50** | **5.4 %** |
+  | 6.0 | 0.70 | 2.50 | 8.5 % |
+  | 7.5 | 0.70 | 2.50 | 14.1 % |
+  | 4.5 | 0.40 | 3.50 | 3.6 % |
+  | 4.5 | 1.00 | 2.25 | 10.4 % |
+
+  A diameter above the measured FWHM only adds rim. The amount sets sharpness. No setting left a dark trench outside the limb, and sky noise
+  was unchanged.
+
 ## BXT/NXT on terrestrial-foreground images (aurora/nightscape, tested 2026-12-04, PI 1.9.6)
 - Running BXT (stars 0.55) + NXT on a STRETCHED, LHE'd frame with trees/houses/blown lights gave: a faint dot turned into a
   black ring with magenta core, magenta/black blobs with red contours in clipped house lights, smeared foliage with dark halos,
