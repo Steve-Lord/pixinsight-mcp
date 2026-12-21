@@ -90,7 +90,11 @@ export function isAdvisoryLookGate(brief, gate) {
   return gatePolicy(brief) === 'defects' && LOOK_GATES.has(gate);
 }
 /** Under "defects" the critic blocks: score >= minScore, for at most maxRejections finishes. null under "strict". */
+/** decisionMode "tournament" (recipe tournament, 2026-12-10): the critic judges side by side instead of by score. */
+export function isTournament(brief) { return brief?.decisionMode === 'tournament'; }
+
 export function criticPolicy(brief) {
+  if (isTournament(brief)) return null;   // tournament: side-by-side finish check (tools.mjs), no score threshold
   if (gatePolicy(brief) !== 'defects') return null;
   const c = brief?.critic || {};
   return { minScore: Number.isFinite(c.minScore) ? c.minScore : 7.5, maxRejections: Number.isInteger(c.maxRejections) ? c.maxRejections : 2 };
@@ -277,7 +281,11 @@ export function buildGateTable(brief) {
   const aesBlocking = profile?.aesthetic_gate?.blocking === true && Number.isFinite(profile?.aesthetic_gate?.min_score)
     && !starless && !narrowband;
   const cpol = criticPolicy(brief);
-  if (cpol && !starless && !narrowband) {
+  if (isTournament(brief) && !starless && !narrowband) {
+    const n = brief.tournament?.maxFinishRejections ?? 2;
+    add('aesthetic', 'aesthetic_critic', 'side by side', "independent critic prefers this finish to prep's quick finish of the same recipe (side by side)",
+      'BLOCKING', `Tournament: blocks the first ${n} finishes, then advice.`, null, null);
+  } else if (cpol && !starless && !narrowband) {
     add('aesthetic', 'aesthetic_critic', cpol.minScore, `independent critic score >= ${cpol.minScore}/10 (it judges the whole image by eye: under-stretched, crushed sky, blown core, over-cooked)`,
       'BLOCKING', `Gate policy "defects": blocks the first ${cpol.maxRejections} finishes, then advice.`, null, null);
   } else add('aesthetic', 'aesthetic_critic', minAes, `independent critic score >= ${minAes}/10`,

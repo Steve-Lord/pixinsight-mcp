@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finalists and steering</title>
+<style>
+  :root { color-scheme: dark; --bg: #1c1c1c; --panel: #262626; --line: #3a3a3a; --text: #e6e6e6; --muted: #a0a0a0; --accent: #e0b84a; --warn: #e08a4a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { display: flex; gap: 16px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  select, button, textarea { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  main { padding: 16px 20px; display: grid; gap: 16px; }
+  .verdicts { color: var(--muted); margin: 0; padding-left: 18px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; cursor: pointer; }
+  .card.active { border-color: var(--accent); }
+  .card img { width: 100%; display: block; border-radius: 4px; background: #000; }
+  .card h2 { font-size: 15px; margin: 8px 0 2px; }
+  .star { color: var(--accent); }
+  .how { color: var(--muted); }
+  .defects { color: var(--warn); font-size: 13px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  /* the caption overlays the top-left corner, outside the scroll box, so its length never moves the image */
+  .viewwrap { position: relative; }
+  .viewwrap .tag { position: absolute; top: 0; left: 0; z-index: 1; max-width: 70%; background: rgba(0,0,0,.7); padding: 2px 8px; border-radius: 8px 0 6px 0; pointer-events: none; }
+  .viewer { background: #000; border-radius: 8px; overflow: auto; max-height: 82vh; }
+  .viewer img { display: block; margin: 0 auto; cursor: pointer; }
+  .viewer img.fit { max-width: 100%; }
+  form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; max-width: 720px; }
+  textarea { width: 100%; min-height: 54px; }
+  .result { white-space: pre-wrap; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .group h3 { margin: 4px 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .cards { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .card .words { font-style: italic; color: var(--muted); font-size: 13px; }
+  .card textarea { min-height: 44px; margin-top: 8px; font-size: 13px; }
+  .card .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; align-items: center; font-size: 13px; }
+  .card .row button, .card .row select { padding: 3px 8px; font-size: 13px; }
+  .card.final { border-color: #6fbf73; }
+  .jobs, .gone { margin: 0; padding-left: 18px; color: var(--muted); }
+  .failed { color: var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Finalists and steering</h1>
+  <label>Run <select id="run"></select></label>
+  <span id="runInfo" class="muted"></span>
+</header>
+<main id="main">
+  <p id="empty" class="muted" hidden>No tournament runs yet. They appear here after a run with decisionMode "tournament".</p>
+  <section id="content" hidden>
+    <ul id="verdicts" class="verdicts" aria-label="The critic's verdicts"></ul>
+    <div id="groups"></div>
+    <div class="bar" style="margin-top:12px">
+      <span>View:</span>
+      <button type="button" data-kind="full" aria-pressed="true">Full</button>
+      <button type="button" data-kind="core" aria-pressed="false">Core 1:1</button>
+      <button type="button" data-kind="edge" aria-pressed="false">Edge 1:1</button>
+      <span style="margin-left:16px">Flick between</span>
+      <select id="flickA" aria-label="First image to flick"></select> and
+      <select id="flickB" aria-label="Second image to flick"></select>
+      <button type="button" id="flick">Flick (space)</button>
+    </div>
+    <div class="viewwrap">
+      <span class="tag" id="viewerTag"></span>
+      <div class="viewer" id="viewer"><img id="viewerImg" alt=""></div>
+    </div>
+    <div><strong>Steers</strong> <span class="muted" id="queueNote"></span><ul id="jobs" class="jobs"></ul></div>
+    <div id="goneBox" hidden><strong>Discarded</strong><ul id="gone" class="gone"></ul></div>
+    <div class="result" id="result" role="status"></div>
+  </section>
+</main>
+<script>
+(function () {
+  var runs = [], view = null, kind = 'full', current = null, timer = null;
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function all() { var out = []; view.groups.forEach(function (g) { out = out.concat(g.candidates); }); return out; }
+  function find(label) { return all().filter(function (c) { return c.label === label; })[0]; }
+  function imgUrl(label, k) { return '/api/steering/image?run=' + encodeURIComponent(view.runId) + '&label=' + encodeURIComponent(label) + '&kind=' + k; }
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; }); });
+  }
+  function say(t) { $('result').textContent = t; }
+
+  function showViewer() {
+    var c = find(current) || all()[0]; if (!c) return; current = c.label;
+    var k = c.kinds.indexOf(kind) >= 0 ? kind : 'full', img = $('viewerImg');
+    img.src = imgUrl(c.label, k); img.className = k === 'full' ? 'fit' : ''; img.alt = c.label + ' (' + k + ')';
+    $('viewerTag').textContent = c.label + (c.label === view.criticPick ? ' ★' : '') + ' · ' + c.how + ' · ' + k + (k !== kind ? ' (no ' + kind + ' view)' : '');
+    Array.prototype.forEach.call(document.querySelectorAll('.card'), function (el) { el.classList.toggle('active', el.dataset.label === current); });
+  }
+  function flick() { var a = $('flickA').value, b = $('flickB').value; current = current === a ? b : a; showViewer(); }
+
+  function card(c, open) {
+    var others = all().filter(function (o) { return o.label !== c.label; }).map(function (o) { return '<option>' + esc(o.label) + '</option>'; }).join('');
+    return '<div class="card' + (c.status === 'final' ? ' final' : '') + '" data-label="' + esc(c.label) + '" tabindex="0" role="button" aria-label="Show ' + esc(c.label) + '">' +
+      '<img src="' + imgUrl(c.label, 'full') + '" alt="' + esc(c.label) + '" loading="lazy">' +
+      '<h2>' + esc(c.label) + (c.label === view.criticPick ? ' <span class="star" title="the critic\'s pick">★</span>' : '') + (c.status === 'final' ? ' · final' : '') + '</h2>' +
+      '<div class="how">' + esc(c.how) + (c.parents.length ? ' · from ' + esc(c.parents.join(' + ')) : '') + '</div>' +
+      (c.words ? '<div class="words">“' + esc(c.words) + '”</div>' : '') +
+      (c.defects.length ? '<div class="defects">Defects: ' + esc(c.defects.join(', ')) + '</div>' : '') +
+      (open && c.status === 'live' ? '<textarea data-words="' + esc(c.label) + '" placeholder="How to carry on from here…" aria-label="Steer from ' + esc(c.label) + '"></textarea>' +
+        '<div class="row"><label>with <select data-with="' + esc(c.label) + '" aria-label="Optional second image"><option value="">(only this)</option>' + others + '</select></label>' +
+        '<button type="button" data-steer="' + esc(c.label) + '" aria-label="Steer from ' + esc(c.label) + '">Steer</button>' +
+        '<button type="button" data-discard="' + esc(c.label) + '" aria-label="Discard ' + esc(c.label) + '">Discard…</button>' +
+        '<button type="button" data-settle="' + esc(c.label) + '" aria-label="Pick ' + esc(c.label) + ' as final">Pick as final</button></div>' : '') + '</div>';
+  }
+  function render(keepCurrent) {
+    var open = view.state === 'open';
+    $('runInfo').textContent = view.target + ' (' + view.classification + ') · critic picked ' + view.criticPick + (view.finalLabel ? ' · settled on ' + view.finalLabel : (view.userPick ? ' · you picked ' + view.userPick : ''));
+    $('verdicts').innerHTML = view.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
+    $('groups').innerHTML = view.groups.map(function (g) { return '<div class="group"><h3>' + esc(g.name) + '</h3><div class="cards">' + g.candidates.map(function (c) { return card(c, open); }).join('') + '</div></div>'; }).join('');
+    var opts = all().map(function (c) { return '<option>' + esc(c.label) + '</option>'; }).join('');
+    var fa = $('flickA').value, fb = $('flickB').value;
+    $('flickA').innerHTML = opts; $('flickB').innerHTML = opts;
+    $('flickA').value = keepCurrent && find(fa) ? fa : 'A'; $('flickB').value = keepCurrent && find(fb) ? fb : (view.criticPick !== 'A' ? view.criticPick : 'B');
+    var busy = view.jobs.filter(function (j) { return j.state === 'queued' || j.state === 'working'; }).length;
+    $('queueNote').textContent = busy ? '(' + busy + ' running or queued; this page refreshes itself)' : '';
+    $('jobs').innerHTML = view.jobs.map(function (j) {
+      return '<li class="' + (j.state === 'failed' ? 'failed' : '') + '">' + esc(j.from.join(' + ')) + ': “' + esc(j.words) + '” · ' + j.state + (j.result ? ' → ' + esc(j.result) : '') + (j.error ? ' · ' + esc(j.error) : '') + '</li>';
+    }).join('') || '<li>None yet. Type how to carry on under any image.</li>';
+    $('goneBox').hidden = !view.discarded.length;
+    $('gone').innerHTML = view.discarded.map(function (d) { return '<li>' + esc(d.label) + ' (' + esc(d.how) + '): ' + esc(d.reason) + '</li>'; }).join('');
+    if (!keepCurrent || !find(current)) current = 'A';
+    showViewer();
+    clearTimeout(timer); if (busy) timer = setTimeout(function () { load(view.runId, true); }, 10000);
+  }
+  function load(runId, keep) {
+    return fetch('/api/steering?run=' + encodeURIComponent(runId)).then(function (r) { if (!r.ok) throw new Error('no steering set for ' + runId); return r.json(); })
+      .then(function (v) { view = v; $('content').hidden = false; render(keep); }).catch(function (e) { say(e.message); });
+  }
+  $('run').addEventListener('change', function () {
+    say(''); var id = runs[this.selectedIndex].runId;
+    history.replaceState(null, '', '?run=' + encodeURIComponent(id));   // the address opens this run again
+    load(id, false);
+  });
+  $('groups').addEventListener('click', function (e) {
+    var t = e.target, L;
+    if ((L = t.dataset.steer)) {
+      var words = document.querySelector('[data-words="' + L + '"]').value, w = document.querySelector('[data-with="' + L + '"]').value;
+      say('Queuing a steer from ' + L + '…');
+      post('/api/steering/steer', { runId: view.runId, from: w ? [L, w] : [L], words: words })
+        .then(function () { say('Queued. The new image appears here when it is done.'); load(view.runId, true); }).catch(function (err) { say('Not queued: ' + err.message); });
+      return;
+    }
+    if ((L = t.dataset.discard)) {
+      var reason = window.prompt('Why is ' + L + ' a dead end? (this teaches the critic; its working files are deleted)');
+      if (!reason) return;
+      post('/api/steering/discard', { runId: view.runId, label: L, reason: reason })
+        .then(function (r) { say('Discarded ' + L + ': ' + r.deleted.length + ' file(s) deleted.'); load(view.runId, true); }).catch(function (err) { say('Not discarded: ' + err.message); });
+      return;
+    }
+    if ((L = t.dataset.settle)) {
+      if (!window.confirm('Settle on ' + L + '? It is exported as the final and every other working file of this run is deleted (JPEGs stay).')) return;
+      post('/api/steering/settle', { runId: view.runId, label: L })
+        .then(function (r) { say('Settled on ' + L + '. ' + r.deleted.length + ' working file(s) deleted.'); load(view.runId, true); }).catch(function (err) { say('Not settled: ' + err.message); });
+      return;
+    }
+    if (t.closest('textarea, select, button, label')) return;
+    var c = t.closest('.card'); if (c) { current = c.dataset.label; showViewer(); }
+  });
+  $('groups').addEventListener('keydown', function (e) { var c = e.target.classList && e.target.classList.contains('card') ? e.target : null; if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); current = c.dataset.label; showViewer(); } });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (b) {
+    b.addEventListener('click', function () {
+      kind = b.dataset.kind;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      showViewer();
+    });
+  });
+  $('flick').addEventListener('click', flick);
+  $('viewerImg').addEventListener('click', flick);
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== ' ' || !view) return;
+    var el = e.target, t = el && el.tagName; if (t === 'TEXTAREA' || t === 'INPUT' || t === 'SELECT' || t === 'BUTTON' || (el && el.closest && el.closest('.card'))) return;
+    e.preventDefault(); flick();
+  });
+  fetch('/api/finalists').then(function (r) { return r.json(); }).then(function (list) {
+    runs = list;
+    if (!runs.length) { $('empty').hidden = false; return; }
+    $('run').innerHTML = runs.map(function (r) { return '<option>' + esc(r.target + ' · ' + r.runId + ' · ' + new Date(r.ts).toISOString().slice(0, 16).replace('T', ' ')) + '</option>'; }).join('');
+    // ?run=<id> (full id or its short hex part) opens that run; otherwise the newest
+    var want = new URLSearchParams(location.search).get('run'), i = 0;
+    if (want) runs.forEach(function (r, k) { if (r.runId === want || r.runId.slice(-want.length - 1) === '_' + want) i = k; });
+    $('run').selectedIndex = i;
+    load(runs[i].runId, false);
+  });
+})();
+</script>
+</body>
+</html>

@@ -56,7 +56,11 @@ export function resolveBaseWinner(baseRunId) {
  * prepResult equivalent to what runDeterministicPrep returns.
  */
 export async function loadBaseRunAsPrep(ctx, baseRunId, targetName, opts = {}) {
-  const { xisfPath, selection } = resolveBaseWinner(baseRunId);
+  // opts.baseImage (a steer): start from that image of the run instead of its winner
+  const { xisfPath, selection } = opts.baseImage
+    ? { xisfPath: opts.baseImage, selection: { variant_id: path.basename(opts.baseImage, '.xisf'), variant_path: opts.baseImage, notes: null } }
+    : resolveBaseWinner(baseRunId);
+  if (!fs.existsSync(xisfPath)) throw new Error(`base image not found: ${xisfPath}`);
   const r = await ctx.send('open_image', '__internal__', { filePath: xisfPath });
   if (r.status === 'error') throw new Error(`Failed to open base winner ${xisfPath}: ${r.error?.message}`);
   await closeCropMasksAndRename(ctx, r.outputs?.id, 'rgb');
@@ -79,7 +83,23 @@ export async function loadBaseRunAsPrep(ctx, baseRunId, targetName, opts = {}) {
   const baseline = readDetailBaseline(path.join(home, '.pixinsight-mcp', 'runs', baseRunId));
   if (baseline) prepResult.baselineDetail = baseline;
   try { const pm = JSON.parse(fs.readFileSync(path.join(home, '.pixinsight-mcp', 'runs', baseRunId, 'prep-metrics.json'), 'utf8')); if (pm.inventory) prepResult.inventory = pm.inventory; } catch { /* no inventory in the base run */ }
+  await openSteerLayers(ctx, prepResult, opts);
   return { prepResult, selection };
+}
+
+/**
+ * A steer's starting image split into its starless and star layers (made by the steer before the agent starts), opened
+ * beside `rgb` as the views `starless` and `stars`, so the object is processed without its stars (2026-12-15, IC1805
+ * steer E). No layers given: nothing opens.
+ */
+export async function openSteerLayers(ctx, prepResult, { baseStarless, baseStars } = {}, open = openXisfAs) {
+  if (!baseStarless || !baseStars) return;
+  if (!fs.existsSync(baseStarless)) throw new Error(`starless layer not found: ${baseStarless}`);
+  if (!fs.existsSync(baseStars)) throw new Error(`star layer not found: ${baseStars}`);
+  await open(ctx, baseStarless, 'starless');
+  await open(ctx, baseStars, 'stars');
+  prepResult.views.starless = 'starless';
+  prepResult.views.stars = 'stars';
 }
 
 // --- Gradient-solution snapshot cache ---

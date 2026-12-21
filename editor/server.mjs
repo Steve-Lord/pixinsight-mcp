@@ -4,6 +4,9 @@ import path from 'path';
 import os from 'os';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
+import { listRuns, resolveImage, submitPick } from './finalists-api.mjs';
+import { steeringView, resolveSteeringImage, steerRequest, discardRequest, settleRequest, createQueue, isJsonRequest } from './steering-api.mjs';
+import { preferencesDir } from '../agents/llm/preferences.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_PATH = path.join(os.homedir(), '.pixinsight-mcp', 'pipeline-config.json');
@@ -83,6 +86,11 @@ const server = http.createServer(async (req, res) => {
     if (runningProcess) {
       res.writeHead(409, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Pipeline already running' }));
+      return;
+    }
+    if (steerQueue.busy()) {   // a steer is driving PixInsight
+      res.writeHead(409, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'A steer is running or queued; run the pipeline when the steers are done' }));
       return;
     }
     const script = path.join(__dirname, '..', 'scripts', 'run-pipeline.mjs');
@@ -279,9 +287,65 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Tournament finalists picker (decisionMode "tournament"); preferencesDir() honours PIXINSIGHT_PREFS_DIR.
+  if (req.method === 'GET' && url.pathname === '/finalists') {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(fs.readFileSync(path.join(__dirname, 'finalists.html'), 'utf-8'));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/finalists') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(listRuns(preferencesDir())));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/finalists/image') {
+    const p = resolveImage(preferencesDir(), url.searchParams.get('run'), url.searchParams.get('label'), url.searchParams.get('kind'));
+    if (!p) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
+    fs.createReadStream(p).pipe(res);
+    return;
+  }
+  // Steering (spec 2026-12-11-steering-design): the whole set of a run, steers queued one at a time
+  if (req.method === 'GET' && url.pathname === '/api/steering') {
+    const v = steeringView(preferencesDir(), url.searchParams.get('run'));
+    res.writeHead(v ? 200 : 404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(v || { error: 'no such run' }));
+    return;
+  }
+  if (req.method === 'GET' && url.pathname === '/api/steering/image') {
+    const p = resolveSteeringImage(preferencesDir(), url.searchParams.get('run'), url.searchParams.get('label'), url.searchParams.get('kind'));
+    if (!p) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
+    fs.createReadStream(p).pipe(res);
+    return;
+  }
+  if (req.method === 'POST' && ['/api/steering/steer', '/api/steering/discard', '/api/steering/settle'].includes(url.pathname)) {
+    if (!isJsonRequest(req.headers['content-type'])) { res.writeHead(415, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'JSON body required' })); return; }
+    let body = null;
+    try { body = JSON.parse(await readBody(req)); } catch { /* 400 below */ }
+    const prefs = preferencesDir();
+    const r = url.pathname.endsWith('/steer') ? steerRequest(prefs, body, { queue: steerQueue })
+      : url.pathname.endsWith('/discard') ? discardRequest(prefs, body) : settleRequest(prefs, body);
+    res.writeHead(r.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(r.json));
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/finalists/pick') {
+    let body = null;
+    try { body = JSON.parse(await readBody(req)); } catch { /* 400 below */ }
+    const r = submitPick(preferencesDir(), body);
+    res.writeHead(r.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(r.json));
+    return;
+  }
+
   res.writeHead(404);
   res.end('Not found');
 });
+
+// One steer at a time; steers left queued by a previous editor run start again.
+const steerQueue = createQueue({ prefsDir: preferencesDir(), canRun: () => !runningProcess });
+steerQueue.recover();
 
 server.listen(PORT, () => {
   console.log(`Pipeline Editor running at http://localhost:${PORT}`);

@@ -46,3 +46,22 @@ export function addRgbStars(plan, starlessXisf, outBase, log = console.log) {
   if (!fs.existsSync(out.xisf)) throw new Error(`add-rgb-stars produced no ${out.xisf}`);
   return out;
 }
+
+/**
+ * The finalists' stars step for a starless deliverable (2026-12-17): returns async (starlessXisf, outBase) => { xisf, jpg }.
+ * The first call registers the RGB star layer (unless the config gave files.stars.reuseReg); once its
+ * <outBase>_stars_stretched_reg.xisf exists, plan.stars.reuseReg points at it, so every later finalist and the main
+ * export (same plan object) only blend. step.registration() is that file, for finalists.json and steers.
+ */
+export function makeFinalistStars(plan, { addRgbStars: add = addRgbStars, exists = fs.existsSync, log = console.log } = {}) {
+  const step = async (starlessXisf, outBase) => {
+    const r = add(plan, starlessXisf, outBase, log);
+    if (!plan.stars.reuseReg) {
+      const reg = `${outBase}_stars_stretched_reg.xisf`;
+      if (exists(reg)) plan.stars.reuseReg = reg;
+    }
+    return r;
+  };
+  step.registration = () => plan.stars.reuseReg || null;
+  return step;
+}

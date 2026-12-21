@@ -292,6 +292,10 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
 - Unlicensed RC-Astro tools (and rejected PixelMath) make `P.executeOn(view)` return false with the bridge status still 'ok'. Always check it: `rcExec()` (agents/ops/rc-astro.mjs) in prep snippets, `execOrThrow()` (tools.mjs prelude) in agent tools.
 - `UndoFlag_NoSwapFile` is not defined on the V8 runtime; call `view.beginProcess()` without a flag.
 
+## saveAs() into a missing folder returns false, no exception (2026-12-18, PI 1.9.6)
+- `ImageWindow.saveAs(path, ...)` into a folder that does not exist writes nothing and returns false; the bridge status stays 'ok'. The first Rosette HOO tournament (run f66887d3) lost every recipe channel file this way: the channels were saved before the recipe stage created `prep/recipes/<recipe>/`, and the error only showed when the winner's channels were reopened.
+- Make the folder in Node first (`fs.mkdirSync(dir, { recursive: true })`) and check the return value: `if (!w.saveAs(p,false,false,false,false)) throw new Error('saveAs failed: ' + p);`.
+
 
 ## Image.median() on colour images
 `img.median()` on an RGB image does NOT return a per-channel or luminance median: it returned the lowest channel's value
@@ -313,7 +317,7 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   | Sgr/Sct widefield final (~40 deg) | 19.4 s | 277.75, -15.10, 40.78"/px | M17 region, plausible |
   Giving only the scale changes nothing (same answer, same time).
 - Seeding is now shared: `SEED_FN` / `__seedSolver(P, ra, dec, scale)` in agents/ops/solver-seed.mjs, called right after `P.initialize(w)` by crop-solve, mosaic sub and mosaic final solves, the prep plate-solve fallback and `run_plate_solve`. Hints become trusted `P.userSeed` (standard solve, blind retry on alignment failure); no hint and nothing from the image clears the remembered seed (blind). Live check on the Bubble crop (2026-11-30): hinted 9.0 s, no hint 8.3 s, wrong hint (5 deg off, scale x1.5) 11.4 s, all the same centre within 0.02".
-- CROP DIALOG (PI 1.9.6): Crop/DynamicCrop transform a LINEAR astrometric solution, but a spline (distortion-corrected) solution cannot be transformed, and the Geometry module then opens a modal "The following items will be deleted ... Proceed?" dialog. From the bridge this blocks until someone clicks (crop-solve on the Bubble master waited 857 s). Two ways to avoid it, both checked on the spline-solved Bubble master (0.7 s each, no dialog, solution gone afterwards): `w.clearAstrometricSolution()` before the crop, or `P.noGUIMessages = true` on the Crop/DynamicCrop (drops the solution silently). Prep's three DynamicCrops (autocrop, center crop, Ha size match) clear the solution first (`WCS_CLEAR`); crop-solve clears it and sets noGUIMessages; run-pipeline.mjs (Ha/L size-match crops; its edge crop already had it) and process-rosetta.mjs set noGUIMessages. calibrate-integrate.mjs crops freshly integrated, unsolved masters. Any new geometric step on a possibly solved image needs one of the two.
+- CROP DIALOG (PI 1.9.6): Crop/DynamicCrop transform a LINEAR astrometric solution, but a spline (distortion-corrected) solution cannot be transformed, and the Geometry module then opens a modal "The following items will be deleted ... Proceed?" dialog. From the bridge this blocks until someone clicks (crop-solve on the Bubble master waited 857 s). Two ways to avoid it, both checked on the spline-solved Bubble master (0.7 s each, no dialog, solution gone afterwards): `w.clearAstrometricSolution()` before the crop, or `P.noGUIMessages = true` on the Crop/DynamicCrop (drops the solution silently). Prep's three DynamicCrops (autocrop, center crop, Ha size match) clear the solution first (`WCS_CLEAR`); prep's corner-wedge crop and the steer tool `crop_edges` (2026-12-15) clear it and set noGUIMessages; crop-solve clears it and sets noGUIMessages; run-pipeline.mjs (Ha/L size-match crops; its edge crop already had it) and process-rosetta.mjs set noGUIMessages. calibrate-integrate.mjs crops freshly integrated, unsolved masters. Any new geometric step on a possibly solved image needs one of the two.
 
 ## Linear DNG (e.g. DxO PureRAW output) import, PI 1.9.6 (tested 2026-12-03)
 - DxO PureRAW DNGs are `PhotometricInterpretation = Linear Raw`, 3 channels, already demosaiced, lossy-JPEG tiled. PI's RAW module
@@ -325,6 +329,10 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   AsShotNeutral; rows normalised to sum 1), apply with PixelMath, then gamut-clip negatives toward the pixel mean.
 - **PixelMath `createNewImage` copies the target's sample format.** On a 16-bit integer source, any value >1 or <0 (matrix output, stretch overshoot)
   **wraps around** → cyan/blue blotches. Always set `newImageSampleFormat = PixelMath.prototype.f32` when the source is integer.
+- **DxO PureRAW 6 "compressed" DNGs do not open (2026-12-20).** `ImageWindow.open()` returns an EMPTY array with no error, and
+  `FileFormatInstance.open()` returns false (OM-1 II frame: compressed 7.9 MB vs 48 MB uncompressed; the file was deleted before its codec
+  could be read, so the exact compression is unknown). The 2024 lossy-JPEG-tiled DxO DNGs above opened fine. Fix: re-export from DxO
+  with compression off. Always check `ws.length` after `ImageWindow.open()`.
 
 ## Undo swap and memory, measured (2026-12-04, PI 1.9.6, 20 MP RGB f32, M5 Pro 48 GB)
 - `ProcessInstance.executeOn(view, false)` skips the undo swap copy for that step (documented signature
@@ -339,6 +347,17 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   only +0.14 GB. JS references to `view.image` do not keep pixels alive after `forceClose()` (10 x 240 MB held: +0 GB), so V8 GC
   is not the cause. BXT + NXT on a 20 MP frame peak at ~4 GB footprint and keep ~0.5 GB EACH RUN after the window is closed
   (1.55 -> 2.66 GB after two runs). That matches 12-15 GB after ~30-40 frames. Restart PixInsight every ~15-20 BXT/NXT frames.
+
+## Per-pixel JS loops: run them in Node, not PJSR (measured 2026-12-20, PI 1.9.6 V8)
+- The same Lanczos-3 warp of an 1800 x 1800 RGB f32 image (6 x 6 taps x 3 channels) took **220 s** as a PJSR script and **0.8 s**
+  in Node. A per-tile Lucas-Kanade shift field on the same image: 78 s in PJSR, 1.3 s in Node. The cause was not investigated.
+- So keep PJSR for processes (BXT, NXT, LHE, Convolution, PixelMath, file formats) and do custom pixel loops in Node: read and write
+  uncompressed Float32 XISF with `readXisf` / `writeXisf` from `agents/ops/mosaic.mjs` (planar: channel c at `data[c*W*H ..]`).
+  `saveAs` of a window made with `new ImageWindow(w, h, 3, 32, true, true, id)` wrote Float32 uncompressed XISF that `readXisf` reads.
+- Bilinear resampling is a low-pass filter (at a half-pixel shift it averages two pixels): use Lanczos-3 for any warp you stack.
+- Even "simple" loops count: a disc-centroid crop of one 1800 x 1800 RGB image (max per channel, sky padding, clip count) took 15 s in
+  PJSR. `moon-lucky` now has PixInsight only open the frame, `setSampleFormat(32, true)` and `saveAs` it (Float32 uncompressed), and
+  crops in Node: 0.35 s per frame.
 
 
 ## Process defects from pardovot/pixinsight-mcp, checked against our install (2026-12-05, PI 1.9.6, RC-Astro 2.6.x)

@@ -18,6 +18,7 @@
 // the reference. See processing-knowledge.md "Frame-filling galaxy".
 // ============================================================================
 
+import { limitMaskedGalaxyParams } from '../llm/limits.mjs';
 import { computeGHSCoefficients, buildGHSExpr, ghsApplyPjsr } from './stretch.mjs';
 import { STAR_MIN_STRENGTH, STAR_MIN_TOP, starCurveRefusal, starBlendInput } from './star-guards.mjs';
 
@@ -213,6 +214,35 @@ export async function ghsTwoPassStretch(ctx, viewId, opts = {}) {
   return { sp1, sp2, sky1, sky2, sp3, sky3, params: o };
 }
 
+/**
+ * GHS passes [{ D, b, SP, HP }] on viewId in order (LP 0), the same pass code as ghsTwoPassStretch. Returns the sky
+ * luminance after each pass. Used by the adaptive GHS round (agents/llm/ghs-adaptive.mjs).
+ */
+export async function ghsApplyPasses(ctx, viewId, passes, colour = 'luminance', { blackPoint = 0 } = {}) {
+  const q = async (code, what) => {
+    const r = await ctx.pjsr(`${SKY_L}\n${PM}\nvar __v=ImageWindow.windowById('${viewId}'); if(__v.isNull) throw new Error('ghsApplyPasses: no view ${viewId}'); __v=__v.mainView;\n${code}`);
+    if (r.status === 'error') throw new Error(`ghsApplyPasses ${what}: ${r.error?.message || 'PJSR error'}`);
+    return (r.outputs?.consoleOutput || '').trim();
+  };
+  if (blackPoint > 0) {
+    // black point first: x -> max(0, (x - bp) / (1 - bp)); on luminance with RGB scaled by Lnew/Lold (colour kept)
+    const bp = +blackPoint.toFixed(8), den = +(1 - bp).toFixed(8);
+    const code = colour === 'luminance'
+      ? `__pm(__v,'Lx=0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]; Ly=max(0,(Lx-${bp})/${den}); min(1,max(0,$T*Ly/max(Lx,0.0000001)))','Lx,Ly');`
+      : `__pm(__v,'max(0,($T-${bp})/${den})','');`;
+    await q(`${code} __skyL(__v.image).toFixed(6);`, 'black point');
+  }
+  const skies = [];
+  for (let i = 0; i < passes.length; i++) {
+    const { D, b, SP, HP } = passes[i];
+    if (!(HP > SP)) throw new Error(`ghsApplyPasses: pass ${i + 1} HP ${HP} <= SP ${SP}`);
+    const e = ghsPassExpr(computeGHSCoefficients(D, b, SP, 0, HP), colour);
+    const code = colour === 'channels' ? ghsApplyPjsr('__v', { D, b, SP, LP: 0, HP }, e.expression) : `__pm(__v,'${e.expression}','${e.symbols}');`;
+    skies.push(+(await q(`${code} __skyL(__v.image).toFixed(6);`, `pass ${i + 1}`)));
+  }
+  return { skies };
+}
+
 /** Mask window ids created (and left open) by maskedGalaxyFinish. */
 export const MGF_MASKS = Object.freeze({ gal: 'MGF_gal', disc: 'MGF_disc', core: 'MGF_core', sat: 'MGF_sat' });
 
@@ -338,14 +368,15 @@ ${halo}`;
 }
 
 /** Run the masked finish on viewId. Returns { report, params } or { error }. */
-export async function maskedGalaxyFinish(ctx, viewId, input = {}, profileBlock = {}, { capped: capAgent = false } = {}) {
-  let params = resolveMaskedGalaxyParams(input, profileBlock), capped = [];
+export async function maskedGalaxyFinish(ctx, viewId, input = {}, profileBlock = {}, { capped: capAgent = false, limits = false } = {}) {
+  let params = resolveMaskedGalaxyParams(input, profileBlock), capped = [], limited = [];
+  if (limits) ({ params, limited } = limitMaskedGalaxyParams(params, profileBlock));   // tournament: profile values are limits
   if (capAgent) ({ params, capped } = capMaskedGalaxyParams(params));
   const r = await ctx.pjsr(maskedGalaxyFinishPjsr(viewId, params));
-  if (r.status === 'error') return { error: r.error?.message || 'PJSR error', params, capped };
+  if (r.status === 'error') return { error: r.error?.message || 'PJSR error', params, capped, limited };
   let report;
-  try { report = JSON.parse((r.outputs?.consoleOutput || '').trim()); } catch { return { error: 'unreadable report: ' + (r.outputs?.consoleOutput || '').slice(0, 200), params, capped }; }
-  return { report, params, capped };
+  try { report = JSON.parse((r.outputs?.consoleOutput || '').trim()); } catch { return { error: 'unreadable report: ' + (r.outputs?.consoleOutput || '').slice(0, 200), params, capped, limited }; }
+  return { report, params, capped, limited };
 }
 
 /** One-line text summary for the agent. Pure. */
@@ -363,6 +394,7 @@ export function maskedGalaxyReportText(res) {
     (r.colourStage ? `  colour stage: ${JSON.stringify(r.colourStage)}, galaxy mean ratio ${JSON.stringify(r.galaxyMeanRatio)}${r.MGF_sat != null ? `, satellite mask mean ${r.MGF_sat}` : ''}\n` : '') +
     (r.MGF_halo != null ? `  halo SCNR ${p.halo_scnr} (band mask mean ${r.MGF_halo})\n` : '') +
     `  params: scnr ${p.scnr}, chroma_blur ${p.chroma_blur}, core ${p.core_lo}-${p.core_hi} window x${p.core_window}, disc ${p.disc_lo}-${p.disc_hi}, hdrmt ${p.hdrmt_layers}, lhe ${JSON.stringify(p.lhe)}, sat ${JSON.stringify(p.saturation_curve)}` +
+    (res.limited?.length ? `\n  LIMITED (profile): ${res.limited.join(', ')}` : '') +
     (res.capped?.length ? `\n  CAPPED (validated limits for this recipe): ${res.capped.join(', ')}` : '') +
     (warn.length ? `\n  ⚠️ ${warn.join('\n  ⚠️ ')}` : '');
 }

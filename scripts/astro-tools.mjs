@@ -6,8 +6,11 @@
 //   node scripts/astro-tools.mjs star-split  --in final.xisf --out-dir layers/ [--linear]
 //   node scripts/astro-tools.mjs masked-lift --in final.xisf --out final_lift [--layers dir] [--mid 0.30 --sigma 12 --k0 2 --fr 0.5 --core-lo 0.45 --core-hi 0.75 --star-strength 1] [--mode channels|luminance] [--no-stars]
 //   node scripts/astro-tools.mjs moon-stack  --raw a.ORF --raw b.ORF --out-dir moon/ [--name moon] [--cfa RGGB] [--no-finish]
+//   node scripts/astro-tools.mjs moon-lucky  (--in a.dng --in b.dng ... | --dir D [--match '\.dng$']) --out-dir moon/ [--name moon] [--top 10] [--size 1800] [--bxt-amount 1] [--lhe-radius 128 --lhe-amount 0.25] [--no-finish]
 //   node scripts/astro-tools.mjs mosaic      --work dir/ [--raw lights/] [--name M] [--scale 2.5] [--sub-scale 2.247] [--no-match] [--plane] [--kappa 3] [--margin 12] [--min-coverage 6 | --crop x0,x1,y0,y1 | --no-crop] [--rebuild]
 //
+// moon-lucky: many short RGB frames (e.g. DxO DNGs) -> rank by limb sharpness, align the best --top (affine + local tile
+// field, one Lanczos warp each), mean, then BXT lunar at the stack's limb FWHM + tone + LHE. Crops are reused from <name>_work/.
 // masked-lift with --in splits the image first (layers cached in <out>_layers/, reused next time);
 // pass --starless/--stars instead to use existing layers. The PixInsight watcher must be running.
 // mosaic (Seestar mosaic mode): <work>/debayered (from --raw), <work>/grids (plate solutions), <work>/master/<name>.xisf
@@ -17,6 +20,7 @@ import path from 'path';
 import fs from 'fs';
 import { createBridgeContext } from '../agents/ops/bridge.mjs';
 import { cropSolve, starSplit, maskedLift, moonStack } from '../agents/ops/finish-tools.mjs';
+import { moonLucky, listInputs } from '../agents/ops/moon-lucky.mjs';
 import { debayerSubs, solveSubs, buildMosaic, autoCropBox, cropAndSolveMosaic, readXisf } from '../agents/ops/mosaic.mjs';
 
 export function parseArgs(argv) {
@@ -35,6 +39,16 @@ export function parseArgs(argv) {
 const USAGE = fs.readFileSync(new URL(import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('//   node')).map(l => l.slice(5)).join('\n');
 const need = (a, ...keys) => { for (const k of keys) if (a[k] == null || a[k] === true) throw new Error(`--${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())} is required`); };
 const abs = p => path.resolve(String(p).replace(/^~(?=\/)/, process.env.HOME));
+
+export function moonLuckyOptions(a) {
+  if (!a.in && !a.dir) throw new Error('moon-lucky needs --in or --dir (frames: --in a.dng --in b.dng ..., or --dir <folder> [--match <regex>])');
+  need(a, 'outDir');
+  const inputs = a.in ? [].concat(a.in).map(abs) : listInputs(abs(a.dir), a.match || '\\.dng$');
+  const top = Math.round(+(a.top ?? 10));
+  if (!(top >= 1)) throw new Error(`--top must be a whole number >= 1 (got ${a.top})`);
+  return { inputs, outDir: abs(a.outDir), name: a.name || 'moon', top, size: +(a.size ?? 1800), amount: +(a.bxtAmount ?? 1),
+    lheRadius: +(a.lheRadius ?? 128), lheAmount: +(a.lheAmount ?? 0.25), finish: !a.noFinish };
+}
 
 async function main() {
   const a = parseArgs(process.argv.slice(2)), cmd = a._[0];
@@ -72,6 +86,9 @@ async function main() {
     case 'moon-stack':
       need(a, 'raw', 'outDir');
       res = await moonStack(ctx, { raws: [].concat(a.raw).map(abs), outDir: abs(a.outDir), name: a.name || 'moon', cfa: a.cfa || 'RGGB', finish: !a.noFinish, log });
+      break;
+    case 'moon-lucky':
+      res = await moonLucky(ctx, { ...moonLuckyOptions(a), log });
       break;
     case 'mosaic': {
       need(a, 'work');

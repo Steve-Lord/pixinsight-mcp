@@ -268,6 +268,25 @@ function n(v) {
   return v < 0 ? `(${s})` : s;
 }
 
+/** The GHS curve of coefficients c (computeGHSCoefficients) at x: the same pieces, in the same order, as buildGHSExpr. */
+export function ghsValue(c, x) {
+  const seg = (a, b, cc, d, e) => {
+    if (c.type === 'log') return a + b * Math.log(cc + d * x);
+    if (c.type === 'exp') return a + b * Math.exp(cc + d * x);
+    return a + b * Math.exp(e * Math.log(cc + d * x));
+  };
+  if (c.LP > 0 && x < c.LP) return c.a1 + c.b1 * x;
+  if (c.LP < c.SP && x < c.SP) return seg(c.a2, c.b2, c.c2, c.d2, c.e2);
+  if (c.HP < 1 && x >= c.HP) return c.a4 + c.b4 * x;
+  return seg(c.a3, c.b3, c.c3, c.d3, c.e3);
+}
+
+/** Slope of the GHS curve at x (central difference, h = 1e-6, kept inside [0, 1]). */
+export function ghsSlope(c, x) {
+  const h = 1e-6, lo = Math.max(0, x - h), hi = Math.min(1, x + h);
+  return (ghsValue(c, hi) - ghsValue(c, lo)) / (hi - lo);
+}
+
 export function buildGHSExpr(c) {
   let e1,e2,e3,e4;
   if (c.type === 'log') {

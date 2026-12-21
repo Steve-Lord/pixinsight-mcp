@@ -41,12 +41,17 @@ import { skyLevelVerdict } from '../ops/brightness.mjs';
 import { maskedLiftView, LIFT_DEFAULTS } from '../ops/finish-tools.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
+import { regionMaskSpec, regionMaskPixelMath, cropEdgesBox } from '../ops/region-tools.mjs';
+import { neutralizeSky, findCoverageMap, stretchedSkyPass } from '../ops/sky-coverage.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 import {
   BURN_CLIP, BRIGHT_BLOCK_LEVEL, NOISE_BG_HARD, NOISE_DUST_HARD, SUBJECT_MIN, DETAIL_MIN, SAT_HARD_MARGIN, TONAL, TONAL_SMALL, FWHM_HARD,
   saturationLimits, STAR_COUNT_WARN, REF_COLOR_EMD, REF_COVERAGE_DELTA, REF_PALETTE_L1, REF_LAB_EMD, gateThreshold, contrastGateFor, subjectGatesAdvisory, starMinContrast,
-  isAdvisoryLookGate, LOOK_GATE_NOTE, criticPolicy,
+  isAdvisoryLookGate, LOOK_GATE_NOTE, criticPolicy, isTournament,
 } from './gate-contract.mjs';
+import { resolveLimits, limitMultiScale, limitHdrmt, levelsSkyRefusal } from './limits.mjs';
+import { tournamentFinishCheck, tournamentCompareWith } from './tournament-agent.mjs';
+export { tournamentFinishCheck, tournamentCompareWith } from './tournament-agent.mjs';
 
 // ============================================================================
 // Helpers
@@ -1235,7 +1240,14 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
   // rubric. ADVISORY (warning) unless the profile sets aesthetic_gate:{blocking:true,min_score}
   // (only after >=8 user-rated pairs for that class). Never blocks starless/narrowband.
   // Infra failures (no verdict/render error) are advisory only.
-  if (opts.aesthetic ?? (mode === 'run')) try {
+  if ((opts.aesthetic ?? (mode === 'run')) && isTournament(brief) && brief?._tournament?.winner && !isStarless && !brief?.dataDescription?.narrowband) {
+    // decisionMode "tournament" (2026-12-10): the critic compares this image with prep's quick finish of the winning
+    // recipe side by side; a medium/high preference for the quick finish blocks a real finish, at most
+    // tournament.maxFinishRejections times. Dry runs (run_quality_gates) only report. Errors are advisory.
+    const tc = await tournamentFinishCheck(ctx, store, brief, viewId, { finishCall: !!opts.finishCall && !isEmergency });
+    report.tournament = tc.verdict ? { winner: tc.verdict.winner, confidence: tc.verdict.confidence, reasons: tc.verdict.reasons || [], flaws: tc.verdict.flaws || {}, block: tc.block } : null;
+    if (tc.block) fail('aesthetic', tc.message); else warnings.push(tc.message);
+  } else if (opts.aesthetic ?? (mode === 'run')) try {
     let ag = brief?.processingProfile?.aesthetic_gate;
     // gatePolicy "defects" (2026-12-08): the critic's eye replaces the look gates as the thing that drives the run.
     // Without it the M33 trial finished on its first try (nothing blocked) at almost the old stretch, while the
@@ -1644,12 +1656,14 @@ export const TOOL_CATALOG = {
         properties: {
           view_id: { type: 'string', description: 'View ID to critique' },
           phase: { type: 'string', enum: ['composition_critic', 'finish'], description: 'Critic stage. Only these phases spawn the judge (cost guard).' },
-          label: { type: 'string', description: 'Short label for the critique JPEG (e.g. "COMP_balanced")' }
+          label: { type: 'string', description: 'Short label for the critique JPEG (e.g. "COMP_balanced")' },
+          compare_with: { type: 'string', description: 'Tournament mode: "baseline" or a variant_id; the critic says which of the two looks better' }
         },
         required: ['view_id', 'phase']
       }
     },
-    handler: async (ctx, store, brief, input) => {
+    handler: async (ctx, store, brief, input, agentName) => {
+      if (input.compare_with != null && input.compare_with !== '') return tournamentCompareWith(ctx, store, brief, input, agentName);
       if (input.phase !== 'composition_critic' && input.phase !== 'finish') {
         return { type: 'text', text: `vision_aesthetic_critic SKIPPED: phase="${input.phase}" is not a critic phase (cost guard). Pass phase="composition_critic" or "finish".` };
       }
@@ -2406,7 +2420,7 @@ export const TOOL_CATALOG = {
     category: 'calibration',
     definition: {
       name: 'run_background_neutralization',
-      description: 'Run BackgroundNeutralization to equalize background levels across channels. Useful after SPCC or as a standalone calibration step.',
+      description: 'Neutralise sky colour on the EMPTY sky (darkest blocks), not the whole image (faint nebula is not sky). Fades out above the sky when stretched. Use on starless.',
       input_schema: {
         type: 'object',
         properties: {
@@ -2416,12 +2430,9 @@ export const TOOL_CATALOG = {
       }
     },
     handler: async (ctx, _store, _brief, input) => {
-      await pjsrOrThrow(ctx, `
-        var P = new BackgroundNeutralization;
-        execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'run_background_neutralization');
-      `, 'run_background_neutralization');
-      const stats = await getStats(ctx, input.view_id);
-      return { type: 'text', text: `Background neutralization complete. Per-channel: R=${stats.perChannel?.R?.median?.toFixed(6)}, G=${stats.perChannel?.G?.median?.toFixed(6)}, B=${stats.perChannel?.B?.median?.toFixed(6)}` };
+      const r = await neutralizeSky(ctx, input.view_id);
+      const s = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(4)}`;
+      return { type: 'text', text: `Background neutralised on the empty sky (${r.blocks} darkest blocks, sky R/G/B ${r.refs.map(v => v.toFixed(4)).join('/')}): offsets R/G/B ${r.offsets.map(s).join('/')}${r.tapered ? `, faded out above the sky (${r.sky.toFixed(4)})` : ', applied everywhere (linear)'}.` };
     }
   },
 
@@ -2474,7 +2485,8 @@ export const TOOL_CATALOG = {
         required: ['view_id', 'layers']
       }
     },
-    handler: async (ctx, _store, _brief, input) => {
+    handler: async (ctx, _store, brief, rawInput) => {
+      const { input, limited } = isTournament(brief) ? limitHdrmt(rawInput, resolveLimits(brief)) : { input: rawInput, limited: [] };
       const inverted = input.inverted ? 'true' : 'false';
       const toLightness = (input.to_lightness !== false) ? 'true' : 'false';
       const preserveHue = (input.preserve_hue !== false) ? 'true' : 'false';
@@ -2505,7 +2517,7 @@ export const TOOL_CATALOG = {
         execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'run_hdrmt');
       `, 'run_hdrmt');
       const stats = await getStats(ctx, input.view_id);
-      return { type: 'text', text: `HDRMT complete (layers=${input.layers}, inverted=${inverted}). ${statsLine(stats)}` };
+      return { type: 'text', text: `HDRMT complete (layers=${input.layers}, inverted=${inverted}). ${statsLine(stats)}${limited.length ? `\nLIMITED (profile): ${limited.join(', ')}` : ''}` };
     }
   },
 
@@ -3003,6 +3015,14 @@ export const TOOL_CATALOG = {
     },
     handler: async (ctx, _store, brief, input) => {
       const sh = Math.max(0, Math.min(0.5, input.shadows ?? 0)), mt = Math.max(0.001, Math.min(0.999, input.midtones ?? 0.5)), hi = Math.max(0.5, Math.min(1, input.highlights ?? 1));
+      if (isTournament(brief)) {
+        const lim = resolveLimits(brief);
+        if (lim.min_sky != null) {
+          const bf = await measureBackgroundFloor(ctx, input.view_id);
+          const refusal = levelsSkyRefusal(bf.bgLevel, { shadows: sh, midtones: mt, highlights: hi }, lim);
+          if (refusal) return { type: 'text', text: refusal };
+        }
+      }
       await pjsrOrThrow(ctx, `var P = new HistogramTransformation; P.H = [[0,0.5,1,0,1],[0,0.5,1,0,1],[0,0.5,1,0,1],[${sh},${mt},${hi},0,1],[0,0.5,1,0,1]];
         execOrThrow(P, ImageWindow.windowById('${input.view_id}').mainView, 'adjust_levels');`, 'adjust_levels');
       const st = await getStats(ctx, input.view_id);
@@ -3073,6 +3093,83 @@ export const TOOL_CATALOG = {
         var w = new ImageWindow(${W}, ${H}, 1, 32, true, false, '${id}'); w.mainView.beginProcess(); w.mainView.image.fill(0); w.mainView.endProcess();
         var P = new PixelMath; P.expression = '${up}*${dn}'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; P.executeOn(w.mainView); w.show();`, 'zone_mask');
       return { type: 'text', text: `Zone mask ${id}: ${input.zone} (r ${Math.round(r0)}-${r1 < 99 * rd ? Math.round(r1) : 'edge'} px around (${cx}, ${cy}), feather ${Math.round(f)} px).` };
+    }
+  },
+
+  // Steer edge tools (spec 2026-12-15-steer-edges-design): shown to a steer only (tool-scope rule steer_only)
+  region_mask: {
+    category: 'masks',
+    definition: {
+      name: 'region_mask',
+      description: 'Feathered mask over part of the frame: a corner (corner_tl|tr|bl|br) or side (top|bottom|left|right) of `size` x the frame, a rect {x,y,w,h} in px, or one side of a straight line through (x0,y0)-(x1,y1), the side holding keep {x,y} (a diagonal stacking seam or wedge). Use for a change the user placed in one part of the frame; apply_mask, then curves/levels.',
+      input_schema: { type: 'object', properties: {
+        region: { type: 'string', enum: ['corner_tl', 'corner_tr', 'corner_bl', 'corner_br', 'top', 'bottom', 'left', 'right', 'rect', 'line'] },
+        size: { type: 'number', description: 'Corner/side extent as a fraction of the frame (default 0.3)' },
+        rect: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } } },
+        line: { type: 'object', properties: { x0: { type: 'number' }, y0: { type: 'number' }, x1: { type: 'number' }, y1: { type: 'number' }, keep: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } } } } },
+        feather: { type: 'number', description: 'Edge feather in px (default 3 % of the short side)' },
+        output_id: { type: 'string', description: 'New mask view id (default REGION_<region>)' },
+        reference_id: { type: 'string', description: 'View whose size the mask takes (default rgb)' } }, required: ['region'] }
+    },
+    handler: async (ctx, _store, _brief, input) => {
+      const ref = String(input.reference_id || 'rgb').replace(/'/g, '');
+      const dims = await ctx.pjsr(`var w=ImageWindow.windowById('${ref}'); w.isNull ? 'missing' : w.mainView.image.width+'x'+w.mainView.image.height;`);
+      const d = String(dims.outputs?.consoleOutput || '').trim();
+      if (!/^\d+x\d+$/.test(d)) return { type: 'text', text: `region_mask: no view ${ref}; pass reference_id.` };
+      const [W, H] = d.split('x').map(Number);
+      let spec;
+      try { spec = regionMaskSpec({ W, H, region: input.region, size: input.size, rect: input.rect, line: input.line, feather: input.feather }); }
+      catch (e) { return { type: 'text', text: `region_mask: ${e.message}` }; }
+      const id = String(input.output_id || `REGION_${input.region}`).replace(/[^A-Za-z0-9_]/g, '_');
+      await pjsrOrThrow(ctx, `var o=ImageWindow.windowById('${id}'); if(!o.isNull) o.forceClose();
+        var w = new ImageWindow(${W}, ${H}, 1, 32, true, false, '${id}'); w.mainView.beginProcess(); w.mainView.image.fill(0); w.mainView.endProcess();
+        var P = new PixelMath; P.expression = '${regionMaskPixelMath(spec)}'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; P.executeOn(w.mainView); w.show();`, 'region_mask');
+      return { type: 'text', text: `Region mask ${id}: ${input.region} on ${W}x${H}, feather ${Math.round(spec.f)} px. apply_mask it on the view, then curves/levels; remove_mask after.` };
+    }
+  },
+
+  level_coverage: {
+    category: 'calibration',
+    definition: {
+      name: 'level_coverage',
+      description: 'Level the low-coverage zones of the stack (bands or wedges from fewer subs) against the sky beside them, from the stack coverage map, then neutralise on the empty sky. No mask edge. Use on starless.',
+      input_schema: { type: 'object', properties: { view_id: { type: 'string' } }, required: ['view_id'] }
+    },
+    handler: async (ctx, _store, brief, input) => {
+      const src = brief?.coverageSource;
+      const d = await ctx.pjsr(`var i=ImageWindow.windowById('${input.view_id}').mainView.image; JSON.stringify({W:i.width,H:i.height});`);
+      const { W, H } = JSON.parse(d.outputs?.consoleOutput || '{}');
+      const cov = src ? findCoverageMap({ rgbPath: src.rgbPath, W, H, explicit: src.explicit }) : null;
+      if (!cov) return { type: 'text', text: `No coverage map matches "${input.view_id}" (${W}x${H}): nothing levelled. Leave the zone, or crop a thin strip with crop_edges.` };
+      const lines = [];
+      await stretchedSkyPass(ctx, input.view_id, { cov, log: (s) => lines.push(s.trim()) });
+      return { type: 'text', text: `Levelled against the stack coverage map:\n${lines.join('\n')}` };
+    }
+  },
+
+  crop_edges: {
+    category: 'image_mgmt',
+    definition: {
+      name: 'crop_edges',
+      description: 'Trim a thin strip off the sides of a view (DynamicCrop, at most 6 % per side): a stacking edge or single-night strip, on the side that loses least. Level deeper low-coverage zones instead. Masks keep the old size: remake them. Preview before and after.',
+      input_schema: { type: 'object', properties: {
+        view_id: { type: 'string', description: 'View to crop (default rgb)' },
+        left: { type: 'number' }, top: { type: 'number' }, right: { type: 'number' }, bottom: { type: 'number' } } }
+    },
+    handler: async (ctx, _store, _brief, input) => {
+      const id = String(input.view_id || 'rgb').replace(/'/g, '');
+      const dims = await ctx.pjsr(`var w=ImageWindow.windowById('${id}'); w.isNull ? 'missing' : w.mainView.image.width+'x'+w.mainView.image.height;`);
+      const d = String(dims.outputs?.consoleOutput || '').trim();
+      if (!/^\d+x\d+$/.test(d)) return { type: 'text', text: `crop_edges: no view ${id}.` };
+      const [W, H] = d.split('x').map(Number);
+      let b;
+      try { b = cropEdgesBox(W, H, input); } catch (e) { return { type: 'text', text: e.message }; }
+      const r = await pjsrOrThrow(ctx, `var w=ImageWindow.windowById('${id}');
+        try { if (w.hasAstrometricSolution) w.clearAstrometricSolution(); } catch(_e){}
+        var P=new DynamicCrop; P.centerX=${b.cx}; P.centerY=${b.cy}; P.width=${b.fw}; P.height=${b.fh}; P.angle=0; P.scaleX=1; P.scaleY=1; P.noGUIMessages=true;
+        P.executeOn(w.mainView); w.mainView.image.width+'x'+w.mainView.image.height;`, 'crop_edges');
+      const now = String(r?.outputs?.consoleOutput || `${b.w}x${b.h}`).trim();
+      return { type: 'text', text: `Cropped ${id}: ${W}x${H} -> ${now} (left ${b.left}, top ${b.top}, right ${b.right}, bottom ${b.bottom}). Masks and other views keep ${W}x${H}: close them and make new masks before using any on ${id}.` };
     }
   },
 
@@ -5643,7 +5740,8 @@ export const TOOL_CATALOG = {
         required: ['view_id']
       }
     },
-    handler: async (ctx, _store, brief, input) => {
+    handler: async (ctx, _store, brief, rawInput) => {
+      const { input, limited } = isTournament(brief) ? limitMultiScale(rawInput, resolveLimits(brief)) : { input: rawInput, limited: [] };
       // POLICY BLOCK: emission nebulae must use shell_detail_enhance instead
       const classification = brief?.target?.classification || '';
       if (classification.includes('emission')) {
@@ -5679,7 +5777,8 @@ export const TOOL_CATALOG = {
           `  Before: detail=${result.before.detailScore.toFixed(6)}, brightPx=${result.before.brightPixels}\n` +
           `  After:  detail=${result.after.detailScore.toFixed(6)}, brightPx=${result.after.brightPixels}\n` +
           `  Improvement: ${result.improvement > 0 ? '+' : ''}${result.improvement.toFixed(1)}%\n` +
-          `  Params: LHE fine=${result.params.lhe.fine.r}/${result.params.lhe.fine.a} mid=${result.params.lhe.mid.r}/${result.params.lhe.mid.a} large=${result.params.lhe.large.r}/${result.params.lhe.large.a} | HDRMT=${result.params.hdrmt.applied ? result.params.hdrmt.layers + 'L' : 'off'}`
+          `  Params: LHE fine=${result.params.lhe.fine.r}/${result.params.lhe.fine.a} mid=${result.params.lhe.mid.r}/${result.params.lhe.mid.a} large=${result.params.lhe.large.r}/${result.params.lhe.large.a} | HDRMT=${result.params.hdrmt.applied ? result.params.hdrmt.layers + 'L' : 'off'}` +
+          (limited.length ? `\n  LIMITED (profile): ${limited.join(', ')}` : '')
       };
     }
   },
@@ -5718,7 +5817,7 @@ export const TOOL_CATALOG = {
       }
     },
     handler: async (ctx, _store, brief, input) => {
-      const res = await maskedGalaxyFinish(ctx, input.view_id, input, brief?.processingProfile?.masked_galaxy || {}, { capped: true });
+      const res = await maskedGalaxyFinish(ctx, input.view_id, input, brief?.processingProfile?.masked_galaxy || {}, { capped: true, limits: isTournament(brief) });
       return { type: 'text', text: maskedGalaxyReportText(res) };
     }
   },
@@ -5922,6 +6021,39 @@ wrapHandler('close_image', (b, i) => markStarsBlended(b, i.view_id, false));
     return nxt(ctx, store, brief, input, agentName);
   };
 }
+
+// ============================================================================
+// No object stretch on a view with the stars in it (user, 2026-12-15: "nebula and galaxy stretches should definitely
+// not be happening on images with stars in them. the star and object processing will generally require different
+// processing"). IC1805 steer E lifted its combined image with an RGB curve: star pixels 2.00 % -> 2.80 %; M33 run
+// d406e720 lifted its starred final with four RGB curves. Stretch the STARLESS image, then star_protected_blend.
+// Saturation curves, per-channel colour curves, darkening curves and a black point stay allowed.
+// ============================================================================
+export const STAR_STRETCH_TOOLS = ['seti_stretch', 'auto_stretch', 'run_lhe', 'run_hdrmt', 'lift_outer_disc', 'lift_dust',
+  'inject_l_ifn', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance'];
+const LIFT_EPS = 0.005;
+export function starStretchRefusal(name, input = {}, brief) {
+  const v = input?.view_id || input?.target_id;
+  if (!starsBlendedIn(brief, v)) return null;
+  let what = null;
+  if (STAR_STRETCH_TOOLS.includes(name)) what = name;
+  else if (name === 'run_curves' && (input.channel === 'RGB' || input.channel === 'L')
+    && (input.points || []).some(([x, y]) => y > x + LIFT_EPS)) what = `a brightening ${input.channel} curve`;
+  else if (name === 'adjust_levels' && ((input.midtones ?? 0.5) < 0.5 - 1e-6 || (input.highlights ?? 1) < 1 - 1e-6)) what = 'brightening levels';
+  if (!what) return null;
+  return `REFUSED: "${v}" has the stars in it; ${what} would brighten and swell the stars with the object. ` +
+    'Stars and object take different processing: stretch and lift the STARLESS image (in a steer: the `starless` view), ' +
+    'then put the stars back with check_star_layer_integrity and star_protected_blend (strength and reduction set their brightness and size). ' +
+    `To split this image first: clone_image it, then run_sxt(view_id=<clone>, is_linear=false) gives a starless view and a stars view.`;
+}
+for (const name of [...STAR_STRETCH_TOOLS, 'run_curves', 'adjust_levels']) {
+  const h = TOOL_CATALOG[name].handler;
+  TOOL_CATALOG[name].handler = (ctx, store, brief, input, agentName) => {
+    const refused = starStretchRefusal(name, input, brief);
+    return refused ? { type: 'text', text: refused } : h(ctx, store, brief, input, agentName);
+  };
+}
+wrapHandler('run_sxt', (b, i) => markStarsBlended(b, i.view_id, false));   // SXT leaves the view starless
 
 // ============================================================================
 // Tool set builder — agents get different subsets

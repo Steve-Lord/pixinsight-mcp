@@ -32,6 +32,7 @@ import { getStats } from '../ops/stats.mjs';
 import { setiStretch } from '../ops/stretch.mjs';
 import { shoCombine, shoHueShift, measurePaletteBalance, repairStarResiduals } from '../ops/sho-palette.mjs';
 import { runGC, runSCNR } from '../ops/gradient.mjs';
+import { runNbTournament } from './nb-recipes.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SHO_PALETTE_PATH = path.join(path.dirname(__filename), '..', 'ops', 'sho-palette.mjs');
@@ -409,6 +410,14 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
   result.narrowband.gains = { s: comb.s_gain, o: comb.o_gain };
   result.views.rgb = targetName;
   result.stats.rgb = await getStats(ctx, targetName);
+
+  // Recipe tournament (decisionMode "tournament", 2026-12-17, agents/llm/nb-recipes.mjs): each recipe stretches every
+  // linear starless channel on its own and builds the composite; the critic judges the composites and the winner's
+  // channels replace FILTER_Ha / FILTER_O / FILTER_S. Any failure keeps the classic seti composite above.
+  if (opts.brief) {
+    const t = await runNbTournament(ctx, { brief: opts.brief, result, targetName, workflow, nb, target, headroom, runDir: opts.runDir || outputDir, log });
+    if (t) { const b = await measurePaletteBalance(ctx, targetName); log(`  Palette (${t.winner}): ${b.summary}`); result.narrowband.initialBalance = b.summary; }
+  }
 
   const pv = path.join(outputDir, 'base_palette.jpg');
   await ctx.pjsr(`var w=ImageWindow.windowById('${targetName}');if(!w.isNull){w.saveAs('${pv.replace(/'/g, "\\'")}',false,false,false,false);w.mainView.id='${targetName}';}`);

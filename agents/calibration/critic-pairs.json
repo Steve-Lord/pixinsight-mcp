@@ -1,0 +1,28 @@
+{
+  "_doc": "Fixture for scripts/backtest-critic.mjs (recipe tournament, 2026-12-10). known: pairs the user confirmed (better beats worse) on 2026-12-10; agentic_ghs3 vs agentic_ghs3d has no known answer and the Siril M33 is left out (unfinished). info: Rosette pairs with no clean preference (reported, not scored). consistencyRuns: kept runs whose saved variant previews are compared within each run for swap consistency. Paths starting with ~ are expanded at runtime.",
+  "known": [
+    { "better": "~/AstroWork/NGC598/agentic_ghs3d/M33_giga.png", "worse": "~/AstroWork/NGC598/agentic_defects/M33_trial1.png" },
+    { "better": "~/AstroWork/NGC598/agentic_ghs3d/M33_giga.png", "worse": "~/AstroWork/NGC598/agentic_defects/M33_trial2.png" },
+    { "better": "~/AstroWork/NGC598/agentic_ghs3/M33_giga.png", "worse": "~/AstroWork/NGC598/agentic_defects/M33_trial1.png" },
+    { "better": "~/AstroWork/NGC598/agentic_ghs3/M33_giga.png", "worse": "~/AstroWork/NGC598/agentic_defects/M33_trial2.png" },
+    { "better": "~/AstroWork/NGC598/agentic_ghs3/M33_giga.png", "worse": "~/AstroWork/NGC598/agentic_ghs3b/M33_giga.png" },
+    { "better": "~/AstroWork/NGC598/agentic_ghs3d/M33_giga.png", "worse": "~/AstroWork/NGC598/agentic_ghs3b/M33_giga.png" },
+    { "better": "~/AstroWork/NGC598/agentic_ghs3/M33_giga.png", "worse": "~/AstroWork/NGC598/agentic_ghs3c/M33_giga.png" },
+    { "better": "~/AstroWork/NGC598/agentic_ghs3d/M33_giga.png", "worse": "~/AstroWork/NGC598/agentic_ghs3c/M33_giga.png" }
+  ],
+  "knownContext": { "classification": "galaxy_spiral", "workflow": "RGB" },
+  "info": [
+    { "a": "~/AstroWork/NGC2239/agentic_rgb2/Rosette_final.jpg", "b": "~/AstroWork/NGC2239/agentic_rgb2/nbn/Rosette_NBN_N1_RGBstars.jpg", "note": "user leans halfway: bluer inner band and gentler reds of NBN, overall look of the final" },
+    { "a": "~/AstroWork/NGC2239/agentic_rgb2/Rosette_final.jpg", "b": "~/AstroWork/NGC2239/agentic_rgb2/nbn/Rosette_NBN_N2_RGBstars.jpg", "note": "user leans halfway: bluer inner band and gentler reds of NBN, overall look of the final" },
+    { "a": "~/AstroWork/NGC2239/agentic_rgb2/Rosette_final.jpg", "b": "~/AstroWork/NGC2239/agentic_rgb2/nbn/Rosette_NBN_N2R1_RGBstars.jpg", "note": "user leans halfway: bluer inner band and gentler reds of NBN, overall look of the final" },
+    { "a": "~/AstroWork/NGC2239/agentic_rgb2/Rosette_final.jpg", "b": "~/AstroWork/NGC2239/agentic_rgb2/nbn/Rosette_NBN_N2R2_RGBstars.jpg", "note": "user leans halfway: bluer inner band and gentler reds of NBN, overall look of the final" },
+    { "a": "~/AstroWork/NGC2239/agentic_rgb2/Rosette_final.jpg", "b": "~/AstroWork/NGC2239/agentic_rgb2/nbn/Rosette_NBN_N3_RGBstars.jpg", "note": "user leans halfway: bluer inner band and gentler reds of NBN, overall look of the final" }
+  ],
+  "infoContext": { "classification": "emission_nebula", "workflow": "RGB" },
+  "consistencyRuns": {
+    "m33": ["run_2026-12-09_ddc6a5af", "run_2026-12-09_a566c3e8", "run_2026-12-09_e0e7d0d0", "run_2026-12-09_9e130da3", "run_2026-12-09_d406e720", "run_2026-12-09_7f845034"],
+    "rosette": ["run_2026-12-09_34503882", "run_2026-12-09_3d86a3ae", "run_2026-12-09_5a2ef7d3"]
+  },
+  "consistencyPairs": 10,
+  "seed": 20261210
+}

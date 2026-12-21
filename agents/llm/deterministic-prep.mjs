@@ -17,7 +17,7 @@ import { execSync } from 'child_process';
 import { getStats, measureUniformity } from '../ops/stats.mjs';
 import { setiStretch, masStretch, asinhStretch, maskedCoreHdrmt } from '../ops/stretch.mjs';
 import { ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
-import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp } from '../ops/subject-metrics.mjs';
+import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp, measureBackgroundNoise } from '../ops/subject-metrics.mjs';
 import { runGC } from '../ops/gradient.mjs';
 import { createLumMask } from '../ops/masks.mjs';
 import { savePreview } from '../ops/preview.mjs';
@@ -25,6 +25,7 @@ import { measureDetailBaseline, measureSignalInventory } from '../ops/subject-me
 import { measureBaselineTexture, recordPsfField } from '../ops/quality-gates.mjs';
 import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs';
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
+import { findCoverageMap, levelCoverage, neutralizeSky, stretchedSkyPass } from '../ops/sky-coverage.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
 import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
 import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflectionLiftReport } from '../ops/reflection-blue.mjs';
@@ -32,6 +33,11 @@ import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
+import { isTournament } from './gate-contract.mjs';
+import { defaultRecipeFor } from './tournament.mjs';
+import { runRecipeStage, ghs3Params } from './recipe-stage.mjs';
+import { createAdaptiveGhs, resolveAdaptiveCfg, stretchLWithVariant } from './ghs-adaptive.mjs';
+import { createRunComparator } from './pairwise-critic.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 /**
@@ -95,6 +101,9 @@ export function computeCacheKey(config, brief) {
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/reflection-blue.mjs'), 'utf-8'));
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
+  hash.update(`cornerwedge:${config.prep?.cornerWedge !== false}|`);
+  hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/sky-coverage.mjs'), 'utf-8'));
+  hash.update(`skyneutral:v1:${config.prep?.skyNeutral !== false}|covlevel:v1:${config.prep?.coverageLevel !== false}|`);
   hash.update(`bsfill:${config.prep?.brightStarFill !== false}:${JSON.stringify(config.prep?.brightStarFillOptions || {})}|`);
   hash.update(`class:${brief?.target?.classification || ''}|`);   // prep has class-specific steps (reflection blue / lift)
   hash.update(`spcc:${JSON.stringify(config.spcc || {})}|`);   // camera curves / precalibrated change the colour
@@ -290,6 +299,128 @@ async function autoCropViews(ctx, { targetName, hasL, log }) {
   } else {
     log('  No border detected — full frame kept.');
   }
+}
+
+/**
+ * Corner wedges (spec docs/superpowers/specs/2026-12-15-steer-edges-design.md). A low-coverage stacking wedge in one
+ * corner (rotated frames; IC1805 30D: ~230 x 240 px bottom right, noise 2x the interior) never trips the strip walk.
+ * Pure: corners[c][j][i] flags block i columns in from the corner's side edge and j rows in from its top/bottom edge.
+ * The flagged blocks connected to the corner (at least minBlocks) are its wedge, trimmed on the side that loses less
+ * area, within cap x the frame per side. @returns {{ trim: {left,top,right,bottom}, wedges: [], notes: [] }}
+ */
+// cap: the corner window searched (18 % of each dimension). maxTrim: the most a trim may take per side (4 %, 2026-12-15:
+// low-coverage zones are levelled in prep instead of cropped; the user's IC1805 kept 94 % of the frame).
+export function cornerWedgeTrims({ W, H, bw, bh, corners, cap = 0.18, maxTrim = 0.04, minBlocks = 3 }) {
+  const trim = { left: 0, top: 0, right: 0, bottom: 0 }, wedges = [], notes = [];
+  const sides = { tl: ['left', 'top'], tr: ['right', 'top'], bl: ['left', 'bottom'], br: ['right', 'bottom'] };
+  for (const [c, [xSide, ySide]] of Object.entries(sides)) {
+    const g = corners?.[c];
+    if (!g?.length || !g[0]?.[0]) continue;
+    const seen = new Set(['0,0']), stack = [[0, 0]];
+    let n = 0, maxI = 0, maxJ = 0;
+    while (stack.length) {
+      const [i, j] = stack.pop(); n++; maxI = Math.max(maxI, i); maxJ = Math.max(maxJ, j);
+      for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+        if (a < 0 || b < 0 || b >= g.length || a >= g[b].length || !g[b][a] || seen.has(`${a},${b}`)) continue;
+        seen.add(`${a},${b}`); stack.push([a, b]);
+      }
+    }
+    if (n < minBlocks) continue;
+    const dx = (maxI + 1) * bw, dy = (maxJ + 1) * bh;
+    // reaching the window's inner edge means the extent that way is unknown (the zone may go on): never trim that side
+    const xOpen = maxI >= g[0].length - 1, yOpen = maxJ >= g.length - 1;
+    if (xOpen && yOpen) { notes.push(`${c}: low coverage fills the corner window (${dx}x${dy} px or more), too big to trim`); continue; }
+    const opts = [{ side: xSide, px: dx, lost: dx * H, ok: !xOpen && dx <= maxTrim * W }, { side: ySide, px: dy, lost: dy * W, ok: !yOpen && dy <= maxTrim * H }]
+      .filter(o => o.ok).sort((p, q) => p.lost - q.lost);
+    if (!opts.length) { notes.push(`${c}: wedge ${dx}x${dy} px left (no side within the ${Math.round(maxTrim * 100)} % trim cap)`); continue; }
+    trim[opts[0].side] = Math.max(trim[opts[0].side], opts[0].px);
+    wedges.push({ corner: c, dx, dy, blocks: n, side: opts[0].side, px: opts[0].px });
+  }
+  return { trim, wedges, notes };
+}
+
+/**
+ * Flag the corner blocks of view `id` (PJSR). Noise is the median |L(x+1,y) - L(x,y)|, which smooth nebula structure
+ * barely moves (a block MAD flagged whole nebula corners on IC1805). A block is low-coverage at >= 2x the interior's
+ * median noise (coverage <= 1/4), or near-black fill (median < 0.25 x the interior's darkest-fifth median).
+ * Cached preps (2026-12-15): M33 and IC1396 corners 0.8-1.6x; IC1805 30D strips 2-3.6x.
+ */
+export async function measureCornerFlags(ctx, id, { block = 48, cap = 0.18, noiseRatio = 2 } = {}) {
+  const r = await ctx.pjsr(`
+    var img=ImageWindow.windowById('${id}').mainView.image, W=img.width, H=img.height, isC=img.isColor, B=${block};
+    function L(x,y){ return isC ? 0.3*img.sample(x,y,0)+0.59*img.sample(x,y,1)+0.11*img.sample(x,y,2) : img.sample(x,y); }
+    function st(x0,y0){ var d=[], v=[]; for(var y=y0;y<y0+B;y+=2) for(var x=x0;x<x0+B-1;x+=2){ var a=L(x,y); v.push(a); d.push(Math.abs(L(x+1,y)-a)); }
+      d.sort(function(a,b){return a-b;}); v.sort(function(a,b){return a-b;}); return {noise:d[d.length>>1], med:v[v.length>>1]}; }
+    var rn=[], rm=[];
+    for(var gy=0; gy<6; gy++) for(var gx=0; gx<6; gx++){ var s=st(Math.floor(W*(0.20+gx*0.10)), Math.floor(H*(0.20+gy*0.10))); rn.push(s.noise); rm.push(s.med); }
+    rn.sort(function(a,b){return a-b;}); rm.sort(function(a,b){return a-b;});
+    var noiseThr=${noiseRatio}*rn[rn.length>>1], blackThr=0.25*rm[Math.floor(rm.length*0.2)];
+    var nx=Math.floor(W*${cap}/B), ny=Math.floor(H*${cap}/B), out={}, C={tl:[0,0],tr:[1,0],bl:[0,1],br:[1,1]};
+    for (var c in C){ var g=[]; for(var j=0;j<ny;j++){ var row=[]; for(var i=0;i<nx;i++){
+        var x0=C[c][0] ? W-(i+1)*B : i*B, y0=C[c][1] ? H-(j+1)*B : j*B, s=st(x0, y0);
+        row.push(s.noise>=noiseThr || s.med<blackThr ? 1 : 0); } g.push(row); }
+      out[c]=g; }
+    JSON.stringify({W:W, H:H, bw:B, bh:B, corners:out});`);
+  const j = JSON.parse(String(r.outputs?.consoleOutput || '').trim() || '{}');
+  if (!j.W) throw new Error(`corner measure failed on ${id}`);
+  return j;
+}
+
+/**
+ * Level the target's low-coverage zones against the sky across their boundary when the stack's coverage map is found,
+ * then neutralise its colour on the empty sky (darkest interior blocks at full coverage). Full frame, linear, RGB only.
+ * Opt out with config.prep.coverageLevel = false / config.prep.skyNeutral = false.
+ */
+async function skyAndCoverage(ctx, { config, targetName, log, noteApplied = () => {} }) {
+  const F = config.files || {};
+  let cov = null;
+  try {
+    const d = await ctx.pjsr(`var i=ImageWindow.windowById('${targetName}').mainView.image; JSON.stringify({W:i.width,H:i.height,c:i.isColor});`);
+    const { W, H, c } = JSON.parse(d.outputs?.consoleOutput || '{}');
+    if (!c) return null;
+    if (!F.centerCrop) cov = findCoverageMap({ rgbPath: F.RGB || F.R, W, H, explicit: F.coverage || null });
+    if (config.prep?.coverageLevel !== false && cov) {
+      log('\n[PREP] Levelling low-coverage zones against the sky across their boundary...');
+      const lv = await levelCoverage(ctx, targetName, cov);
+      for (const z of lv) log(`  coverage ${z.level}: offsets R/G/B ${z.offsets.map(v => v.toFixed(5)).join('/')}`);
+      if (lv.length) noteApplied('Low-coverage levelling', targetName, { zones: lv.map(z => z.level) });
+    } else if (!cov) log(`  Coverage map: none found${F.centerCrop ? ' (centerCrop: offsets unknown)' : ''}; low-coverage zones not levelled`);
+  } catch (e) { log(`  Coverage levelling: skipped (${e.message})`); }
+  if (config.prep?.skyNeutral === false) return cov;
+  try {
+    const ns = await neutralizeSky(ctx, targetName, { cov, taper: false });
+    log(`  Empty-sky neutralisation: ${ns.blocks} blocks, sky R/G/B ${ns.refs.map(v => v.toFixed(5)).join('/')} -> offsets ${ns.offsets.map(v => v.toFixed(5)).join('/')}`);
+    noteApplied('Empty-sky neutralisation', targetName, { offsets: ns.offsets.map(v => +v.toFixed(6)) });
+  } catch (e) { log(`  Empty-sky neutralisation: skipped (${e.message})`); }
+  return cov;
+}
+
+/** Trim corner wedges off the target (and L / narrowband views of the same size) by one DynamicCrop each. */
+async function cornerWedgeCrop(ctx, { targetName, hasL, log }) {
+  const m = await measureCornerFlags(ctx, targetName);
+  if (hasL) {   // L's own wedges count too: OR the flags
+    try { const l = await measureCornerFlags(ctx, 'FILTER_L'); if (l.W === m.W && l.H === m.H) for (const c of Object.keys(m.corners)) m.corners[c] = m.corners[c].map((row, j) => row.map((v, i) => v || l.corners[c][j][i])); } catch { /* L only */ }
+  }
+  const { trim, wedges, notes } = cornerWedgeTrims(m);
+  for (const n of notes) log(`  corner wedge: ${n}`);
+  if (!wedges.length) { log('  Corner wedges: none'); return null; }
+  for (const w of wedges) log(`  corner wedge ${w.corner}: ${w.dx}x${w.dy} px (${w.blocks} blocks) -> trim ${w.side} ${w.px} px`);
+  const ids = [targetName].concat(hasL ? ['FILTER_L'] : []);
+  try {
+    const present = await ctx.pjsr(`['FILTER_Ha','FILTER_S','FILTER_O'].filter(function(id){ var w = ImageWindow.windowById(id); return !w.isNull && w.mainView.image.width === ${m.W} && w.mainView.image.height === ${m.H}; }).join(',');`);
+    for (const id of String(present.outputs?.consoleOutput || '').split(',').filter(Boolean)) ids.push(id);
+  } catch { /* none */ }
+  const cropW = m.W - trim.left - trim.right, cropH = m.H - trim.top - trim.bottom;
+  const cx = (trim.left + cropW / 2) / m.W, cy = (trim.top + cropH / 2) / m.H;
+  for (const id of ids) {
+    await ctx.pjsr(`
+      var w=ImageWindow.windowById('${id}');
+      ${WCS_CLEAR}
+      var P=new DynamicCrop; P.centerX=${cx}; P.centerY=${cy}; P.width=${cropW / m.W}; P.height=${cropH / m.H};
+      P.angle=0; P.scaleX=1; P.scaleY=1; P.noGUIMessages=true; P.executeOn(w.mainView); 'ok';`);
+  }
+  log(`  Corner wedges trimmed: ${m.W}x${m.H} -> ${cropW}x${cropH} (${ids.join(', ')})`);
+  return { trim, wedges };
 }
 
 /** Pure helper: fractional DynamicCrop box for a pixel crop; null when it does not fit the image. */
@@ -1178,12 +1309,23 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     } catch (e) { log(`  Reflection hue ${targetName}: skipped (${e.message})`); }
   }
 
+  // Low-coverage levelling + empty-sky neutralisation (spec 2026-12-15-sky-colour-and-coverage-design), on the full
+  // frame after SPCC (SPCC re-neutralises on the whole image, which took faint Hα for sky on IC1805: teal sky).
+  // the map is kept for the pass after the stretch (2026-12-16): stretching turns tiny linear steps into visible bands
+  const coverageMap = await skyAndCoverage(ctx, { config, targetName, log, noteApplied });
+  const afterStretch = (v) => (config.prep?.coverageLevel === false && config.prep?.skyNeutral === false) ? null
+    : stretchedSkyPass(ctx, v, { cov: config.prep?.coverageLevel === false ? null : coverageMap, log });
+
   // AUTOCROP (moved here, post-SPCC): SPCC needed a valid WCS on the full-frame
   // combined; cropping drops the solution. Now trim the black + low-coverage edges
   // off RGB + L (both still linear, pre-NXT/SXT/stretch — keeps them aligned).
   if (F.autoCropBorder || F.forceAlign) {   // forced registration leaves empty bands along the edges: always trim them
     log('\n[PREP] Auto-trimming black + low-coverage edges (post-SPCC)...');
     await autoCropViews(ctx, { targetName, hasL, log });
+  }
+  // Corner wedges (2026-12-15): always checked, trimmed only when a corner holds a low-coverage wedge
+  if (config.prep?.cornerWedge !== false) {
+    try { await cornerWedgeCrop(ctx, { targetName, hasL, log }); } catch (e) { log(`  Corner wedges: skipped (${e.message})`); }
   }
 
   // NXT linear (from profile — gentle for dust profiles to preserve faint IFN)
@@ -1246,41 +1388,107 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     } catch (e) { log(`  Reflection lift ${targetName}: skipped (${e.message})`); }
   }
 
-  // Seti stretch RGB (target from processing profile)
-  if (profileStretch.method !== 'ghs2' && profileStretch.method !== 'mas') log(`  Seti stretch RGB (target=${rgbTarget}, headroom=${headroom})...`);
-  if (profileStretch.method === 'mas') {
-    // 2026-11-08: MultiscaleAdaptiveStretch (PI 1.9.x): dynamic-range compression during the stretch + ringing-free
-    // multiscale contrast recovery; profile stretch.mas overrides the defaults.
-    const mo = { targetBackground: rgbTarget, ...(profileStretch.mas || {}) };
-    log(`  MAS stretch RGB (${JSON.stringify(mo)})...`);
-    const mr = await masStretch(ctx, targetName, mo);
-    noteApplied('MultiscaleAdaptiveStretch', targetName, { ...mr.params, roi: mr.roi });
-  } else if (profileStretch.method === 'ghs2') {
-    // 2026-11-21 (M31 Seestar): frame-filling galaxy. Two GHS passes (SP on the sky, then on the outer disc) lift
-    // the disc to ~0.5-0.9 so masked_galaxy_finish can work the dust lanes; the Seti stretch + core guard left the
-    // whole disc at 0.10-0.30 and the agent could not recover it. No core guard: the finish tool's HDRMT handles
-    // the core through its own mask.
-    const g = await ghsTwoPassStretch(ctx, targetName, profileStretch.ghs2 || {});
-    log(`  GHS ${g.sp3 != null ? 'three' : 'two'}-pass RGB: SP1=${g.sp1.toExponential(3)} -> sky ${g.sky1.toFixed(4)}; SP2=${g.sp2.toFixed(4)} -> sky ${g.sky2.toFixed(4)}${g.sp3 != null ? `; SP3=${g.sp3.toFixed(4)} -> sky ${g.sky3.toFixed(4)}` : ''} (${JSON.stringify(g.params)})`);
-    result.ghs2 = g;
-    noteApplied('GHS two-pass', targetName, { ...g.params, sp1: +g.sp1.toExponential(4), sp2: +g.sp2.toFixed(4), sky: +g.sky2.toFixed(4) });
-  } else {
-    // Core guard for every broadband class (galaxies; other classes since 2026-11-20, see coreGuardSettings):
-    // the plain Seti stretch is kept when it already passes, otherwise HDR / MAS candidates are tried.
-    const { coreCfg, colourCore } = coreGuardSettings(brief);
-    const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch, hdrInput: !!F.RGBShort?.trim?.() });
-    result.coreGuard = { rgb: cg };
-    noteApplied(cg.method.startsWith('mas') ? 'MultiscaleAdaptiveStretch' : 'SetiStretch', targetName, { targetMedian: rgbTarget, coreGuard: cg.method, coreRelC: cg.relC, tried: cg.results });
+  // Recipe tournament (decisionMode "tournament", 2026-12-10, agents/llm/recipe-stage.mjs): stretch the starless image
+  // several ways (each with post-stretch NXT and a quick star finish), judge the quick finishes side by side and keep
+  // the winner in place. Any failure (or no surviving recipe) falls back to the classic single stretch below.
+  let tournamentStretch = null, adaptiveGhs = null;
+  if (isTournament(brief)) {
+    try {
+      const { coreCfg, colourCore } = coreGuardSettings(brief);
+      const stretchers = {
+        seti: (v) => stretchWithCoreGuard(ctx, v, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch, hdrInput: !!F.RGBShort?.trim?.() }),
+        ghs3: (v) => ghsTwoPassStretch(ctx, v, ghs3Params(profileStretch)),
+        mas: (v) => masStretch(ctx, v, { targetBackground: rgbTarget, ...(profileStretch.mas || {}) }),
+      };
+      const postStretch = async (v) => {
+        await pjsrOrDie(`
+        var P=new NoiseXTerminator;
+        ${nxtSettings('P', { denoise: nxtPost })}
+        ${rcExec(`ImageWindow.windowById('${v}').mainView`, `NXT on ${v}`)}
+      `, `NXT post-stretch on ${v}`);
+        await afterStretch(v);
+      };
+      const runDir = opts.runDir || outputDir;
+      // Adaptive GHS (2026-12-15, agents/llm/ghs-adaptive.mjs): ghs3 becomes a round of ghs-fixed (today's numbers, run
+      // first: its measured noise calibrates the brake), ghs-faint and ghs-body (aimed from the scene's own levels).
+      let subRounds = {}, noiseCheck = null, retryable = () => false, noiseGoal = 0.015;
+      if (brief.tournament.ghsAdaptive !== false && brief.tournament.recipes.includes('ghs3')) {
+        try {
+          const cfg = resolveAdaptiveCfg(profileStretch);
+          const ga = createAdaptiveGhs({ ctx, targetSky: rgbTarget, headroom, cfg, fixedParams: ghs3Params(profileStretch), log });
+          await ga.measure(targetName);
+          for (const v of ['ghs-fixed', 'ghs-faint', 'ghs-body']) stretchers[v] = ga.stretcher(v);
+          subRounds = { ghs3: { variants: ['ghs-fixed', 'ghs-faint', 'ghs-body'], defaultVariant: 'ghs-fixed' } };
+          noiseGoal = cfg.noiseGoal;
+          noiseCheck = async (v, name) => {
+            const r = await measureBackgroundNoise(ctx, v, { profile: brief.processingProfile });
+            const n = r?.error || !(r?.bgNoise > 0) ? null : r.bgNoise;
+            ga.recordNoise(name, n);
+            return n;
+          };
+          retryable = (n) => ga.retryable(n);
+          adaptiveGhs = { ga, cfg };
+        } catch (e) { log(`  Adaptive GHS unavailable (${e.message}): plain ghs3 recipe`); }
+      }
+      log(`  Recipe tournament: ${brief.tournament.recipes.join(', ')}${subRounds.ghs3 ? ' (ghs3 = round of ghs-fixed, ghs-faint, ghs-body)' : ''} (NXT post-stretch ${nxtPost} each)...`);
+      tournamentStretch = await runRecipeStage(ctx, { targetName, starsId: result.views.stars || null, brief, recipes: brief.tournament.recipes,
+        outDir: path.join(runDir, 'prep', 'recipes'), stretchers, postStretch, compare: createRunComparator(brief, { baseDir: runDir, log }),
+        defaultRecipe: defaultRecipeFor(profileStretch), log, subRounds, noiseCheck, noiseGoal, retryable });
+    } catch (e) { log(`  Recipe tournament failed (${e.message}): classic single stretch`); tournamentStretch = null; }
   }
+  if (tournamentStretch) {
+    const t = tournamentStretch, info = t.candidates[t.winner].applied.stretch;
+    result.tournament = t;
+    brief.processingProfile = brief.processingProfile || {};
+    brief.processingProfile.stretch = { ...(brief.processingProfile.stretch || {}), method: { ghs3: 'ghs2', mas: 'mas', seti: 'seti' }[t.winner] };
+    if (t.winner === 'ghs3') {
+      result.ghs2 = info;
+      // the masked galaxy recipe follows a GHS stretch only on galaxies unless the profile asks for it
+      if (!isGalaxyBrief(brief) && brief.processingProfile.masked_galaxy?.enabled !== true) brief.processingProfile.masked_galaxy = { ...(brief.processingProfile.masked_galaxy || {}), enabled: false };
+    }
+    if (t.winner === 'seti') result.coreGuard = { rgb: info };
+    noteApplied('Recipe tournament', targetName, { winner: t.winner, ranking: t.ranking, failed: t.failed, verdicts: t.verdicts.map(v => ({ a: v.a, b: v.b, winner: v.winner, confidence: v.confidence })),
+      ...(t.subRounds?.ghs3 ? { ghsRound: { winner: t.subRounds.ghs3.winner, ranking: t.subRounds.ghs3.ranking, skipped: t.subRounds.ghs3.skipped, failed: t.subRounds.ghs3.failed,
+        noise: Object.fromEntries(Object.entries(t.subRounds.ghs3.candidates).map(([k, c]) => [k, c.applied.noise ?? null])) } } : {}) });
+  } else {
+    // Seti stretch RGB (target from processing profile)
+    if (profileStretch.method !== 'ghs2' && profileStretch.method !== 'mas') log(`  Seti stretch RGB (target=${rgbTarget}, headroom=${headroom})...`);
+    if (profileStretch.method === 'mas') {
+      // 2026-11-08: MultiscaleAdaptiveStretch (PI 1.9.x): dynamic-range compression during the stretch + ringing-free
+      // multiscale contrast recovery; profile stretch.mas overrides the defaults.
+      const mo = { targetBackground: rgbTarget, ...(profileStretch.mas || {}) };
+      log(`  MAS stretch RGB (${JSON.stringify(mo)})...`);
+      const mr = await masStretch(ctx, targetName, mo);
+      noteApplied('MultiscaleAdaptiveStretch', targetName, { ...mr.params, roi: mr.roi });
+    } else if (profileStretch.method === 'ghs2') {
+      // 2026-11-21 (M31 Seestar): frame-filling galaxy. Two GHS passes (SP on the sky, then on the outer disc) lift
+      // the disc to ~0.5-0.9 so masked_galaxy_finish can work the dust lanes; the Seti stretch + core guard left the
+      // whole disc at 0.10-0.30 and the agent could not recover it. No core guard: the finish tool's HDRMT handles
+      // the core through its own mask.
+      const g = await ghsTwoPassStretch(ctx, targetName, profileStretch.ghs2 || {});
+      log(`  GHS ${g.sp3 != null ? 'three' : 'two'}-pass RGB: SP1=${g.sp1.toExponential(3)} -> sky ${g.sky1.toFixed(4)}; SP2=${g.sp2.toFixed(4)} -> sky ${g.sky2.toFixed(4)}${g.sp3 != null ? `; SP3=${g.sp3.toFixed(4)} -> sky ${g.sky3.toFixed(4)}` : ''} (${JSON.stringify(g.params)})`);
+      result.ghs2 = g;
+      noteApplied('GHS two-pass', targetName, { ...g.params, sp1: +g.sp1.toExponential(4), sp2: +g.sp2.toFixed(4), sky: +g.sky2.toFixed(4) });
+    } else {
+      // Core guard for every broadband class (galaxies; other classes since 2026-11-20, see coreGuardSettings):
+      // the plain Seti stretch is kept when it already passes, otherwise HDR / MAS candidates are tried.
+      const { coreCfg, colourCore } = coreGuardSettings(brief);
+      const cg = await stretchWithCoreGuard(ctx, targetName, { target: rgbTarget, headroom, hdrOpts, coreCfg, colourCore, log, profileStretch, hdrInput: !!F.RGBShort?.trim?.() });
+      result.coreGuard = { rgb: cg };
+      noteApplied(cg.method.startsWith('mas') ? 'MultiscaleAdaptiveStretch' : 'SetiStretch', targetName, { targetMedian: rgbTarget, coreGuard: cg.method, coreRelC: cg.relC, tried: cg.results });
+    }
 
-  // NXT post-stretch (from profile)
-  log(`  NXT post-stretch (${nxtPost})...`);
-  await pjsrOrDie(`
-    var P=new NoiseXTerminator;
-    ${nxtSettings('P', { denoise: nxtPost })}
-    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
-  `, 'NXT post-stretch on RGB');
-  noteApplied('NXT post-stretch', targetName, { denoise: nxtPost, detail: 0.15 });
+    // NXT post-stretch (from profile)
+    log(`  NXT post-stretch (${nxtPost})...`);
+    await pjsrOrDie(`
+      var P=new NoiseXTerminator;
+      ${nxtSettings('P', { denoise: nxtPost })}
+      ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `NXT on ${targetName}`)}
+    `, 'NXT post-stretch on RGB');
+    noteApplied('NXT post-stretch', targetName, { denoise: nxtPost, detail: 0.15 });
+    const sp = await afterStretch(targetName);
+    if (sp) noteApplied('Stretched sky pass', targetName, { zones: sp.zones.map(z => z.level), offsets: sp.sky?.offsets?.map(v => +v.toFixed(5)) || null });
+  }
 
   result.views.rgb = targetName;
   result.stats.rgb = await getStats(ctx, targetName);
@@ -1348,7 +1556,17 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
 
     // Seti stretch L (brighter to extract faint detail, with headroom for HDRMT)
     log(`  Seti stretch L (target=${lTarget.toFixed(2)}, headroom=${Math.max(headroom, 0.05).toFixed(2)})...`);
-    if (profileStretch.method === 'mas') {
+    const tWin = result.tournament?.winner;   // tournament: L gets the winning recipe
+    const ghsVariant = result.tournament?.subRounds?.ghs3?.winner;
+    if (tWin === 'ghs3' && adaptiveGhs && ghsVariant && ghsVariant !== 'ghs-fixed') {
+      // L gets the winning variant's rule, planned on L's own levels and the L target (fixed recipe if that fails)
+      const g = await stretchLWithVariant({ ga: adaptiveGhs.ga, variant: ghsVariant, viewId: 'FILTER_L', targetSky: lTarget, cfg: adaptiveGhs.cfg, log });
+      noteApplied(`GHS ${g.variant} (tournament)`, 'FILTER_L', g.fallback ? { fallback: g.error, ...(g.params || {}) } : { passes: g.plan.passes, predicted: g.plan.predicted, stop: g.plan.stop, scene: g.scene });
+    } else if (tWin === 'ghs3') {
+      const g = await ghsTwoPassStretch(ctx, 'FILTER_L', { ...ghs3Params(profileStretch), colour: 'channels' });
+      log(`  GHS three-pass L (tournament): SP1=${g.sp1.toExponential(3)} -> sky ${(g.sky3 ?? g.sky2).toFixed(4)}`);
+      noteApplied('GHS three-pass (tournament)', 'FILTER_L', { ...g.params, sp1: +g.sp1.toExponential(4) });
+    } else if (tWin ? tWin === 'mas' : profileStretch.method === 'mas') {
       const mo = { targetBackground: Math.min(0.5, lTarget), ...(profileStretch.mas || {}), saturationEnabled: false };
       log(`  MAS stretch L (${JSON.stringify(mo)})...`);
       const mr = await masStretch(ctx, 'FILTER_L', mo);

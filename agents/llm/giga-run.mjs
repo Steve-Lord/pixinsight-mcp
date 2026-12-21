@@ -3,6 +3,7 @@
 // GIGA Pipeline Runner — Single mega-agent via Claude Max (claude -p subprocess)
 // Uses the giga-orchestrator prompt with ALL tools available.
 // ============================================================================
+import { steerRules, steerStarsReuse } from './steer-agent.mjs';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -27,8 +28,13 @@ import { getStats, measureUniformity, measureLumTilt, subtractSkyPlane } from '.
 import { ArtifactStore, getBestVariant } from '../artifact-store.mjs';
 import { generateBrief } from '../classifier.mjs';
 import { MaxAgent } from './engine-max.mjs';
-import { buildToolSet, formatCriticalSummary } from './tools.mjs';
-import { gatePolicy, GATE_POLICIES } from './gate-contract.mjs';
+import { buildToolSet, formatCriticalSummary, evaluateFinishGates, markStarsBlended } from './tools.mjs';
+import { gatePolicy, GATE_POLICIES, isTournament } from './gate-contract.mjs';
+import { resolveDecisionMode, applyDecisionMode } from './tournament.mjs';
+import { buildFinalists } from './finalists.mjs';
+import { createRunComparator } from './pairwise-critic.mjs';
+import { preferencesDir, appendRunIndex } from './preferences.mjs';
+import { approveImage } from './approve.mjs';
 import { resolveAgentModels, parseModelFlags, fallbackFired, formatModelTable } from './agent-models.mjs';
 import { generateDiagnosticViews } from './vision.mjs';
 import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
@@ -47,7 +53,7 @@ import { cleanOldRuns, collectProtectedRuns, cleanOrphanSwap, capPrepCache, capG
 import { writeRunArtifacts, mergeRunSummary, makeAgentRunRecord, formatAgentTable } from './run-artifacts.mjs';
 import { getCritiqueUsage } from './aesthetic-critic.mjs';
 import { buildResumePrompt, loadResumeInfo, unattendedNudgeText } from './resume-agent.mjs';
-import { planRgbStars, addRgbStars } from './rgb-stars-step.mjs';
+import { planRgbStars, addRgbStars, makeFinalistStars } from './rgb-stars-step.mjs';
 import { loadBaseRunAsPrep, gradientHash, hasGradientSolution, saveGradientSolution, replayGradientSolution } from './warmstart.mjs';
 
 const home = os.homedir();
@@ -103,6 +109,11 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--intent') opts.intent = args[++i];
   else if (args[i] === '--base-run') opts.baseRun = args[++i];   // B1 warm-start
   else if (args[i] === '--keep-runs') opts.keepRuns = parseInt(args[++i], 10);   // WI-24
+  else if (args[i] === '--base-image' && args[i + 1]) opts.baseImage = args[++i];   // steer: warm-start from this image of --base-run
+  else if (args[i] === '--max-turns' && args[i + 1]) opts.maxTurns = parseInt(args[++i], 10);   // steer: turn cap
+  else if (args[i] === '--base-starless' && args[i + 1]) opts.baseStarless = args[++i];   // steer: the base image's starless layer
+  else if (args[i] === '--base-stars' && args[i + 1]) opts.baseStars = args[++i];   // steer: the base image's star layer
+  else if (args[i] === '--steer-out' && args[i + 1]) opts.steerOut = args[++i];   // steer: write the finish here; no finalists, no export
   else if (args[i] === '--core-specialist') opts.coreSpecialist = true;   // C-tier phase 1
   else if (args[i] === '--post-pass-only' && args[i + 1]) { opts.postPassOnly = args[++i]; opts.coreSpecialist = true; }   // WI-27: run ONLY the core-specialist post-pass on an existing run
   else if (args[i] === '--dry-run') opts.dryRun = true;
@@ -127,6 +138,9 @@ async function main() {
   const configPath = path.resolve(opts.configPath);
   const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
   try { parseBrightnessNudge(config.brightness ?? config.files?.brightness); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
+  try {
+    if (resolveDecisionMode(config).mode === 'tournament' && opts.postPassOnly) throw new Error('decisionMode "tournament" does not support --post-pass-only in this version');
+  } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
 
   console.log('='.repeat(60));
   console.log('  GIGA Pipeline — Single Mega-Agent via Claude Max');
@@ -156,6 +170,9 @@ async function main() {
   const savedBrief = opts.resumeAgent ? new ArtifactStore(opts.resumeAgent).loadBrief() : null;
   if (opts.resumeAgent && !savedBrief) { console.error(`Cannot resume: no brief.json in run ${opts.resumeAgent}`); process.exit(1); }
   const brief = savedBrief || generateBrief(config, { intent: opts.intent });
+  if (opts.steerOut) brief.steer = true;   // a steer sees the edge tools (crop_edges, region_mask; tool-scope steer_only)
+  // level_coverage finds the stack's coverage map beside the RGB master (or files.coverage)
+  if (opts.steerOut) brief.coverageSource = { rgbPath: config.files?.RGB || config.files?.R || null, explicit: config.files?.coverage || null };
   // WI-08: explicit per-agent model table (CLI > config.models > defaults)
   const AGENT_MODELS = resolveAgentModels(parseModelFlags(args), config);
   brief.models = { ...(brief.models || {}), critic: AGENT_MODELS.aesthetic_critic.model };
@@ -232,6 +249,7 @@ async function main() {
   try {
     const protect = collectProtectedRuns({
       runId: store.runId, baseRun: opts.baseRun,
+      runsDir: store.runsDir,   // open steering sets are protected
       ledgerPath: path.join(home, '.pixinsight-mcp', 'ledger.json'),
       approvedPath: path.join(__dirname, '..', 'calibration', 'approved-images.json'),
     });
@@ -250,6 +268,13 @@ async function main() {
     brief.gatePolicy = config.gatePolicy;
   }
   if (config.critic) brief.critic = { minScore: config.critic.minScore, maxRejections: config.critic.maxRejections };
+  // Decision mode (recipe tournament, 2026-12-10): "tournament" implies the defects policy, so it runs before the
+  // brightness band (which becomes advice). Gates mode and the fallbacks leave the brief untouched.
+  try {
+    const decision = applyDecisionMode(brief, config, { warmStart: !!opts.baseRun, coreSpecialist: !!opts.coreSpecialist });
+    if (decision.warning) console.log(`  WARNING: ${decision.warning}`);
+    if (decision.summary) console.log(`  Decision mode: ${decision.summary}`);
+  } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   console.log(`  Gate policy: ${gatePolicy(brief)}${gatePolicy(brief) === 'defects' ? ' (look gates are advice; defect gates block)' : ''}`);
 
   // Final brightness band (2026-11-30): sky level of an approved image of this target (or of its class), with the
@@ -342,9 +367,12 @@ async function main() {
   let baseSelection = null;
   if (opts.baseRun) {
     console.log(`\n--- Phase 1 SKIPPED — warm-starting from base run ${opts.baseRun} ---`);
-    const loaded = await loadBaseRunAsPrep(ctx, opts.baseRun, config.files?.targetName || 'Target', { config });
+    const loaded = await loadBaseRunAsPrep(ctx, opts.baseRun, config.files?.targetName || 'Target', { config, baseImage: opts.baseImage, baseStarless: opts.baseStarless, baseStars: opts.baseStars });
     prepResult = loaded.prepResult;
     baseSelection = loaded.selection;
+    // the base image is a finished composition with its stars in: object stretches on it are refused (starStretchRefusal)
+    if (!brief.dataDescription?.starless) markStarsBlended(brief, 'rgb', true);
+    if (prepResult.views.starless) console.log('  Steer layers open: starless, stars');
     console.log(`  Loaded base winner: ${baseSelection.variant_id} (${baseSelection.variant_path})`);
     console.log(`  Active view: rgb  median=${prepResult.stats.rgb?.median?.toFixed(6)}`);
   } else {
@@ -477,6 +505,11 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
     }
   }
   if (prepResult.inventory) brief._inventory = prepResult.inventory;
+  // decisionMode "tournament": prep's recipe-stage result is the finish check's baseline (persisted for --resume-agent).
+  if (prepResult.tournament) {
+    brief._tournament = { ...prepResult.tournament, baselineId: 'baseline' };
+    try { store.saveBrief(brief); } catch { /* */ }
+  }
   // Prep's sensor-clipped-core flag edits brief.processingProfile.core_burn: persist it so --resume-agent keeps it.
   if (brief.sensorClippedCore || brief.hdrMergedCore) { try { store.saveBrief(brief); } catch { /* */ } }
   const inventoryText = (() => {
@@ -504,6 +537,12 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
   // ================================================================
   if (opts.prepOnly) {
     console.log('\n--- PREP-ONLY: stopping before the creative agent ---');
+    if (prepResult.tournament) {
+      const t = prepResult.tournament;
+      console.log(`  Recipe tournament: winner ${t.winner} (ranking ${t.ranking.join(' > ')})${t.failed?.length ? `; skipped ${t.failed.map(f => `${f.recipe} (${f.error})`).join(', ')}` : ''}`);
+      for (const v of t.verdicts) console.log(`    ${v.a} vs ${v.b}: ${v.winner} (${v.confidence})${v.reasons?.[0] ? ` - ${v.reasons[0]}` : ''}`);
+      for (const [n, c] of Object.entries(t.candidates)) console.log(`    ${n}: ${c.overview}`);
+    }
     try { console.log('  Views: ' + (await ctx.listImages()).map(i => `${i.id} ${i.width}x${i.height}`).join(', ')); } catch { /* */ }
     process.exit(0);
   }
@@ -537,6 +576,11 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
     const nxt = p.tools?.NXT;
     return `### Prep recipe applied (from the processing profile)\n- Stretch: target_median=${p.stretch?.target_median ?? 'n/a'}, headroom=${p.stretch?.headroom ?? 'n/a'}; linear NXT ${nxt?.denoise_linear ?? 'n/a'}, post-stretch NXT ${nxt?.denoise_post_stretch ?? 'n/a'}; SXT applied on linear data (stars delivered LINEAR).\n${appliedBlock}`;
   })();
+  const tournamentNote = (() => {
+    const t = brief._tournament; if (!t?.winner) return '';
+    const w = t.candidates[t.winner];
+    return `\n### Recipe tournament (prep)\n- Ranking ${t.ranking.join(' > ')}; the working image holds the ${t.winner} stretch with post-stretch NXT, stars NOT blended.${t.failed?.length ? ` Skipped: ${t.failed.map(f => `${f.recipe} (${f.error})`).join('; ')}.` : ''}\n- The finish check's baseline is prep's quick finish of ${t.winner} (stars blended, nothing else): \`${w.quickXisf}\`, rendered at ${w.overview}.\n`;
+  })();
   const dustNote = brief.processingProfile?.ifn
     ? '\n### Dust gate\nFinish Gate 3e will reject greyed/crushed dust — Branch B must run inject_l_ifn + lift_dust and verify with measure_dust_coverage.\n'
     : '';
@@ -548,7 +592,7 @@ The corrected views MUST stay under these exact IDs. Do NOT stretch, denoise, ru
     : '';
   const initialText = `## DETERMINISTIC PREP COMPLETE — it has been done for you.
 
-${prepRecipe}${clippedCoreNote}${hdrCoreNote}
+${prepRecipe}${tournamentNote}${clippedCoreNote}${hdrCoreNote}
 ### Working assets ready in PixInsight:
 ${viewsList}
 
@@ -603,11 +647,11 @@ Previous selection notes: ${baseSelection?.notes ? JSON.stringify(baseSelection.
 ### Touch-up request
 ${opts.intent ? opts.intent : 'No explicit instruction — make a conservative, single targeted improvement only.'}
 
-RULES:
+${opts.steerOut ? steerRules({ starlessDeliverable: !!brief.dataDescription?.starless }) : `RULES:
 - Apply ONLY targeted, minimal touch-ups that serve the request. Do NOT re-stretch, re-combine, or rebuild from linear.
 - Preserve existing tonal balance, star treatment, and color unless the request explicitly targets them.
 - Measure first (get_stats / measure_* on \`rgb\`), make the smallest change that satisfies the intent, then save_variant and finish.
-- Quality gates still apply — do not regress core contrast, noise, saturation, or star quality.
+- Quality gates still apply — do not regress core contrast, noise, saturation, or star quality.`}
 ## Begin directly: measure \`rgb\`, then apply the touch-up.`
   : `## Intake and prep are done. Begin with the branch generation mission.
 ## Call recall_memory first, then start generating bracketed candidate sets.`}`;
@@ -621,7 +665,7 @@ RULES:
   // emergency budget with the star gate still failing — size does not drive the turn count, the
   // agent spends whatever it has on branches. Uniform +20% for now; the real fix is a reserved
   // finish phase (TODO: state machine) so star repair happens before the emergency relaxation.
-  const mainMaxTurns = Math.round(AGENT_MODELS.giga_orchestrator.maxTurns * 1.2);
+  const mainMaxTurns = Number.isFinite(opts.maxTurns) && opts.maxTurns > 0 ? opts.maxTurns : Math.round(AGENT_MODELS.giga_orchestrator.maxTurns * 1.2);
   console.log(`  Turn budget: maxTurns=${mainMaxTurns} (base ${AGENT_MODELS.giga_orchestrator.maxTurns} x1.2)`);
   const agent = new MaxAgent('giga_orchestrator', {
     systemPrompt,
@@ -813,16 +857,58 @@ RULES:
     finalSelection = pp.finalSelection; exportSource = pp.exportSource;
   }
 
+  // decisionMode "tournament": three finalists (agent finish, runner-up quick finish, a bracket of the finish); the
+  // critic's round-robin pick is exported, the user picks later (scripts/pick.mjs or the editor's picker page).
+  let fin = null;
+  if (!opts.steerOut && isTournament(brief) && brief._tournament?.winner && finalSelection && fs.existsSync(finalSelection.variant_path)) {
+    try {
+      console.log('\n--- Tournament: building three finalists ---');
+      fin = await buildFinalists(ctx, {
+        store, brief, finalSelection, outputDir, targetName, prefsDir: preferencesDir(), log: console.log,
+        compare: createRunComparator(brief, { baseDir: store.baseDir, log: console.log }),
+        evaluateDefects: async (_c, id) => {
+          const g = await evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false });
+          return [...new Set((g.failedGates || []).map(x => x.gate))];
+        },
+        // starless deliverable (narrowband with RGB stars): every finalist gets the stars; one registration, reused
+        addStars: starsPlan?.stars ? makeFinalistStars(starsPlan) : null,
+      });
+      exportSource = `${exportSource} -> finalist ${fin.criticPick.label} (the critic's pick)`;
+    } catch (e) { console.error(`  [finalists] failed (${e.message}): exporting the agent's finish`); fin = null; }
+  }
+
   let starredPath = null, starsError = null;
-  // Export from the artifact
-  try {
+  // Export from the artifact. A steer (--steer-out) writes its finish to the steer folder instead: the user's
+  // <target>_giga export and the finalists stay as they are.
+  if (opts.steerOut) {
+    try {
+      if (!finalSelection || !fs.existsSync(finalSelection.variant_path)) throw new Error('the agent saved no final image');
+      fs.mkdirSync(opts.steerOut, { recursive: true });
+      if (starsPlan?.stars) {
+        // starless deliverable (2026-12-17): the agent worked starless; the RGB stars go on here, reusing the run's
+        // registration when its finalists recorded one (a full stars step otherwise)
+        const starlessOut = path.join(opts.steerOut, 'image_starless.xisf');
+        fs.copyFileSync(finalSelection.variant_path, starlessOut);
+        const reg = steerStarsReuse({ outputDir, targetName, baseRunId: opts.baseRun });
+        if (reg) starsPlan.stars.reuseReg = reg;
+        try { addRgbStars(starsPlan, starlessOut, path.join(opts.steerOut, 'image')); }
+        catch (e) { console.error(`  [stars] steer result kept starless: ${e.message}`); fs.copyFileSync(starlessOut, path.join(opts.steerOut, 'image.xisf')); }
+      } else fs.copyFileSync(finalSelection.variant_path, path.join(opts.steerOut, 'image.xisf'));
+      const notes = finalSelection.notes ? String(typeof finalSelection.notes === 'string' ? finalSelection.notes : JSON.stringify(finalSelection.notes)).slice(0, 160) : '';
+      fs.writeFileSync(path.join(opts.steerOut, 'steer-result.json'), JSON.stringify({ runId: store.runId, variant: finalSelection.variant_id, summary: `agent steer${notes ? `: ${notes}` : ''}` }, null, 2));
+      console.log(`  Steer result: ${path.join(opts.steerOut, 'image.xisf')}`);
+    } catch (e) { console.error(`  Steer result not written: ${e.message}`); process.exitCode = 1; }
+  } else try {
     if (finalSelection && fs.existsSync(finalSelection.variant_path)) {
+      // a starred narrowband finalist is exported from its starless file: the stars step below puts the same stars on
+      // (reusing the finalists' registration), so they are never added twice
+      const exportPath = fin?.criticPick.starlessXisf ?? fin?.criticPick.xisf ?? finalSelection.variant_path;
       console.log(`  Export source: ${exportSource}`);
-      console.log(`  Final artifact: ${finalSelection.variant_id} → ${finalSelection.variant_path}`);
+      console.log(`  Final artifact: ${finalSelection.variant_id} → ${exportPath}`);
 
       // Open the saved XISF in PI, export as XISF + PNG
       const r = await ctx.pjsr(`
-        var w = ImageWindow.open('${finalSelection.variant_path.replace(/'/g, "\\'")}');
+        var w = ImageWindow.open('${exportPath.replace(/'/g, "\\'")}');
         if (w.length === 0) throw new Error('Failed to open variant XISF');
         var win = w[0];
         win.show();
@@ -860,6 +946,13 @@ RULES:
           starredPath = st.jpg; console.log(`  Saved (with stars): ${st.xisf}`); console.log(`  Saved (with stars): ${st.jpg}`);
         } catch (e) { starsError = e.message; console.error(`  [stars] FAILED: ${e.message}`); }
       }
+      if (fin) {
+        try {
+          appendRunIndex(preferencesDir(), { runId: store.runId, target: targetName, classification: brief.target?.classification || null, finalistsJson: fin.finalistsJson, ts: Date.now() });
+          console.log(`  Finalists: ${fin.finalistsJson} (critic's pick ${fin.criticPick.label}; ranking ${fin.ranking.join(' > ')})`);
+          console.log(`  Pick yours: node agents/llm/pick.mjs --run ${store.runId} --pick A|B|C [--note "why"] [--approve]`);
+        } catch (e) { console.error(`  [finalists] run index not written: ${e.message}`); }
+      }
       if (opts.approve) {
         try { approveExport({ brief, store, xisfPath, variantPath: finalSelection.variant_path, targetName, requestedRunId: opts.approveRunId }); }
         catch (e) { console.error(`  --approve failed (non-fatal): ${e.message}`); }
@@ -890,7 +983,8 @@ RULES:
   // P3c: Record competitive-attempt outcomes to the cross-run promotion ledger
   // (loss-aware learning — prunes approaches that never win, fast-tracks winners)
   try {
-    recordOutcomes(ledgerKey(brief), store);
+    if (opts.steerOut) console.log('  Ledger recording skipped: a steer is a touch-up, its scratch run is removed');
+    else recordOutcomes(ledgerKey(brief), store);
   } catch (e) {
     console.log(`  Ledger recording skipped: ${e.message}`);
   }
@@ -926,6 +1020,11 @@ RULES:
       const closed = await closeRunWindows(ctx, startWindowIds, console.log);
       if (closed.length) console.log(`  Closed ${closed.length} run window(s) in PixInsight (--keep-windows to keep them).`);
     } catch (e) { console.log(`  Window cleanup skipped: ${e.message}`); }
+  }
+  // A steer's own run folder is scratch (its result is in --steer-out): keep its summary, free the rest
+  if (opts.steerOut) {
+    try { fs.copyFileSync(path.join(store.baseDir, 'trace-summary.md'), path.join(opts.steerOut, 'agent-trace-summary.md')); } catch { /* none */ }
+    try { fs.rmSync(store.baseDir, { recursive: true, force: true }); console.log(`  Removed the steer's scratch run ${store.runId}`); } catch (e) { console.log(`  Scratch run not removed: ${e.message}`); }
   }
 }
 
@@ -1000,29 +1099,9 @@ function approveExport({ brief, store, xisfPath, variantPath, targetName, reques
     console.log(`  --approve ${requestedRunId}: does not match current run ${store.runId} — not approving.`);
     return;
   }
-  const classification = brief.target.classification;
   const runId = String(store.runId);
-  const shortRun = runId.replace(/^run_\d{4}-\d{2}-\d{2}_/, '');
-  const dir = path.join(home, '.pixinsight-mcp', 'approved', classification);
-  fs.mkdirSync(dir, { recursive: true });
-  const dest = path.join(dir, `${String(targetName).replace(/[^A-Za-z0-9_.-]/g, '_')}_${shortRun}.xisf`);
-  fs.copyFileSync(xisfPath, dest);
-  const regPath = path.join(__dirname, '..', 'calibration', 'approved-images.json');
-  const reg = fs.existsSync(regPath) ? JSON.parse(fs.readFileSync(regPath, 'utf-8')) : { entries: [] };
-  reg.entries = (reg.entries || []).filter(e => e.path !== dest);
-  reg.entries.push({
-    id: `${String(targetName).replace(/[^A-Za-z0-9_]/g, '_')}_${shortRun}`,
-    path: dest,
-    target: targetName,
-    sourceVariantPath: variantPath,
-    classification,
-    narrowband: !!brief.dataDescription?.narrowband,
-    starless: !!brief.dataDescription?.starless,
-    verdict: 'approved',
-    source: `giga-run --approve (${runId}), ${new Date().toISOString()}`,
-    notes: ''
-  });
-  fs.writeFileSync(regPath, JSON.stringify(reg, null, 2) + '\n');
+  const { dest } = approveImage({ classification: brief.target.classification, targetName, runId, xisfPath, variantPath,
+    narrowband: brief.dataDescription?.narrowband, starless: brief.dataDescription?.starless });
   const n = repointChampions(ledgerKey(brief), runId, variantPath, dest);
   console.log(`  APPROVED: ${dest} (registry updated; ${n} champion(s) repointed)`);
 }

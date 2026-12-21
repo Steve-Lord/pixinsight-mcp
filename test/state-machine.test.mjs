@@ -131,3 +131,12 @@ test('toJSON/restore round-trip and repair returns to finalize when entered from
   assert.equal(m2.state, 'finalize');
   assert.equal(m2.turnsUsed, 10);
 });
+
+// 2026-12-16 IC1805 run bb3002bf steer D: the steer rules say to neutralise a sky-wide cast with
+// run_background_neutralization on starless, but a steer starts in compose, where it was refused
+test('a steer (warm start, compose) and the finalize state may neutralise the sky', () => {
+  const m = createStateMachine(250, { warmStart: true });
+  assert.equal(m.state, 'compose');
+  assert.equal(m.checkToolAccess('run_background_neutralization').allowed, true);
+  assert.ok(STATE_TOOLS.finalize.has('run_background_neutralization'));
+});

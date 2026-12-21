@@ -77,7 +77,7 @@ export function bxtSettings(v, o = {}) {
   return [
     ['correct_only', !!o.correctOnly], ['sharpen_stars', stars], ['adjust_star_halos', o.adjustStarHalos ?? 0.0],
     ['sharpen_nonstellar', o.sharpenNonstellar ?? 0.5], ['auto_nonstellar_psf', o.autoNonstellarPsf ?? true],
-    ['nonstellar_diameter', o.nonstellarDiameter ?? 0.0], ['lunar_planetary', false], ['overlap', o.overlap ?? 0.20],
+    ['nonstellar_diameter', o.nonstellarDiameter ?? 0.0], ['lunar_planetary', !!o.lunarPlanetary], ['overlap', o.overlap ?? 0.20],
   ].map(([k, x]) => `${v}.${k}=${x};`).join('');
 }
 

@@ -515,6 +515,73 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Finish that worked: NXT 0.25/0.15, BXT non-stellar 0.5, tone (x/top)^0.85, gentle S-curve.
 - All of this is `node scripts/astro-tools.mjs moon-stack`.
 
+## Lunar from a single DxO DNG + BXT lunar/planetary (2026-12-20, OM-1 II, 100-400 + MC-14 at 560 mm, f/22, 1/160 s)
+- Input: DxO PureRAW 6 DeepPRIME 3 DNG, exported UNCOMPRESSED (the compressed export does not open, see pjsr-gotchas.md). Opened with
+  `"no-clip-highlights"`: linear, as-shot WB, disc peak 0.11 (EV -1.3), twilight sky 0.0013/0.0019/0.0031. Disc R = 766 px (1.21"/px).
+- **Measure the PSF on the LIT limb, not the terminator.** On a gibbous moon the bounding box edge on the dark side is the terminator: a circle
+  fit there landed inside the disc (R 526 vs 766). Seed the circle from the bbox height and the lit side, refit on the max-gradient edge along rays.
+- **Per-ray alignment:** even the refit circle missed by a median 3.5 px (topography, bright craters at the limb), which smeared the averaged edge
+  to a 14 px "FWHM". Align each ray's normalised profile (sky 18-30 px out, plateau 8-14 px in) on its own 50 % crossing before averaging:
+  LSF FWHM 4.75 px (G), 4.5 (B), 20-80 % width 4.2 px. Expected: Airy FWHM at f/22 ≈ 3.8 px (3.3 µm pixels) plus ~2 px seeing ≈ 4.3 px.
+  The ESF also has a long faint outer tail (scattered twilight light), so 10-90 % widths overstate the PSF.
+- BXT lunar_planetary at diameter 4.5 / amount 0.70: limb 4.75 → 2.5 px, rim +3.5 %, terminator craters and the Tycho ray across
+  Serenitatis clearly sharper (bracket in xterminator-tools.md). Amount 1.0 is crisper but starts to look crunchy.
+- Comparison renders: one shared display (per-channel sky subtract, gain so the original's p99.95 → 0.92, gamma 1/1.8), 1:1 tile sheet of
+  limb + terminator regions. Files in ~/Desktop/moon_2026-12-20/.
+- Channel registration checked first (per-ray 50 % limb crossings per channel, least-squares shift): R−G (−0.11, +0.11), B−G (−0.20, −0.15) px,
+  i.e. no visible dispersion/CA, so no realignment.
+- **Finish (on the BXT linear result):** sky = median outside R+60 per channel (flat: the four corners agree within 1e-5), WB gains from the
+  lit-disc medians minus sky → grey disc (R ×0.944, B ×1.095), divide by p99.95 of the max channel, toe 0.002 (black sky), ×0.98,
+  gamma 1/1.5, CurvesTransformation K [[0,0],[0.30,0.27],[0.70,0.74],[1,1]].
+- **LHE** on the finish through the limb mask (lum > 0.04 → Gaussian σ 6 → (x−0.6)/0.35): fine-scale local contrast (mean |L − blur σ8|
+  inside the mask) no-BXT 17.1 → BXT 25.3 → LHE r64/s1.5/a0.25 28.2 → LHE r128/s2.0/a0.25 30.5; no limb halo, near-white 0.03 %.
+  r128 gives the stronger maria/highland separation and the Copernicus/Tycho rays. ~3.5 s per LHE at 1832 px.
+- The limit of this frame is capture, not processing: f/22 at 560 mm puts the Airy FWHM at ~3.8 px. Wide open (f/8.8) it would be
+  ~1.5 px, and a burst of frames to stack would allow stronger sharpening.
+
+## Lunar lucky-imaging stack from 28 DxO DNGs (2026-12-20, same rig at f/9, 1/320 s, ISO 800, 7:45 PM)
+- Input: 28 DeepPRIME 3 DNGs made from the camera's .ORI files (5184 x 3888, the normal-resolution base frames of Handheld High Res
+  shots; the 50 MP composites were not in the Lightroom folder), ~5.6 s apart. On the fixed tripod the moon drifted ~11 px/s. Opened with
+  `"no-clip-highlights"`: disc p99.95 ~0.29, only 1-3 px per channel at the maximum (nothing clipped).
+- **Crop** 1800 px squares centred on each frame's disc light centroid. Four frames had the disc within 25 px of the frame edge; a clamped
+  crop started their alignment 110 px off. Pad outside the frame with that channel's sky median instead.
+- **Global alignment** with `moonAlignCode` (affine LK on band-pass detail, finish-tools.mjs) to the sharpest frame: band-pass corr
+  0.92-0.94, rotation up to 0.17 deg over 2.5 min, ~40 s per frame in PJSR.
+- **Rank frames by limb FWHM**, not by a band-pass score: per-ray limb LSF FWHM ran 2.10 to 4.73 px across the 28 frames (seeing). A
+  |blur1 - blur3| sharpness score only roughly agreed.
+- **One Lanczos-3 resample per frame.** `moonAlignCode` writes a bilinear warp: the same frame read FWHM 2.22 / detail 12.3 after it and
+  2.11 / 14.1 after a Lanczos warp. A second bilinear warp for local refinement cancelled the local gain completely (top 14: 3.16 -> 3.16).
+  Final method: compose the affine with a per-tile shift field into one Lanczos-3 warp from the original crop. Field: LK translation on
+  (blur1 - blur6) detail in 96 px tiles every 48 px, tiles >= 50 % on the disc with min/max structure-tensor eigenvalue >= 0.05, 3 x 3
+  median outlier rejection (0.75 px), Gaussian smoothing over +-2 tiles, measured against the global Lanczos stack. Local shifts were
+  0.26-0.52 px rms, max ~1 px. Re-measuring against the sharper local stack, or with 64 px tiles, gained nothing (detail 9.51 -> 9.57).
+- Before BXT (limb FWHM px / fine detail / sky noise x1e5):
+
+  | image | FWHM | detail | sky noise |
+  |---|---|---|---|
+  | best single frame | 2.10 | 15.0 | 5.5 |
+  | top 14, bilinear global | 3.16 | 8.4 | 1.0 |
+  | top 14, Lanczos global | 2.89 | 8.7 | 1.3 |
+  | top 14, Lanczos + local | 2.69 | 8.9 | 1.3 |
+  | top 10, Lanczos + local | 2.57 | 9.5 | 1.6 |
+  | top 6, Lanczos + local | 2.44 | 10.3 | 2.0 |
+
+  A stack cannot beat its best frame's PSF (it averages the frames' PSFs). What it buys is SNR, so BXT can push harder.
+- BXT lunar_planetary, diameter = the measured FWHM: single at 0.70 -> 1.52 px; top 6 / top 10 at 0.70 -> 1.48 / 1.49; at 1.00 -> 1.39 /
+  1.38. Then the single-frame finish (tone + LHE r128 through the limb mask). At 1:1 and 2x the single frame shows blotchy DeepPRIME
+  texture that BXT and LHE amplify; the stacks are clean, with crisper Copernicus terraces and the Gassendi rim. Chosen: top 10, BXT 2.55 /
+  1.00 (`~/Desktop/moon_2026-12-20/9_stack10_BXT_LHE_r128.png`), far sharper than the f/22 single frame.
+- **Now a command:** `node scripts/astro-tools.mjs moon-lucky --in a.dng --in b.dng ... --out-dir D` (or `--dir F --match <regex>`),
+  code `agents/ops/moon-lucky.mjs`. PixInsight only opens each frame and saves it as Float32 (and runs the finish); the crop, ranking,
+  alignment (a Node port of the affine LK), field, warps and stack all run in Node. Rerun on the 28 saved crops (2026-12-20): 86 s
+  from crops to PNG; it picked 9 of the same top 10 (559 instead of 569), rotation <= 0.19 deg, band-pass corr 0.92-0.94 after alignment,
+  local shifts 0.27-0.51 px rms. Measured with the command's own limb function (whole lit limb, RANSAC circle): hand-made L10 FWHM
+  2.63 / detail 13.1 / sky noise 1.47e-5, command 2.68 / 13.0 / 1.35e-5, best single frame 2.10 / 20.4 / 5.2e-5; at 1:1 the two finishes
+  are indistinguishable. The whole-limb FWHM spans less than the old right-limb rays (2.12-3.63 vs 2.10-4.73 px over the 28 frames):
+  it averages direction-dependent blur. BXT is then run at the stack's own measured FWHM (2.67 here; the hand run used 2.55).
+- Normalised Lanczos-3 is exact at whole- and half-pixel offsets but shifts by -0.020 px at a quarter pixel (first moment of the six
+  weights): negligible for stacking, but it is why the warp tests use half-pixel shifts.
+
 ## SPCC curves for colour masters (2026-11-20)
 - Deterministic prep loads SPCC filter / QE / white-reference curves BY NAME from PixInsight's databases (`library/filters.xspd`, `library/white-references.xspd`) via `agents/ops/spcc-profile.mjs`. The old bundled `scripts/spcc-curves.mjs` (Astronomik Deep Sky + IMX571) is only a fallback for that default mono profile when the database can't be read.
 - Mono: equipment.json `spcc` (config `spcc` overrides). Colour master (`files.RGB`): config `spcc` is required. Use `Canon Full Spectrum` for IR-modified (full-spectrum) Canons and `Canon EOS <model>` for stock ones. QE is `Ideal QE curve` because DSLR/OSC curves already include the sensor.
@@ -970,3 +1037,85 @@ mean |diff| 0.0036, p99 0.017, visually identical in a 100% crop. Implemented as
 - Olive/green cast in the diffuse glow off the Milky Way band (not in the darkest sky, so the sky fit misses it): `deolive.mjs` (widefield_3/agentic_v01/post) takes E = f*max(0, Gb-(Rb+Bb)/2) from a Gaussian-blurred copy (sigma 16) and applies G -0.285E, R/B +0.715E: Rec.709 luminance unchanged, red nebulae untouched (no green excess), and no magenta bias in the grain because the excess is measured on the blurred copy, not per pixel. f 0.8 cut blocks > 8 % green from 452 to 0 of 1590.
 - Aquila + Cygnus mosaic (both 30D, same night, approved 2026-12-05, run 9effd00f plate carree; scripts in `~/AstroWork/widefield_mosaic_aql_cyg/scripts/`): tiles = GC + per-channel ABE 1 + SPCC per tile. Even with ONE camera the two SPCC runs disagreed by ~20 % in blue (overlap slopes 0.66/0.66/0.81), so for same-camera tiles match per channel onto one tile instead of the cross-camera common gain. Blind solve works on the reprojected canvas (gnomonic and plate carree). Built in both projections. NAMING TRAP: the user's preferred curved-edge look is PLATE CARREE (galactic l,b -> x,y); GNOMONIC keeps a rectilinear lens frame's edges straight. The user first picked "gnomonic" thinking it was the curved one, then switched: plate carree version (run 9effd00f) is the approved one, gnomonic marked superseded. Show a picture of each projection when offering the choice, and default to plate carree for long strips (gnomonic stretches the ends ~1.7x at 112 deg). Same post as v3 (sky fit on covered blocks only, star colour 1.5, re-black, lift m 0.387).
 - Three-panel Sgr/Sct (70D) + Aquila + Cygnus (30D) mosaic, approved 2026-12-05 (run 9504d532, plate carree 72"/px, 5324x2791; `scripts/mosaic-three.mjs <scale> <gn|pc> [sgrmatch]`, `sgr-tile.mjs`, `post-both.sh <run dir> <master dir> <target>`): with the 70D on a common gain (v3 approach) its blue stayed ~25 % high (per-channel slopes 0.90/0.82/0.64) and the Sgr panel went violet with a sky step at the join; matching Sgr PER CHANNEL onto Aquila fixed both, and the user approved that. So for these widefield mosaics match every tile per channel onto one reference, cross-camera too: a consistent strip beats keeping each camera's SPCC. The common-gain build's star colour found only 256 star pixels (vs 6458 matched). Plate carree canvases solve blind; at 112 deg wide gnomonic was 7641x4052 vs plate carree 5324x2791.
+
+## The critic: compare side by side, never score (2026-12-10, back-test, branch feat/recipe-tournament)
+- Absolute scores ranked the user's M33 versions wrongly: the 0-10 critic gave close scores to versions the user clearly ranked apart, and the gates + score loop drove runs toward the safest image (see the agentic-galaxy notes above). Asking "which of these two looks better" matches the user.
+- Rules that made it reliable: show both images (1500 px overview + an 800 px 1:1 crop at the same place, subject centre when prep measured one), judge every pair twice with the order swapped and call it a tie when the two orders disagree, keep the lower confidence when they agree, and ask for reasons without the letters A/B ("the chosen version", "the other version") so swapped answers merge.
+- Back-test (`scripts/backtest-critic.mjs`, fixture `agents/calibration/critic-pairs.json`, report `~/.pixinsight-mcp/backtest/2026-12-10-run1/report.md`): the user's 8 known M33 preferences: Sonnet 8/8, Opus 8/8. Swap consistency over 10 random within-run pairs per set: Sonnet 94% M33 / 80% Rosette, Opus 100% / 93%. About 26k input and 800-870 output tokens per judge call; 66 calls took 3.9 min (Sonnet) and 4.7 min (Opus). Opus preferred the approved Rosette over 4 of 5 NBN versions (1 tie), naming the blue inner shell and NBN's gold/cyan palette and chroma noise.
+- Caveat: `taste.md` was seeded from the same M33 preferences, so the 8 known pairs are not fully independent of the rubric; the consistency numbers are.
+
+## Recipe tournament demos (2026-12-11, Opus critic, Sonnet agent)
+- **M33** (Seestar, `~/AstroWork/NGC598/NGC598_tournament.json`, run 8b431dc9): prep ranked ghs3 > mas > seti (all medium; seti and mas leave M33 a dim smudge on black). Agent 29 turns; the finish check preferred its image to the quick finish (high). Finalists ranked C bolder > A > B; the user also picked C. Seen by eye: near-black sky (darker than the 0.15-0.18 the user chose before), a much thinner star field, a slightly painterly disc at 1:1.
+- **IC1396** (Canon 30D, run 9beeeed0): prep ranked ghs3 > mas > seti but every verdict was LOW confidence (low wins still count); the quick finishes had heavy chroma grain. Agent 68 turns. Bolder C added burn_clip, so C fell back to gentler. Critic ranked A > C > B; the user picked A but found A and C "too far into the pink" with nebula/sky contrast that "looks really artificial", while showing far more structure than the approved IC1396 (42e5ccec). Takeaway: the data holds much more detail than earlier runs kept, and the tournament with a "vivid, high-contrast" taste overshoots on emission nebulae. Changes: the default C became "between" (50/50 of A and the winner's quick finish) and taste.md gained the user's emission-nebula line (deep crimson Hα, natural contrast).
+- First prep runs found two bugs, both fixed: the quick-finish star layer failed the clipped-stars check (needs the documented soft roll-off) and a greedy JSON parser lost 2 of 6 Opus verdicts (unreadable answers now land in `critiques/unparsed/`).
+- Start-up run pruning deletes old run folders; the 2026-12-09 M33 runs used by the critic back-test's consistency part were deleted by the first tournament run.
+
+## Steering IC1396 (2026-12-11, run 235bd6ed, first live steers)
+- "move slightly more towards orange and shrink the stars a bit" from A -> hue +5°, stars 70% (D, 18 s). Fainter stars, slightly warmer red.
+- "keep all this detail but with A's colour" (R-ghs3 with A): an absolute colour-difference transfer (E) kept R-ghs3's grey sky and washed-out pink, because A is dim. Taking A's colour as proportions of its luminance and moving R-ghs3's sky median to A's (F) gives R-ghs3's structure in A's crimson on A's dark sky, but grainy: R-ghs3's quick-finish luminance itself is noisy. Smoothing A's colour (7x7 mean, H) changes little; the grain is in the detail image.
+- "this is right but too dim, stretch it more" from A -> stretch +0.15 (I): A brighter and still smooth; the most useful of the night.
+- "reduce the grain in the faint areas and the sky without softening the nebula's edges" from F -> agent route (G, 23 tool calls, ~10 min, Sonnet). The nebula is brighter and filled in, but there is still grain, and green chroma blotches appeared in the dark lanes; the finish never passed the gates. A noise steer needs a starting image that is not already noise-limited.
+
+## Adaptive GHS round (2026-12-15, branch feat/recipe-tournament; live on IC1805 and the Rosette since)
+
+Why: the fixed ghs3 numbers (the user's M33 D/b/HP, with SP2 and SP3 at the sky + 0.04 and + 0.015) won on M33 but were flagged for noise and clipped highlights on IC1805 (Canon 30D). The user judges GHS by eye, says the aim points depend on the image, and backs off when noise shows. So the tournament's ghs3 is now a round of the fixed recipe plus scene-aimed `ghs-faint` / `ghs-body` variants, with a noise brake, judged by the critic (SKILL.md "GHS round").
+
+Lessons from building it:
+- A GHS pass aimed above the sky darkens the sky (it trades shadow for contrast at SP): on an M33-like scene a body-aimed second pass took the sky from 0.07 to 0.047. Plan the passes together, and pick pass 1's sky aim so the FINAL sky lands at the target.
+- The prep `headroom` (0.05 default, IC1805 0.12) is highlight headroom (seti keeps the top free), not a sky allowance.
+- The noise brake needs a scale: σ × the product of the curves' slopes at the sky predicts the sky grain only up to a factor (the post-stretch NXT and the bgNoise metric's own scale). The fixed variant's measured bgNoise calibrates it per image. No earlier run keeps its linear starless image (the prep cache holds the combined RGB before gradient removal, SPCC and SXT), so offline calibration was not possible.
+- Measuring noise as the MAD of the darkest 20 % of block means underestimates it about 2× (a cut-off tail), so use the median spread inside those blocks.
+- Smoke check on the cached IC1805 combined RGB (gradient and stars still in): sky 0.0047, σ 4.7e-5, faint/body only 3 % above the sky, 85 % of blocks "signal". The bands only separate on the flattened starless image, so judge the round on a live run.
+- **Live IC1805 30D prep (run 64d77ecc, 2026-12-15; stopped in prep because the `claude` CLI login had expired, so every critic call failed with "this login reached its time limit"; run `claude auth login`).**
+  - The linear starless sky was 0.0157 with σ 2.1e-4, and the faint/body/bright levels only 2 / 3 / 25 % above it: a faint nebula on a raised background.
+  - ghs-fixed: bgNoise 0.0379 (2.5 × the goal), all the structure but on a bright, grainy grey sky.
+  - ghs-faint, without a black point: one pass, bgNoise 0.0013, the nebula almost invisible.
+  - mas: bgNoise 0.0112, deep red on a dark sky, still the best by eye. seti: bgNoise 0.0044.
+  - Lesson: GHS from 0 cannot separate a nebula that sits 2 % above the background level. Set a black point first, as seti does with its 5σ black point and a GHS user does with the shadow clip.
+  - With the black point added (sky − 3σ, backing off as needed), the IC1805 plan under the calibrated brake ends with the nebula band at 0.136 over a 0.10 sky (was 0.107 over 0.105), at a predicted bgNoise of about 0.015.
+  - Smoke check on the cached IC1805 RGB: the black-pointed plan matched the measured sky within 1.4 % and the faint level within 6 %.
+  - `ghsApplyPasses` reports the IMAGE median after each pass, not the planner's darkest-20 % sky. Compare plans with `measureGhsScene` on the result instead.
+- **IC1805 30D rerun with the black point (run 1f63f975, 2026-12-15, completed).**
+  - Black point 0.0146 (the 5σ back-off).
+  - ghs-faint: planned noise 0.0251, but measured bgNoise 0.0191 against a 0.015 goal. One retry softened the last pass (D 0.35 → 0.24) and gave 0.0167.
+  - ghs-body: measured 0.0193, retried, gave 0.0170.
+  - The planner's noise prediction ran about 25 % low on this data.
+  - GHS round: ghs-faint > ghs-body > ghs-fixed. Both adaptive variants beat the fixed one (medium confidence). faint vs body was a low-confidence tie, and they look almost identical.
+  - The adaptive variants show the whole Heart on a dark sky. Next to mas, the nebula is duller and the outer loop sits lower against the sky.
+  - Main round: mas > seti > ghs3 (high confidence). Finalists A > C > B; A is the agent finish on mas.
+- **Steer D on IC1805 30D came out the same as A (run 1f63f975, 2026-12-15).**
+  - The user wrote: "Top right definitely has issues, edge line coming in diagonally in bottom right. Not sure if bottom left is nebulosity of noise." D lowered blue by about 1 % in the radial `sky` zone (45 % of the frame) and fixed nothing else.
+  - **Causes.** The agent had no crop tool and no mask for a corner or a straight line. Its rules asked for the smallest change. Prep's strip-walk autocrop can't see a corner wedge, and it was off for IC1805 anyway (no `autoCropBorder`).
+  - **Corner noise.** A block MAD flags whole nebula corners, because it measures the nebula's structure as well as noise. The median |L(x+1,y) − L(x,y)| does not.
+    - Cached preps: M33 and IC1396 corners sit at 0.8–1.6 × the interior. IC1805 30D has low-coverage strips at 2–3.6 ×: left about 140 px, right about 240–290 px (the diagonal wedge), bottom left about 140 px.
+    - IC1805's top right is low-coverage across the whole checked area, and the user saw it ("top right has issues"). Too big to trim, so the prep logs it.
+  - **Fixes** (spec 2026-12-15-steer-edges-design): every prep now trims corner wedges; steers get `crop_edges` and `region_mask` and new rules; a steer with no visible change is refused.
+- **Steer E on IC1805 30D, toward the user's approved IC1805_30D (run 1f63f975, 2026-12-15).**
+  - Compared with the approved export (`~/AstroWork/export/IC1805_30D.png`), finalist A had the same sky (p20 0.082 vs 0.078) but a much dimmer upper nebula (p95 0.220 vs 0.335). Its nebula saturation was lower and its sky saturation higher (0.42 / 0.35 vs 0.59 / 0.26), and it had more star pixels (2.00 % vs 1.38 %).
+  - The fixed steer adjustments are global: "stretch more" would have lifted the sky p20 from 0.08 to about 0.14, and "more saturation" reddens the sky. Hence the steer words were written to take the agent route.
+  - E (agent): wedges cropped, p95 0.316, sky saturation 0.26 (neutral), but the median rose 0.101 -> 0.130 and star pixels rose to 2.80 %. Its RGB curve lift ran on the combined image. The agent noted "Stars not reduced", and ran out of turns at 30 after a burn-gate repair.
+  - **Causes:** the steer rules said to keep the stars as they were; the agent had only the combined image, although the steer had already split A into starless and star layers; and the turn budget was too small.
+  - **Fix:** the agent gets the layers, all object work goes on `starless`, and the stars are blended back with `star_protected_blend`. The budget is now 45 turns. Object stretches on any starred view are refused (user rule: stars and object take different processing).
+
+- **Steers F and G, and why the sky stayed teal (run 1f63f975, 2026-12-15).**
+  - F (agent working on the starless layer, stars blended back): sky p20 0.079, p80 0.172, star pixels 0.99 %, nebula saturation 0.49, p95 0.263. G (from F): p50 0.101, p95 0.303, nebula saturation 0.57, sky saturation 0.25, star pixels 1.29 %, but cropped to 3000 x 2134 (78 % of the frame against the user's 94 %), and a teal band was left at the top.
+  - **The teal is prep's background neutralisation.** BN and SPCC's own neutralisation take the whole image as background. In this Hα-filled field that is faint nebula, so red is pulled down and all empty sky goes teal: A's starless full-coverage dark sky had G-R +0.017 and B-R +0.021, about twice the user's. The linear stack before neutralisation is even (block colour ratios within 2 %). The hard-stretched prep background view (`diagnostics/prep/bg_stretch.jpg`) shows teal wherever there is no Hα. Masked curves on the top band cannot fix a cast that covers the whole sky.
+  - **The top band is also low coverage.** One night is rotated about 12° (`ic1805/coverage_ic1805.json`): a 26/62-sub triangle across the top right (up to about 580 px deep), a 26-sub strip down the right side, and 16-sub wedges. Cropping it all away costs the Heart's right side and bottom.
+  - **Levelling a zone:** match medians across the boundary on narrow strips (64 px either side). A 256 px ring took in brighter Hα and lifted the emptier zone into a grey band. A 20th-percentile match over-corrects too: the zone is noisier, and a noisier strip has a lower p20 at the same level. On the raw linear stack (before gradient correction) the boundary step is zero; on the stretched starless image it is about +0.002/+0.011/+0.014 (26 subs) and +0.009/+0.017/+0.024 (16 subs). Whether the prep-stage pass (after gradient correction and SPCC) removes it needs a live run.
+  - Tried on A's starless image (levelling, then a tapered empty-sky neutralisation): full-coverage dark sky G-R +0.017 -> -0.008, B-R +0.021 -> -0.005 (the faintest Hα is slightly red, as it should be). The top band blends in with no edge. The thin 16-sub strips stay a little purple, which is what the 4 % trim is for.
+- **IC1805 run 00760a97 (2026-12-16, the new prep) and steers D, E from its A.**
+  - Prep kept the full 3520 x 2344 frame (no wedge within the 4 % cap) and the full-coverage sky came out neutral (G-R -0.009, B-R -0.003); nebula saturation 0.61 against the user's 0.59. The linear levelling found steps of only ~0.0001.
+  - Steer D (brighter, smaller stars, wedges) overshot: p95 0.349, star pixels 0.77 %, 2.6 % of blocks above 0.80 (finish gate failed). It masked the top-right band for its own curves and drew a **very noticeable blue boundary** there (the user). Masked curves on a low-coverage zone are now forbidden in the steer rules.
+  - Steer E (gentle, global curves, no masks) passed: p95 0.245, star pixels 1.39 % (user 1.38 %), but the blue band was still there: it is in A already.
+  - **Why the band survived:** (1) stretching turns a 0.0001 linear step into ~0.02; (2) the zone weight ramped up from 0 at the boundary, which leaves the step at the line itself; (3) one offset per coverage level averaged separate pieces (the 16-sub level is the top strip, the left edge and the bottom-left corner). Fixed: the pass runs again after the stretch, full weight inside a zone blended ±32 px across the line, one offset per piece. On the mas recipe image the top strip's median step against the zone below went from about 0.017 to near 0.
+  - Not in the coverage map, so not levelled: the darker top-right corner, a step inside the 16-sub strip at y ~120 px, and the black wedge at the bottom right inside the 26-sub strip.
+- **IC1805 run 273d1eca (2026-12-16) and its steer D.** With the pass after the stretch, the top-right 16/26 line nearly went (blue step 0.03 -> ~0.005). Steer D (gentle, level_coverage, one global curve, passed): p20 0.065, p50 0.100, p80 0.165, p95 0.267, stars 1.27 %, the closest yet to the user's. The low-coverage edges still had a broad blue-purple cast (darkest-pixel B-R +0.020 at 16 subs vs -0.014 at full). A Gaussian colour blur of the edges changed nothing (a cast, not speckle). Coverage-weighted desaturation, faded out above the sky, took the 16-sub edges to B-R 0.000 and the 26-sub ones to +0.003 on A's starless image; it is now part of the pass after the stretch.
+- **IC1805 run 13522fa2 (2026-12-16): desaturation by the noise excess was the wrong model.** It greyed the 16-sub strip but left the 26/52-sub zones blue (B-R 0.000/+0.006 vs -0.015 at full coverage), so a grey/blue line showed at the top right. The cast is about the same in every lower-coverage zone, not in proportion to the noise. Replaced by a per-piece colour match to the full-coverage sky. Two lessons from trying it on the 273d1eca mas image: (1) measure both sides on the same absolute luminance band; a darkest-10-40 % band of each side took in faint Hα on the full-coverage side and turned the edges red (16 subs: G-R -0.021 vs -0.009); (2) with the shared band (full-coverage 2nd-25th percentile) the gaps went from 0.025 (16), 0.018 (26) and 0.013 (52) in B-R to -0.003, 0.010 and 0.006.
+
+## Rosette NGC 2237/2239 tournaments (2026-12-18, Seestar S50 Pro, LP dual-band, 462 x 30 s + 297 x 60 s, WBPP drizzle 1x)
+- **RGB master tournament** (`AstroWork/NGC2239/NGC2239_tournament.json`, run fac3fa8a): recipe round ghs3 > seti > mas. Critic A > C > B. Opus chose A over C (low) for "deeper, more saturated crimson" and called C "muted salmon-pink"; **the user kept C**, the first time they overruled the critic on a Rosette.
+  - A against the kept hand blend `agentic_rgb2/Rosette_final` (HOO nebula on the RGB background): same sky level, p50 0.104 vs 0.094, a dimmer core (p95 0.356 vs 0.476), a neutral sky (saturation 0.06 vs 0.23), smaller stars (0.43 vs 0.68 % of pixels).
+  - A is all Ha red. The RGB master cannot show the teal OIII centre: on the LP filter G and B carry Ha at 0.36 and 0.28 of R (reference/narrowband-sho.md, HOO from an OSC dual-band stack). Use the HOO config for colour separation.
+- **HOO tournament** from the leak-fitted Ha / OIII extracted from the same master (run 04bd553a): seti won the recipe round, C won the finalists on colour (crimson Ha against A's burnt orange), **the user kept C**. Details and numbers: reference/narrowband-sho.md, Recipe tournament on narrowband.
+- On both runs the user picked C, the 50/50 "between" bracket: the agent's finish with half of its push taken back. This matches the IC1396 feedback (A "too far into the pink", contrast "really artificial") that made "between" the default. The critic leans to the more saturated, higher-contrast image; with one overrule so far, that is a watch item for taste.md, not yet a rule (ask the user before writing taste.md).
+- Two bugs only a live run showed, both fixed with tests: GHS luminance mode on mono channels (reference/ghs-stretch.md) and `saveAs` into a missing folder (reference/pjsr-gotchas.md). When a recipe round fails, stop the run before the agent: the fallback composite gets no finalists, so the agent's tokens buy nothing the tournament wanted.

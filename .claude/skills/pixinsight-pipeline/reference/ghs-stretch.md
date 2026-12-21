@@ -251,6 +251,12 @@ For PixelMath: colour-preserving requires computing luminance, applying GHS to l
 and scaling RGB channels proportionally. Our pipeline uses `useSingleExpression=true`
 which applies per-channel independently.
 
+**Mono channels need `colour: 'channels'`** (2026-12-17, narrowband tournament). The luminance mode's PixelMath
+(`Lx=0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]`, also in the black-point step) reads channels a mono Ha / OIII / L
+image does not have; on one channel the two modes are the same curve. `ghsTwoPassStretch` takes `colour` in its
+params, `createAdaptiveGhs` takes a `colour` option (default 'luminance'), and the narrowband recipes and the L
+channel pass 'channels'. With it, the full GHS round (fixed, faint, body) ran on the Rosette's Ha and OIII.
+
 ## GHS is Reversible
 The Inverse checkbox applies the inverse function. Useful workflow:
 1. Apply moderate GHS to linear (for SXT star removal)
