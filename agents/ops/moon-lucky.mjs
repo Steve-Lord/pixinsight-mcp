@@ -157,8 +157,11 @@ function kasa(P) { let Sx = 0, Sy = 0, Sxx = 0, Syy = 0, Sxy = 0, Sxz = 0, Syz =
 
 // Lit-limb sharpness of one plane: edge points along 360 rays from the light centroid (outermost crossing of
 // 15 % of the disc level, refined to the steepest descent), a RANSAC circle (the terminator and craters are
-// outliers), then the edge spread function averaged over limb rays, each aligned on its own 50 % crossing
-// (sky 18-30 px out, plateau 8-14 px in). Returns the line-spread FWHM and the 20-80 % width in px of G's own grid.
+// outliers), then the edge spread function averaged over limb rays (sky 18-30 px out, plateau 8-14 px in). Each ray
+// is aligned on the 50 % crossing of a copy blurred by 2 camera px, its profile read from the plane itself: aligned on
+// its own crossing, a sparsely sampled plane (a drizzle of few frames, one sample per pixel) read up to 2x sharper,
+// because the crossing rides the sample jumps at the edge (half the G sites 1.99 vs all G 3.16 px, 2026-12-21).
+// Returns the line-spread FWHM and the 20-80 % width in px of G's own grid.
 // scale: how many grid px make one camera px (2 on a 2x drizzle): every window and tolerance grows with it. With
 // native-px tolerances a noisy 2x grid lost most rays (56 of ~500 on a synthetic disc) and real 2x stacks failed.
 export function limbSharpness(G, W, H, { scale = 1 } = {}) {
@@ -192,16 +195,18 @@ export function limbSharpness(G, W, H, { scale = 1 } = {}) {
   else if (arcs.length === 1 && ang[0] + 360 - ang[ang.length - 1] < 3) arcs[0] = [0, 720];   // the whole circle
   const okAng = a => arcs.some(([lo, hi]) => (a >= lo + 3 && a <= hi - 3) || (a + 360 >= lo + 3 && a + 360 <= hi - 3));
   const stp = 0.25, half = 24 * KS, nb = Math.round(2 * half / stp) + 1, acc = new Float64Array(nb), accN = new Float64Array(nb), win = Math.min(40 * KS, C[2] / 3);
+  const Gs = gaussBlur(G, W, H, 2 * KS), levels = (prof, rs) => { const sv = [], pv = [];
+    rs.forEach((r, i) => { if (r >= 18 * KS && r <= 30 * KS) sv.push(prof[i]); if (r >= -14 * KS && r <= -8 * KS) pv.push(prof[i]); });
+    if (!sv.length || !pv.length) return null; sv.sort((x, y) => x - y); pv.sort((x, y) => x - y); return [sv[sv.length >> 1], pv[pv.length >> 1]]; };
   let used = 0;
   for (let a = 0; a < 360; a += 0.1) {   // rays every 0.1 deg: 5x the limb samples, half the FWHM scatter, same time
-    if (!okAng(a)) continue; const ux = Math.cos(a * Math.PI / 180), uy = Math.sin(a * Math.PI / 180), prof = [], rs = [];
-    for (let r = C[2] - win; r <= C[2] + win; r += stp) { prof.push(at(C[0] + ux * r, C[1] + uy * r)); rs.push(r - C[2]); }
-    const sv = [], pv = []; rs.forEach((r, i) => { if (r >= 18 * KS && r <= 30 * KS) sv.push(prof[i]); if (r >= -14 * KS && r <= -8 * KS) pv.push(prof[i]); });
-    if (!sv.length || !pv.length || prof.some(v => v !== v)) continue;
-    sv.sort((x, y) => x - y); pv.sort((x, y) => x - y); const s0 = sv[sv.length >> 1], p0 = pv[pv.length >> 1];
-    if (!(p0 - s0 > 0.2 * (pk - sky))) continue;
-    const e = prof.map(v => (v - s0) / (p0 - s0)); let c50 = NaN;
-    for (let i = 1; i < e.length; i++) if (rs[i] > -12 * KS && rs[i] < 12 * KS && e[i - 1] >= 0.5 && e[i] < 0.5) { c50 = rs[i - 1] + (e[i - 1] - 0.5) / (e[i - 1] - e[i]) * stp; break; }
+    if (!okAng(a)) continue; const ux = Math.cos(a * Math.PI / 180), uy = Math.sin(a * Math.PI / 180), prof = [], profS = [], rs = [];
+    for (let r = C[2] - win; r <= C[2] + win; r += stp) { const x = C[0] + ux * r, y = C[1] + uy * r; prof.push(at(x, y)); profS.push(bilin(Gs, W, x, y)); rs.push(r - C[2]); }
+    if (prof.some(v => v !== v)) continue;
+    const lv = levels(prof, rs), lvS = levels(profS, rs); if (!lv || !lvS) continue;
+    const [s0, p0] = lv; if (!(p0 - s0 > 0.2 * (pk - sky))) continue;
+    const e = prof.map(v => (v - s0) / (p0 - s0)), eS = profS.map(v => (v - lvS[0]) / (lvS[1] - lvS[0])); let c50 = NaN;
+    for (let i = 1; i < eS.length; i++) if (rs[i] > -12 * KS && rs[i] < 12 * KS && eS[i - 1] >= 0.5 && eS[i] < 0.5) { c50 = rs[i - 1] + (eS[i - 1] - 0.5) / (eS[i - 1] - eS[i]) * stp; break; }
     if (c50 !== c50) continue; used++;
     for (let k = 0; k < nb; k++) { const fi = (c50 - half + k * stp - rs[0]) / stp, i0 = Math.floor(fi); if (i0 < 0 || i0 >= e.length - 1) continue; const fr = fi - i0; acc[k] += (1 - fr) * e[i0] + fr * e[i0 + 1]; accN[k]++; }
   }
@@ -321,29 +326,45 @@ export function cropCfaOnDisc(X, W, H, n, pattern) {
 // as a square of side pixfrac x scale output px, weighted by area overlap. Output px that no drop reached are
 // filled by normalised convolution (Gaussian fillSigma of value and weight); empty = their fraction per plane.
 export function bayerDrizzle(frames, n, { scale = 2, pixfrac = 0.6, pattern = 'RGGB', fillSigma = 1.5 } = {}) {
+  return drizzleCore(frames, n, { scale, pixfrac, pattern, fillSigma }, [0, 1, 2], false);
+}
+
+// Luminance drizzle: the same placement, but every raw pixel ('all') or only the G sites ('green') goes into ONE
+// plane, each times its frame's gains[ch] (colourGains: R and B scaled to G's level). On a nearly grey subject such
+// as the moon every raw pixel is then a brightness sample: twice G's samples per frame, four times R's or B's.
+export function lumDrizzle(frames, n, { scale = 2, pixfrac = 0.6, pattern = 'RGGB', fillSigma = 1.5, use = 'all' } = {}) {
+  if (use !== 'all' && use !== 'green') throw new Error(`luminance use must be "all" or "green" (got ${use})`);
+  const r = drizzleCore(frames, n, { scale, pixfrac, pattern, fillSigma }, use === 'all' ? [0, 0, 0] : [-1, 0, -1], true);
+  return { N: r.N, plane: r.planes[0], empty: r.empty[0] };
+}
+
+// planeOf[ch]: the output plane of each colour's pixels (-1 = left out); withGains: multiply by the frame's gains[ch].
+function drizzleCore(frames, n, { scale, pixfrac, pattern, fillSigma }, planeOf, withGains) {
   if (!(scale >= 1 && scale <= 4)) throw new Error(`drizzle scale must be in [1, 4] (got ${scale})`);
   if (!(pixfrac > 0 && pixfrac <= 1)) throw new Error(`pixfrac must be in (0, 1] (got ${pixfrac})`);
-  const ph = cfaPhase(pattern), N = Math.round(n * scale), c0 = n / 2, side = pixfrac * scale, h = side / 2, area = side * side;
-  const sum = [0, 1, 2].map(() => new Float64Array(N * N)), wt = [0, 1, 2].map(() => new Float64Array(N * N));
+  const ph = cfaPhase(pattern), N = Math.round(n * scale), c0 = n / 2, side = pixfrac * scale, h = side / 2, area = side * side, nP = Math.max(...planeOf) + 1;
+  const sum = Array.from({ length: nP }, () => new Float64Array(N * N)), wt = Array.from({ length: nP }, () => new Float64Array(N * N));
   const inv = (q, X, Y) => { const a = 1 + q[2], b = q[3], c = q[4], e = 1 + q[5], det = a * e - b * c, u0 = X - c0 - q[0], v0 = Y - c0 - q[1];
     return [c0 + (e * u0 - b * v0) / det, c0 + (-c * u0 + a * v0) / det]; };
-  for (const { C, p, field, colour } of frames) {
+  for (const { C, p, field, colour, gains } of frames) {
+    const gn = withGains && gains ? gains : [1, 1, 1];
     for (let Y = 0; Y < n; Y++) for (let X = 0; X < n; X++) {
-      const v = C[Y * n + X]; if (v !== v) continue;
-      const ch = ph(X, Y), q = colour?.[ch];
+      const ch = ph(X, Y), pl = planeOf[ch]; if (pl < 0) continue;
+      const v = C[Y * n + X] * gn[ch]; if (v !== v) continue;
+      const q = colour?.[ch];
       // a colour pixel first goes where green would have seen it (its colour affine), then through the registration
       const [gx, gy] = q ? inv(q, X, Y) : [X, Y], [wx, wy] = inv(p, gx, gy);
       let x = wx, y = wy;
       if (field) { let [fu, fv] = fieldAt(field, wx, wy); x = wx - fu; y = wy - fv; [fu, fv] = fieldAt(field, x, y); x = wx - fu; y = wy - fv; }
       const xo = (x + 0.5) * scale - 0.5, yo = (y + 0.5) * scale - 0.5, xa = xo - h, xb = xo + h, ya = yo - h, yb = yo + h;
       const i0 = Math.max(0, Math.floor(xa + 0.5)), i1 = Math.min(N - 1, Math.floor(xb + 0.5)), j0 = Math.max(0, Math.floor(ya + 0.5)), j1 = Math.min(N - 1, Math.floor(yb + 0.5));
-      const S = sum[ch], Wt = wt[ch];
+      const S = sum[pl], Wt = wt[pl];
       for (let j = j0; j <= j1; j++) { const oy = Math.min(yb, j + 0.5) - Math.max(ya, j - 0.5); if (oy <= 0) continue;
         for (let i = i0; i <= i1; i++) { const ox = Math.min(xb, i + 0.5) - Math.max(xa, i - 0.5); if (ox <= 0) continue; const w = ox * oy / area; S[j * N + i] += w * v; Wt[j * N + i] += w; } }
     }
   }
   const planes = [], empty = [];
-  for (let ch = 0; ch < 3; ch++) {
+  for (let ch = 0; ch < nP; ch++) {
     const o = new Float32Array(N * N), S = sum[ch], Wt = wt[ch]; let g = 0;
     for (let i = 0; i < N * N; i++) { if (Wt[i] > 1e-6) o[i] = S[i] / Wt[i]; else { o[i] = NaN; g++; } }
     if (g) { const bs = gaussBlur(Float32Array.from(S), N, N, fillSigma), bw = gaussBlur(Float32Array.from(Wt), N, N, fillSigma);
@@ -351,6 +372,34 @@ export function bayerDrizzle(frames, n, { scale = 2, pixfrac = 0.6, pattern = 'R
     planes.push(o); empty.push(g / (N * N));
   }
   return { N, planes, empty };
+}
+
+// [gR, 1, gB] that bring R and B to G's level on the disc: the mean of each colour's own (sky-subtracted) sites
+// where the interpolated G is above sky + 30 % of the disc's brightest, against G's mean there.
+export function colourGains(C, n, pattern) {
+  const ph = cfaPhase(pattern), G = cfaInterpolate(C, n, pattern, 1), s = [];
+  for (let i = 0; i < G.length; i += 7) if (G[i] === G[i]) s.push(G[i]);
+  s.sort((a, b) => a - b); const sky = s[Math.floor(s.length * 0.2)], thr = sky + 0.3 * (s[Math.floor(s.length * 0.9995)] - sky);
+  const sum = [0, 0, 0], cnt = [0, 0, 0];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x, v = C[i]; if (v !== v || !(G[i] > thr)) continue; const ch = ph(x, y); sum[ch] += v; cnt[ch]++; }
+  if (cnt.some(k => !k) || sum.some(v => !(v > 0))) throw new Error('no lunar disc found for the colour gains');
+  const m = sum.map((v, c) => v / cnt[c]);
+  return [m[1] / m[0], 1, m[1] / m[2]];
+}
+
+// Colour from the Bayer drizzle, detail from the luminance drizzle. Each colour plane is first put on G's level
+// (times gains[c]); its ratio to the same luminance made from the colour planes ('all': (R + 2G + B) / 4, 'green':
+// G), both blurred by sigma, times L, then back on its own level. Below 1-3 % of L's brightest the colour fades to
+// grey (a ratio of sky noise is meaningless).
+export function lumCombine(planes, L, N, { gains = [1, 1, 1], use = 'all', sigma = 1.5 } = {}) {
+  if (use !== 'all' && use !== 'green') throw new Error(`luminance use must be "all" or "green" (got ${use})`);
+  const P = planes.map((X, c) => { const o = new Float32Array(N * N); for (let i = 0; i < o.length; i++) o[i] = X[i] * gains[c]; return o; });
+  const Y = new Float32Array(N * N); for (let i = 0; i < Y.length; i++) Y[i] = use === 'all' ? (P[0][i] + 2 * P[1][i] + P[2][i]) / 4 : P[1][i];
+  const bY = gaussBlur(Y, N, N, sigma), pk = pct(L, 0.9995, 7), t0 = 0.01 * pk, t1 = 0.03 * pk;
+  return P.map((X, c) => { const bX = gaussBlur(X, N, N, sigma), o = new Float32Array(N * N);
+    for (let i = 0; i < o.length; i++) { const w = Math.min(1, Math.max(0, (bY[i] - t0) / (t1 - t0))), r = w > 0 ? bX[i] / bY[i] : 1;
+      o[i] = (w * r + (1 - w)) * L[i] / gains[c]; }
+    return o; });
 }
 
 // Lateral chromatic aberration: a lens images red and blue slightly shifted and scaled against green, more so
@@ -543,7 +592,7 @@ export async function moonLucky(ctx, opts) {
 // against the global Lanczos stack), on bilinear-interpolated G; the drizzle then places the raw pixels themselves.
 // The stack is scaled so G's p99.95 is 0.6 (the DNG stacks' level) plus a 0.001 pedestal; BXT runs at the stack's
 // limb FWHM on its own grid and LHE at lheRadius x scale.
-async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, lheRadius, lheAmount, finish, linearNxt, finalNxt, drizzle, pixfrac = 0.6, colourAlign = true, rawScale = 1, log }) {
+async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, lheRadius, lheAmount, finish, linearNxt, finalNxt, drizzle, pixfrac = 0.6, colourAlign = true, rawScale = 1, luminance = null, lumPixfrac = pixfrac, log }) {
   const work = path.join(outDir, `${name}_work`); fs.mkdirSync(work, { recursive: true });
   const T0 = Date.now(), el = () => `${((Date.now() - T0) / 1000).toFixed(0)} s`, n = size, sc = drizzleScales({ drizzle, rawScale, lheRadius });
 
@@ -582,6 +631,7 @@ async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, 
   for (const f of sel) {
     Object.assign(f, load(f));
     f.colour = colourAlign ? colourAffines(f.C, n, pattern, { maxShift: sc.colourMaxShift }) : null;
+    if (luminance) f.gains = colourGains(f.C, n, pattern);
     if (f === sel[0]) f.affine = [0, 0, 0, 0, 0, 0];
     else { const a = affineLK(sel[0].G, f.G, n); f.affine = a.p; f.rotationDeg = a.rotationDeg; f.corr = [a.corrNone, a.corrAffine]; }
     const [w] = lanczosWarp([f.G], n, f.affine, null); for (let i = 0; i < n * n; i++) GM[i] += w[i] / sel.length;
@@ -601,6 +651,17 @@ async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, 
 
   // 5. drizzle, level, centre
   const dz = bayerDrizzle(sel.map(f => ({ C: f.C, p: f.affine, field: f.F, colour: f.colour })), n, { scale: drizzle, pixfrac, pattern });
+  // 5b. luminance drizzle: detail from every raw pixel (or G alone), colour from the Bayer planes
+  let lum = null;
+  if (luminance) {
+    const lz = lumDrizzle(sel.map(f => ({ C: f.C, p: f.affine, field: f.F, colour: f.colour, gains: f.gains })), n, { scale: drizzle, pixfrac: lumPixfrac, pattern, use: luminance });
+    const gains = [0, 1, 2].map(c => sel.reduce((s, f) => s + f.gains[c], 0) / sel.length), fw = {};
+    for (const [k, P] of [['R', dz.planes[0]], ['G', dz.planes[1]], ['B', dz.planes[2]], ['L', lz.plane]]) {
+      try { fw[k] = +(limbSharpness(P, dz.N, dz.N, { scale: sc.stack }).fwhm / sc.stack).toFixed(3); } catch { fw[k] = null; } }
+    log(`luminance drizzle (${luminance}) pixfrac ${lumPixfrac}: empty ${(100 * lz.empty).toFixed(2)} %, gains R ${gains[0].toFixed(3)} B ${gains[2].toFixed(3)}; limb FWHM R/G/B ${fw.R} / ${fw.G} / ${fw.B}, L ${fw.L} camera px ${el()}`);
+    dz.planes = lumCombine(dz.planes, lz.plane, dz.N, { gains, use: luminance });
+    lum = { use: luminance, pixfrac: lumPixfrac, empty: lz.empty, gains, fwhmCameraPx: fw };
+  }
   for (const f of sel) { delete f.C; delete f.G; delete f.F; }
   const N = dz.N, gain = 0.6 / pct(dz.planes[1], 0.9995, 7), pedestal = 0.001;
   for (const P of dz.planes) for (let i = 0; i < P.length; i++) P[i] = P[i] * gain + pedestal;
@@ -623,10 +684,11 @@ async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, 
     fin.diameter = diameter; fin.lheRadius = lr; log(`finish: BXT diameter ${diameter} amount ${amount}, NXT ${linearNxt} / ${finalNxt}, LHE r${lr} -> ${fin.png} ${el()}`);
   }
   const report = {
-    mode: 'bayer-drizzle', pattern, drizzle: { scale: drizzle, rawScale, pixfrac, size: N, empty: dz.empty, gain, pedestal, colourAlign },
+    mode: 'bayer-drizzle', pattern, drizzle: { scale: drizzle, rawScale, pixfrac, size: N, empty: dz.empty, gain, pedestal, colourAlign, luminance: lum },
     frames: frames.map(f => ({ input: f.input, crop: f.file, origin: f.origin, fwhm: +f.fwhm.toFixed(3), w2080: +(f.limb.w2080 / rawScale).toFixed(3), selected: sel.includes(f),
       affine: f.affine?.map(v => +v.toPrecision(4)), rotationDeg: f.rotationDeg, corr: f.corr, field: f.field,
-      colour: f.colour ? { R: f.colour[0]?.map(v => +v.toPrecision(4)) ?? null, B: f.colour[2]?.map(v => +v.toPrecision(4)) ?? null } : undefined })),
+      colour: f.colour ? { R: f.colour[0]?.map(v => +v.toPrecision(4)) ?? null, B: f.colour[2]?.map(v => +v.toPrecision(4)) ?? null } : undefined,
+      gains: f.gains?.map(v => +v.toPrecision(4)) })),
     stack: { file: stackPath, frames: sel.length, fwhm: stackLimb.fwhm, fwhmCameraPx: stackLimb.fwhm / sc.stack, w2080: stackLimb.w2080, colourOffset, centredBy: [centred.dx, centred.dy], margins: centred.margins },
     finish: fin, seconds: (Date.now() - T0) / 1000,
   };
