@@ -521,7 +521,8 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - **Measure the PSF on the LIT limb, not the terminator.** On a gibbous moon the bounding box edge on the dark side is the terminator: a circle
   fit there landed inside the disc (R 526 vs 766). Seed the circle from the bbox height and the lit side, refit on the max-gradient edge along rays.
 - **Per-ray alignment:** even the refit circle missed by a median 3.5 px (topography, bright craters at the limb), which smeared the averaged edge
-  to a 14 px "FWHM". Align each ray's normalised profile (sky 18-30 px out, plateau 8-14 px in) on its own 50 % crossing before averaging:
+  to a 14 px "FWHM". Align each ray's normalised profile (sky 18-30 px out, plateau 8-14 px in) on its 50 % crossing before averaging
+  (since 2026-12-21 the crossing is read from a copy blurred by 2 camera px; see "limbSharpness read sparse planes as sharp"):
   LSF FWHM 4.75 px (G), 4.5 (B), 20-80 % width 4.2 px. Expected: Airy FWHM at f/22 ≈ 3.8 px (3.3 µm pixels) plus ~2 px seeing ≈ 4.3 px.
   The ESF also has a long faint outer tail (scattered twilight light), so 10-90 % widths overstate the PSF.
 - BXT lunar_planetary at diameter 4.5 / amount 0.70: limb 4.75 → 2.5 px, rim +3.5 %, terminator craters and the Tycho ray across
@@ -674,7 +675,8 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
     - At 1:1 it is soft, with horizontal streaks and stepped limb edges.
     - Cause: Tripod High Res does not align its 8 sensor-shifted exposures, and the moon drifts about 11 px/s across a fixed tripod
       while they are taken.
-    - For the moon, shoot raw bursts with High Res off. Handheld High Res, which aligns its frames, is untested.
+    - For the moon, shoot raw bursts with High Res off. Handheld High Res, which aligns its frames, was tried on one shot only
+      (see "Handheld High Res, 2026-11-25" below).
     - The user meant to shoot Handheld High Res (because the moon moves). Every moon ORF says otherwise: exiftool
       `Olympus:StackedImage` "Tripod high resolution" (raw `8 8`), 10400 x 7792, ImageStabilization Off. Real Handheld High Res
       shots (2026-11-25 `_B250469/471/474`) read "Hand-held high resolution" (`11 12`), 8180 x 6132 (50 MP), IS "On, S-IS Auto".
@@ -686,6 +688,67 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   - On the half-pixel composite the limb measure found no rays: its windows assume sensor pixels. Hence `--raw-scale`
     (`drizzleScales`).
   - Crops are now reused only when their `.json` sidecar names the same input, since crop numbers follow the input list.
+- **`limbSharpness` read sparse planes as sharp; fixed 2026-12-21.**
+  - It aligned each ray on that ray's own 50 % crossing. In a sparsely sampled plane (a drizzle of few frames, one sample
+    per output pixel) the crossing lands on the large single-sample jumps at the edge, and the averaged edge comes out steep.
+  - Before the fix, same 10 frames, Bayer drizzle 2x pf 0.6:
+    - Half the G sites alone read 1.99 / 2.25 camera px; both halves together read 3.16.
+    - A 3-frame drizzle of the 11-25 High Res raws read 0.86, which is impossible.
+    - Added Gaussian noise (up to 20x the sky noise) moved the reading under 0.02: sample density, not noise.
+  - **Fix:** each ray's 50 % crossing now comes from a copy blurred by 2 camera px (`gaussBlur(G, 2 x scale)`); the edge
+    profile is still read from the plane itself. Test: a synthetic disc sampled once per pixel at +-1 px scatter against the
+    same disc averaged over 16 samples per pixel (`limbSharpness: a sparsely sampled disc reads as wide...`). Before
+    1.89 vs 3.99; with a 1 px blur 3.45 vs 4.00; with 2 px 3.74 vs 4.02 (3 px: 3.80 vs 4.03, so 2 px is close enough).
+  - After the fix, 12-20, same 10 frames: half the G sites 3.86 / 3.92 against 3.82 for all G. The 3-frame 11-25 raw stack
+    reads 3.49 camera px.
+  - **Readings before 2026-12-21 run low:** about 0.2 camera px on single frames (12-20 best frame 3.72 -> 3.94) and up to
+    0.7 on dense drizzles (12-20 top-10 stack 3.14 -> 3.82). Compare numbers only within one era. The ranking order did not
+    change (the same 10 frames were picked). The top-20 row in the drizzle table was read with the old measure.
+  - The finish takes BXT's diameter from this reading: the 12-20 drizzle now gets 7.65 grid px (was 6.29). At 1:1 the two
+    finishes look the same (`~/Desktop/moon_2026-12-20/cmp_limbfix_{detail,limb}.png`, run in `limbfix/`).
+- **Luminance drizzle from every raw pixel does not help on this rig (2026-12-21).**
+  - `moon-lucky --luminance all` scales R and B to G per frame (`colourGains`: R 2.04, B 1.94), drizzles every raw pixel into
+    one plane, and lays the Bayer drizzle's colour under it (`lumCombine`).
+  - Limb FWHM (fixed measure) on the same 10 frames and registration, in camera px:
+
+    | Pixels | Limb FWHM |
+    |---|---|
+    | All G | 3.82 |
+    | G + B | 4.00 |
+    | G + R | 4.15 |
+    | All pixels | 4.18 |
+    | Blue only | 4.26 |
+    | Red only | 4.72 |
+
+    Red is much softer than green and blue slightly, most likely focused differently through the 100-400 + 1.4x
+    teleconverter (unverified). The per-frame affine colour alignment moves R and B onto G; it cannot sharpen them.
+  - The grain did not drop either: sky noise 2.48e-4 against 2.30e-4 for G alone. R and B collect half G's light, so the gain
+    of 2 doubles their noise.
+  - At 1:1 (`~/Desktop/moon_2026-12-20/cmp_lum_{detail,limb}.png`) the variants are indistinguishable after the finish.
+    BXT gets a larger diameter on the softer luminance and evens it out.
+  - Keep the Bayer drizzle on this lens. `--luminance` stays for a lens with matched colour focus; `green` is its control.
+- **Handheld High Res, 2026-11-25 (one shot, 400 mm, no teleconverter).** The three Handheld High Res `.ORF`s are RGGB raws
+  of 8180 x 6132 (`--raw-scale 1.567`).
+  - Single-frame limb FWHM, interpolated G, sensor px:
+
+    | Shot | Settings | Limb FWHM |
+    |---|---|---|
+    | `_B250471` | f/8, ISO 3200 | 3.15 |
+    | `_B250469` | f/8, ISO 8000 | 3.59 |
+    | `_B250474` | f/22 | 4.46 (diffraction) |
+
+    None of them clipped.
+  - DxO's DeepPRIME DNG of `_B250471` (8160 x 6120) was finished by `moon-lucky --top 1 --size 2400 --lhe-radius 200` (BXT
+    diameter 3.72 on its own grid with the fixed measure, 2.36 sensor px; 3.53 before). Output: `~/Desktop/moon_2026-11-25/hr_dng/`.
+  - Fair limb FWHM in arcsec (3.34 um pixels):
+    - this single shot: 4.34"
+    - the 12-20 10-frame drizzle at 560 mm: 4.63"
+    - The disc radii (16.27' and 16.40') confirm the plate scales.
+  - A single Handheld High Res shot is as sharp as the 12-20 stack, but near full moon flat lighting hides crater relief.
+    Tycho and Copernicus show rays, not the small craters the 12-20 terminator light reveals
+    (`~/Desktop/moon_2026-11-25/cmp_{disc,craters}_matched.png`).
+  - Two shots with one much softer are not worth stacking: the 3-frame raw drizzle reads 3.49 camera px with the fixed
+    measure, softer than the single DxO DNG.
 - Normalised Lanczos-3 is exact at whole- and half-pixel offsets but shifts by -0.020 px at a quarter pixel (first moment of the six
   weights): negligible for stacking, but it is why the warp tests use half-pixel shifts.
 
