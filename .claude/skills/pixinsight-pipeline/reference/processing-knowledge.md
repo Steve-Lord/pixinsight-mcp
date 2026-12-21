@@ -540,8 +540,8 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   ~1.5 px, and a burst of frames to stack would allow stronger sharpening.
 
 ## Lunar lucky-imaging stack from 28 DxO DNGs (2026-12-20, same rig at f/9, 1/320 s, ISO 800, 7:45 PM)
-- Input: 28 DeepPRIME 3 DNGs made from the camera's .ORI files (5184 x 3888, the normal-resolution base frames of Handheld High Res
-  shots; the 50 MP composites were not in the Lightroom folder), ~5.6 s apart. On the fixed tripod the moon drifted ~11 px/s. Opened with
+- Input: 28 DeepPRIME 3 DNGs made from the camera's .ORI files (5184 x 3888, the normal-resolution first frames of **Tripod** High Res
+  shots; the 80 MP .ORF composites were never imported, see "Recovered High Res set" below), ~5.6 s apart. On the fixed tripod the moon drifted ~11 px/s. Opened with
   `"no-clip-highlights"`: disc p99.95 ~0.29, only 1-3 px per channel at the maximum (nothing clipped).
 - **Crop** 1800 px squares centred on each frame's disc light centroid. Four frames had the disc within 25 px of the frame edge; a clamped
   crop started their alignment 110 px off. Pad outside the frame with that channel's sky median instead.
@@ -654,6 +654,38 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
     took the noise-raised peak down (+0.13 px) and was left out. Tests: synthetic gibbous disc with 12 limb mountains (rays kept,
     shift spread < 0.02 px). Command rerun (201 s): stack limb 3.14 camera px (6.29 grid = BXT diameter), colour offset R (0.03, -0.04)
     B (0.08, 0.05) camera px; at 1:1 as sharp as the first run and without its fringe. Kept: `lucky_drizzle/moon_final.png`.
+- **Recovered High Res set (2026-12-21).** The card, erased in camera, held 60 Tripod High Res shots, `_C200510`-`_C200569`
+  (19:39:49-19:47:26, all 560 mm f/9 1/320 ISO 800). 510-539 were focused by hand; 540-569 are the run the 28 DNGs came from,
+  and 540/541 had never been imported. Each shot has a `.ORF` composite (RGGB Bayer, 10400 x 7792, 16-bit uncompressed, 63 MB, on
+  a half-pixel grid), the `.ORI` first frame and a JPEG (8160 x 6120). They were restored from the exFAT folder entries of a `dd`
+  image (the files were contiguous; the 28 recovered ORIs matched the imported ones byte for byte). Files in
+  `/Volumes/Photos/Recovered/2026-12-20_moon_card/`, runs in `~/Desktop/moon_2026-12-20/recovered_{ori,highres}/`, sheets
+  `cmp_recovered_{detail,disc}.png`.
+  - **First frames, all 60** (`moon-lucky --drizzle 2 --top 10`, 199 s): limb FWHM 3.72-5.60 camera px.
+    - The hand-focused set had the same median as the later set (4.24 vs 4.26) but no sharp tail: best 3.85 vs 3.72, quarter 4.15 vs 4.01.
+    - Only 510 made the top 10 (510 540 541 544 555 560 562 563 565 567).
+    - The stack read 3.15 camera px against 3.14 for the 28-frame top 10, and the two are indistinguishable at 1:1.
+    - More frames from the same few minutes do not help when frames 11-20 are already 4.07-4.15 (compare the top-20 row in the
+      table above).
+  - **The composites lose badly** (`moon-lucky --drizzle 1 --raw-scale 2 --pixfrac 1 --size 3600 --top 10`, 316 s):
+    - Per frame, limb FWHM ran 4.70-12.04 camera px (median about 5.9). Local field rms was 0.45-1.75 camera px (first frames:
+      0.32-0.50).
+    - The stack of 10 read 5.20 camera px (10.4 on its grid, so BXT stopped at its 8 px limit).
+    - At 1:1 it is soft, with horizontal streaks and stepped limb edges.
+    - Cause: Tripod High Res does not align its 8 sensor-shifted exposures, and the moon drifts about 11 px/s across a fixed tripod
+      while they are taken.
+    - For the moon, shoot raw bursts with High Res off. Handheld High Res, which aligns its frames, is untested.
+    - The user meant to shoot Handheld High Res (because the moon moves). Every moon ORF says otherwise: exiftool
+      `Olympus:StackedImage` "Tripod high resolution" (raw `8 8`), 10400 x 7792, ImageStabilization Off. Real Handheld High Res
+      shots (2026-11-25 `_B250469/471/474`) read "Hand-held high resolution" (`11 12`), 8180 x 6132 (50 MP), IS "On, S-IS Auto".
+      The user is sure the High Res menu was set to Handheld. The same body (same serial) did shoot Handheld that afternoon:
+      `_C200507/508` (16:40) were 39.45 MB composites, Handheld size, against 63 MB for Tripod. So the mode changed between 16:41
+      and 19:39 without the user noticing. OM System's OM-3 manual: choosing tripod High Res sets S-IS Off and handheld sets S-IS
+      Auto. Whether turning IS off switches High Res to tripod (the reverse) is unconfirmed; a custom mode recall is another
+      candidate. Check the tag on a test frame before a session.
+  - On the half-pixel composite the limb measure found no rays: its windows assume sensor pixels. Hence `--raw-scale`
+    (`drizzleScales`).
+  - Crops are now reused only when their `.json` sidecar names the same input, since crop numbers follow the input list.
 - Normalised Lanczos-3 is exact at whole- and half-pixel offsets but shifts by -0.020 px at a quarter pixel (first moment of the six
   weights): negligible for stacking, but it is why the warp tests use half-pixel shifts.
 
