@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lanczosWarp, affineLK, shiftField, limbSharpness, centreOnDisc, cropOnDisc, listInputs, luckyOpenCode, luckyFinishCode,
-  cfaPhase, cfaInterpolate, cropCfaOnDisc, bayerDrizzle, rawLinkName, colourAffines, colourOffsets, reusableCrop, drizzleScales } from '../agents/ops/moon-lucky.mjs';
+  cfaPhase, cfaInterpolate, cropCfaOnDisc, bayerDrizzle, rawLinkName, colourAffines, colourOffsets, reusableCrop, drizzleScales,
+  colourGains, lumDrizzle, lumCombine } from '../agents/ops/moon-lucky.mjs';
 
 const parses = code => { new vm.Script(code); return true; };
 
@@ -142,6 +143,17 @@ test('limbSharpness: on a 2x grid, { scale: 2 } keeps the rays and returns the F
   assert.ok(r.fwhm > 13.4 && r.fwhm < 14.6, `FWHM ${r.fwhm} grid px (2.355 * 6 = 14.1)`);
 });
 
+// A sparse drizzle pixel holds ONE sample taken somewhere within the drop around it; a dense one averages many. Same
+// expected image, so the same limb width: aligning each ray on its own noisy crossing read the sparse disc as 2x sharper.
+test('limbSharpness: a sparsely sampled disc reads as wide as a densely sampled one', () => {
+  const n = 320, R = 120, J = 1, f = (x, y) => 0.002 + 0.5 * erfc((Math.hypot(x - n / 2, y - n / 2) - R) / (1.5 * Math.SQRT2)) * (0.5 + 0.05 * Math.sin(0.31 * x + 0.17 * y));
+  let seed = 99; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const sparse = render(n, (x, y) => f(x + J * (2 * rnd() - 1), y + J * (2 * rnd() - 1)));
+  const dense = render(n, (x, y) => { let s = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += f(x + J * ((i + 0.5) / 2 - 1), y + J * ((j + 0.5) / 2 - 1)); return s / 16; });
+  const a = limbSharpness(sparse, n, n).fwhm, b = limbSharpness(dense, n, n).fwhm;
+  assert.ok(a / b > 0.9 && a / b < 1.1, `sparse ${a.toFixed(2)} vs dense ${b.toFixed(2)}`);
+});
+
 test('cfaPhase: maps each 2 x 2 Bayer pattern to R=0 G=1 B=2 and refuses anything else', () => {
   const at = pat => { const f = cfaPhase(pat); return [f(0, 0), f(1, 0), f(0, 1), f(1, 1), f(2, 2), f(3, 3)]; };
   assert.deepEqual(at('RGGB'), [0, 1, 1, 2, 0, 2]);
@@ -252,6 +264,58 @@ test('bayerDrizzle: half-pixel dithered frames rebuild a smooth image on a 2x gr
   assert.throws(() => bayerDrizzle(frames, n, { scale: 2, pixfrac: 0, pattern: 'RGGB' }), /pixfrac/);
 });
 
+// Luminance drizzle: the moon is nearly grey, so once R and B are scaled to G's level every raw pixel is a
+// brightness sample. A CFA of a grey scene seen through colour responses kR, 1, kB has gains 1/kR, 1, 1/kB.
+test('colourGains: scales R and B to G on the disc, whatever the sky does', () => {
+  const n = 256, f = moon(n, 100), ph = cfaPhase('RGGB'), k = [0.5, 1, 0.7];
+  const g = colourGains(render(n, (x, y) => k[ph(x, y)] * f(x, y)), n, 'RGGB');
+  assert.equal(g[1], 1);
+  assert.ok(Math.abs(g[0] - 2) < 0.01 && Math.abs(g[2] - 1 / 0.7) < 0.01, `gains ${g}`);
+});
+
+test('lumDrizzle: identity at scale 1 puts every gained raw pixel into one plane ("all"), or only the G sites ("green")', () => {
+  const n = 64, C = render(n, (x, y) => ((x * 7 + y * 13) % 17) / 17 + 0.1), ph = cfaPhase('RGGB'), gains = [2, 1, 1.5];
+  const a = lumDrizzle([{ C, p: [0, 0, 0, 0, 0, 0], field: null, gains }], n, { scale: 1, pixfrac: 1, pattern: 'RGGB', use: 'all' });
+  assert.equal(a.N, n); assert.equal(a.empty, 0);
+  for (const [x, y] of [[10, 10], [11, 10], [10, 11], [11, 11], [30, 41]]) assert.ok(Math.abs(a.plane[y * n + x] - gains[ph(x, y)] * C[y * n + x]) < 1e-6, `all at ${x},${y}`);
+  const g = lumDrizzle([{ C, p: [0, 0, 0, 0, 0, 0], field: null, gains }], n, { scale: 1, pixfrac: 1, pattern: 'RGGB', use: 'green' });
+  assert.ok(g.empty > 0.45 && g.empty < 0.55, `green empty ${g.empty}`);
+  for (const [x, y] of [[11, 10], [10, 11]]) assert.ok(Math.abs(g.plane[y * n + x] - C[y * n + x]) < 1e-6, `green at ${x},${y}`);
+  assert.ok(g.plane.every(v => v === v), 'empty pixels are filled');
+  assert.throws(() => lumDrizzle([{ C, p: [0, 0, 0, 0, 0, 0], field: null }], n, { use: 'blue' }), /use/);
+});
+
+test('lumDrizzle: a colour pixel follows its colour affine, then the registration, like bayerDrizzle', () => {
+  // one plane: isolated source pixels (the rest NaN, i.e. skipped), so no two land on the same output pixel
+  const n = 64, ph = cfaPhase('RGGB'), src = [[20, 20], [21, 20], [21, 21], [30, 40]], C = new Float32Array(n * n).fill(NaN);
+  src.forEach(([X, Y], k) => { C[Y * n + X] = 0.1 * (k + 1); });
+  const L = lumDrizzle([{ C, p: [3, -2, 0, 0, 0, 0], field: null, colour: [[2, -1, 0, 0, 0, 0], null, null] }], n, { scale: 1, pixfrac: 1, pattern: 'RGGB', use: 'all' });
+  for (const [X, Y] of src) { const red = ph(X, Y) === 0, i = (Y + (red ? 3 : 2)) * n + X - (red ? 5 : 3);
+    assert.ok(Math.abs(L.plane[i] - C[Y * n + X]) < 1e-6, `source ${X},${Y}: ${L.plane[i]}`); }
+});
+
+test('lumDrizzle: dithered frames of a grey scene rebuild it on a 2x grid, with fewer empty pixels than G alone', () => {
+  const n = 96, f = (x, y) => 0.4 + 0.2 * Math.sin(0.09 * x) * Math.cos(0.07 * y) + 0.1 * (x + y) / n, k = [0.5, 1, 0.7], ph = cfaPhase('RGGB');
+  const frames = [[0, 0], [0.5, 0.5]].map(([dx, dy]) => ({ C: render(n, (x, y) => k[ph(x, y)] * f(x + dx, y + dy)), p: [-dx, -dy, 0, 0, 0, 0], field: null, gains: [2, 1, 1 / 0.7] }));
+  const L = lumDrizzle(frames, n, { scale: 2, pixfrac: 0.6, pattern: 'RGGB', use: 'all' }), B = bayerDrizzle(frames, n, { scale: 2, pixfrac: 0.6, pattern: 'RGGB' });
+  assert.ok(L.empty < B.empty[1] / 2, `empty L ${L.empty} vs G ${B.empty[1]}`);
+  for (const [X, Y] of [[60, 60], [101, 80], [130, 140]]) { const v = L.plane[Y * L.N + X], want = f((X + 0.5) / 2 - 0.5, (Y + 0.5) / 2 - 0.5);
+    assert.ok(Math.abs(v - want) < 0.01, `at ${X},${Y}: ${v} vs ${want}`); }
+});
+
+test('lumCombine: keeps the colour stack\'s colour and takes its detail from the luminance', () => {
+  const N = 128, base = (x, y) => 0.3 + 0.2 * Math.sin(0.05 * x) * Math.cos(0.04 * y), det = (x, y) => 1 + 0.2 * ((x + y) % 2 ? 1 : -1);
+  const col = [0.6, 1, 0.8], gains = [2, 1, 1.5];   // raw R = 0.6 base / 2 etc.: gained, every colour is col x base
+  const planes = [0, 1, 2].map(c => render(N, (x, y) => col[c] * base(x, y) / gains[c]));
+  const Y = (col[0] + 2 * col[1] + col[2]) / 4, L = render(N, (x, y) => Y * base(x, y) * det(x, y));
+  const out = lumCombine(planes, L, N, { gains, use: 'all' });
+  for (const [x, y] of [[40, 40], [41, 40], [70, 90]]) for (const c of [0, 1, 2]) {
+    const want = col[c] * base(x, y) * det(x, y) / gains[c], v = out[c][y * N + x];
+    assert.ok(Math.abs(v - want) / want < 0.02, `ch ${c} at ${x},${y}: ${v} vs ${want}`); }
+  const g = lumCombine(planes, render(N, (x, y) => col[1] * base(x, y) * det(x, y)), N, { gains, use: 'green' });
+  assert.ok(Math.abs(g[1][40 * N + 41] - col[1] * base(41, 40) * det(41, 40)) < 0.01, 'green: G is the luminance');
+});
+
 test('rawLinkName: extensions PixInsight does not read get a twin it does, others are left alone', () => {
   assert.equal(rawLinkName('/v/_C200562.ORI', 3), 'raw_003.ORF');
   assert.equal(rawLinkName('/v/_C200562.ori', 12), 'raw_012.ORF');
@@ -352,6 +416,13 @@ test('moon-lucky CLI: frames from --in or --dir, numbers parsed, bad values refu
   assert.equal(moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '1', '--raw-scale', '2'])).rawScale, 2);
   assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '1', '--raw-scale', '0.5'])), /raw-scale/);
   assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--raw-scale', '2'])), /raw-scale.*--drizzle/);
+  assert.equal(dz.luminance, null); assert.equal(dz.lumPixfrac, 0.6);
+  const lu = moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2', '--luminance', 'all', '--lum-pixfrac', '0.4']));
+  assert.equal(lu.luminance, 'all'); assert.equal(lu.lumPixfrac, 0.4);
+  assert.equal(moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2', '--luminance', 'green'])).lumPixfrac, 0.6);
+  assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2', '--luminance', 'red'])), /luminance/);
+  assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--luminance', 'all'])), /luminance.*--drizzle/);
+  assert.throws(() => moonLuckyOptions(parseArgs(['moon-lucky', '--dir', dir, '--out-dir', '/o', '--drizzle', '2', '--luminance', 'all', '--lum-pixfrac', '0'])), /lum-pixfrac/);
 });
 
 test('drizzleScales: a raw finer than the sensor (High Res composite) widens the limb windows, the colour limit and the LHE radius', () => {
