@@ -348,6 +348,17 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
   is not the cause. BXT + NXT on a 20 MP frame peak at ~4 GB footprint and keep ~0.5 GB EACH RUN after the window is closed
   (1.55 -> 2.66 GB after two runs). That matches 12-15 GB after ~30-40 frames. Restart PixInsight every ~15-20 BXT/NXT frames.
 
+## Per-pixel JS loops: run them in Node, not PJSR (measured 2026-12-20, PI 1.9.6 V8)
+- The same Lanczos-3 warp of an 1800 x 1800 RGB f32 image (6 x 6 taps x 3 channels) took **220 s** as a PJSR script and **0.8 s**
+  in Node. A per-tile Lucas-Kanade shift field on the same image: 78 s in PJSR, 1.3 s in Node. The cause was not investigated.
+- So keep PJSR for processes (BXT, NXT, LHE, Convolution, PixelMath, file formats) and do custom pixel loops in Node: read and write
+  uncompressed Float32 XISF with `readXisf` / `writeXisf` from `agents/ops/mosaic.mjs` (planar: channel c at `data[c*W*H ..]`).
+  `saveAs` of a window made with `new ImageWindow(w, h, 3, 32, true, true, id)` wrote Float32 uncompressed XISF that `readXisf` reads.
+- Bilinear resampling is a low-pass filter (at a half-pixel shift it averages two pixels): use Lanczos-3 for any warp you stack.
+- Even "simple" loops count: a disc-centroid crop of one 1800 x 1800 RGB image (max per channel, sky padding, clip count) took 15 s in
+  PJSR. `moon-lucky` now has PixInsight only open the frame, `setSampleFormat(32, true)` and `saveAs` it (Float32 uncompressed), and
+  crops in Node: 0.35 s per frame.
+
 
 ## Process defects from pardovot/pixinsight-mcp, checked against our install (2026-12-05, PI 1.9.6, RC-Astro 2.6.x)
 Source: `src/facts/facts.ts` in github.com/pardovot/pixinsight-mcp (verified there on PI 1.9.4, July 2026), where

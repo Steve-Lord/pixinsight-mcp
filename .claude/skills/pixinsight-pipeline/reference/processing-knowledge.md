@@ -539,6 +539,49 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - The limit of this frame is capture, not processing: f/22 at 560 mm puts the Airy FWHM at ~3.8 px. Wide open (f/8.8) it would be
   ~1.5 px, and a burst of frames to stack would allow stronger sharpening.
 
+## Lunar lucky-imaging stack from 28 DxO DNGs (2026-12-20, same rig at f/9, 1/320 s, ISO 800, 7:45 PM)
+- Input: 28 DeepPRIME 3 DNGs made from the camera's .ORI files (5184 x 3888, the normal-resolution base frames of Handheld High Res
+  shots; the 50 MP composites were not in the Lightroom folder), ~5.6 s apart. On the fixed tripod the moon drifted ~11 px/s. Opened with
+  `"no-clip-highlights"`: disc p99.95 ~0.29, only 1-3 px per channel at the maximum (nothing clipped).
+- **Crop** 1800 px squares centred on each frame's disc light centroid. Four frames had the disc within 25 px of the frame edge; a clamped
+  crop started their alignment 110 px off. Pad outside the frame with that channel's sky median instead.
+- **Global alignment** with `moonAlignCode` (affine LK on band-pass detail, finish-tools.mjs) to the sharpest frame: band-pass corr
+  0.92-0.94, rotation up to 0.17 deg over 2.5 min, ~40 s per frame in PJSR.
+- **Rank frames by limb FWHM**, not by a band-pass score: per-ray limb LSF FWHM ran 2.10 to 4.73 px across the 28 frames (seeing). A
+  |blur1 - blur3| sharpness score only roughly agreed.
+- **One Lanczos-3 resample per frame.** `moonAlignCode` writes a bilinear warp: the same frame read FWHM 2.22 / detail 12.3 after it and
+  2.11 / 14.1 after a Lanczos warp. A second bilinear warp for local refinement cancelled the local gain completely (top 14: 3.16 -> 3.16).
+  Final method: compose the affine with a per-tile shift field into one Lanczos-3 warp from the original crop. Field: LK translation on
+  (blur1 - blur6) detail in 96 px tiles every 48 px, tiles >= 50 % on the disc with min/max structure-tensor eigenvalue >= 0.05, 3 x 3
+  median outlier rejection (0.75 px), Gaussian smoothing over +-2 tiles, measured against the global Lanczos stack. Local shifts were
+  0.26-0.52 px rms, max ~1 px. Re-measuring against the sharper local stack, or with 64 px tiles, gained nothing (detail 9.51 -> 9.57).
+- Before BXT (limb FWHM px / fine detail / sky noise x1e5):
+
+  | image | FWHM | detail | sky noise |
+  |---|---|---|---|
+  | best single frame | 2.10 | 15.0 | 5.5 |
+  | top 14, bilinear global | 3.16 | 8.4 | 1.0 |
+  | top 14, Lanczos global | 2.89 | 8.7 | 1.3 |
+  | top 14, Lanczos + local | 2.69 | 8.9 | 1.3 |
+  | top 10, Lanczos + local | 2.57 | 9.5 | 1.6 |
+  | top 6, Lanczos + local | 2.44 | 10.3 | 2.0 |
+
+  A stack cannot beat its best frame's PSF (it averages the frames' PSFs). What it buys is SNR, so BXT can push harder.
+- BXT lunar_planetary, diameter = the measured FWHM: single at 0.70 -> 1.52 px; top 6 / top 10 at 0.70 -> 1.48 / 1.49; at 1.00 -> 1.39 /
+  1.38. Then the single-frame finish (tone + LHE r128 through the limb mask). At 1:1 and 2x the single frame shows blotchy DeepPRIME
+  texture that BXT and LHE amplify; the stacks are clean, with crisper Copernicus terraces and the Gassendi rim. Chosen: top 10, BXT 2.55 /
+  1.00 (`~/Desktop/moon_2026-12-20/9_stack10_BXT_LHE_r128.png`), far sharper than the f/22 single frame.
+- **Now a command:** `node scripts/astro-tools.mjs moon-lucky --in a.dng --in b.dng ... --out-dir D` (or `--dir F --match <regex>`),
+  code `agents/ops/moon-lucky.mjs`. PixInsight only opens each frame and saves it as Float32 (and runs the finish); the crop, ranking,
+  alignment (a Node port of the affine LK), field, warps and stack all run in Node. Rerun on the 28 saved crops (2026-12-20): 86 s
+  from crops to PNG; it picked 9 of the same top 10 (559 instead of 569), rotation <= 0.19 deg, band-pass corr 0.92-0.94 after alignment,
+  local shifts 0.27-0.51 px rms. Measured with the command's own limb function (whole lit limb, RANSAC circle): hand-made L10 FWHM
+  2.63 / detail 13.1 / sky noise 1.47e-5, command 2.68 / 13.0 / 1.35e-5, best single frame 2.10 / 20.4 / 5.2e-5; at 1:1 the two finishes
+  are indistinguishable. The whole-limb FWHM spans less than the old right-limb rays (2.12-3.63 vs 2.10-4.73 px over the 28 frames):
+  it averages direction-dependent blur. BXT is then run at the stack's own measured FWHM (2.67 here; the hand run used 2.55).
+- Normalised Lanczos-3 is exact at whole- and half-pixel offsets but shifts by -0.020 px at a quarter pixel (first moment of the six
+  weights): negligible for stacking, but it is why the warp tests use half-pixel shifts.
+
 ## SPCC curves for colour masters (2026-11-20)
 - Deterministic prep loads SPCC filter / QE / white-reference curves BY NAME from PixInsight's databases (`library/filters.xspd`, `library/white-references.xspd`) via `agents/ops/spcc-profile.mjs`. The old bundled `scripts/spcc-curves.mjs` (Astronomik Deep Sky + IMX571) is only a fallback for that default mono profile when the database can't be read.
 - Mono: equipment.json `spcc` (config `spcc` overrides). Colour master (`files.RGB`): config `spcc` is required. Use `Canon Full Spectrum` for IR-modified (full-spectrum) Canons and `Canon EOS <model>` for stock ones. QE is `Ideal QE curve` because DSLR/OSC curves already include the sensor.

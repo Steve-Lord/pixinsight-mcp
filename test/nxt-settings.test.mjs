@@ -90,3 +90,8 @@ test('bxtSettings sets every BXT parameter with real names and rejects sharpen_s
   assert.equal(parse(bxtSettings('B', { correctOnly: true }), 'B').correct_only, 'true');
   assert.throws(() => bxtSettings('P', { sharpenStars: 0.9 }), /outside 0\.\.0\.7/);
 });
+
+test('bxtSettings: lunar/planetary mode only on request, off for deep-sky calls', () => {
+  assert.equal(parse(bxtSettings('B', { lunarPlanetary: true, autoNonstellarPsf: false, nonstellarDiameter: 2.55 }), 'B').lunar_planetary, 'true');
+  assert.equal(parse(bxtSettings('B', {}), 'B').lunar_planetary, 'false');
+});
