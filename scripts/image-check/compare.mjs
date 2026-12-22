@@ -23,10 +23,15 @@ export function comparePixels(refFile, nowFile) {
   return { same: n === 0, max, mean: sum / A.length, share: n / A.length, tiny: max < 1 / 65535 };
 }
 
-/** Result texts without what changes from run to run by itself: durations and throwaway folders. */
+/** Result texts without what changes from run to run by itself: durations, dates and throwaway folders. */
 export const cleanText = t => String(t)
+  .replace(/\b20\d\d-\d\d-\d\dT[\d:.]+Z/g, '<time>')
   .replace(/[^\s"']*image-check-[A-Za-z0-9]+(?=\/)/g, '<tmp>')
   .replace(/\b\d+(\.\d+)? ?(s|sec|seconds|ms|min|minutes)\b/g, '# $2');
+
+const TIMES = new Set(['createdAt', 'cachedAt', 'prepSeconds', 'seconds', 'elapsedMs', 'durationMs', 'ms']);
+/** A result as readable text without its time stamps and durations. */
+export const cleanJson = v => cleanText(JSON.stringify(v, (k, x) => (TIMES.has(k) ? undefined : x), 1) ?? 'null');
 
 /** Reference | today | difference, each at most 900 px high. The first two share one display stretch. */
 export function differencePicture(refFile, nowFile, png, maxH = 900, gap = 5) {

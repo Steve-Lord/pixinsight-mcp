@@ -64,9 +64,13 @@ test('accepting an item that is no longer made removes its reference, on record'
   assert.equal(r.items['m33:stage-2'], undefined); assert.equal(r.removed[0].id, 'm33:stage-2'); assert.equal(r.removed[0].why, 'stage dropped');
 });
 
-test('a reference file that is missing or damaged is not checked, with the reason', () => {
-  const r = judge(refs(), 'm33', { items: { 'stage-1': image('a'), 'stage-2': image('X', { unreadable: 'reference image missing' }), notes: text('t') } }).find(x => x.id === 'm33:stage-2');
-  assert.equal(r.verdict, 'not-checked'); assert.equal(r.why, 'reference image missing');
+test('the fingerprint decides, also when the reference image is gone: the report then says there is no picture', () => {
+  const now = { 'stage-1': image('a'), 'stage-2': image('X', { diff: { reason: 'the reference image is missing, so no size and no picture' } }), notes: text('t') };
+  const r = judge(refs(), 'm33', { items: now }); assert.equal(r[0].verdict, 'same'); assert.equal(r[1].verdict, 'different'); assert.match(r[1].why, /missing/);
+});
+
+test('an answer that is a failure is not taken as a reference unless the case expects it', () => {
+  const r = emptyRefs(V), it = { answer: { ...text('t'), failed: true } }; assert.equal(recordItems(r, 'tools:x', it, { commit: 'c' }), 0); assert.equal(recordItems(r, 'tools:x', it, { commit: 'c', mayFail: true }), 1);
 });
 
 test('changed versions are named', () => {

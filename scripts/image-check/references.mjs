@@ -12,15 +12,14 @@ export function judge(refs, caseId, { items = {}, notChecked = {}, stopped = nul
     const add = (verdict, why = null) => out.push({ id, case: caseId, verdict, why, ...(now?.diff ? { diff: now.diff } : {}) });
     if (!now) { if (name in notChecked) add('not-checked', notChecked[name]); else if (stopped) add('not-checked', stopped); else add('different', 'no longer made'); }
     else if (ref.kind !== now.kind) add('different', `was ${ref.kind}, now ${now.kind}`);
-    else if (now.unreadable) add('not-checked', now.unreadable);
-    else if (ref.sha !== now.sha && !now.diff?.same) add('different', now.diff?.reason || (ref.kind === 'text' ? 'the result text changed' : null));
+    else if (ref.sha !== now.sha) add('different', now.diff?.reason || (ref.kind === 'text' ? 'the result text changed' : null));
     else if (ref.solved && !now.solved) add('different', 'the plate solution is gone');
     else add('same');
   }
   for (const name of new Set([...Object.keys(items), ...Object.keys(notChecked)])) {
     const id = `${caseId}:${name}`; if (refs.items[id]) continue;
     if (!items[name]) out.push({ id, case: caseId, verdict: 'no-reference', why: notChecked[name] });
-    else out.push({ id, case: caseId, verdict: known.length ? 'different' : 'no-reference', why: known.length ? 'new: made now, not in the reference' : 'not recorded yet' });
+    else out.push({ id, case: caseId, verdict: known.length ? 'different' : 'no-reference', why: items[name].failed ? items[name].text?.replace(/\s+/g, ' ').slice(0, 300) : known.length ? 'new: made now, not in the reference' : 'not recorded yet' });
   }
   if (!out.length) out.push({ id: caseId, case: caseId, verdict: 'not-checked', why: stopped || 'the case produced nothing' });
   return out;
@@ -45,8 +44,9 @@ export function reportLines(results) {
   return lines;
 }
 
-/** Adds references for items that have none; returns how many. */
-export function recordItems(refs, caseId, items, { commit }) {
+/** Adds references for items that have none; returns how many. None at all when an answer is a failure the case does not expect. */
+export function recordItems(refs, caseId, items, { commit, mayFail = false }) {
+  if (!mayFail && Object.values(items).some(it => it.failed)) return 0;
   let n = 0;
   for (const [name, it] of Object.entries(items)) {
     const id = `${caseId}:${name}`; if (refs.items[id]) continue;

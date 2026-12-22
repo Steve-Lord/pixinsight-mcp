@@ -1432,7 +1432,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       }
       log(`  Recipe tournament: ${brief.tournament.recipes.join(', ')}${subRounds.ghs3 ? ' (ghs3 = round of ghs-fixed, ghs-faint, ghs-body)' : ''} (NXT post-stretch ${nxtPost} each)...`);
       tournamentStretch = await runRecipeStage(ctx, { targetName, starsId: result.views.stars || null, brief, recipes: brief.tournament.recipes,
-        outDir: path.join(runDir, 'prep', 'recipes'), stretchers, postStretch, compare: createRunComparator(brief, { baseDir: runDir, log }),
+        outDir: path.join(runDir, 'prep', 'recipes'), stretchers, postStretch, compare: opts.compare || createRunComparator(brief, { baseDir: runDir, log }),
         defaultRecipe: defaultRecipeFor(profileStretch), log, subRounds, noiseCheck, noiseGoal, retryable });
     } catch (e) { log(`  Recipe tournament failed (${e.message}): classic single stretch`); tournamentStretch = null; }
   }

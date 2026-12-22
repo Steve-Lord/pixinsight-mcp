@@ -415,7 +415,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
   // linear starless channel on its own and builds the composite; the critic judges the composites and the winner's
   // channels replace FILTER_Ha / FILTER_O / FILTER_S. Any failure keeps the classic seti composite above.
   if (opts.brief) {
-    const t = await runNbTournament(ctx, { brief: opts.brief, result, targetName, workflow, nb, target, headroom, runDir: opts.runDir || outputDir, log });
+    const t = await runNbTournament(ctx, { brief: opts.brief, result, targetName, workflow, nb, target, headroom, runDir: opts.runDir || outputDir, log, deps: { compare: opts.compare } });
     if (t) { const b = await measurePaletteBalance(ctx, targetName); log(`  Palette (${t.winner}): ${b.summary}`); result.narrowband.initialBalance = b.summary; }
   }
 

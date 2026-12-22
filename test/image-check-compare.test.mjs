@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { writeXisf } from '../agents/ops/mosaic.mjs';
-import { fingerprint, comparePixels, cleanText, differencePicture } from '../scripts/image-check/compare.mjs';
+import { fingerprint, comparePixels, cleanText, cleanJson, differencePicture } from '../scripts/image-check/compare.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'imgcheck-')); test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const img = (name, w, h, c, change = () => {}, xml = '') => { const p = Array.from({ length: c }, (_, k) => Float32Array.from({ length: w * h }, (_, i) => 0.1 + 0.001 * (i % 50) + 0.1 * k)); change(p); const f = path.join(dir, name); writeXisf(f, w, h, c, p, xml); return f; };
@@ -56,4 +56,9 @@ test('the picture shows three panels side by side', () => {
   const out = path.join(dir, 'd.png'); differencePicture(base, path.join(dir, 'seen.xisf'), out);
   const b = fs.readFileSync(out); assert.equal(b.toString('latin1', 1, 4), 'PNG');
   assert.ok(b.readUInt32BE(16) >= 180 && b.readUInt32BE(16) <= 200); assert.equal(b.readUInt32BE(20), 40);
+});
+
+test('results lose time stamps and durations, at any depth', () => {
+  const a = { createdAt: '2026-12-22T10:00:00.000Z', b: [{ prepSeconds: 4, keep: 1.25 }], c: { cachedAt: 'x', at: 'made 2026-12-22T10:00:00Z' } };
+  assert.equal(cleanJson(a), cleanJson({ ...a, createdAt: 'y', c: { cachedAt: 'z', at: 'made 2027-01-02T10:00:00Z' } })); assert.match(cleanJson(a), /1\.25/); assert.notEqual(cleanJson(a), cleanJson({ ...a, b: [{ keep: 1.26 }] }));
 });

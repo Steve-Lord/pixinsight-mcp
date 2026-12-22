@@ -1,0 +1,100 @@
+// Same-image check: turning a case into named items (scripts/image-check/run-case.mjs). Stand-in PixInsight: views are
+// arrays in memory, files are real XISF files.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { writeXisf, readXisf } from '../agents/ops/mosaic.mjs';
+import { runCase, needed } from '../scripts/image-check/run-case.mjs';
+import { fingerprint, shaOf } from '../scripts/image-check/compare.mjs';
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'runcase-')); test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+const put = (file, v) => { fs.mkdirSync(path.dirname(file), { recursive: true }); writeXisf(file, 8, 8, 1, [new Float32Array(64).fill(v)], ''); return file; };
+let serial = 0;
+function kit({ tools = {}, ...more } = {}) {
+  const dir = path.join(root, `k${++serial}`), views = {}, calls = [], fx = path.join(dir, 'fixtures');
+  for (const [n, v] of Object.entries({ NEB: 0.5, LIN: 0.1 })) put(path.join(fx, `${n}.xisf`), v);
+  const k = {
+    ctx: {}, inputs: path.join(dir, 'inputs'), work: path.join(dir, 'work'), realHome: '/Users/me', calls, views,
+    fixture: n => path.join(fx, `${n}.xisf`),
+    io: { open: async (f, id) => { views[id] = readXisf(f).data[0]; }, save: async (id, f) => { if (!(id in views)) throw new Error(`no ${id}`); put(f, views[id]); }, closeAll: async () => { for (const v in views) delete views[v]; }, list: async () => Object.keys(views).map(id => ({ id, width: 8, height: 8, channels: 1 })) },
+    stack: { tool: async (_c, name, args, brief, store) => { calls.push([name, args, brief, store]); return tools[name](args, views, brief, store); }, settings: config => ({ createdAt: new Date().toISOString(), of: config.files.RGB, kept: 1 }) },
+    ...more };
+  fs.mkdirSync(k.work, { recursive: true }); fs.mkdirSync(path.join(k.inputs, 'r', 'run'), { recursive: true });
+  fs.writeFileSync(path.join(k.inputs, 'r', 'run', 'brief.json'), JSON.stringify({ _inventory: { centre: [1000, 1500] }, dataDescription: { channels: {} }, p: '/Users/me/.pixinsight-mcp/runs/run_9/prep/x.xisf' }));
+  fs.writeFileSync(path.join(k.inputs, 'r', 'run', 'manifest.json'), JSON.stringify({ runId: 'run_9' }));
+  fs.writeFileSync(path.join(k.inputs, 'r', 'config.json'), JSON.stringify({ files: { RGB: '/old/m.xisf', targetName: 'T' } }));
+  return k;
+}
+const run = async (k, c) => { const out = { items: {}, notChecked: {} }; await runCase(k, c, out); return out; };
+const tool = (name, args, views, more = {}) => ({ id: `tools:${name}`, kind: 'tool', tool: name, args, views, brief: 'r', ...more });
+
+test('a tool case records its answer, every view it changed and every view it made', async () => {
+  const k = kit({ tools: { t: (a, v) => { v.W = 0.7; v.Z = 0.2; return { text: 'done in 3.2 s\nmore' }; } } });
+  const o = await run(k, tool('t', { view_id: 'W' }, { W: 'NEB', X: 'LIN' }));
+  assert.deepEqual(Object.keys(o.items).sort(), ['W', 'Z', 'answer']);
+  assert.equal(o.items.W.sha, fingerprint(o.items.W.file).sha); assert.equal(o.items.W.size, '8x8x1');
+  assert.match(o.items.answer.text, /done in # s\nmore\nviews: W 8x8x1, X 8x8x1, Z 8x8x1/); assert.equal(o.items.answer.sha, shaOf(o.items.answer.text));
+});
+
+test('fixtures can be used in arguments; the brief is moved with the piece it was cut from', async () => {
+  const k = kit({ tools: { t: () => 'ok' } });
+  await run(k, tool('t', { view_id: 'W', file: '{LIN}', list: ['{NEB}'] }, { W: 'NEB' }));
+  const [, args, brief] = k.calls[0]; assert.equal(args.file, k.fixture('LIN')); assert.deepEqual(args.list, [k.fixture('NEB')]);
+  assert.deepEqual(brief._inventory.centre, [1000 - 480, 1500 - 1300]); assert.equal(brief.p, path.join(k.inputs, 'r', 'run', 'prep/x.xisf'));
+});
+
+test('a tool that fails is recorded as its message, marked, and never as an unchanged image', async () => {
+  const k = kit({ tools: { a: () => { throw new Error('no such mask'); }, b: () => 'REFUSED: looks stretched' } });
+  const a = await run(k, tool('a', {}, { W: 'NEB' })), b = await run(k, tool('b', {}, { W: 'NEB' }));
+  assert.match(a.items.answer.text, /^ERROR: no such mask/); assert.equal(a.items.answer.failed, true); assert.equal(b.items.answer.failed, true);
+  assert.deepEqual(Object.keys(a.items), ['answer']);
+});
+
+test('what must run before the tool runs before it', async () => {
+  const k = kit({ tools: { first: () => 'x', t: () => 'y' } });
+  const o = await run(k, tool('t', {}, { W: 'NEB' }, { before: [['first', { a: 1 }]] })); assert.deepEqual(k.calls.map(c => c[0]), ['first', 't']); assert.match(o.items.answer.text, /^y/);
+});
+
+const steps = [{ seq: 1, tool: 'up', args: { view_id: 'T' } }, { seq: 2, save: 2, stage: 'detail', view: 'T' }, { seq: 3, tool: 'stars', args: { target_id: 'T', stars_id: 'S' } }, { seq: 4, save: 3, stage: 'final', view: 'T' }];
+const replay = { id: 'r', target: 'T', masters: {}, start: { T: 'run/v1.xisf', S: 'prep/S.xisf' }, record: { run: 'run_9', gradient: [], steps } };
+
+test('a replay compares every saved stage and says what it could not do', async () => {
+  const k = kit({ tools: { up: (a, v) => { v.T += 0.1; return 'brighter'; }, stars: () => 'blended' } }); put(path.join(k.inputs, 'r', 'run', 'v1.xisf'), 0.3);
+  put(path.join(k.inputs, 'r', 'run', 'giga_orchestrator', 'variant_02', 'image.xisf'), 0.4);
+  const o = await run(k, { id: 'r:steps', kind: 'steps', replay });
+  assert.deepEqual(Object.keys(o.items), ['step-1-up', 'stage-2-detail']); assert.deepEqual(Object.keys(o.notChecked), ['step-3-stars', 'stage-3-final']);
+  assert.match(o.notChecked['stage-3-final'], /needs S/); assert.match(o.items['stage-2-detail'].was, /variant_02/);
+  assert.equal(o.items['stage-2-detail'].sha, fingerprint(o.items['stage-2-detail'].was).sha);
+});
+
+test('with all its inputs the replay runs to the end', async () => {
+  const k = kit({ tools: { up: () => 'x', stars: (a, v) => { v.T += v.S; return 'blended'; } } }); put(path.join(k.inputs, 'r', 'run', 'v1.xisf'), 0.3); put(path.join(k.inputs, 'r', 'prep', 'S.xisf'), 0.2);
+  const o = await run(k, { id: 'r:steps', kind: 'steps', replay }); assert.deepEqual(o.notChecked, {}); assert.ok(Math.abs(readXisf(o.items['stage-3-final'].file).data[0] - 0.5) < 1e-6);
+});
+
+test('settings are compared without the time they were made', async () => {
+  const k = kit(), c = { id: 'r:settings', kind: 'settings', replay: { ...replay, masters: { RGB: 'master.xisf' } } }, a = await run(k, c);
+  assert.doesNotMatch(a.items.settings.text, /createdAt/); assert.match(a.items.settings.text, /"kept": 1/); assert.match(a.items.settings.text, /inputs\/r\/master\.xisf/);
+});
+
+test('preparation starts from nothing, with the recorded judge, and yields every file and view it made', async () => {
+  let seen; const k = kit(); const V = [{ a: 'x', b: 'y', winner: 'y', confidence: 'high', agreed: true }];
+  fs.mkdirSync(path.join(k.inputs, 'r', 'run', 'prep', 'recipes'), { recursive: true }); fs.writeFileSync(path.join(k.inputs, 'r', 'run', 'prep', 'recipes', 'tournament.json'), JSON.stringify({ verdicts: V }));
+  put(path.join(k.inputs, 'r', 'run', 'prep', 'recipes', 'y', 'quick.xisf'), 0.9);
+  k.views.old = 1; k.stack.prepare = async (_c, config, opts) => { seen = { config, opts, open: Object.keys(k.views), w: await opts.compare({ id: 'y' }, { id: 'x' }) }; put(path.join(opts.outputDir, 'recipes', 'y', 'quick.xisf'), 0.9); fs.writeFileSync(path.join(opts.outputDir, 'recipes', 'tournament.json'), JSON.stringify({ winner: 'y', at: opts.outputDir })); k.views.T = 0.6; opts.log('a line'); return { stats: 5, narrowband: { prepSeconds: 9 } }; };
+  const o = await run(k, { id: 'r:prep', kind: 'prep', replay });
+  assert.deepEqual(seen.open, []); assert.equal(seen.w.winner, 'y'); assert.equal(seen.opts.onAfterCombine, undefined); assert.ok(seen.config.files.outputDir.startsWith(k.work));
+  assert.deepEqual(Object.keys(o.items).sort(), ['recipes-y-quick', 'result', 'tournament', 'view-T']); assert.match(o.items['recipes-y-quick'].was, /run\/prep\/recipes\/y\/quick\.xisf$/);
+  assert.doesNotMatch(o.items.result.text, /prepSeconds/); assert.doesNotMatch(o.items.tournament.text, new RegExp(path.basename(root)), 'no path of this very run');
+});
+
+test('a recorded gradient step is replayed inside preparation', async () => {
+  const k = kit({ tools: { grad: () => 'flat' } }); k.stack.prepare = async (_c, _f, o) => { await o.onAfterCombine({}); return {}; };
+  await run(k, { id: 'r:prep', kind: 'prep', replay: { ...replay, record: { ...replay.record, gradient: [{ seq: 1, tool: 'grad', args: { view_id: 'T' } }] } } }); assert.equal(k.calls[0][0], 'grad');
+});
+
+test('the inputs a case reads are known beforehand', () => {
+  assert.deepEqual(needed(tool('t', { f: '{LIN}' }, { W: 'NEB' })), ['fixtures/NEB.xisf', 'fixtures/LIN.xisf']);
+  assert.deepEqual(needed({ kind: 'prep', replay: { ...replay, masters: { RGB: 'm.xisf' } } }), ['r/m.xisf']);
+  assert.deepEqual(needed({ kind: 'steps', replay }), ['r/run/v1.xisf', 'r/prep/S.xisf']);
+});
