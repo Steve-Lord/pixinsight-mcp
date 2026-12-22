@@ -106,3 +106,9 @@ test('white cores: the mask rises from `from` over `span`, and under it a pixel 
 test('green cast: only the blurred excess goes, brightness stays, red and blue areas untouched', () => {
   const p = picture(2, 1, x => (x ? [0.5, 0.2, 0.3] : [0.2, 0.4, 0.2])), r = removeGreen(p, p, 1); assert.ok(Math.abs(lumAt(r, 0) - lumAt(p.ch, 0)) < 1e-3); assert.ok(r[1][0] < 0.35 && r[0][0] > 0.3); assert.deepEqual(r.map(a => +a[1].toFixed(6)), [0.5, 0.2, 0.3]);
 });
+
+test('a picture whose place in the larger master is not clear is refused, one with the same stars is found', async () => {
+  const { cropLike } = await import('../agents/ops/finish-field.mjs'); let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, field = (w, h, n) => { const a = new Float32Array(w * h).fill(0.01); for (let i = 0; i < n; i++) { const x = 2 + Math.floor(rnd() * (w - 4)), y = 2 + Math.floor(rnd() * (h - 4)), v = 0.3 + 0.6 * rnd(); a[y * w + x] = v; for (const d of [1, -1, w, -w]) a[y * w + x + d] = Math.max(a[y * w + x + d], v / 2); } return { W: w, H: h, ch: [a, a, a] }; };
+  const master = field(300, 260, 260), cutOut = new Float32Array(200 * 180); for (let y = 0; y < 180; y++) cutOut.set(master.ch[1].subarray((y + 33) * 300 + 41, (y + 33) * 300 + 241), y * 200); const own = { W: 200, H: 180, ch: [cutOut, cutOut, cutOut] };
+  assert.deepEqual(cropLike(master, own).ch[1], cutOut); assert.throws(() => cropLike(master, field(200, 180, 110)), /cannot tell where the 200x180 picture lies in the 300x260 linear master/);
+});

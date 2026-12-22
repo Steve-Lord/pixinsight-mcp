@@ -65,8 +65,11 @@ function findOffset(linear, stars) {
   if (!dW && !dH) return [0, 0];
   for (let y = 8; y < H - 8; y++) for (let x = 8; x < W - 8; x++) { const k = y * W + x, v = g[k]; if (v > 0.25 && v >= g[k - 1] && v >= g[k + 1] && v >= g[k - W] && v >= g[k + W]) peaks.push([v, x, y]); }
   if (!peaks.length) throw new Error('no star in the star layer to find its place in the linear master');
-  peaks.sort((a, b) => b[0] - a[0]); peaks.length = Math.min(400, peaks.length); let best = -1, off = [0, 0];
-  for (let dy = 0; dy <= dH; dy++) for (let dx = 0; dx <= dW; dx++) { let t = 0; for (const [, x, y] of peaks) t += linear.ch[1][(y + dy) * linear.W + x + dx]; if (t > best) { best = t; off = [dx, dy]; } }
+  peaks.sort((a, b) => b[0] - a[0]); peaks.length = Math.min(400, peaks.length); let best = -1, off = [0, 0]; const n = dW + 1, sums = new Float64Array(n * (dH + 1));
+  for (let dy = 0; dy <= dH; dy++) for (let dx = 0; dx <= dW; dx++) { let t = 0; for (const [, x, y] of peaks) t += linear.ch[1][(y + dy) * linear.W + x + dx]; sums[dy * n + dx] = t; if (t > best) { best = t; off = [dx, dy]; } }
+  // the right place stands out: 3 to 9 times further above the middle than any place more than 6 px away; a wrong one about 1 time (Rosette, 2026-12-22)
+  let far = 0; for (let i = 0; i < sums.length; i++) if (sums[i] > far && Math.hypot(i % n - off[0], Math.floor(i / n) - off[1]) > 6) far = sums[i]; const mid = sums.sort()[sums.length >> 1];
+  if (far > mid && best - mid < 1.5 * (far - mid)) throw new Error(`cannot tell where the ${W}x${H} picture lies in the ${linear.W}x${linear.H} linear master: their stars do not match clearly. Give the master this picture was made from, and a picture with its stars`);
   return off;
 }
 const cut = (img, [x0, y0], W, H) => ({ W, H, ch: img.ch.map(a => { const o = new Float32Array(W * H); for (let y = 0; y < H; y++) o.set(a.subarray((y + y0) * img.W + x0, (y + y0) * img.W + x0 + W), y * W); return o; }) });
