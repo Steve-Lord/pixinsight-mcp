@@ -16,7 +16,7 @@ function maker(kit, out) {
   const text = (name, t, more = {}) => { const c = cleanText(tidy(t)); out.items[name] = { kind: 'text', text: c, sha: shaOf(c), ...more }; };
   const image = (name, file, was = null) => { out.items[name] = { kind: 'image', file, ...fingerprint(file), ...(was && fs.existsSync(was) ? { was } : {}) }; };
   const view = async (name, id, was) => { const f = path.join(kit.work, 'items', `${name}.xisf`); fs.mkdirSync(path.dirname(f), { recursive: true }); await kit.io.save(id, f); image(name, f, was); };
-  return { text, image, view, result: (name, v) => text(name, tidy(cleanJson(v))) };
+  return { text, image, view, result: (name, v) => text(name, cleanJson(v, tidy)) };
 }
 
 const inRun = (kit, r, ...p) => path.join(kit.inputs, r.id, 'run', ...p);
@@ -28,11 +28,8 @@ const storeAt = (dir, runId = 'image-check') => ({ runId, baseDir: dir, agentDir
 function configOf(kit, r) {
   const c = json(path.join(kit.inputs, r.id, 'config.json')); c.files.outputDir = path.join(kit.work, 'out');
   for (const [k, f] of Object.entries(r.masters)) c.files[k] = path.join(kit.inputs, r.id, f);
-  if (c.files.stars?.rgbConfig) {   // the RGB star layer comes from the colour master of the RGB run
-    const s = json(path.join(kit.inputs, r.id, 'rgb-stars-config.json')), f = path.join(kit.work, 'rgb-stars-config.json');
-    s.files.RGB = path.join(kit.inputs, 'rosette-rgb', 'master_RGB.xisf'); s.files.outputDir = path.join(kit.work, 'stars'); fs.writeFileSync(f, JSON.stringify(s));
-    c.files.stars = { ...c.files.stars, rgbConfig: f, ref: c.files.Ha };
-  }
+  // the RGB star layer of a starless run needs an agent for its gradient: the registered one that run made is used
+  if (r.stars) c.files.stars = { ...c.files.stars, rgbConfig: path.join(kit.inputs, r.id, r.stars.config), ref: c.files.Ha, reuseReg: path.join(kit.inputs, r.id, r.stars.registered) };
   return c;
 }
 
@@ -65,7 +62,7 @@ const mono = async (kit, { mono: m }, make) => {
 
 async function call(kit, make, name, tool, args, brief, store, plain) {
   let t; try { t = answerOf(await kit.stack.tool(kit.ctx, tool, args, brief, store)); } catch (e) { if (kit.ctx.died) throw e; t = `ERROR: ${e.message}`; }
-  const failed = plain ? /^ERROR/.test(t) : /^\W*(ERROR|REFUS|BLOCK|FAIL|CANNOT)|\b(REFUSED|BLOCKED|FAILED|disabled|unavailable)\b/.test(t);
+  const failed = plain ? /^ERROR/.test(t) : /^\W*(ERROR|REFUS|BLOCK|FAIL|CANNOT)|\b(REFUSED|BLOCKED|FAILED|disabled|unavailable)\b|\bfailed:/.test(t);
   if (name) make.text(name, t, failed ? { failed } : {});
   return { t, failed };
 }
@@ -91,22 +88,32 @@ const finalists = async (kit, { replay: r }, make) => {
   make.result('record', json(f.finalistsJson));
 };
 
+const stars = async (kit, { replay: r }, make) => {
+  const at = f => path.join(kit.inputs, r.id, f), out = path.join(kit.work, 'out', 'A'); fs.mkdirSync(path.dirname(out), { recursive: true });
+  await kit.io.closeAll(); await kit.io.open(at(r.stars.linear), `${r.target}_stars`);
+  await kit.stack.starLayer({ rgbConfig: at(r.stars.config), starless: at(r.stars.starless), ref: at(r.masters.Ha), out });
+  make.image('stars_stretched', `${out}_stars_stretched.xisf`, at('finalists/stars_stretched.xisf')); make.image('stars_registered', `${out}_stars_stretched_reg.xisf`, at(r.stars.registered)); make.image('blended', `${out}.xisf`, at('finalists/A.xisf'));
+};
+
 const fill = (v, kit) => (typeof v === 'string' ? v.replace(/^\{(\w+)\}$/, (_, n) => kit.fixture(n)) : Array.isArray(v) ? v.map(x => fill(x, kit)) : v);
 
 const tool = async (kit, c, make) => {
   const brief = fromRun(kit, c.brief, 'brief.json'), piece = !Object.values(c.views).some(f => f.startsWith('FULL_')), at = brief._inventory?.centre;
   if (piece && at) brief._inventory.centre = [at[0] - PIECE_AT[0], at[1] - PIECE_AT[1]];
-  if (c.hasHa) { brief.dataDescription.channels = { ...brief.dataDescription.channels, Ha: true }; brief.dataDescription.workflow = 'HaRGB'; }
+  if (c.data) brief.dataDescription = { ...brief.dataDescription, ...c.data, channels: { ...brief.dataDescription.channels, ...c.data.channels } };
+  if (c.coverage) {   // the left fifth of the piece has 60 subs, the rest 100
+    const f = path.join(kit.work, 'coverage.json'), w = 150; fs.writeFileSync(f, JSON.stringify({ factor: 8, w, h: w, grid: Array.from({ length: w * w }, (_, i) => (i % w < 30 ? 60 : 100)) })); brief.coverageSource = { explicit: f };
+  }
   const store = storeAt(kit.work); if (c.runStore) fs.cpSync(path.join(kit.inputs, c.brief, 'run', 'prep'), path.join(kit.work, 'prep'), { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
   await kit.io.closeAll(); for (const [id, f] of Object.entries(c.views)) await kit.io.open(kit.fixture(f), id);
   for (const [name, args] of c.before || []) await call(kit, make, null, name, args, brief, store);
   const { t, failed } = await call(kit, make, null, c.tool, Object.fromEntries(Object.entries(c.args).map(([k, v]) => [k, fill(v, kit)])), brief, store, c.kind === 'measure');
   const open = (await kit.io.list()).sort((a, b) => (a.id < b.id ? -1 : 1));
   make.text('answer', `${t}\nviews: ${open.map(v => `${v.id} ${v.width}x${v.height}x${v.channels}`).join(', ')}`, failed ? { failed } : {});
-  for (const v of open) { const f = path.join(kit.work, 'items', `${v.id}.xisf`); await make.view(v.id, v.id); if (c.views[v.id] && make.last(v.id).sha === fingerprint(kit.fixture(c.views[v.id])).sha) { make.drop(v.id); fs.rmSync(f, { force: true }); } }
+  for (const v of open) { const f = path.join(kit.work, 'items', `${v.id}.xisf`); await make.view(v.id, v.id); const was = c.views[v.id] && fingerprint(kit.fixture(c.views[v.id])), is = make.last(v.id); if (was && was.sha === is.sha && was.solved === is.solved) { make.drop(v.id); fs.rmSync(f, { force: true }); } }
 };
 
-const KINDS = { settings, prep, steps, finalists, mono, tool, measure: tool };
+const KINDS = { settings, prep, steps, stars, finalists, mono, tool, measure: tool };
 export async function runCase(kit, c, out) {
   const make = maker(kit, out); make.last = n => out.items[n]; make.drop = n => { delete out.items[n]; };
   await KINDS[c.kind](kit, c, make, out);
@@ -117,5 +124,5 @@ export function needed(c) {
   const fx = n => `fixtures/${n}.xisf`;
   if (c.views) return [...new Set([...Object.values(c.views), ...Object.values(c.args).flat().filter(v => /^\{\w+\}$/.test(v)).map(v => v.slice(1, -1))])].map(fx);
   if (c.mono) return Object.values(c.mono.files).map(fx);
-  const r = c.replay; return (c.kind === 'prep' ? Object.values(r.masters) : c.kind === 'steps' ? Object.values(r.start) : []).map(f => `${r.id}/${f}`);
+  const r = c.replay; return ({ prep: Object.values(r.masters), steps: Object.values(r.start), stars: r.stars && [r.masters.Ha, r.stars.linear, r.stars.starless], finalists: r.stars && [r.stars.registered] }[c.kind] || []).map(f => `${r.id}/${f}`);
 }

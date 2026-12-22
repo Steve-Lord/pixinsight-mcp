@@ -39,7 +39,11 @@ export function reportLines(results) {
     const rs = results.filter(r => r.case === c), n = v => rs.filter(r => r.verdict === v).length;
     const parts = [n('different') && `${n('different')} DIFFERENT`, n('not-checked') && `${n('not-checked')} not checked`, n('same') && `${n('same')} same`, n('no-reference') && `${n('no-reference')} without a reference`].filter(Boolean);
     lines.push(`${c.padEnd(pad)}${parts.join(', ')}`);
-    for (const r of rs) if (r.verdict !== 'same') lines.push(`${' '.repeat(4)}${r.id.slice(c.length + 1) || r.id}: ${r.verdict === 'different' ? 'DIFFERENT' : r.verdict === 'not-checked' ? 'not checked' : 'no reference'}${[size(r.diff), r.why].filter(Boolean).map(x => `, ${x}`).join('')}`);
+    const first = c.endsWith(':steps') && n('different') > 1 ? rs.find(r => r.verdict === 'different') : null;
+    for (const r of rs) {
+      if (r.verdict !== 'same') lines.push(`${' '.repeat(4)}${r.id.slice(c.length + 1) || r.id}: ${r.verdict === 'different' ? 'DIFFERENT' : r.verdict === 'not-checked' ? 'not checked' : 'no reference'}${[size(r.diff), r.why].filter(Boolean).map(x => `, ${x}`).join('')}`);
+      if (r === first) lines.push(`${' '.repeat(6)}(the later ones may just follow from the first)`);
+    }
   }
   return lines;
 }

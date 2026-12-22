@@ -1,5 +1,6 @@
 // Same-image check: what is checked. Recorded steps of the saved runs live in test/image-check/cases/*.json; tool cases
-// are here, one per image tool that no replay uses (arguments from the trial of 2026-12-22). A case id is `group:name`,
+// are here, one per image tool that no replay uses (arguments from the trial of 2026-12-22). `unchanged`: the tool is not
+// meant to change an image; `mayFail`: its answer is a refusal today, and that is what is kept. A case id is `group:name`,
 // an item id `group:name:item`.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +16,8 @@ export const replaySteps = id => { const r = replayRecord(id); return [...r.grad
 export const REPLAYS = [
   { id: 'rosette-rgb', target: 'Rosette', masters: { RGB: 'master_RGB.xisf' }, parts: ['settings', 'prep', 'steps', 'finalists'],
     start: { Rosette: 'run/giga_orchestrator/variant_01/image.xisf', Rosette_stars: 'prep/view-Rosette_stars.xisf' } },
-  { id: 'rosette-hoo', target: 'Rosette', masters: { Ha: 'master_Ha.xisf', O: 'master_O.xisf' }, parts: ['settings', 'prep', 'steps', 'finalists'],
+  { id: 'rosette-hoo', target: 'Rosette', masters: { Ha: 'master_Ha.xisf', O: 'master_O.xisf' }, parts: ['settings', 'prep', 'steps', 'stars', 'finalists'],
+    stars: { config: 'rgb-stars-config.json', linear: 'finalists/stars_linear.xisf', registered: 'finalists/stars_registered.xisf', starless: 'finalists/A_starless.xisf' },
     start: { Rosette: 'run/giga_orchestrator/variant_01/image.xisf', FILTER_Ha: 'run/prep/FILTER_Ha.xisf', FILTER_O: 'run/prep/FILTER_O.xisf' } },
   { id: 'm33', target: 'M33', masters: { RGB: 'master_RGB.xisf' }, parts: ['settings', 'prep', 'steps'],
     start: { M33: 'prep/view-M33.xisf', M33_stars: 'prep/view-M33_stars.xisf' } },
@@ -32,6 +34,7 @@ const PIECE = 'a 1200 px piece of ';
 /** Small inputs, made once by fixtures.mjs from files of the saved runs. */
 export const FIXTURES = {
   LIN: `${PIECE}the linear Rosette master, plate-solved`, LLO: 'LIN with its sky level lowered', LSL: 'LIN without stars',
+  LIN2: 'like LIN, cut a few pixels further, without a plate solution',
   NEB: `${PIECE}the stretched starless Rosette`, NEB2: `${PIECE}an earlier stage of it`, STR: `${PIECE}its stretched stars`,
   PAL: `${PIECE}the HOO palette image`, HA: `${PIECE}the stretched Ha`, OX: `${PIECE}the stretched OIII`, STH: `${PIECE}the linear Ha stars`,
   LUM: 'brightness of NEB2, one channel', MSK: 'a mask from LUM',
@@ -46,14 +49,14 @@ export const TOOL_CASES = [
   // linear data
   t('subtract_sky_plane', W, { W: 'LLO' }), t('run_abe', { ...W, poly_degree: 1 }, lin), t('run_per_channel_abe', { ...W, poly_degree: 1 }, lin),
   t('run_graxpert_bge', W, { W: 'LLO' }), t('run_bxt', { ...W, correct_only: true }, lin), t('run_sxt', { ...W, is_linear: true }, lin),
-  t('run_plate_solve', W, lin), t('copy_astrometric_solution', { source_file: '{LIN}', target_id: 'W' }, neb), t('run_spcc', W, lin),
-  t('run_background_neutralization', W, lin), t('align_to_reference', { reference_id: 'W', target_id: 'X' }, { W: 'LIN', X: 'LSL' }),
+  t('run_plate_solve', { ...W, center_ra: 97.98, center_dec: 4.94, pixel_scale: 2.37 }, { W: 'LIN2' }), t('copy_astrometric_solution', { source_file: '{LIN}', target_id: 'W' }, neb), t('run_spcc', W, lin),
+  t('run_background_neutralization', W, lin), t('align_to_reference', { reference_id: 'W', target_id: 'X' }, { W: 'LIN', X: 'LIN2' }),
   // stretches, on starless data
   t('seti_stretch', { ...W, target_median: 0.12 }, { W: 'LSL' }), t('auto_stretch', { ...W, target_bg: 0.12 }, { W: 'LSL' }),
   // detail and tone
-  t('run_lhe', { ...W, radius: 64, amount: 0.3 }, neb), t('run_hdrmt', { ...W, layers: 6 }, neb), t('multi_scale_enhance', W, neb, { brief: 'm33' }),
+  t('run_lhe', { ...W, radius: 64, amount: 0.3 }, neb, { mayFail: true, unchanged: true }), t('run_hdrmt', { ...W, layers: 6 }, neb), t('multi_scale_enhance', W, neb, { brief: 'm33' }),
   t('continuous_clamp', { ...W, max_clamp: 0.6 }, neb), t('lift_outer_disc', W, neb), t('lift_dust', W, neb),
-  t('inject_l_ifn', W, { W: 'NEB', FILTER_L: 'LUM' }), t('trim_disc_hue', W, neb, { brief: 'm33' }), t('restrain_red_hue', W, neb, { hasHa: true }),
+  t('inject_l_ifn', W, { W: 'NEB', FILTER_L: 'LUM' }), t('trim_disc_hue', W, neb, { brief: 'm33' }), t('restrain_red_hue', W, neb, { data: { workflow: 'HaRGB', channels: { Ha: true } } }),
   t('run_pixelmath', { ...W, expression: '$T*0.9' }, neb),
   // masks and regions
   t('mask_ops', { mask_id: 'MK', output_id: 'Z', blur_sigma: 5, dilate_px: 2, gamma: 1.2 }, { MK: 'MSK' }),
@@ -61,7 +64,7 @@ export const TOOL_CASES = [
   t('create_zone_masks', W, neb), t('create_adaptive_zone_masks', W, { W: 'FULL_NEB' }),
   t('blend_regions', { base_view: 'W', donor_view: 'X', mask_view: 'MK', strength: 0.6 }, { W: 'NEB', X: 'NEB2', MK: 'MSK' }),
   t('blend_images', { target_id: 'W', source_id: 'X', weight: 0.4 }, { W: 'NEB', X: 'NEB2' }),
-  t('level_coverage', W, neb), t('crop_edges', { ...W, left: 10, top: 12, right: 14, bottom: 16 }, neb),
+  t('level_coverage', W, neb, { coverage: true }), t('crop_edges', { ...W, left: 10, top: 12, right: 14, bottom: 16 }, neb),
   // stars
   t('star_screen_blend', { target_id: 'W', stars_id: 'X' }, { W: 'NEB', X: 'STR' }, { before: [['check_star_layer_integrity', { view_id: 'X' }]] }),
   t('restore_star_color', { target_id: 'W', pre_star_id: 'X', restore_start: 0.3, restore_end: 0.6 }, { W: 'FULL_FIN', X: 'FULL_NEB' }),
@@ -73,12 +76,12 @@ export const TOOL_CASES = [
   t('create_synthetic_luminance', { ha_id: 'FILTER_Ha', oiii_id: 'FILTER_O', output_id: 'Z' }, pal, HOO),
   t('combine_channels', { r_view_id: 'FILTER_Ha', g_view_id: 'FILTER_O', b_view_id: 'FILTER_O', output_id: 'Z' }, pal, HOO),
   t('reload_narrowband_channel', { channel: 'H', nxt_post: 0.2 }, pal, { ...HOO, runStore: true }),
-  ...['foraxx', 'sho', 'hue_screen'].map(palette => t('sho_combine', { palette, output_id: 'Z' }, { FILTER_Ha: 'HA', FILTER_O: 'OX', FILTER_S: 'LUM' }, { ...HOO, name: `sho_combine-${palette}` })),
+  ...['foraxx', 'sho', 'hue_screen'].map(palette => t('sho_combine', { palette, output_id: 'Z' }, { FILTER_Ha: 'HA', FILTER_O: 'OX', FILTER_S: 'LUM' }, { ...HOO, data: { workflow: 'SHO', channels: { S: true } }, name: `sho_combine-${palette}` })),
   t('sho_hue_shift', W, pal, HOO), t('lift_faint_halo', { ...W, override: true }, pal, HOO),
   t('body_edge_contrast', W, pal, { ...HOO, before: [['lift_faint_halo', { ...W, override: true }]] }), t('compress_outer_haze', W, pal, HOO),
   // windows and records
-  t('open_image', { file_path: '{NEB}' }, {}), t('rename_view', { old_id: 'W', new_id: 'Q' }, neb), t('purge_undo', W, neb),
-  t('compute_scores', W, neb), t('stage_checkpoint', { ...W, stage: 'tone' }, { W: 'FULL_NEB' }),
+  t('open_image', { file_path: '{NEB}' }, {}), t('rename_view', { old_id: 'W', new_id: 'Q' }, neb), t('purge_undo', W, neb, { unchanged: true }),
+  t('compute_scores', W, neb, { unchanged: true }), t('stage_checkpoint', { ...W, stage: 'tone' }, { W: 'FULL_NEB' }, { unchanged: true }),
 ];
 
 const m = (tool, view = 'NEB', args = {}, more = {}) => ({ id: `measure:${tool}${more.name ? `-${more.name}` : ''}`, tool, args: { view_id: 'W', ...args }, views: { W: view, ...(more.views || {}) }, brief: more.brief || 'rosette-rgb' });
@@ -112,6 +115,10 @@ export function allCases() {
     ...TOOL_CASES.map(c => ({ ...c, kind: 'tool' })), ...MEASURE_CASES.map(c => ({ ...c, kind: 'measure' })),
   ];
 }
+
+const PARTS = { settings: 'settings derived from the run\'s config', prep: 'preparation from the masters: channels, stars, recipes', steps: 'the agent\'s recorded steps, stage by stage', stars: 'the RGB star layer: stretched, registered, blended on a finalist', finalists: 'finalists A, B, C, their defects and the pick' };
+/** What a case covers, in a few words. */
+export const about = c => (c.replay ? `${c.replay.target}: ${PARTS[c.kind]}` : c.mono ? `preparation of made-up ${Object.keys(c.mono.files).join('/')} channels, one stretch` : `${c.tool} on ${Object.values(c.views).map(v => FIXTURES[v]).join(', ') || 'no image'}`);
 
 /** Cases by comma-separated group (`m33`) or name (`tools:run_abe`); null = all. */
 export function selectCases(only) {

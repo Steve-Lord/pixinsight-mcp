@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { writeXisf, readXisf } from '../agents/ops/mosaic.mjs';
 import { runCheck, accept, codeId, parseArgs } from '../scripts/image-check/check.mjs';
+import { runCase } from '../scripts/image-check/run-case.mjs';
 import { emptyRefs, exitCode } from '../scripts/image-check/references.mjs';
 import { StepTimeout } from '../scripts/image-check/session.mjs';
 
@@ -40,7 +41,7 @@ test('one changed number is found in its own case only, measured, with a picture
 });
 
 test('a changed answer shows both lines', async () => {
-  const r = rig({ a: () => 'median 0.10' }); await r.run(['a'], { record: true }); r.tools.a = () => 'median 0.11';
+  const r = rig({ a: (v) => { v.W = 0.1; return 'median 0.10'; } }); await r.run(['a'], { record: true }); r.tools.a = (v) => { v.W = 0.1; return 'median 0.11'; };
   assert.match((await r.run(['a'])).find(x => x.verdict === 'different').why, /median 0\.10.*median 0\.11/);
 });
 
@@ -77,6 +78,17 @@ test('failures and half-finished cases are not recorded', async () => {
   r.session.step = async (fn) => { await fn({}); throw new StepTimeout('late'); }; await r.run(['b'], { record: true }); assert.deepEqual(r.refs.items, {});
 });
 
+test('an image tool that changed no image is no reference, unless the case says so', async () => {
+  const r = rig({ a: () => 'nothing to do here' }); await r.run(['a'], { record: true }); assert.deepEqual(r.refs.items, {}); assert.match(r.lines.join('\n'), /changed no image.*nothing to do here/s);
+  await r.run([], { record: true, cases: [{ id: 'tools:a', kind: 'tool', tool: 'a', args: {}, views: { W: 'NEB' }, brief: 'b', unchanged: true }] }); assert.deepEqual(Object.keys(r.refs.items), ['tools:a:answer']);
+});
+
+test('recording names every image that is not what the saved run had', async () => {
+  const r = rig({ a: up(0.1) }), was = path.join(r.dirs.inputs, 'was.xisf'); writeXisf(was, 8, 8, 1, [new Float32Array(64).fill(0.9)], '');
+  r.session.step = async (fn) => { await fn({}); }; await r.run(['a'], { record: true, runOne: async (kit, c, out) => { await runCase(kit, c, out); out.items.W.was = was; } });
+  assert.match(r.lines.join('\n'), /0 of 1 equal to the saved run.*not equal: W/s);
+});
+
 test('a full disk stops the check, and what is left is unchecked', async () => {
   const r = rig({ a: up(0.1), b: up(0.1) }); await r.run(['a', 'b'], { record: true }); let n = 0;
   const rs = await r.run(['a', 'b'], { freeGb: () => (n++ ? 5 : 100) }); assert.equal(exitCode(rs), 2); assert.equal(verdicts(rs)['tools:a:W'], 'same'); assert.match(rs.find(x => x.case === 'tools:b').why, /20 GB/);
@@ -86,6 +98,12 @@ test('an intended change becomes the reference, with its reason', async () => {
   const r = rig({ a: up(0.1) }); await r.run(['a'], { record: true }); r.tools.a = up(0.12); await r.run(['a']);
   accept({ refs: r.refs, id: 'tools:a:W', why: 'brighter on purpose', dirs: r.dirs, code: 'k1', commit: 'c2', date: 'd' }); assert.equal(exitCode(await r.run(['a'])), 0);
   r.tools.a = up(0.13); assert.ok(Math.abs((await r.run(['a'])).find(x => x.id === 'tools:a:W').diff.max - 0.01) < 1e-6, 'compared with the accepted image');
+});
+
+test('it remembers when a case last passed, and a difference does not count as passing', async () => {
+  const r = rig({ a: up(0.1), b: up(0.2) }), f = path.join(r.dirs.references, '..', 'passed.json'), passed = () => JSON.parse(fs.readFileSync(f, 'utf8'));
+  await r.run(['a', 'b'], { record: true, now: 'day 1' }); r.tools.b = up(0.3); await r.run(['a', 'b'], { now: 'day 2' });
+  assert.equal(passed()['tools:a'].when, 'day 2'); assert.equal(passed()['tools:b'].when, 'day 1'); assert.equal(passed()['tools:a'].commit, 'c1');
 });
 
 test('the code mark follows the content, not the commit', () => {

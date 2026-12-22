@@ -32,7 +32,8 @@ case into named items (image or text). All imports from the processing code sit 
 - An item that is no longer produced, or a new one: a difference, not silence.
 - A second run after an interrupted one: no leftover results, no leftover PixInsight, no leftover throwaway folder.
 - `--only` with a misspelt name: an error that lists the names, not "all the same" with nothing run.
-- A reference file missing or damaged on disk: "not checked" with the reason, not a crash and not "different".
+- A reference image missing on disk: the fingerprint in git still decides same or different; a difference is then told
+  without its size and picture. (Changed while building; the first version said "not checked".)
 
 ---
 

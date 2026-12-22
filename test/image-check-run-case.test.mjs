@@ -44,10 +44,21 @@ test('fixtures can be used in arguments; the brief is moved with the piece it wa
 });
 
 test('a tool that fails is recorded as its message, marked, and never as an unchanged image', async () => {
-  const k = kit({ tools: { a: () => { throw new Error('no such mask'); }, b: () => 'REFUSED: looks stretched' } });
+  const k = kit({ tools: { a: () => { throw new Error('no such mask'); }, b: () => 'REFUSED: looks stretched', c: () => 'StarAlignment failed: x' } });
   const a = await run(k, tool('a', {}, { W: 'NEB' })), b = await run(k, tool('b', {}, { W: 'NEB' }));
-  assert.match(a.items.answer.text, /^ERROR: no such mask/); assert.equal(a.items.answer.failed, true); assert.equal(b.items.answer.failed, true);
+  assert.match(a.items.answer.text, /^ERROR: no such mask/); assert.equal(a.items.answer.failed, true); assert.equal(b.items.answer.failed, true); assert.equal((await run(k, tool('c', {}, { W: 'NEB' }))).items.answer.failed, true);
   assert.deepEqual(Object.keys(a.items), ['answer']);
+});
+
+test('a view that only gained its plate solution counts as changed', async () => {
+  const k = kit({ tools: { t: () => 'solved' } }), save = k.io.save;
+  k.io.save = async (id, f) => { await save(id, f); writeXisf(f, 8, 8, 1, [new Float32Array(64).fill(k.views[id])], '<Property id="PCL:AstrometricSolution:ProjectionSystem" type="String">Gnomonic</Property>'); };
+  const o = await run(k, tool('t', {}, { W: 'NEB' })); assert.equal(o.items.W?.solved, true);
+});
+
+test('a case can say what the data are, and bring a coverage map', async () => {
+  const k = kit({ tools: { t: () => 'ok' } }); await run(k, tool('t', {}, { W: 'NEB' }, { data: { workflow: 'SHO', channels: { S: true } }, coverage: true }));
+  const b = k.calls[0][2]; assert.deepEqual(b.dataDescription, { workflow: 'SHO', channels: { S: true } }); const m = JSON.parse(fs.readFileSync(b.coverageSource.explicit)); assert.equal(m.grid.length, m.w * m.h); assert.equal(m.w * m.factor, 1200);
 });
 
 test('what must run before the tool runs before it', async () => {
@@ -88,13 +99,38 @@ test('preparation starts from nothing, with the recorded judge, and yields every
   assert.doesNotMatch(o.items.result.text, /prepSeconds/); assert.doesNotMatch(o.items.tournament.text, new RegExp(path.basename(root)), 'no path of this very run');
 });
 
+test('a result does not depend on where in the run its case came', async () => {
+  const texts = []; for (const n of ['3', '17']) {
+    const k = kit(); k.work = path.join(root, 'image-check-Ab12Cd', 'work', n); fs.mkdirSync(k.work, { recursive: true }); k.stack.prepare = async (_c, _f, o) => ({ preview: path.join(o.outputDir, 'base.jpg') });
+    texts.push((await run(k, { id: 'r:prep', kind: 'prep', replay })).items.result.text); }
+  assert.equal(texts[0], texts[1]); assert.match(texts[0], /"work\/run\/prep\/base\.jpg"/);
+});
+
 test('a recorded gradient step is replayed inside preparation', async () => {
   const k = kit({ tools: { grad: () => 'flat' } }); k.stack.prepare = async (_c, _f, o) => { await o.onAfterCombine({}); return {}; };
   await run(k, { id: 'r:prep', kind: 'prep', replay: { ...replay, record: { ...replay.record, gradient: [{ seq: 1, tool: 'grad', args: { view_id: 'T' } }] } } }); assert.equal(k.calls[0][0], 'grad');
 });
 
+const withStars = { ...replay, id: 'r', masters: { Ha: 'ha.xisf' }, stars: { config: 'rgb-stars-config.json', linear: 'finalists/stars_linear.xisf', registered: 'finalists/stars_registered.xisf', starless: 'finalists/A_starless.xisf' } };
+test('finalists get the saved registered star layer, so nothing has to be prepared by an agent', async () => {
+  let seen; const k = kit(); k.stack.finalistStars = c => { seen = c.files.stars; return 'stars'; }; fs.mkdirSync(path.join(k.inputs, 'r', 'finalists')); fs.writeFileSync(path.join(k.inputs, 'r', 'finalists', 'finalists.json'), '{"verdicts":[]}');
+  fs.writeFileSync(path.join(k.inputs, 'r', 'run', 'final-selection.json'), '{}'); fs.writeFileSync(path.join(k.inputs, 'r', 'config.json'), JSON.stringify({ files: { Ha: 'x', stars: { rgbConfig: '/old.json', ref: '/old.xisf', peak: 0.8 } } }));
+  k.stack.finalists = async (_c, o) => { assert.equal(o.addStars, 'stars'); put(path.join(o.outputDir, 'T_9_finalist_A.xisf'), 0.4); const f = path.join(o.outputDir, 'f.json'); fs.writeFileSync(f, '{"criticPick":"A"}'); return { finalistsJson: f }; };
+  put(path.join(k.inputs, 'r', 'finalists', 'A.xisf'), 0.4);
+  const o = await run(k, { id: 'r:finalists', kind: 'finalists', replay: withStars }); const at = f => path.join(k.inputs, 'r', f);
+  assert.deepEqual(seen, { rgbConfig: at('rgb-stars-config.json'), ref: at('ha.xisf'), peak: 0.8, reuseReg: at('finalists/stars_registered.xisf') }); assert.deepEqual(Object.keys(o.items), ['A', 'record']); assert.ok(o.items.A.was);
+});
+
+test('the star layer is stretched, registered and blended from the saved linear one', async () => {
+  const k = kit(); let seen, open; put(path.join(k.inputs, 'r', 'finalists', 'stars_linear.xisf'), 0.01);
+  k.stack.starLayer = async (a) => { seen = a; open = Object.keys(k.views); for (const [s, v] of [['', 0.6], ['_stars_linear', 0.01], ['_stars_stretched', 0.2], ['_stars_stretched_reg', 0.3]]) put(`${a.out}${s}.xisf`, v); };
+  const o = await run(k, { id: 'r:stars', kind: 'stars', replay: withStars }); assert.deepEqual(open, ['T_stars']); assert.deepEqual(Object.keys(o.items), ['stars_stretched', 'stars_registered', 'blended']);
+  assert.equal(seen.ref, path.join(k.inputs, 'r', 'ha.xisf')); assert.match(seen.starless, /finalists\/A_starless\.xisf$/);
+});
+
 test('the inputs a case reads are known beforehand', () => {
   assert.deepEqual(needed(tool('t', { f: '{LIN}' }, { W: 'NEB' })), ['fixtures/NEB.xisf', 'fixtures/LIN.xisf']);
   assert.deepEqual(needed({ kind: 'prep', replay: { ...replay, masters: { RGB: 'm.xisf' } } }), ['r/m.xisf']);
+  assert.deepEqual(needed({ kind: 'stars', replay: withStars }), ['r/ha.xisf', 'r/finalists/stars_linear.xisf', 'r/finalists/A_starless.xisf']); assert.deepEqual(needed({ kind: 'finalists', replay: withStars }), ['r/finalists/stars_registered.xisf']);
   assert.deepEqual(needed({ kind: 'steps', replay }), ['r/run/v1.xisf', 'r/prep/S.xisf']);
 });

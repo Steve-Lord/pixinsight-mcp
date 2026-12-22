@@ -84,3 +84,9 @@ test('the report names differences and gaps, and calls a case the same only when
   assert.doesNotMatch(lines, /m33 +same/);
   assert.match(reportLines(judge(refs(), 'm33', { items: { 'stage-1': image('a'), 'stage-2': image('b'), notes: text('t') } })).join('\n'), /m33 +3 same/);
 });
+
+test('in a replay the report says that later differences follow from the first', () => {
+  const r = emptyRefs(V); recordItems(r, 'm33:steps', { 'stage-1': image('a'), 'stage-2': image('b') }, { commit: 'c' });
+  assert.match(reportLines(judge(r, 'm33:steps', { items: { 'stage-1': image('x'), 'stage-2': image('y') } })).join('\n'), /stage-1.*\n.*follow from the first/s);
+  assert.doesNotMatch(reportLines(judge(r, 'm33:steps', { items: { 'stage-1': image('a'), 'stage-2': image('y') } })).join('\n'), /follow from/);
+});

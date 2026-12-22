@@ -14,10 +14,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { selectCases, allCases } from './image-check/cases.mjs';
-import { runCheck, accept, codeId, parseArgs } from './image-check/check.mjs';
+import { selectCases, allCases, about } from './image-check/cases.mjs';
+import { runCheck, accept, passes, codeId, parseArgs } from './image-check/check.mjs';
 import { emptyRefs, exitCode, reportLines, versionNote } from './image-check/references.mjs';
-import { throwawayHome, openSession, stopPixInsight, startedAt, isWatcher } from './image-check/session.mjs';
+import { throwawayHome, openSession, startPixInsight, stopPixInsight, startedAt, isWatcher } from './image-check/session.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), HOME = os.homedir(), BASE = path.join(HOME, '.pixinsight-mcp', 'image-check');
 const REFS = path.join(REPO, 'test', 'image-check', 'references.json'), LOCK = path.join(BASE, 'session.json');
@@ -55,15 +55,15 @@ async function check({ only, record }) {
   const now = versions(), note = Object.keys(refs.items).length ? versionNote(refs, now) : null; if (note) console.log(note);
   if (record && !Object.keys(refs.items).length) refs.versions = now;
   if (record && note) throw new Error('new references would mix program versions: check with the old versions, or start the references again (see the skill notes)');
-  const home = throwawayHome(HOME); let session = null, done = false;
+  const home = throwawayHome(HOME); let session = null, starting = null, done = false;
   const lock = (pi = null) => fs.writeFileSync(LOCK, JSON.stringify({ node: process.pid, nodeAt: startedAt(process.pid), pi, piAt: pi && startedAt(pi), home: home.dir }));
-  const clean = async () => { if (done) return; done = true; try { await session?.close(); } finally { home.remove(); fs.rmSync(LOCK, { force: true }); } };
+  const clean = async () => { if (done) return; done = true; try { await session?.close(); const pid = await starting?.catch(() => null); if (pid) await stopPixInsight(pid); } finally { home.remove(); fs.rmSync(LOCK, { force: true }); } };
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, async () => { console.log('\nStopped; closing the PixInsight of this check'); await clean(); process.exit(130); });
   try {
     lock(); for (const k of Object.keys(process.env)) if (!(k in home.env)) delete process.env[k];
-    Object.assign(process.env, home.env); process.chdir(home.dir);
+    Object.assign(process.env, home.env); process.chdir(REPO);   // as in a real run: some scripts are started by a relative path
     const { loadStack } = await import('./image-check/stack.mjs'), { makeFixtures } = await import('./image-check/fixtures.mjs'), { pixinsightIo } = await import('./image-check/io.mjs'), stack = await loadStack();
-    session = await openSession({ makeCtx: stack.connect, start: async () => { const { startPixInsight } = await import('./image-check/session.mjs'), pid = await startPixInsight(HOME); lock(pid); return pid; } });
+    session = await openSession({ makeCtx: stack.connect, start: () => (starting = startPixInsight(HOME).then((pid) => { lock(pid); return pid; })) });
     const kitFor = (ctx, work) => ({ ctx, stack, work, inputs: dirs.inputs, realHome: HOME, repo: fs.realpathSync(REPO), io: pixinsightIo(ctx), fixture: n => path.join(dirs.inputs, 'fixtures', `${n}.xisf`) });
     if (record) { const made = await session.step(ctx => makeFixtures({ ...kitFor(ctx, home.dir) })); if (made.length) console.log(`Made the small input images: ${made.join(', ')}`); }
     const results = await runCheck({ cases, refs, dirs: { ...dirs, tmp: path.join(home.dir, 'work') }, session, kitFor, agentWasCalled: () => home.agentWasCalled({ forget: true }), record, code: codeId(REPO), commit: git('rev-parse', '--short', 'HEAD'), say: l => console.log(l), saveRefs });
@@ -76,7 +76,8 @@ async function check({ only, record }) {
 }
 
 function list() {
-  for (const c of allCases()) { const n = Object.keys(refs.items).filter(id => id.startsWith(`${c.id}:`)).length; console.log(`${c.id.padEnd(40)}${n ? `${n} references` : 'no reference'}`); }
+  const last = passes(dirs);
+  for (const c of allCases()) { const n = Object.keys(refs.items).filter(id => id.startsWith(`${c.id}:`)).length, p = last[c.id]; console.log(`${c.id.padEnd(38)}${(n ? `${n} references` : 'no reference').padEnd(15)}${(p ? `passed ${p.when} at ${p.commit}` : 'never passed').padEnd(35)}${about(c)}`); }
   return 0;
 }
 

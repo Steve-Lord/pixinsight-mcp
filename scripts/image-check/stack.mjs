@@ -1,5 +1,10 @@
 // The only place where the same-image check touches the processing code. When a cleanup step moves or renames something,
 // this file follows and the cases stay as they are. Load it after HOME points at the throwaway folder.
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ADD_STARS = fileURLToPath(new URL('../add-rgb-stars.mjs', import.meta.url));
+
 export async function loadStack() {
   const [bridge, tools, prep, finalists, classifier, tournament, stars] = await Promise.all([
     import('../../agents/ops/bridge.mjs'), import('../../agents/llm/tools.mjs'), import('../../agents/llm/deterministic-prep.mjs'), import('../../agents/llm/finalists.mjs'),
@@ -11,6 +16,11 @@ export async function loadStack() {
     tool: (ctx, name, args, brief, store, agent = 'giga_orchestrator') => tools.TOOL_CATALOG[name].handler(ctx, store, brief, args, agent),
     gates: (ctx, store, brief, id) => tools.evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false }),
     finalists: finalists.buildFinalists,
+    /** Stretches, registers and blends the star layer that is open in PixInsight. */
+    starLayer: ({ rgbConfig, starless, ref, out }) => new Promise((yes, no) => {
+      const c = spawn(process.execPath, [ADD_STARS, '--skip-prep', '--rgb-config', rgbConfig, '--starless', starless, '--ref', ref, '--out', out], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = '';
+      c.stderr.on('data', d => { err += d; }); c.on('error', no); c.on('close', code => (code === 0 ? yes() : no(new Error(`add-rgb-stars: ${(err.match(/Error: .*/) || [err.slice(-300)])[0]}`))));
+    }),
     finalistStars: (config, brief) => { const p = stars.planRgbStars(config, brief); return p?.stars ? stars.makeFinalistStars(p, { log: () => {} }) : null; },
   };
 }

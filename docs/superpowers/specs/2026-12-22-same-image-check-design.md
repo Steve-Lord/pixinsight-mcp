@@ -82,23 +82,24 @@ What the trials taught, and the design uses:
 
 ```
 node scripts/image-check.mjs                         run everything, compare with the references
-node scripts/image-check.mjs --only tools            one group; or tools:run_curves, rosette-rgb, ...
+node scripts/image-check.mjs --only tools            one group; or tools:run_abe, rosette-rgb, ...
 node scripts/image-check.mjs --list                  the cases, what each covers, when it last passed
 node scripts/image-check.mjs --record                make missing references (never overwrites one)
-node scripts/image-check.mjs --accept m33:stage-4 --why "softer core on purpose"
+node scripts/image-check.mjs --accept m33:steps:stage-4-branch_detail --why "softer core on purpose"
 ```
 
 What a run prints:
 
 ```
-rosette-rgb   preparation   5 recipes, stars          same
-rosette-rgb   agent steps   7 stages                  same
-rosette-hoo   agent steps   stage 4 branch_detail     DIFFERENT  largest 0.031, 12 % of pixels
-                            stages 5-7 follow from it
-tools         50 cases                                same
-ic1805        agent steps   6 of 9 stages             same; 3 have no reference yet (star layer: Photos volume)
+rosette-rgb:prep         21 same
+rosette-hoo:steps        4 DIFFERENT, 26 same
+    stage-4-branch_detail: DIFFERENT, largest 0.031, 12 % of pixels
+    ... (the later ones follow from the first)
+tools:run_abe            2 same
+ic1805:steps             34 same, 12 without a reference
+    stage-9-composition: no reference, needs IC1805_stars
 
-1 difference. 3 stages have no reference yet. Pictures: ~/.pixinsight-mcp/image-check/results/rosette-hoo-stage-4.png
+DIFFERENT: 4 of 412 items. Pictures (reference | today | difference): ~/.pixinsight-mcp/image-check/results
 ```
 
 The exit code is 0 when everything that has a reference ran and was identical, 1 for any difference, and 2 when nothing
@@ -108,7 +109,7 @@ time but do not fail the check: a check that always fails is soon ignored.
 The picture shows reference, today and the difference made visible, side by side.
 
 `--accept` takes the image from the last run. It refuses without a reason, when the code changed since that run, or when
-asked for more than one case at a time.
+asked for more than one item at a time.
 
 ## The cases
 
@@ -155,7 +156,7 @@ The mono channels are not real data. They prove that those paths still do what t
   found.
 - **PixInsight:** if one is already open the check stops and says so. Otherwise it starts its own and stops only that one,
   by its process id.
-- **Time limit per step** (90 s; 5 min for GraXpert). When it passes, the report names the step, PixInsight is restarted
+- **Time limits:** 90 s for one PixInsight command, 5 min for one case. When one passes, the report names the step, PixInsight is restarted
   and the next case runs. The case counts as not checked.
 - **Disk:** about 7 GB in `~/.pixinsight-mcp/image-check/`. Results are kept only for differences and cleared at the next
   run. The check stops below 20 GB free, like preparation does.
@@ -189,6 +190,8 @@ that file follows.
   tool are reported.
 - A step made to hang: the case is "not checked", the rest still runs, the exit code is 2.
 - A PixInsight left open: the check refuses to start.
+- An image tool whose case changes no image is not accepted as a reference unless the case says that is expected. (Added while
+  building: five cases ran, were refused or had nothing to do, and would have pinned nothing.)
 - Unit tests for reading a record (refused calls, missing layers), comparing, accepting and the exit code.
 
 Not tried yet, so to be proven first: the restart after a time limit, IC1805's star steps, the RGB stars on the HOO

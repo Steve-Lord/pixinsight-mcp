@@ -11,6 +11,10 @@ const MIN_GB = 20, clone = (a, b) => fs.copyFileSync(a, b, fs.constants.COPYFILE
 const refFile = (dirs, it) => path.join(dirs.references, `${it.sha}.${it.kind === 'image' ? 'xisf' : 'txt'}`), resultFile = (dirs, id, ext) => path.join(dirs.results, `${id.replace(/:/g, '__')}.${ext}`);
 const freeSpace = dir => () => { const s = fs.statfsSync(dir); return (s.bavail * s.bsize) / 1e9; };
 
+const passFile = dirs => path.join(dirs.references, '..', 'passed.json');
+/** When each case last passed: { case: { when, commit } }. */
+export const passes = dirs => { try { return JSON.parse(fs.readFileSync(passFile(dirs), 'utf8')); } catch { return {}; } };
+
 /** First line that differs, was -> now. */
 function textChange(was, now) {
   const a = was.split('\n'), b = now.split('\n'), i = a.findIndex((l, k) => l !== b[k]), k = i < 0 ? a.length : i;
@@ -28,9 +32,9 @@ function look(dirs, id, ref, now) {
 }
 
 /** Runs `cases`; returns the verdicts. With `record`, whole cases without a failure add what has no reference yet. */
-export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCalled = () => false, record = false, code, commit, say = () => {}, saveRefs = () => {}, freeGb = freeSpace(dirs.results) }) {
+export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCalled = () => false, record = false, code, commit, runOne = runCase, say = () => {}, saveRefs = () => {}, now = new Date().toISOString().slice(0, 16).replace('T', ' '), freeGb = freeSpace(dirs.results) }) {
   empty(dirs.results); empty(dirs.tmp); refs.inputs ||= {};
-  const results = [], last = { code, items: {}, different: [] }, seen = new Map(), t0 = Date.now(); let full = false;
+  const results = [], passed = passes(dirs), last = { code, items: {}, different: [] }, seen = new Map(), t0 = Date.now(); let full = false;
   const inputProblem = (c) => {
     for (const rel of needed(c)) {
       const f = path.join(dirs.inputs, rel);
@@ -45,7 +49,7 @@ export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCal
     if (!full && freeGb() < MIN_GB) full = true;
     if (full) out.stopped = `less than ${MIN_GB} GB free on the disk`; else out.stopped = inputProblem(c);
     if (!out.stopped) {
-      try { await session.step(ctx => runCase(kitFor(ctx, work), c, out)); }
+      try { await session.step(ctx => runOne(kitFor(ctx, work), c, out)); }
       catch (e) { if (isOutage(e)) out.stopped = e.message; else out.items.error = { kind: 'text', text: `ERROR: ${e.message}`, sha: 'error', failed: true }; }
       if (agentWasCalled()) { out.items = {}; out.stopped = 'the code tried to ask a model; the check never does'; }
     }
@@ -54,10 +58,11 @@ export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCal
     if (record && !out.stopped) {
       const failed = Object.entries(out.items).filter(([, it]) => it.failed), fresh = Object.entries(out.items).filter(([name]) => !refs.items[`${c.id}:${name}`]);
       if (failed.length && !c.mayFail && fresh.length) note = failed.map(([name, it]) => `\n    not recorded, ${name}: ${it.text.replace(/\s+/g, ' ').slice(0, 300)}`).join('');
+      else if (c.kind === 'tool' && !c.unchanged && !Object.values(out.items).some(it => it.kind === 'image')) note = `\n    not recorded, it changed no image: ${out.items.answer?.text.replace(/\s+/g, ' ').slice(0, 300)}`;
       else {
         for (const [, it] of fresh) { const f = refFile(dirs, it); if (!fs.existsSync(f)) { if (it.kind === 'image') clone(it.file, f); else fs.writeFileSync(f, it.text); } if (it.was) it.sameAsRun = fingerprint(it.was).sha === it.sha; }
-        const made = recordItems(refs, c.id, out.items, { commit, mayFail: c.mayFail }), old = fresh.filter(([, it]) => it.was);
-        if (made) note = `, ${made} recorded${old.length ? ` (${old.filter(([, it]) => it.sameAsRun).length} of ${old.length} equal to the saved run)` : ''}`;
+        const made = recordItems(refs, c.id, out.items, { commit, mayFail: c.mayFail }), old = fresh.filter(([, it]) => it.was), not = old.filter(([, it]) => !it.sameAsRun).map(([name]) => name);
+        if (made) note = `, ${made} recorded${old.length ? ` (${old.length - not.length} of ${old.length} equal to the saved run${not.length ? `; not equal: ${not.join(', ')}` : ''})` : ''}`;
         for (const rel of needed(c)) if (seen.has(rel)) refs.inputs[rel] ??= seen.get(rel);
         if (c.kind === 'prep') for (const rel of Object.values(c.replay.start)) { const it = out.items[path.basename(rel, '.xisf')], f = path.join(dirs.inputs, c.replay.id, rel); if (rel.startsWith('prep/') && it && !fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); clone(it.file, f); refs.inputs[`${c.replay.id}/${rel}`] = it.sha; } }
         if (made) saveRefs(refs);
@@ -66,10 +71,12 @@ export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCal
     const rs = judge(refs, c.id, out); results.push(...rs);
     for (const [name, { kind, sha, size, solved }] of Object.entries(out.items)) last.items[`${c.id}:${name}`] = { kind, sha, size, solved };
     last.different.push(...rs.filter(r => r.verdict === 'different').map(r => r.id));
+    if (rs.every(r => r.verdict !== 'different' && r.verdict !== 'not-checked') && rs.some(r => r.verdict === 'same')) passed[c.id] = { when: now, commit };
     const log = path.join(work, 'log.txt'); if (fs.existsSync(log) && rs.some(r => r.verdict === 'different')) clone(log, resultFile(dirs, c.id, 'log.txt'));
     say(`[${n + 1}/${cases.length}] ${reportLines(rs)[0].replace(/ {2,}/, ': ')}${note} (${((Date.now() - t) / 1000).toFixed(0)} s)`);
     fs.rmSync(work, { recursive: true, force: true });
   }
+  fs.writeFileSync(passFile(dirs), JSON.stringify(passed, null, 1));
   fs.writeFileSync(path.join(dirs.results, 'last-run.json'), JSON.stringify({ ...last, seconds: Math.round((Date.now() - t0) / 1000) }, null, 1));
   return results;
 }

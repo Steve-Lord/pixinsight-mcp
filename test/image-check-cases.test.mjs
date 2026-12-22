@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { REPLAYS, TOOL_CASES, MEASURE_CASES, NOT_REPLAYED, FIXTURES, replaySteps, uncovered, allCases, selectCases } from '../scripts/image-check/cases.mjs';
+import { REPLAYS, about, TOOL_CASES, MEASURE_CASES, NOT_REPLAYED, FIXTURES, replaySteps, uncovered, allCases, selectCases } from '../scripts/image-check/cases.mjs';
 
 process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'imgcases-')); test.after(() => fs.rmSync(process.env.HOME, { recursive: true, force: true }));
 const { TOOL_CATALOG } = await import('../agents/llm/tools.mjs');
@@ -30,6 +30,10 @@ test('a tool with palettes has a case for each', () => {
   const want = TOOL_CATALOG.sho_combine.definition.input_schema.properties.palette.enum;
   const have = [...TOOL_CASES.filter(c => c.tool === 'sho_combine').map(c => c.args.palette), ...REPLAYS.flatMap(r => replaySteps(r.id)).filter(s => s.tool === 'sho_combine').map(s => s.args.palette)];
   assert.deepEqual(want.filter(p => !have.includes(p)), []);
+});
+
+test('every case can say what it covers', () => {
+  for (const c of allCases()) assert.ok(about(c).length > 10, c.id);
 });
 
 test('case names are unique, and the recorded steps carry no paths of this computer', () => {
