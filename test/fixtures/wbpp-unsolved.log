@@ -1,0 +1,58 @@
+[2026-12-22 15:03:04] ************************************************************
+[2026-12-22 15:03:04] PixInsight Core 1.9.6 Lockhart (arm64)
+[2026-12-22 15:03:04] ************************************************************
+[2026-12-22 15:03:04] 
+[2026-12-22 15:03:04] ************************************************************
+[2026-12-22 15:03:04] Weighted Batch Preprocessing 3.2.2
+[2026-12-22 15:03:04] ************************************************************
+[2026-12-22 15:03:04] seestar-stack settings: files=20 drizzle=true
+[2026-12-22 15:03:05] 
+[2026-12-22 15:03:05] ************************************************************
+[2026-12-22 15:03:05] * Begin demosaicing of light frames
+[2026-12-22 15:03:05] ************************************************************
+[2026-12-22 15:03:19] Autocrop: the applied crop region is (0,34), (2053,3720)
+[2026-12-22 15:03:20] 
+[2026-12-22 15:03:20] Gaia: Global context
+[2026-12-22 15:03:20] *** Error: No database files have been selected.
+[2026-12-22 15:03:20] 2.362 ms
+[2026-12-22 15:03:20] ** Warning: the Gaia process is not working, probably because of a wrong database configuration.
+[2026-12-22 15:03:20] 
+[2026-12-22 15:03:20] * Using an automatically calculated limit magnitude of 12.35.
+[2026-12-22 15:03:20] * Using the automatically selected GaiaDR3 catalog.
+[2026-12-22 15:03:20] Seed parameters for plate solving:
+[2026-12-22 15:03:20]    Center coordinates: RA = 06 33 16.999, Dec = +04 57 18.00
+[2026-12-22 15:03:20]    Resolution: 2.301 as/px
+[2026-12-22 15:03:20] 
+[2026-12-22 15:03:20] 
+[2026-12-22 15:03:20] Downloading Vizier data:
+[2026-12-22 15:03:20] https://vizier.cds.unistra.fr/viz-bin/asu-tsv?-source=I/355/gaiadr3&-c=98.320830 4.955000&-c.r=2.944827&-c.u=deg&-out.form=|&-out.max=200000&-out=RA_ICRS&-out=DE_ICRS&-out=pmRA&-out=pmDE&-out=Source&-out=Gmag&-out=RPmag&-out=BPmag&-out=Plx&-out=RV&-out=Teff&-out=Dist&Gmag=<12.35
+[2026-12-22 15:03:21] 4245 of 4245 bytes transferred (100%)
+[2026-12-22 15:03:21] *** Error: The catalog server answered with HTTP status 404: it did not answer the query with catalog data.
+[2026-12-22 15:03:21] Error: Catalog error (GaiaDR3): The catalog server answered with HTTP status 404: it did not answer the query with catalog data.
+[2026-12-22 15:03:21] ** Warning: Astrometric solution failed: /data/work/out/master/masterLight_BIN-1_2160x3840_EXPOSURE-30.00s_FILTER-LP_RGB.xisf
+[2026-12-22 15:03:21] Compute the astrometric solution for file: /data/work/out/master/masterLight_BIN-1_2160x3840_EXPOSURE-30.00s_FILTER-LP_RGB_autocrop.xisf
+[2026-12-22 15:03:23] 
+[2026-12-22 15:03:23] ************************************************************
+[2026-12-22 15:03:23] Execution summary
+[2026-12-22 15:03:23] ************************************************************
+[2026-12-22 15:03:23] 11 operation(s) completed, 1 failed, 0 canceled or not executed.
+[2026-12-22 15:03:23] *** Failed: Astrometric solution [Light frames, 2160x3840, LP, RGB, 1x1, [30.00s, 60.00s], frames = 20 (18 active)]: 4 failed
+[2026-12-22 15:03:23] 
+[2026-12-22 15:03:23] ** 2 frame(s) excluded from the execution:
+[2026-12-22 15:03:23] /data/work/subs/0020_Light_NGC_2244_Satellite_Cluster_60.0s_LP_20261209-041622.fit -- Bad frames rejection: weight below the minimum (0020_Light_NGC_2244_Satellite_Cluster_60.0s_LP_20261209-041622_d.xisf - 0.001 < 0.050 | rejected)
+[2026-12-22 15:03:23] /data/work/subs/0010_Light_NGC_2244_Satellite_Cluster_30.0s_LP_20261208-041705.fit -- Integration: excluded from the integration (drizzle data not updated)
+[2026-12-22 15:03:23] ************************************************************
+[2026-12-22 15:03:23] 
+[2026-12-22 15:03:23] Smart report result
+[2026-12-22 15:03:23] 
+[2026-12-22 15:03:23] 
+[2026-12-22 15:03:23] ******************** LIGHT FRAMES CALIBRATION ********************
+[2026-12-22 15:03:23] Group of 10 Light frames (10 active)
+[2026-12-22 15:03:23] ** Warning: Astrometric solution failed: /data/work/out/master/masterLight_BIN-1_2160x3840_EXPOSURE-30.00s_FILTER-LP_RGB_drizzle_1x.xisf
+[2026-12-22 15:03:23] ** Warning: Astrometric solution failed: /data/work/out/master/masterLight_BIN-1_2160x3840_EXPOSURE-30.00s_FILTER-LP_RGB_drizzle_1x_autocrop.xisf
+[2026-12-22 15:03:23] **************************************************************
+[2026-12-22 15:03:23] 
+[2026-12-22 15:03:23] ** Warning: Execution summary: 1 operation(s) failed, 0 canceled or not executed, 2 frame(s) excluded; see the log file for details.
+[2026-12-22 15:03:23] 
+[2026-12-22 15:03:23] 
+[2026-12-22 15:03:23] * Weighted Batch Preprocessing: 18.481 s
