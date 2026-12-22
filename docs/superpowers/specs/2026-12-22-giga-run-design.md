@@ -190,6 +190,9 @@ agent finishes still compares with the quick finish, so the bar for the agent do
 | 17 settings in the profiles are read by nothing | Taken out, and listed with their values in `docs/old-code.md` |
 | Out-of-date comments in `giga-run.mjs` | Corrected |
 
+`run_lhe` always refuses on purpose and points to `multi_scale_enhance`, which does the same job with masks. It stays, but the
+tournament agent is no longer offered it.
+
 ## Part 6: dividing the big files
 
 - `tools.mjs` keeps the list of tools and who may use them. The tools move into `agents/llm/tools/`, one file per
