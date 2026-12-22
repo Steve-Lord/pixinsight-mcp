@@ -404,6 +404,35 @@ node scripts/astro-tools.mjs dual-band     --in <LP colour master.xisf> --out-di
 - **Time:** 760 subs took 42.5 min, 20 subs under a minute (M5 Pro). Quality against the December master: processing-knowledge.md "One-command Seestar stack".
 - Code: `agents/ops/seestar-stack.mjs` (steps, report), `seestar-subs.mjs`, `wbpp.mjs`, `pi-launch.mjs`, `dual-band.mjs`, `seestar-configs.mjs`. WBPP's command line: pjsr-gotchas.md "WBPP without its window".
 
+## Same-image check (`scripts/image-check.mjs`, 2026-12-22)
+
+Run it after any change that should NOT change images (moving, renaming, simplifying code). It replays the recorded steps of
+four saved runs (Rosette colour and HOO, M33, IC1805), prepares made-up LRGB+Ha and SHO channels, and runs every other
+image and measuring tool once, then compares every pixel with the references. No agent, no tokens.
+
+```bash
+node scripts/image-check.mjs                                # all of it (about @@MIN@@ min); PixInsight must be closed
+node scripts/image-check.mjs --only tools:run_abe,m33       # a group or a case; --list shows the names
+node scripts/image-check.mjs --accept <item> --why "..."    # one intended change becomes the reference
+```
+
+- Exit 0: everything with a reference is the same. 1: something differs. 2: nothing differs, but not everything was checked.
+- For a difference it names the stage, its size, and leaves reference | today | difference pictures in
+  `~/.pixinsight-mcp/image-check/results/`. The first differing stage of a replay is the one to look at; later ones follow from it.
+- It starts a PixInsight of its own, uses a throwaway settings folder and touches no run, master, ledger or taste file.
+- A new image tool needs a case in `scripts/image-check/cases.mjs`; `npm test` fails until it has one. Record it with
+  `--record --only tools:<name>`. `--record` never replaces a reference.
+- All calls into the processing code sit in `scripts/image-check/stack.mjs`: a cleanup that moves a function changes only that file.
+- Reference images (6.8 GB) live in `~/.pixinsight-mcp/image-check/references/`, the inputs beside them; git holds the
+  recorded steps, the fingerprints and the reasons of accepted changes (`test/image-check/`).
+- Not covered: IC1805's three stages with stars (its star layer needs the masters on the Photos volume), and the RGB
+  preparation behind the HOO run's star layer (its gradient step was an agent's); the layer that run saved is used instead.
+- **After a PixInsight, RC-Astro or GraXpert update** the check says that versions differ. If images differ then, it may be the
+  update: go back to the last commit that passed, delete `test/image-check/references.json` and `references/`, run `--record`
+  there with the new version, then check the current code against that.
+- It cannot see changed prompts or agent choices: those still need a real run and the user's eye. A failure it met while being
+  built is kept as it is today: `run_lhe` always refuses (see the spec, "Found on the way").
+
 ## Finishing and prep tools (`scripts/astro-tools.mjs`, 2026-11-29)
 Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/finish-tools.mjs` and `agents/ops/mosaic.mjs`, tests: `test/finish-tools.test.mjs`, `test/mosaic.test.mjs`). Session scratchpads get cleared: promote any script worth keeping. The watcher must be running (not for `seestar-stack` and `dual-band`, which start their own PixInsight).
 - `crop-solve --in M.xisf --out F.xisf --left L --top T [--right R --bottom B]`: Crop drops the plate solution; this re-solves with ImageSolver, hinting the crop centre and scale from the input's solution (or `--ra --dec --scale`); with neither, the solve is blind (Gaia astrometric index, see pjsr-gotchas.md). The input's solution is cleared before Crop (a spline solution otherwise raises a blocking dialog in PI 1.9.6). Exit 3 = saved but not solved.

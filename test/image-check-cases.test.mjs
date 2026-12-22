@@ -50,3 +50,9 @@ test('cases are chosen by group or name; a misspelt name is an error that lists 
   assert.throws(() => selectCases('tols'), /tols.*tools/s);
   assert.throws(() => selectCases('tools:run_abee'), /run_abee/);
 });
+
+test('every case has its references, and no reference outlives its case', () => {
+  const refs = Object.keys(JSON.parse(fs.readFileSync(path.join(DIR, '..', 'references.json'), 'utf8')).items), ids = allCases().map(c => c.id), of = id => refs.filter(r => r.startsWith(`${id}:`));
+  assert.deepEqual(ids.filter(id => !of(id).length), [], 'record it: node scripts/image-check.mjs --record --only <case>');
+  assert.deepEqual(refs.filter(r => !ids.some(id => r.startsWith(`${id}:`))), [], 'run the whole check, then --accept <item> --why "..." for each');
+});

@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { selectCases, allCases, about } from './image-check/cases.mjs';
 import { runCheck, accept, passes, codeId, parseArgs } from './image-check/check.mjs';
 import { emptyRefs, exitCode, reportLines, versionNote } from './image-check/references.mjs';
-import { throwawayHome, openSession, startPixInsight, stopPixInsight, startedAt, isWatcher } from './image-check/session.mjs';
+import { readLock, throwawayHome, openSession, startPixInsight, stopPixInsight, startedAt, isWatcher } from './image-check/session.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), HOME = os.homedir(), BASE = path.join(HOME, '.pixinsight-mcp', 'image-check');
 const REFS = path.join(REPO, 'test', 'image-check', 'references.json'), LOCK = path.join(BASE, 'session.json');
@@ -39,8 +39,8 @@ function versions() {
 
 /** One check at a time; a PixInsight left by a check that was cut off is ended here. */
 async function takeLock() {
-  if (!fs.existsSync(LOCK)) return;
-  const l = JSON.parse(fs.readFileSync(LOCK, 'utf8')), alive = (pid, at) => pid && at && startedAt(pid) === at;
+  const l = readLock(LOCK); if (!l) return;
+  const alive = (pid, at) => pid && at && startedAt(pid) === at;
   if (alive(l.node, l.nodeAt)) throw new Error('another image check is running');
   if (alive(l.pi, l.piAt) && isWatcher(l.pi)) { console.log('Closing the PixInsight an interrupted check left open'); await stopPixInsight(l.pi); }
   if (l.home && path.basename(l.home).startsWith('image-check-')) fs.rmSync(l.home, { recursive: true, force: true });
@@ -66,7 +66,7 @@ async function check({ only, record }) {
     session = await openSession({ makeCtx: stack.connect, start: () => (starting = startPixInsight(HOME).then((pid) => { lock(pid); return pid; })) });
     const kitFor = (ctx, work) => ({ ctx, stack, work, inputs: dirs.inputs, realHome: HOME, repo: fs.realpathSync(REPO), io: pixinsightIo(ctx), fixture: n => path.join(dirs.inputs, 'fixtures', `${n}.xisf`) });
     if (record) { const made = await session.step(ctx => makeFixtures({ ...kitFor(ctx, home.dir) })); if (made.length) console.log(`Made the small input images: ${made.join(', ')}`); }
-    const results = await runCheck({ cases, refs, dirs: { ...dirs, tmp: path.join(home.dir, 'work') }, session, kitFor, agentWasCalled: () => home.agentWasCalled({ forget: true }), record, code: codeId(REPO), commit: git('rev-parse', '--short', 'HEAD'), say: l => console.log(l), saveRefs });
+    const results = await runCheck({ cases, refs, dirs: { ...dirs, tmp: path.join(home.dir, 'work') }, session, kitFor, agentWasCalled: () => home.agentWasCalled({ forget: true }), record, whole: !only, code: codeId(REPO), commit: git('rev-parse', '--short', 'HEAD'), say: l => console.log(l), saveRefs });
     const code = exitCode(results), n = v => results.filter(r => r.verdict === v).length;
     console.log(`\n${reportLines(results).join('\n')}\n`);
     console.log(code === 1 ? `DIFFERENT: ${n('different')} of ${results.length} items. Pictures (reference | today | difference): ${dirs.results}` : code === 2 ? `NOT ALL CHECKED: ${n('same')} the same, ${n('not-checked')} could not be checked` : `The same: ${n('same')} items${n('no-reference') ? `; ${n('no-reference')} have no reference (named above)` : ''}`);

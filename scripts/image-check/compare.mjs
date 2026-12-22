@@ -29,9 +29,9 @@ export const cleanText = t => String(t)
   .replace(/[^\s"']*image-check-[A-Za-z0-9]+(?=\/)/g, '<tmp>')
   .replace(/\b\d+(\.\d+)? ?(s|sec|seconds|ms|min|minutes)\b/g, '# $2');
 
-const TIMES = new Set(['createdAt', 'cachedAt', 'prepSeconds', 'seconds', 'elapsedMs', 'durationMs', 'ms']);
-/** A result as readable text without its time stamps and durations. `tidy` shortens known paths, before any is taken for a throwaway one. */
-export const cleanJson = (v, tidy = t => t) => cleanText(tidy(JSON.stringify(v, (k, x) => (TIMES.has(k) ? undefined : x), 1) ?? 'null'));
+const VARIES = new Set(['briefId', 'createdAt', 'cachedAt', 'prepSeconds', 'seconds', 'elapsedMs', 'durationMs', 'ms']);
+/** A result as readable text without what is new in every run: random ids, time stamps, durations. `tidy` shortens known paths, before any is taken for a throwaway one. */
+export const cleanJson = (v, tidy = t => t) => cleanText(tidy(JSON.stringify(v, (k, x) => (VARIES.has(k) ? undefined : x), 1) ?? 'null'));
 
 /** Reference | today | difference, each at most 900 px high. The first two share one display stretch. */
 export function differencePicture(refFile, nowFile, png, maxH = 900, gap = 5) {

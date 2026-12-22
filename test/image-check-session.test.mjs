@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process';
-import { throwawayHome, limited, openSession, StepTimeout } from '../scripts/image-check/session.mjs';
+import { readLock, throwawayHome, limited, openSession, StepTimeout } from '../scripts/image-check/session.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const never = () => new Promise(() => {}), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -61,6 +61,12 @@ test('a step that is slow without a command is limited as well', async () => {
   await assert.rejects(s.step(() => wait(5000)), e => e instanceof StepTimeout && /step/.test(e.message));
 });
 
+test('code left behind by the step limit cannot send commands into the next case', async () => {
+  const r = rig(), s = await openSession({ ...r.opts, stepMs: 50 }); let late = 'nothing';
+  await assert.rejects(s.step(async (ctx) => { await wait(90); try { await ctx.pjsr('stray'); late = 'sent'; } catch { late = 'refused'; } }), StepTimeout);
+  await s.step(async () => wait(20)); await wait(60); assert.equal(late, 'refused');
+});
+
 test('never starts beside a PixInsight the user opened meanwhile', async () => {
   let n = 0; const r = rig({ answer: async () => (++n === 1 ? never() : {}) }), s = await openSession({ ...r.opts, stop: async (pid) => { r.log.stopped.push(pid); r.opts.isOpen = () => 999; }, isOpen: () => r.opts.isOpen() });
   await assert.rejects(s.step(ctx => ctx.pjsr('a')), StepTimeout);
@@ -100,4 +106,8 @@ test('preparation lets a stand-in judge decide between the recipes, on both path
   const src = f => fs.readFileSync(path.join(REPO, 'agents/llm', f), 'utf8');
   assert.match(src('deterministic-prep.mjs'), /compare: opts\.compare \|\| createRunComparator\(brief, \{ baseDir: runDir, log \}\)/);
   assert.match(src('narrowband-prep.mjs'), /runNbTournament\(ctx, \{[^\n]*deps: \{ compare: opts\.compare \}/);
+});
+
+test('a damaged lock file is no obstacle', () => {
+  const f = path.join(os.tmpdir(), `lock-${process.pid}.json`); assert.equal(readLock(f), null); fs.writeFileSync(f, '{"node": 12, "pi'); assert.deepEqual(readLock(f), {}); fs.writeFileSync(f, '{"node": 12}'); assert.deepEqual(readLock(f), { node: 12 }); fs.rmSync(f);
 });

@@ -22,17 +22,22 @@ function textChange(was, now) {
   const cut = l => (from > 60 ? '...' : '') + l.slice(Math.max(0, from - 60), from + 90).trim(); return `"${cut(x)}" -> "${cut(y)}"`;
 }
 
+/** Today's version of an item, for --accept and for the eye. */
+function keep(dirs, id, now) {
+  const f = resultFile(dirs, id, now.kind === 'image' ? 'xisf' : 'txt'); if (now.kind === 'text') fs.writeFileSync(f, now.text); else { clone(now.file, f); now.file = f; }
+  return f;
+}
+
 /** What an item that differs from its reference looks like; today's version is kept in results/. */
 function look(dirs, id, ref, now) {
-  const old = refFile(dirs, ref), have = fs.existsSync(old);
-  if (now.kind === 'text') { fs.writeFileSync(resultFile(dirs, id, 'txt'), now.text); return { reason: have ? textChange(fs.readFileSync(old, 'utf8'), now.text) : 'the reference text is missing' }; }
-  const kept = resultFile(dirs, id, 'xisf'); clone(now.file, kept); now.file = kept;
+  const old = refFile(dirs, ref), have = fs.existsSync(old), kept = keep(dirs, id, now);
+  if (now.kind === 'text') return { reason: have ? textChange(fs.readFileSync(old, 'utf8'), now.text) : 'the reference text is missing' };
   if (!have) return { reason: 'the reference image is missing, so no size and no picture' };
   const d = comparePixels(old, kept); if (!d.reason) differencePicture(old, kept, resultFile(dirs, id, 'png')); return d;
 }
 
-/** Runs `cases`; returns the verdicts. With `record`, whole cases without a failure add what has no reference yet. */
-export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCalled = () => false, record = false, code, commit, runOne = runCase, say = () => {}, saveRefs = () => {}, now = new Date().toISOString().slice(0, 16).replace('T', ' '), freeGb = freeSpace(dirs.results) }) {
+/** Runs `cases` (`whole`: these are all there are); returns the verdicts. With `record`, whole cases without a failure add what has no reference yet. */
+export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCalled = () => false, record = false, whole = false, code, commit, runOne = runCase, say = () => {}, saveRefs = () => {}, now = new Date().toISOString().slice(0, 16).replace('T', ' '), freeGb = freeSpace(dirs.results) }) {
   empty(dirs.results); empty(dirs.tmp); refs.inputs ||= {};
   const results = [], passed = passes(dirs), last = { code, items: {}, different: [] }, seen = new Map(), t0 = Date.now(); let full = false;
   const inputProblem = (c) => {
@@ -53,7 +58,11 @@ export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCal
       catch (e) { if (isOutage(e)) out.stopped = e.message; else out.items.error = { kind: 'text', text: `ERROR: ${e.message}`, sha: 'error', failed: true }; }
       if (agentWasCalled()) { out.items = {}; out.stopped = 'the code tried to ask a model; the check never does'; }
     }
-    for (const [name, it] of Object.entries(out.items)) { const id = `${c.id}:${name}`, ref = refs.items[id]; if (ref && ref.kind === it.kind && ref.sha !== it.sha) it.diff = look(dirs, id, ref, it); }
+    const known = Object.keys(refs.items).some(id => id.startsWith(`${c.id}:`));
+    for (const [name, it] of Object.entries(out.items)) {
+      const id = `${c.id}:${name}`, ref = refs.items[id];
+      if (ref && ref.kind === it.kind && ref.sha !== it.sha) it.diff = look(dirs, id, ref, it); else if (known && ref?.kind !== it.kind) keep(dirs, id, it);
+    }
     let note = '';
     if (record && !out.stopped) {
       const failed = Object.entries(out.items).filter(([, it]) => it.failed), fresh = Object.entries(out.items).filter(([name]) => !refs.items[`${c.id}:${name}`]);
@@ -76,6 +85,9 @@ export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCal
     say(`[${n + 1}/${cases.length}] ${reportLines(rs)[0].replace(/ {2,}/, ': ')}${note} (${((Date.now() - t) / 1000).toFixed(0)} s)`);
     fs.rmSync(work, { recursive: true, force: true });
   }
+  if (whole) for (const id of Object.keys(refs.items)) if (!cases.some(c => id.startsWith(`${c.id}:`))) {
+    results.push({ id, case: id.slice(0, id.lastIndexOf(':')), verdict: 'different', why: 'its case is gone: a capability was removed, or renamed without its references' }); last.different.push(id);
+  }
   fs.writeFileSync(passFile(dirs), JSON.stringify(passed, null, 1));
   fs.writeFileSync(path.join(dirs.results, 'last-run.json'), JSON.stringify({ ...last, seconds: Math.round((Date.now() - t0) / 1000) }, null, 1));
   return results;
@@ -85,7 +97,7 @@ export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCal
 export function accept({ refs, id, why, dirs, code, commit, date }) {
   const f = path.join(dirs.results, 'last-run.json'), last = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null, now = last?.items[id];
   const kept = now && resultFile(dirs, id, now.kind === 'image' ? 'xisf' : 'txt'), change = JSON.parse(JSON.stringify(refs)), r = acceptItem(change, id, last, { why, code, commit, date });
-  if (now) { if (!fs.existsSync(kept)) throw new Error(`the image of the latest run is gone (${kept}): run the check again`); if (!fs.existsSync(refFile(dirs, now))) clone(kept, refFile(dirs, now)); }
+  if (now && !fs.existsSync(refFile(dirs, now))) { if (!fs.existsSync(kept)) throw new Error(`the image of the latest run is gone (${kept}): run the check again`); clone(kept, refFile(dirs, now)); }
   return Object.assign(refs, change) && r;
 }
 

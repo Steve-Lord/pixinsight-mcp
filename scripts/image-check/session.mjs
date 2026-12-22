@@ -20,12 +20,15 @@ export function throwawayHome(realHome, env = process.env) {
   return { dir, env: { ...kept, HOME: dir, PATH: `${bin}:${env.PATH || ''}`, PIX_CLAUDE_BIN: path.join(bin, 'claude') }, agentWasCalled: ({ forget = false } = {}) => { const was = fs.existsSync(mark); if (forget) fs.rmSync(mark, { force: true }); return was; }, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
+/** What a check that is running, or was cut off, noted about itself: null = none, {} = unreadable. */
+export const readLock = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return e.code === 'ENOENT' ? null : {}; } };
+
 export class StepTimeout extends Error { constructor(m) { super(m); this.name = 'StepTimeout'; } }
 /** PixInsight's trouble, not the code's: nothing can be said about the images. */
 export const isOutage = e => e instanceof StepTimeout || /PixInsight process not found|a PixInsight is open|PixInsight did not start/.test(e?.message);
 const WAITS = new Set(['pjsr', 'send', 'listImages', 'detectNewImages', 'ping']);
 
-/** The bridge with a limit per command. After a hang or a crash every further command fails at once. */
+/** The bridge with a limit per command. After a hang, a crash or end(error) every further command fails at once. */
 export function limited(ctx, { commandMs, onHang = () => {} }) {
   let dead = null; const made = {};
   const wrap = (name, fn) => async (...args) => {
@@ -37,7 +40,7 @@ export function limited(ctx, { commandMs, onHang = () => {} }) {
     try { return await Promise.race([fn.apply(ctx, args), late]); }
     catch (e) { if (/PixInsight process not found/.test(e?.message)) dead ||= e; throw e; } finally { clearTimeout(timer); }
   };
-  return new Proxy(ctx, { get: (t, k) => (WAITS.has(k) && typeof t[k] === 'function' ? (made[k] ||= wrap(k, t[k])) : k === 'died' ? dead : t[k]) });
+  return new Proxy(ctx, { get: (t, k) => (WAITS.has(k) && typeof t[k] === 'function' ? (made[k] ||= wrap(k, t[k])) : k === 'died' ? dead : k === 'end' ? (e) => { dead ||= e; } : t[k]) });
 }
 
 /**
@@ -61,7 +64,7 @@ export async function openSession({ start = startPixInsight, stop = stopPixInsig
       const mine = ctx, release = guard(pid, ms + 20_000); let timer;
       const late = new Promise((_, no) => { timer = setTimeout(() => no(new StepTimeout(`the step took more than ${ms / 1000} s`)), ms); });
       try { const r = await Promise.race([Promise.resolve().then(() => fn(mine)), late]); if (mine.died) throw mine.died; return r; }
-      catch (e) { const died = mine.died; if (died || e instanceof StepTimeout || !isOpen()) await end(); throw died || e; }
+      catch (e) { const died = mine.died; if (died || e instanceof StepTimeout || !isOpen()) { mine.end(e); await end(); } throw died || e; }
       finally { clearTimeout(timer); release(); }
     },
     async close() { closed = true; await end(); },
@@ -77,7 +80,7 @@ export const isWatcher = pid => ps(pid, 'command').includes(WATCHER);
 
 export async function startPixInsight(realHome = os.userInfo().homedir) {
   const r = await new Promise((yes) => { const c = spawn(path.join(REPO, 'scripts/pi-relaunch.sh'), [], { env: { ...process.env, HOME: realHome }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; }); c.on('close', code => yes({ code, out })); });
-  const mine = pids().filter(isWatcher); if (r.code !== 0 || mine.length !== 1) throw new Error(`PixInsight did not start: ${r.out.trim().split('\n').pop()}`);
+  const mine = pids().filter(isWatcher); if (r.code !== 0 || mine.length !== 1) { for (const p of mine) await stopPixInsight(p); throw new Error(`PixInsight did not start: ${r.out.trim().split('\n').pop()}`); }   // none was open before, so these are ours
   return mine[0];
 }
 

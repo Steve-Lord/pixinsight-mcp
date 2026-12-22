@@ -201,6 +201,8 @@ finalists, and the deliberate change above.
 
 - One setting per tool. A change that only shows at another setting can slip through.
 - The replays cover what those four runs did, on data from the Seestar and one older camera.
+- The RGB star layer of the HOO run is taken from December: preparing it again needs an agent for the gradient. Stretching,
+  registering and blending that layer, and the finalists with their stars, are checked. (Found while building.)
 - It is exact on this Mac only. Another machine may round differently.
 
 ## Found on the way, for the `giga-run` step

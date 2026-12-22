@@ -58,6 +58,10 @@ test('the picture shows three panels side by side', () => {
   assert.ok(b.readUInt32BE(16) >= 180 && b.readUInt32BE(16) <= 200); assert.equal(b.readUInt32BE(20), 40);
 });
 
+test('the random id a brief gets is no part of its settings', () => {
+  assert.equal(cleanJson({ briefId: 'brief_4567f7d4', a: 1 }), cleanJson({ briefId: 'brief_a54ad397', a: 1 }));
+});
+
 test('results lose time stamps and durations, at any depth', () => {
   const a = { createdAt: '2026-12-22T10:00:00.000Z', b: [{ prepSeconds: 4, keep: 1.25 }], c: { cachedAt: 'x', at: 'made 2026-12-22T10:00:00Z' } };
   assert.equal(cleanJson(a), cleanJson({ ...a, createdAt: 'y', c: { cachedAt: 'z', at: 'made 2027-01-02T10:00:00Z' } })); assert.match(cleanJson(a), /1\.25/); assert.notEqual(cleanJson(a), cleanJson({ ...a, b: [{ keep: 1.26 }] }));

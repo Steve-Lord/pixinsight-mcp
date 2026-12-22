@@ -106,6 +106,20 @@ test('it remembers when a case last passed, and a difference does not count as p
   assert.equal(passed()['tools:a'].when, 'day 2'); assert.equal(passed()['tools:b'].when, 'day 1'); assert.equal(passed()['tools:a'].commit, 'c1');
 });
 
+test('something newly made can be accepted too, and so can the loss of a plate solution', async () => {
+  const r = rig({ a: up(0.1) }), how = { dirs: r.dirs, refs: r.refs, why: 'now also a mask', code: 'k1', commit: 'c2', date: 'd' }; await r.run(['a'], { record: true });
+  r.tools.a = (v) => { v.W += 0.1; v.M = 0.3; return 'ok'; }; const rs = await r.run(['a']); assert.equal(verdicts(rs)['tools:a:M'], 'different'); assert.ok(fs.existsSync(path.join(r.dirs.results, 'tools__a__M.xisf')));
+  accept({ ...how, id: 'tools:a:M' }); accept({ ...how, id: 'tools:a:answer' }); assert.equal(exitCode(await r.run(['a'])), 0);
+  r.refs.items['tools:a:W'].solved = true; await r.run(['a']); accept({ ...how, id: 'tools:a:W' }); assert.equal(exitCode(await r.run(['a'])), 0);
+});
+
+test('references of a case that is gone are reported by a whole run, and can be let go with a reason', async () => {
+  const r = rig({ a: up(0.1), b: up(0.2) }); await r.run(['a', 'b'], { record: true });
+  assert.equal(exitCode(await r.run(['a'])), 0, 'a part of the cases was asked for'); const rs = await r.run(['a'], { whole: true }); assert.equal(exitCode(rs), 1);
+  assert.deepEqual(rs.filter(x => x.verdict === 'different').map(x => x.id).sort(), ['tools:b:W', 'tools:b:answer']); assert.match(rs.at(-1).why, /case is gone/);
+  for (const id of ['tools:b:W', 'tools:b:answer']) accept({ refs: r.refs, dirs: r.dirs, id, why: 'tool removed', code: 'k1', commit: 'c', date: 'd' }); assert.equal(exitCode(await r.run(['a'], { whole: true })), 0);
+});
+
 test('the code mark follows the content, not the commit', () => {
   const d = path.join(root, 'code'); fs.mkdirSync(path.join(d, 'agents'), { recursive: true }); fs.writeFileSync(path.join(d, 'agents/a.mjs'), 'one'); const a = codeId(d, ['agents']);
   assert.equal(codeId(d, ['agents']), a); fs.writeFileSync(path.join(d, 'agents/a.mjs'), 'two'); assert.notEqual(codeId(d, ['agents']), a);

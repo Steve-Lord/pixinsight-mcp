@@ -26,6 +26,9 @@ node scripts/run-pipeline.mjs --config /path/to/config.json --restart-from stret
 # Seestar subs -> masters + configs (runs WBPP itself; PixInsight need not be open)
 node scripts/astro-tools.mjs seestar-stack --lights <folder> --name <Target> --out-dir <folder>
 
+# Same-image check: do cleaned-up tools and preparation still make the same images? (close PixInsight first; no tokens)
+node scripts/image-check.mjs                    # everything; --only m33,tools:run_abe for a part, --list for the cases
+
 # Start editor
 node editor/server.mjs
 
@@ -41,6 +44,7 @@ editor/default-config.json — Default pipeline configuration
 editor/index.html          — Web UI for pipeline editor
 editor/server.mjs          — Editor backend (Express.js)
 src/                       — MCP server TypeScript source
+scripts/image-check/       — Same-image check (cases, comparing, own PixInsight); recorded steps + fingerprints in test/image-check/
 native/pixmetrics/         — Rust: XISF reader + all gate metrics (agents/ops/native-metrics.mjs bridges it)
                              + `process` ops: exact LHE port, adaptive zone masks (agents/ops/native-process.mjs)
 ```
