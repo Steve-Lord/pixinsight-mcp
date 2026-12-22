@@ -64,7 +64,7 @@ async function check({ only, record }) {
     lock(); for (const k of Object.keys(process.env)) if (!(k in home.env)) delete process.env[k];
     Object.assign(process.env, home.env); process.chdir(REPO);   // as in a real run: some scripts are started by a relative path
     const { loadStack } = await import('./image-check/stack.mjs'), { makeFixtures } = await import('./image-check/fixtures.mjs'), { pixinsightIo } = await import('./image-check/io.mjs'), stack = await loadStack();
-    session = await openSession({ makeCtx: stack.connect, start: () => (starting = startPixInsight(HOME).then((pid) => { lock(pid); return pid; })) });
+    session = await openSession({ makeCtx: stack.connect, start: () => (starting = startPixInsight(HOME, { onPid: lock })) });
     const kitFor = (ctx, work) => ({ ctx, stack, work, inputs: dirs.inputs, realHome: HOME, repo: fs.realpathSync(REPO), curves: CURVES, io: pixinsightIo(ctx), fixture: n => path.join(dirs.inputs, 'fixtures', `${n}.xisf`) });
     if (record) { const made = await session.step(ctx => makeFixtures({ ...kitFor(ctx, home.dir) })); if (made.length) console.log(`Made the small input images: ${made.join(', ')}`); }
     const results = await runCheck({ cases, refs, dirs: { ...dirs, tmp: path.join(home.dir, 'work') }, session, kitFor, agentWasCalled: () => home.agentWasCalled({ forget: true }), record, whole: !only, code: codeId(REPO), commit: git('rev-parse', '--short', 'HEAD'), say: l => console.log(l), saveRefs });

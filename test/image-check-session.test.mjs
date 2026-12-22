@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process';
-import { setAside, readLock, throwawayHome, limited, openSession, StepTimeout } from '../scripts/image-check/session.mjs';
+import { startPixInsight, setAside, readLock, throwawayHome, limited, openSession, StepTimeout } from '../scripts/image-check/session.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const never = () => new Promise(() => {}), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -117,6 +117,12 @@ test('a file the check has to use is put back as it was, also by the next check 
 
 test('an image approved since then does not change the settings of a replay', () => {
   const h = throwawayHome(os.tmpdir(), {}); h.remove(); assert.ok(h.env.PIXINSIGHT_MCP_NO_AUTO_REFERENCE);
+});
+
+test('the process id is known while PixInsight is still starting, so a killed check leaves a note', async () => {
+  let open = [], done; const noted = [], launch = () => new Promise((yes) => { done = yes; });
+  const p = startPixInsight('/home', { launch, find: () => open, onPid: pid => noted.push(pid) }); await wait(150); assert.deepEqual(noted, []);
+  open = [77]; await wait(300); assert.deepEqual(noted, [77]); done({ code: 0, out: '' }); assert.equal(await p, 77); assert.deepEqual(noted, [77]);
 });
 
 test('a damaged lock file is no obstacle', () => {

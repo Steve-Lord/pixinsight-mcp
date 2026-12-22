@@ -84,9 +84,13 @@ export const openPixInsight = () => pids()[0] ?? null;
 export const startedAt = pid => ps(pid, 'lstart');
 export const isWatcher = pid => ps(pid, 'command').includes(WATCHER);
 
-export async function startPixInsight(realHome = os.userInfo().homedir) {
-  const r = await new Promise((yes) => { const c = spawn(path.join(REPO, 'scripts/pi-relaunch.sh'), [], { env: { ...process.env, HOME: realHome }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; }); c.on('close', code => yes({ code, out })); });
-  const mine = pids().filter(isWatcher); if (r.code !== 0 || mine.length !== 1) { for (const p of mine) await stopPixInsight(p); throw new Error(`PixInsight did not start: ${r.out.trim().split('\n').pop()}`); }   // none was open before, so these are ours
+const relaunch = realHome => new Promise((yes) => { const c = spawn(path.join(REPO, 'scripts/pi-relaunch.sh'), [], { env: { ...process.env, HOME: realHome }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; }); c.on('close', code => yes({ code, out })); });
+const watchers = () => pids().filter(isWatcher);
+/** Starts one with our watcher. `onPid` hears the process id as soon as there is one, seconds before PixInsight is ready. */
+export async function startPixInsight(realHome = os.userInfo().homedir, { onPid = () => {}, launch = relaunch, find = watchers } = {}) {
+  let told = null; const tell = () => { const [pid] = find(); if (pid && pid !== told) onPid(told = pid); }, look = setInterval(tell, 100);
+  let r; try { r = await launch(realHome); } finally { clearInterval(look); }
+  tell(); const mine = find(); if (r.code !== 0 || mine.length !== 1) { for (const p of mine) await stopPixInsight(p); throw new Error(`PixInsight did not start: ${r.out.trim().split('\n').pop()}`); }   // none was open before, so these are ours
   return mine[0];
 }
 
