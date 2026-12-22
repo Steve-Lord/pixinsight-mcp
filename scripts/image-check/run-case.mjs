@@ -114,7 +114,21 @@ const tool = async (kit, c, make) => {
   for (const v of open) { const f = path.join(kit.work, 'items', `${v.id}.xisf`); await make.view(v.id, v.id); const was = c.views[v.id] && fingerprint(kit.fixture(c.views[v.id])), is = make.last(v.id); if (was && was.sha === is.sha && was.solved === is.solved) { make.drop(v.id); fs.rmSync(f, { force: true }); } }
 };
 
-const KINDS = { settings, prep, steps, stars, finalists, mono, tool, measure: tool };
+/** Numbers as far as they decide anything: a plate solution to 3 decimals, everything else to 5 digits. */
+const rounded = (v, k = '') => (typeof v === 'number' ? (k === 'solution' ? +v.toFixed(3) : +v.toPrecision(5)) : Array.isArray(v) ? v.map(x => rounded(x, k)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([n, x]) => [n, rounded(x, k === 'solution' ? k : n)])) : v);
+
+const finish = async (kit, c, make) => {
+  const out = path.join(kit.work, 'items', 'result.xisf'), files = Object.fromEntries(Object.entries(c.files).map(([k, f]) => [k, kit.fixture(f)])); fs.mkdirSync(path.dirname(out), { recursive: true });
+  await kit.io.closeAll(); const r = await kit.stack.finish(kit.ctx, c.step, { ...files, ...c.args, out }); make.image('result', out); make.result('numbers', rounded(r));
+};
+
+const mosaic = async (kit, c, make) => {
+  const dir = path.join(kit.work, 'mosaic'), file = path.join(kit.work, 'plan.json'); fs.writeFileSync(file, JSON.stringify({ ...c.plan, outDir: dir, panels: c.plan.panels.map(p => ({ ...p, master: kit.fixture(c.files[p.id]) })) }));
+  await kit.io.closeAll(); const { made, next, files, ...r } = await kit.stack.mosaic(kit.ctx, file);
+  for (const f of xisfs(path.join(dir, 'panels'))) make.image(`panel-${nameOf(f)}`, path.join(dir, 'panels', f)); for (const n of ['linear', 'filled', 'coverage']) make.image(n, files[n]); if (files.config) make.result('config', json(files.config)); make.result('report', rounded(r));
+};
+
+const KINDS = { settings, prep, steps, stars, finalists, mono, tool, measure: tool, finish, mosaic };
 export async function runCase(kit, c, out) {
   if (kit.curves) fs.rmSync(kit.curves, { force: true });   // run_spcc would use what the last preparation of any image left there
   const make = maker(kit, out); make.last = n => out.items[n]; make.drop = n => { delete out.items[n]; };
@@ -126,5 +140,6 @@ export function needed(c) {
   const fx = n => `fixtures/${n}.xisf`;
   if (c.views) return [...new Set([...Object.values(c.views), ...Object.values(c.args).flat().filter(v => /^\{\w+\}$/.test(v)).map(v => v.slice(1, -1))])].map(fx);
   if (c.mono) return Object.values(c.mono.files).map(fx);
+  if (c.files) return [...new Set(Object.values(c.files))].map(fx);
   const r = c.replay; return ({ prep: Object.values(r.masters), steps: Object.values(r.start), stars: r.stars && [r.masters.Ha, r.stars.linear, r.stars.starless], finalists: r.stars && [r.stars.registered] }[c.kind] || []).map(f => `${r.id}/${f}`);
 }

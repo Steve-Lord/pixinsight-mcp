@@ -215,11 +215,21 @@ export function autoCropBox(count, W, H, minCount, cell = 32) {
 
 // ---------- PNG previews ----------
 function crc32(b) { let c, crc = ~0; for (let n = 0; n < b.length; n++) { c = (crc ^ b[n]) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; } return ~crc >>> 0; }
+function pngFile(file, w, h, depth, raw) {
+  const chk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(td)); return Buffer.concat([l, td, c]); };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = depth; ih[9] = 2;
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chk('IHDR', ih), chk('IDAT', zlib.deflateSync(raw)), chk('IEND', Buffer.alloc(0))]));
+}
 export function writePng(file, w, h, px) {
   const raw = Buffer.alloc((w * 3 + 1) * h); for (let y = 0; y < h; y++) px.copy(raw, y * (w * 3 + 1) + 1, y * w * 3, (y + 1) * w * 3);
-  const chk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc32(td)); return Buffer.concat([l, td, c]); };
-  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2;
-  fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chk('IHDR', ih), chk('IDAT', zlib.deflateSync(raw)), chk('IEND', Buffer.alloc(0))]));
+  pngFile(file, w, h, 8, raw);
+}
+const even = (v) => { const f = Math.floor(v), r = v - f; return r > 0.5 || (r === 0.5 && f % 2) ? f + 1 : f; };
+/** 16 bits per channel, from three planes of 0..1, rounded as PixInsight does (single precision, halves to even). */
+export function writePng16(file, w, h, ch) {
+  const row = w * 6 + 1, raw = Buffer.alloc(row * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) raw.writeUInt16BE(even(Math.fround(65535 * Math.max(0, Math.min(1, ch[c][y * w + x])))), y * row + 1 + x * 6 + c * 2);
+  pngFile(file, w, h, 16, raw);
 }
 
 function writePreviews(base, planes, count, maxCount, W, H) {

@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { REPLAYS, about, TOOL_CASES, MEASURE_CASES, NOT_REPLAYED, FIXTURES, replaySteps, uncovered, allCases, selectCases } from '../scripts/image-check/cases.mjs';
+import { STEPS } from '../scripts/astro-tools.mjs';
+import { WIDEFIELD_CASES, REPLAYS, about, TOOL_CASES, MEASURE_CASES, NOT_REPLAYED, FIXTURES, replaySteps, uncovered, allCases, selectCases } from '../scripts/image-check/cases.mjs';
 
 process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'imgcases-')); test.after(() => fs.rmSync(process.env.HOME, { recursive: true, force: true }));
 const { TOOL_CATALOG } = await import('../agents/llm/tools.mjs');
@@ -49,6 +50,12 @@ test('cases are chosen by group or name; a misspelt name is an error that lists 
   assert.deepEqual(selectCases('m33:prep,tools:run_abe').map(c => c.id), ['m33:prep', 'tools:run_abe']);
   assert.throws(() => selectCases('tols'), /tols.*tools/s);
   assert.throws(() => selectCases('tools:run_abee'), /run_abee/);
+});
+
+test('the mosaic is checked whole and straight-edged, and every finishing step at least once', () => {
+  const steps = WIDEFIELD_CASES.filter(c => c.kind === 'finish'), plans = WIDEFIELD_CASES.filter(c => c.kind === 'mosaic').map(c => c.plan); assert.deepEqual(Object.keys(STEPS).filter(s => !steps.some(c => c.step === s)), []);
+  assert.deepEqual(plans.map(p => p.projection).sort(), ['gnomonic', 'plate-carree']); assert.ok(plans.some(p => p.panels.some(x => x.denoise)) && plans.some(p => p.panels.some(x => x.match === 'common'))); assert.ok(steps.some(c => c.args.withStars) && steps.some(c => c.args.clip && c.args.reduce));
+  for (const c of WIDEFIELD_CASES) for (const f of Object.values(c.files)) assert.ok(FIXTURES[f], `${c.id}: fixture ${f}`); assert.equal(selectCases('widefield').length, WIDEFIELD_CASES.length);
 });
 
 test('colour calibration is checked with the curves of a camera and without', () => {

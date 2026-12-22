@@ -26,6 +26,9 @@ node scripts/run-pipeline.mjs --config /path/to/config.json --restart-from stret
 # Seestar subs -> masters + configs (runs WBPP itself; PixInsight need not be open)
 node scripts/astro-tools.mjs seestar-stack --lights <folder> --name <Target> --out-dir <folder>
 
+# Widefield mosaic from plate-solved panel masters (plan file; --draft first, --finish <run's final> after the run)
+node scripts/astro-tools.mjs widefield --plan <plan.json>
+
 # Same-image check: do cleaned-up tools and preparation still make the same images? (close PixInsight first; no tokens)
 node scripts/image-check.mjs                    # everything; --only m33,tools:run_abe for a part, --list for the cases
 

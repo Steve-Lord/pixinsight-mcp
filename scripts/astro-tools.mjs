@@ -11,9 +11,23 @@
 //   node scripts/astro-tools.mjs mosaic      --work dir/ [--raw lights/] [--name M] [--scale 2.5] [--sub-scale 2.247] [--no-match] [--plane] [--kappa 3] [--margin 12] [--min-coverage 6 | --crop x0,x1,y0,y1 | --no-crop] [--rebuild]
 //   node scripts/astro-tools.mjs seestar-stack (--lights dir/ [--lights dir2/] | --master wbpp_master.xisf) --name Rosette --out-dir dir/ [--no-drizzle] [--keep-work] [--dry-run] [--force]
 //   node scripts/astro-tools.mjs dual-band   --in colour_master.xisf --out-dir dir/ [--name M] [--leak-g 0.36 --leak-b 0.28] [--force]
+//   node scripts/astro-tools.mjs widefield   --plan plan.json [--draft | --finish run_final.xisf [--with-stars]] [--force]
+//   node scripts/astro-tools.mjs sky-fit     --in final.xisf --out out [--coverage mosaic_coverage.xisf] [--force]
+//   node scripts/astro-tools.mjs star-colour (--in final.xisf | --starless a.xisf --stars b.xisf) --linear master.xisf --out out [--strength 1.5] [--clip L | --max-level 0.085] [--measured-green] [--reduce 1.5] [--force]
+//   node scripts/astro-tools.mjs white-cores --in final.xisf --linear master.xisf --out out --from L --span S [--force]
+//   node scripts/astro-tools.mjs green-cast  --in final.xisf --out out [--amount 0.8] [--sigma 16] [--force]
+//   node scripts/astro-tools.mjs lift        (--in final.xisf | --starless a.xisf --stars b.xisf) --out out (--target 0.2 | --midtone 0.387) [--coverage mask.xisf] [--with-stars] [--force]
+//   node scripts/astro-tools.mjs outline     --in final.xisf --coverage mosaic_coverage.xisf --out out [--force]
 //
 // seestar-stack: Seestar subs -> WBPP (starts its own PixInsight) -> colour master per filter, Ha + OIII for LP data, giga-run
 // configs, report. --master starts from a master you stacked in WBPP yourself. Exit 3: masters written, but no plate solution.
+// widefield: finished, plate-solved panel masters -> one solved mosaic in galactic coordinates + the config for a run. --draft: a
+// quick picture of the layout per projection. --finish: the finishing steps on the picture that run leaves; --with-stars lifts the
+// stars too, as in December 2026. Unchanged panels are used again. Exit 3: mosaic written, but no plate solution.
+// sky-fit ... outline: one finishing step each, on any stretched picture; writes <out>.xisf and a 16-bit <out>.png, never over an
+// input. star-colour and lift split the stars off first (kept in <out>_layers/) and lift leaves them as they are. white-cores
+// without --from names the master's brightest levels. --measured-green: for Seestar and unmodified cameras.
+// They use the open PixInsight if our watcher answers there, else one of their own, and only when a split or a blur is needed.
 // dual-band: Ha and OIII from a Seestar LP colour master, <name>_Ha.xisf and <name>_OIII.xisf (starts its own PixInsight).
 // moon-lucky: many short RGB frames (e.g. DxO DNGs) -> rank by limb sharpness, align the best --top (affine + local tile
 // field, one Lanczos warp each), mean, then BXT lunar at the stack's limb FWHM + tone + LHE. Crops are reused from <name>_work/.
@@ -38,6 +52,8 @@ import { cropSolve, starSplit, maskedLift, moonStack } from '../agents/ops/finis
 import { moonLucky, listInputs } from '../agents/ops/moon-lucky.mjs';
 import { dualBand, LEAK } from '../agents/ops/dual-band.mjs';
 import { seestarStack } from '../agents/ops/seestar-stack.mjs';
+import { buildWidefield, draftWidefield, finishWidefield } from '../agents/ops/widefield-run.mjs';
+import { finishStep } from '../agents/ops/finish-field.mjs';
 import { debayerSubs, solveSubs, buildMosaic, autoCropBox, cropAndSolveMosaic, readXisf } from '../agents/ops/mosaic.mjs';
 
 export function parseArgs(argv) {
@@ -100,6 +116,36 @@ export function dualBandOptions(a) {
   return { input, outDir, name, leak };
 }
 
+const dashed = k => '--' + k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+const onlyKnown = (cmd, a, keys) => { for (const k of Object.keys(a)) if (k !== '_' && !keys.includes(k)) throw new Error(`${dashed(k)} is not an option of ${cmd}`); };
+
+export function widefieldOptions(a) {
+  onlyKnown('widefield', a, ['plan', 'draft', 'finish', 'withStars', 'force']); need(a, 'plan');
+  if (a.finish === true) throw new Error('--finish needs the picture the run left (.xisf)'); if (a.draft && a.finish) throw new Error('give either --draft or --finish, not both'); if (a.withStars && !a.finish) throw new Error('--with-stars belongs to --finish');
+  return { mode: a.draft ? 'draft' : a.finish ? 'finish' : 'build', plan: abs(a.plan), picture: a.finish ? abs(a.finish) : null, withStars: !!a.withStars, force: !!a.force };
+}
+
+const LAYERS = ['in', 'starless', 'stars'];
+export const STEPS = {   // files it needs, files it may take, numbers with their defaults, switches
+  'sky-fit': { files: ['in'], may: ['coverage'] },
+  'star-colour': { files: ['linear'], may: LAYERS, numbers: { strength: 1.5, clip: null, maxLevel: 0.085, reduce: 1 }, flags: ['measuredGreen'] },
+  'white-cores': { files: ['in', 'linear'], numbers: { from: null, span: null } },
+  'green-cast': { files: ['in'], numbers: { amount: 0.8, sigma: 16 } },
+  lift: { may: [...LAYERS, 'coverage'], numbers: { target: null, midtone: null }, flags: ['withStars'] },
+  outline: { files: ['in', 'coverage'] },
+};
+export function finishOptions(cmd, a) {
+  const { files = [], may = [], numbers = {}, flags = [] } = STEPS[cmd], all = [...files, ...may]; onlyKnown(cmd, a, [...all, ...Object.keys(numbers), ...flags, 'out', 'force']); need(a, ...files, 'out', ...may.filter(k => a[k] != null));
+  if (may.includes('stars')) { if (!a.starless !== !a.stars) throw new Error('--starless and --stars belong together'); if (!a.in === !a.starless) throw new Error('give --in, or --starless and --stars'); }
+  const o = { out: `${abs(a.out).replace(/\.(xisf|png)$/i, '')}.xisf`, force: !!a.force }; for (const k of all) if (a[k] != null) o[k === 'in' ? 'input' : k] = abs(a[k]);
+  for (const [k, dflt] of Object.entries(numbers)) { const n = a[k] == null ? dflt : Number(a[k] === true ? NaN : a[k]); if (Number.isNaN(n) || (n !== null && n < 0)) throw new Error(`${dashed(k)} must be a number, 0 or more (got ${a[k]})`); o[k] = n; }
+  for (const k of flags) o[k] = !!a[k];
+  if (cmd === 'lift') { if (o.target == null && o.midtone == null) throw new Error('lift needs --target or --midtone'); if (o.target != null && o.midtone != null) throw new Error('give --target or --midtone, not both'); }
+  const inputs = all.map(k => o[k === 'in' ? 'input' : k]).filter(Boolean), gone = inputs.find(f => !fs.existsSync(f)); if (gone) throw new Error(`file not found: ${gone}`);
+  if (inputs.includes(o.out)) throw new Error(`--out ${o.out} is an input of this step: choose another name`); const old = [o.out, o.out.replace(/\.xisf$/, '.png')].find(f => fs.existsSync(f)); if (old && !o.force) throw new Error(`${old} exists; pass --force to replace it`);
+  return o;
+}
+
 async function main() {
   const a = parseArgs(process.argv.slice(2)), cmd = a._[0];
   if (!cmd || a.help) { console.log(USAGE); return 0; }
@@ -150,6 +196,15 @@ async function main() {
       if (res.warning) log(res.warning);
       break;
     }
+    case 'widefield': {
+      const o = widefieldOptions(a), t0 = Date.now();
+      res = o.mode === 'draft' ? await draftWidefield(o.plan, { log }) : o.mode === 'finish' ? await finishWidefield(o.plan, o.picture, { withStars: o.withStars, force: o.force, log }) : await buildWidefield(o.plan, { force: o.force, log });
+      delete res.made; log(`done in ${((Date.now() - t0) / 1000).toFixed(0)} s${res.next ? `; next: ${res.next}` : ''}`);
+      break;
+    }
+    case 'sky-fit': case 'star-colour': case 'white-cores': case 'green-cast': case 'lift': case 'outline':
+      res = await finishStep(cmd, finishOptions(cmd, a), { log }); if (res.warning) log(res.warning);
+      break;
     case 'mosaic': {
       need(a, 'work');
       const work = abs(a.work), name = a.name || path.basename(work), deb = path.join(work, 'debayered'), grids = path.join(work, 'grids');
@@ -185,6 +240,7 @@ async function main() {
   console.log(JSON.stringify(res, null, 2));
   if (cmd === 'seestar-stack') return res.exitCode;
   if (cmd === 'crop-solve' && !res.solved) return 3;
+  if (cmd === 'widefield' && res.solved === false) return 3;
   if (cmd === 'mosaic' && res.crop && !res.crop.solved) return 3;
   return 0;
 }
