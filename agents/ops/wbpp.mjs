@@ -37,8 +37,8 @@ engine.pipelineManager.buildPipelineForLight();
 `;
 }
 
-/** Generous: 760 subs took about 20 minutes in December. */
-export const limitMinutes = n => Math.round(15 + 0.1 * n);
+/** Only there to end a hung run: about 4x the 42.5 minutes that 760 subs took on 2026-12-22 (M5 Pro). */
+export const limitMinutes = n => Math.round(15 + 0.2 * n);
 
 export function readWbppLog(text) {
   const lines = text.split('\n').map(l => l.replace(/^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] /, ''));

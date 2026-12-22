@@ -90,7 +90,7 @@ test('uses the full master when WBPP wrote no cropped one', t => {
   assert.equal(v.ok, true); assert.equal(v.cropped, v.full);
 });
 
-test('limitMinutes', () => { assert.equal(limitMinutes(20), 17); assert.equal(limitMinutes(760), 91); });
+test('limitMinutes', () => { assert.equal(limitMinutes(20), 19); assert.equal(limitMinutes(760), 167); });
 
 test('runWbpp launches WBPP in the work folder and judges what it left, not its exit code', async t => {
   const work = tmp(t), seen = {};
@@ -99,13 +99,13 @@ test('runWbpp launches WBPP in the work folder and judges what it left, not its 
     fs.writeFileSync(path.join(work, 'out/logs/20261222144640.log'), CLEAN); return { code: 0, timedOut: false, minutes: 1, log: 'x' }; };
   const v = await runWbpp({ subsDir: path.join(work, 'subs'), workDir: work, n: 20, drizzle: true, launch });
   assert.equal(v.ok, false); assert.match(v.reason, /drizzle/);
-  assert.equal(seen.cwd, work); assert.equal(seen.limitMin, 17); assert.match(seen.script, /WBPP\.js$/);
+  assert.equal(seen.cwd, work); assert.equal(seen.limitMin, 19); assert.match(seen.script, /WBPP\.js$/);
   assert.match(fs.readFileSync(seen.params.pipelineBuilderScriptFile, 'utf8'), /enableDrizzle/);
 });
 test('runWbpp reports a time limit and a run that left no log', async t => {
   const work = tmp(t);
   const late = await runWbpp({ subsDir: '/s', workDir: work, n: 20, drizzle: true, launch: async () => ({ code: null, timedOut: true, minutes: 17, log: 'x' }) });
-  assert.match(late.reason, /17 min/);
+  assert.match(late.reason, /19 min/);
   const none = await runWbpp({ subsDir: '/s', workDir: work, n: 20, drizzle: true, launch: async () => ({ code: 1, timedOut: false, minutes: 0, log: '/w/pixinsight-stdout.log' }) });
   assert.match(none.reason, /no log.*pixinsight-stdout\.log/);
 });
