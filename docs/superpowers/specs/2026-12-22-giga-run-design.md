@@ -1,0 +1,247 @@
+# giga-run: one way of working, and a finish without AI
+
+Status: waiting for approval (branch `feat/giga-run-simplify`). Step 4 of the processing-stack cleanup, after the
+same-image check, the widefield mosaic and the old code.
+
+## Why
+
+`giga-run` grew one lesson at a time. The result works, but:
+
+- **It has two ways of deciding.** In the older one ("gates") the agent must satisfy measured limits. In the newer one
+  ("tournament") the image is stretched several ways, a critic compares the pictures side by side, and the user picks
+  from three. Every finished run since 11 December used the tournament, yet the older way is the default.
+- **The agent's instructions contradict themselves.** They are 35,000 to 48,000 characters long. For M33 they said that
+  the last noise reduction is mandatory at 0.30 and also at most 0.15; that faint dust must be "dramatic" and also that
+  restraint wins; and that old best pictures must be used, 29 of 34 of which no longer exist.
+- **The agent never hears the user's taste.** `taste.md` and the notes on earlier picks go only to the critic.
+- **There is no way to a picture without tokens.** Even `--prep-only` uses the gradient agent and the critic.
+- **Two files are too big to work on safely:** `tools.mjs` (6,423 lines) and `giga-run.mjs` (1,113 lines, 890 of them
+  in one function).
+
+"AI" in this document means the language models that cost tokens. The local networks of RC-Astro and GraXpert are tools
+like any other and run in every case.
+
+## What was tried for this design (no tokens used)
+
+**The preparation runs without AI today.** With plain gradient correction and every comparison answered "tie", M33,
+the Rosette in colour and the Rosette in HOO each took about two minutes.
+
+**Those pictures are not finished.** They are only stretched: two of M33's are dark, one has a grey sky.
+
+**The agent's finishing steps are nearly the same every time.** In the runs behind the user's picks they were: set the
+sky level, one detail step for the kind of object, colour, one noise reduction, stars. Run as a fixed list, they take
+10 to 35 seconds per picture. Next to the pictures the user kept:
+
+| Target | Fixed steps against the kept picture |
+|---|---|
+| M33 | Very close on the fixed GHS stretch (`ghs-fixed`). Too dim on the others. |
+| Rosette, colour | Close on the GHS stretch measured for faint light (`ghs-faint`), with a darker sky. `ghs-fixed` is far bolder, the plain stretch (`seti`) dim, and `ghs-body` came out much too dark. |
+| Rosette, HOO | Not good yet. Red too hard, sky too black; softer versions are usable but redder than the kept one. |
+
+## Goals
+
+- The tournament is the default. The older way stays, by setting `"decisionMode": "gates"`.
+- The tournament agent gets new, short instructions without contradictions, and knows the user's taste.
+- `giga-run --no-ai` goes from masters to finished pictures without a single AI call, and the user picks.
+- The known faults are repaired.
+- The two big files are divided by subject, with the same images as before.
+
+## Non-goals
+
+- Removing tools, flags or the older way. All 118 tools stay.
+- Giving the agent the newer finishing steps (white cores, green cast and so on). They stay separate commands.
+- Fewer comparisons by the critic, although it uses about three quarters of a run's new tokens (250,000 of 340,000, not
+  counting text that is read again from the cache). The two test runs will show whether that is worth a design of its own.
+- New instructions for steering or for warm starts (`--base-run`). Both keep the old instructions.
+- Fixed steps for every kind of object. See the table in part 2.
+
+## Anti-goals (a failure even if it works)
+
+- Pictures the user likes less than the ones already kept.
+- A `--no-ai` run that quietly uses AI, or that calls a merely stretched picture finished.
+- An ability that is gone, or a rule from a past mistake that was dropped without anyone noticing.
+- A test run that deletes the user's earlier runs.
+
+## Approaches
+
+| Approach | Trade-off |
+|---|---|
+| **One way** | Tournament by default, new instructions, a finish without AI, all repairs. The agent will behave differently, so it needs two paid test runs. |
+| Repair only | Cheapest and safest. Two ways and the contradicting instructions stay. |
+| Without tokens first | Only the `--no-ai` finish and the repairs. The paid way stays as it is. |
+
+The user picked the first on 2026-12-22.
+
+## Part 1: the default
+
+- No `decisionMode` in a config now means tournament. 59 of the 67 configs in `~/AstroWork` have none, so a rerun of one
+  of them works the new way. `--decision-mode gates` or `tournament` on the command line wins over the config.
+- Cases the tournament cannot do use the older way and say so in one line: a warm start, and a starless picture from
+  colour data. This includes steers by the agent, which are warm starts. The same goes for `--core-specialist` and
+  `--post-pass-only`, unless the config asks for the tournament by name; then they stop with an error, as today.
+- **The star layer never holds a contest.** For an HOO picture the RGB stars are prepared by a `giga-run` of their own.
+  With the new starter configs that run would let the critic judge recipes nobody looks at. It now runs with
+  `--decision-mode gates`.
+
+## Part 2: fixed finishing steps
+
+A new file holds one list of steps per kind of object: tool, settings, order. The settings come from the runs the user
+picked. The steps call the same tools the agent uses.
+
+| Kind | Steps | Taken from |
+|---|---|---|
+| Galaxy | Galaxy recipe, sky to 0.095, noise 0.30, soft highlights, stars at 0.85 | M33, 11 Dec |
+| Emission nebula in colour | Sky to 0.095, darker toe, shell detail, saturation, noise 0.25, stars at 0.9 | Rosette 18 Dec, IC1805 16 Dec |
+| HOO | Palette rebuilt from the channels, curve, shell detail, noise 0.30, neutral sky, smooth colour, RGB stars | Rosette 18 Dec; still to be tuned |
+| Everything else | None yet: stretch, noise reduction and stars, labelled "stretched only" | |
+
+"Sky to 0.095" is computed from the measured sky, not a fixed curve, because every stretch leaves a different sky.
+These three are the kinds with a picked picture to take steps from. A supernova remnant such as the Veil has none yet; its
+list can be added after the first picture the user picks.
+
+Each list also names the stretch that comes first, because the class default does not fit: for the Rosette in colour it is
+`seti`, the dimmest one. Galaxies start with `ghs-fixed`, nebulae in colour with `ghs-faint`, HOO with `seti`. If that stretch
+is missing in a run, `ghs-fixed` comes first, and after it whatever there is.
+
+The list has three uses:
+
+1. `--no-ai` finishes every stretch with it.
+2. The agent's instructions show it as the starting point, so the two cannot disagree.
+3. In a paid run it makes picture B (see part 4).
+
+## Part 3: `giga-run --no-ai`
+
+```
+node agents/llm/giga-run.mjs --config <config.json> --no-ai
+```
+
+1. **Preparation.** If an agent has already corrected the gradient of these same masters, that saved result is used.
+   Otherwise the edge-glow check and plain gradient correction do it. That plain result is not stored as an agent's, or a
+   later paid run would skip its gradient agent.
+2. **Stretches.** All recipes, which gives four or five pictures. Nobody ranks them. A picture whose sky ends far from the
+   target is still shown, with that in its label.
+3. **Finish.** The fixed steps on each, stars last. The preparation now saves the untouched star layer to the run folder,
+   because every picture needs a fresh one.
+4. **Choice.** The pictures appear on the `/finalists` page as A, B, C and so on, the stretch named by the list first. A is
+   also exported as `<target>_giga` straight away. Picking another replaces it.
+
+Rules:
+
+- With `--no-ai`, both places that can start AI refuse to. A forgotten path then fails loudly.
+- For HOO the switch is passed on to the star layer's preparation.
+- It is refused together with switches that need an agent (`--resume-agent`, `--base-run`, `--steer-out`,
+  `--core-specialist`, `--post-pass-only`), and for a starless picture from colour data, which has no recipes.
+- If a fixed step fails, that picture is still shown, with the failed step in its label.
+- If no recipe works, the plain stretch is finished and shown alone.
+- Such a run is not entered in the ledger, which compares agents. A pick is recorded, since it says something about taste.
+- Start-up keeps the newest three runs. Runs with and without AI are now counted separately, so a free run never pushes
+  out a paid one.
+- The page copes with a run that has no critic: no star, no "critic picked". Where a picture is only stretched, the
+  preparation's own copy of it is not shown a second time.
+- The run folder holds what steering needs, so the user can carry on from any picture. Steering in words uses AI (a small
+  model reads the words, and larger wishes go to the agent). The page says so for these runs.
+
+## Part 4: the tournament agent
+
+**New instructions in a file of their own**, used only by the tournament. The old file stays as it is for the older way,
+steers and warm starts, minus its tournament sections. At most 12,000 characters for every kind of object,
+not counting the user's own words:
+
+1. **The task.** What the preparation did, which recipe won and why. Beat the quick finish. The user picks from three.
+2. **The user's taste.** `taste.md` and the same notes on earlier picks that the critic gets.
+3. **The fixed steps** for this kind of object. Start there, try at most two versions of a step that matters, and leave
+   the list where the picture needs it.
+4. **Limits.** Only the measured limits that can block, from the one table in the code. The rest in one line, as advice.
+5. **Working rules** the tools do not enforce: stars and object apart, stars last, save before finishing, never stop to ask.
+6. **Notes for this kind of object** and this data (Hα, palette, faint dust, bright core): only the block that applies.
+7. **Ending.** Compare, finish, name the flaws. The real number of turns.
+
+**How the contradictions are settled:**
+
+| Subject | Now |
+|---|---|
+| Last noise reduction | Once, with the value from the fixed steps, before the stars |
+| Star brightness, saturation | Whatever the limits table says; no second number in the text |
+| Faint dust | Only if the profile or the user asks for it; visible but quiet |
+| Weak or extreme trial versions | At most two versions of a step, both meant seriously |
+| Soft highlights | As a curve, since the agent has no free PixelMath |
+| Old best pictures | Not mentioned. The older way names only those whose file still exists |
+| Tools the agent does not have | Tool names come from the agent's own list |
+
+**Every old rule is accounted for.** While writing, I list each rule of the old instructions with where it went: kept,
+enforced by a tool anyway, or dropped and why. The list goes in the Results section of this document.
+
+**It starts working at once.** The agent begins in a "look only" state, where four of its six refused curves came from.
+In the tournament the preparation has already looked, so it begins in the working state.
+
+**Picture B changes.** Today B is the runner-up stretch without finishing, and the user has never picked it. B becomes the
+winning stretch with the fixed steps. Then every paid run shows what the agent adds to what is free. The runner-up stays
+on the page among the preparation's pictures. Where there are no fixed steps, B stays as it is. The critic's check when the
+agent finishes still compares with the quick finish, so the bar for the agent does not move.
+
+## Part 5: repairs
+
+| Fault | Repair |
+|---|---|
+| Colour calibration by the agent reads one shared file in `/tmp`, so a resumed run can get another camera's curves | The curves are kept in the run's own folder |
+| Two background tools refuse the Seestar's masters as "already stretched" (level above 0.02) | Also ask how much the image varies. Measured on 102 images above 0.02: at most 0.8 % of the level when linear, at least 5 % when stretched. The line goes at 2 % |
+| Aligning a colour image leaves it under the wrong name | The aligned image gets the target's name, colour or not |
+| Adding RGB stars works only from the project folder | Works from any folder |
+| 17 settings in the profiles are read by nothing | Taken out, and listed with their values in `docs/old-code.md` |
+| Out-of-date comments in `giga-run.mjs` | Corrected |
+
+## Part 6: dividing the big files
+
+- `tools.mjs` keeps the list of tools and who may use them. The tools move into `agents/llm/tools/`, one file per
+  subject. The finishing limits (840 lines) get their own file. The order, names and descriptions of the tools stay
+  exactly the same, because the agent reads them. Other files keep importing from `tools.mjs`.
+- `giga-run.mjs` keeps the sequence of a run. Its parts move into `agents/llm/run/`: options, gradient, first message,
+  agent, final picture, closing.
+- Moves and changes never share a commit.
+
+## Proof
+
+| Claim | Proof |
+|---|---|
+| `giga-run` itself still works after the split | **A rehearsal, built first.** A stand-in for the AI replays M33's recorded steps and verdicts through the real `giga-run`, from master to export. Same images before and after. No tokens, a few minutes. It becomes a case of the same-image check, separate from the quick ones |
+| The tools are unchanged | List of all 118 names, descriptions and their order identical; same-image check with 0 different; `npm test` |
+| The instructions are sound | A test for every kind of object and data: the length, only tools the agent has, no empty values, one value per limit |
+| `--no-ai` uses no AI | M33 and both Rosettes run with a stand-in that reports any call |
+| `--no-ai` pictures are good enough | The user looks at them next to the kept ones |
+| Repairs | A test each that fails first. Calibration, background tools and alignment also once in PixInsight |
+| The new agent is at least as good | Two paid runs, M33 and the Rosette in colour, **each only after a separate yes**. Side by side with the kept pictures; the user decides. Turns and tokens are compared too |
+
+The paid runs write to new folders and are told to delete no older run.
+
+The four saved "settings" texts in the same-image check will change, because the 17 unused settings leave the profiles.
+They are accepted with that reason. The images must not change.
+
+## Risks
+
+- **The new agent makes worse pictures.** Default and instructions are separate commits. If the user prefers the old
+  pictures, the tournament goes back to its old instructions, and everything else stays.
+- **Two runs prove little.** The agent never works exactly the same way twice. They can show a clear step back, not a
+  small one. The B picture keeps the comparison going in every later run.
+- **The fixed steps fit three pictures and fail on the next.** They are honest starting points, not laws. The user sees
+  every stretch and can steer.
+- **HOO may not get good without AI.** Then it is labelled "stretched only" as well, and the design says so in its results.
+
+## Order of work
+
+Two halves, each with its own plan and its own question about merging.
+
+**First half, no tokens:** rehearsal, repairs, dividing the files, fixed steps, `--no-ai`, page. Then the user looks at the
+pictures.
+
+**Second half:** new instructions, new default, picture B, rehearsal again, then the two paid runs.
+
+The notes (`SKILL.md`, `CLAUDE.md`, `README.md`) follow in each half.
+
+## Calls I made, to check while reading
+
+1. `--no-ai` finishes the pictures with fixed steps. I had announced the plain recipe pictures; the trial showed they are
+   not good enough.
+2. Picture B becomes the fixed finish instead of the unfinished runner-up.
+3. The agent gets to read the user's taste.
+4. Older configs change to the tournament when rerun.
+5. The first half can be merged before the second is built.
