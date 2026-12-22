@@ -61,7 +61,7 @@ Throwaway scripts, PixInsight 1.9.6, today's code, no agent. "Identical" means e
 | 25 measuring tools and the gate battery | itself, run twice | identical | 0.4 min |
 | Settings derived from the four run configs | December | same, except M33 defaults changed since | seconds |
 
-A full check should therefore take about 12 minutes, and the tools alone about 2.
+A full check should therefore take about 12 minutes, and the tools alone about 2. (As built: 17 and 3.)
 
 What the trials taught, and the design uses:
 
@@ -154,6 +154,9 @@ The mono channels are not real data. They prove that those paths still do what t
 - **The user's settings:** a throwaway settings folder is in place before any project code loads, so the ledger, taste
   file, memory and run list are never read or written. GraXpert's model folder is linked into it, or GraXpert would not be
   found.
+- **Outside influences:** `/tmp/spcc-curves-prep.json` is set aside, removed before every case and put back at the end, also
+  after an interrupted check. The registry of approved images is switched off, so approving an image is not a difference.
+  (Both added while building, after an unchanged second run differed.)
 - **PixInsight:** if one is already open the check stops and says so. Otherwise it starts its own and stops only that one,
   by its process id.
 - **Time limits:** 90 s for one PixInsight command, 5 min for one case. When one passes, the report names the step, PixInsight is restarted
@@ -194,8 +197,10 @@ that file follows.
   building: five cases ran, were refused or had nothing to do, and would have pinned nothing.)
 - Unit tests for reading a record (refused calls, missing layers), comparing, accepting and the exit code.
 
-Not tried yet, so to be proven first: the restart after a time limit, IC1805's star steps, the RGB stars on the HOO
-finalists, and the deliberate change above.
+Results, 2026-12-22: `fineSigma` 1.5 -> 1.6 in `shell_detail_enhance` was reported in Rosette colour stages 3-6, 8 and 9, Rosette
+HOO 4-7 and IC1805 6-8, exactly the stages that use it, and nowhere else. The hang, the open PixInsight, Ctrl-C and a check
+that was killed (while PixInsight started, and during a case) were tried for real. The RGB stars on the HOO finalists equal
+December's. IC1805's star steps are still untried: they need the Photos volume.
 
 ## Limits
 
