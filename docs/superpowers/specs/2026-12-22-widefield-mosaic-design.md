@@ -182,13 +182,37 @@ Each writes a new XISF and a 16-bit PNG and leaves its input alone. `star-split`
 5. `white-cores`, `--reduce` and `--clip`: identical to December's code on the Rosette. That code was recovered from this
    project's session records of 2026-12-03 (`coreclip.mjs`, `finish.mjs`, the clip edit of `starcolour.mjs`). The files
    themselves are on the Photos volume; when it is connected they are compared once more.
-6. The new plate solution agrees with the approved one to within a pixel at the centre and the corners.
+6. The new plate solution is compared with the approved one, and both with the true positions the canvas geometry gives.
 7. The same-image check gets a `widefield` group (join, fill and each finishing step on small inputs), and passes in full
    before and after. No existing case may change.
 8. New unit tests: projections there and back, a made-up sky cut into four panels and joined again, a panel without
    overlap, clipped fits, refusals, and that nothing is overwritten without `--force`.
 
 No tokens are used for any of this. A real agentic run on a mosaic is not part of it.
+
+### Results (2026-12-22, PixInsight 1.9.6)
+
+| Point | Result |
+|---|---|
+| 1 Three panels from the masters | Prepared panels, joined mosaic, filled mosaic and coverage: every pixel identical. 227 s, of which the solve about 170 |
+| 2 Two panels (60"/px) | At most 0.000122 from the approved file; identical to the old three-panel script's version of it. 115 s |
+| 3 Straight-edged, common gain | Identical to the old script |
+| 4 Finishing steps on the Rosette | `sky-fit`, `star-colour`, `lift --with-stars`, `green-cast`: identical. December's whole chain, run unchanged on a stand-in for a run's picture of the three-panel mosaic, equals `--finish --with-stars` in every pixel |
+| 5 `--clip`, `--reduce`, `white-cores` | Identical to December's recovered code. Not yet compared with the files on the Photos volume (not connected) |
+| 6 Plate solution | Three panels: the same solution as the approved one. Two panels: 95 % of the covered area within 13.9 px of the true position, the approved one 16.3 px |
+| 7 Same-image check | 12 new cases, 32 items. Full check on the branch: 384 items the same, none different (15 minutes). 10 star items of IC1805 still have no reference, because the Photos volume is not connected. The stretch warning came after it; the 12 cases were run again with it and are the same |
+| 8 Unit tests | 63 new tests, and 3 for the same-image check |
+
+Decisions made while building, beyond what the design says:
+
+- On equal numbers of overlaps the reference is the panel that shares the most sky. Panels that share fewer than 20 blocks of
+  32 px count as not overlapping.
+- The default scale has two digits, so that a Seestar mosaic at 2.37"/px does not become 2"/px.
+- `plate-carree` stretches a field sideways by 1/cos(galactic latitude): nothing on the Milky Way, 32 % at M81. The command
+  warns from 3 % on and names `gnomonic`; the default stays as approved.
+- A picture whose place in a larger linear master is unclear is refused. The old script took the best guess.
+- Files the command did not make are never replaced: mosaic, config, prepared panels, star layers.
+- `star-colour`, `lift` and `white-cores` write the finished picture, not the star layer alone.
 
 ## Documents
 

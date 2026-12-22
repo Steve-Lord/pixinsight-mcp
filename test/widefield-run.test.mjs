@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { panel, chain } from './widefield-sky.mjs';
 import { readXisf, readXisfHeader, writeXisf } from '../agents/ops/mosaic.mjs';
-import { readPlan, buildWidefield, draftWidefield, finishWidefield, runConfig, planFiles, coarsest } from '../agents/ops/widefield-run.mjs';
+import { readPlan, buildWidefield, draftWidefield, finishWidefield, runConfig, planFiles, coarsest, sidewaysStretch } from '../agents/ops/widefield-run.mjs';
 import { readPicture } from '../agents/ops/finish-field.mjs';
 
 const SOLVED = '<Property id="PCL:AstrometricSolution:ProjectionSystem" type="String">Gnomonic</Property>';
@@ -110,6 +110,12 @@ test('what was matched is told in words, and a config that went missing is writt
   const b = bench(), said = [], opts = { ...b.opts, log: m => said.push(m) }; await buildWidefield(b.file, opts); const t = said.join('\n'); assert.match(t, /A -> B: \d+ blocks, gain [\d.]+ [\d.]+ [\d.]+/); assert.match(t, /B: reference/);
   fs.rmSync(b.at('Test_Mosaic_config.json')); await buildWidefield(b.file, b.opts); assert.ok(fs.existsSync(b.at('Test_Mosaic_config.json')));
   said.length = 0; await draftWidefield(b.file, opts); assert.match(said.join('\n'), /square degrees: A \d+, B \d+, C \d+, all \d+; shared: A\+B \d+, B\+C \d+/);
+});
+
+test('plate carree away from the Milky Way: the sideways stretch is named, with the projection to use instead', async () => {
+  assert.equal(sidewaysStretch({ projection: 'plate-carree', B0: 0.03 }), null); assert.equal(sidewaysStretch({ projection: 'gnomonic', B0: 0.7 }), null); assert.match(sidewaysStretch({ projection: 'plate-carree', B0: 40.9 * Math.PI / 180 }), /32 % .*41.*gnomonic/);
+  const b = bench({ panels: [panel('A', 30, 41), panel('B', 35, 41, { seed: 2 })] }), said = [], r = await buildWidefield(b.file, { ...b.opts, log: m => said.push(m) }); assert.match(r.warning, /gnomonic/); assert.match(said.join('\n'), /sideways/);
+  said.length = 0; await draftWidefield(b.file, { ...b.opts, log: m => said.push(m) }); assert.match(said.join('\n'), /sideways/);
 });
 
 // ---------- draft ----------

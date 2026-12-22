@@ -108,15 +108,15 @@ PixInsight to `agents/ops/pi-own.mjs` and re-export them there.
 
 **Files:** Modify `scripts/image-check/{cases,run-case,stack,fixtures}.mjs`, tests in `test/image-check-*.test.mjs`, references.
 
-- [ ] Group `widefield`: `prepare`, `join` (both projections, common gain), `fill`, `sky-fit`, `star-colour` (plain; clip +
+- [x] Group `widefield`: `prepare`, `join` (both projections, common gain), `fill`, `sky-fit`, `star-colour` (plain; clip +
   reduce), `white-cores`, `green-cast`, `lift` (both ways), `outline`. Panels: three pieces cut from the solved Rosette master.
-- [ ] `--only widefield` twice: the second run identical. Full check before recording: no existing case differs. Commit.
+- [x] `--only widefield` twice: the second run identical. Full check before recording: no existing case differs. Commit.
 
 ### Task 6: Proofs (spec, "How we know"), points 1 to 6
 
-- [ ] Scratch plan files, results in the scratch folder, old scripts run on the same inputs. Any difference is a bug in the
+- [x] Scratch plan files, results in the scratch folder, old scripts run on the same inputs. Any difference is a bug in the
   new code until shown otherwise. Results go into the spec.
 
 ### Task 7: Documents and review
 
-- [ ] SKILL.md, processing-knowledge.md, CLAUDE.md; self-review of the whole branch; full same-image check; `npm test`.
+- [x] SKILL.md, processing-knowledge.md, CLAUDE.md; self-review of the whole branch; full same-image check; `npm test`.

@@ -120,6 +120,11 @@ async function preparePanels(ctx, plan, files, tools, work, log) {
 }
 /** The coarsest panel's own scale at two digits: 72.3 -> 72, 2.37 -> 2.4. */
 export const coarsest = panels => +Math.max(...panels.map(p => p.pixelScale)).toPrecision(2);
+/** Plate carree is true to shape on the Milky Way only. Null below 3 %. */
+export function sidewaysStretch({ projection, B0 }) {
+  const more = 100 / Math.cos(B0) - 100; if (projection !== 'plate-carree' || more < 3) return null;
+  return `plate-carree stretches this field ${more.toFixed(0)} % sideways, because it lies at galactic latitude ${(B0 * D).toFixed(0)}. Set "projection": "gnomonic" for true shapes`;
+}
 const spread = async (ctx, tools, canvas, panels, sources, work) => { const { points } = gridPoints(canvas); for (const [i, p] of panels.entries()) p.grid = makeGrid(canvas, await tools.grid(ctx, sources[i], points, { work }), p); };
 
 export function runConfig(plan, files) {
@@ -145,7 +150,7 @@ export async function buildWidefield(planFile, { force = false, curves, session 
     const sources = await preparePanels(ctx, plan, files, tools, work, log), panels = [];
     for (const [i, p] of plan.panels.entries()) { const l = await tools.look(ctx, sources[i]); panels.push({ id: p.id, match: p.match, pixelScale: p.pixelScale ?? l.scale, edges: l.edges, ...readPicture(sources[i]) }); }
     plan.scale ??= coarsest(panels);
-    const canvas = planGalacticCanvas(panels.map(p => p.edges), plan), { W, H } = canvas; await spread(ctx, tools, canvas, panels, sources, work);
+    const canvas = planGalacticCanvas(panels.map(p => p.edges), plan), { W, H } = canvas, warning = sidewaysStretch(canvas); if (warning) log(warning); await spread(ctx, tools, canvas, panels, sources, work);
     const reference = plan.reference ?? pickReference(canvas, panels), fits = matchPanels(canvas, panels, { reference }), m = joinPanels(canvas, panels, fits), cov = coverageOf(m.ch), fill = fillOutline(m, cov);
     log(`joined ${W}x${H} at ${plan.scale}"/px, ${(100 * m.coverage).toFixed(0)} % covered`); for (const f of fits) log(f.to ? `${f.id} -> ${f.to}: ${f.blocks} blocks, gain ${f.fit.map(x => x.s.toFixed(3)).join(' ')}, offset ${f.fit.map(x => x.o.toFixed(5)).join(' ')}` : `${f.id}: reference`);
 
@@ -154,7 +159,7 @@ export async function buildWidefield(planFile, { force = false, curves, session 
     log(s.solved ? `solved: centre ${s.centre.map(v => v.toFixed(3)).join(' ')}` : `not solved: ${s.error}`);
 
     const back = fits.findIndex(f => f.id === reference), report = {
-      name: plan.name, W, H, projection: plan.projection, scale: plan.scale, reference, centre: { l: nn((canvas.L0 * D % 360 + 360) % 360, 3), b: nn(canvas.B0 * D, 3), ra: centre[0], dec: centre[1] }, coverage: m.coverage,
+      name: plan.name, W, H, projection: plan.projection, scale: plan.scale, reference, centre: { l: nn((canvas.L0 * D % 360 + 360) % 360, 3), b: nn(canvas.B0 * D, 3), ra: centre[0], dec: centre[1] }, coverage: m.coverage, ...(warning ? { warning } : {}),
       panels: fits.map((f, i) => ({ id: f.id, to: f.to, blocks: f.blocks, gain: f.fit.map(x => x.s), offset: f.fit.map(x => x.o), perChannel: f.perChannel, common: f.common, noise: f.noise, weight: f.weight / fits[back].weight, pixelScale: panels[i].pixelScale })),
       sky: { level: fill.level, noise: fill.noise }, solved: s.solved, solution: s.solved ? { centre: s.centre, scale: s.solvedScale } : { error: s.error }, files: { linear: files.linear, filled: files.filled, coverage: files.coverage, preview: files.preview, ...(s.solved ? { config: files.config } : {}) },
       next: s.solved ? `node agents/llm/giga-run.mjs --config ${sh(files.config)}` : `node scripts/astro-tools.mjs crop-solve --in ${sh(files.linear)} --out ${sh(files.linear.replace(/\.xisf$/, '_wcs.xisf'))} --ra ${centre[0].toFixed(3)} --dec ${centre[1].toFixed(3)} --scale ${plan.scale}`, made,
@@ -173,7 +178,7 @@ export async function draftWidefield(planFile, { curves, session = withPixInsigh
     const scale = plan.scale ?? coarsest(panels), full = {};
     for (const projection of PROJECTIONS) {
       const edges = panels.map(p => p.edges), c0 = planGalacticCanvas(edges, { scale, projection }), c = planGalacticCanvas(edges, { projection, scale: scale * Math.max(1, Math.max(c0.W, c0.H) / 1600) }); await spread(ctx, tools, c, panels, sources, work);
-      const d = draftPanels(c, panels), f = files.draft(projection); writePng(f, d.W, d.H, d.px); pictures.push(f); areas ??= d.areas; full[projection] = [c0.W, c0.H]; log(`${projection}: ${c0.W}x${c0.H} at ${scale}"/px -> ${f}`);
+      const d = draftPanels(c, panels), f = files.draft(projection); writePng(f, d.W, d.H, d.px); pictures.push(f); areas ??= d.areas; full[projection] = [c0.W, c0.H]; log(`${projection}: ${c0.W}x${c0.H} at ${scale}"/px -> ${f}`); const warning = sidewaysStretch(c); if (warning) log(warning);
     }
     const part = few => areas.filter(a => few === (a.panels.length > 1)).map(a => `${a.panels.join('+')} ${a.deg2.toFixed(0)}`).join(', '); log(`square degrees: ${part(false)}; shared: ${part(true) || 'none'}`);
     return { pictures, scale, size: full, areas: areas.map(a => ({ ...a, deg2: nn(a.deg2, 1) })) };

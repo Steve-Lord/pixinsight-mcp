@@ -444,7 +444,8 @@ node scripts/astro-tools.mjs widefield --plan milkyway.json --finish <final .xis
 Plan: `{ "name", "outDir", "projection": "plate-carree", "scale": 72, "reference": "AQL", "panels": [{ "id": "SGR", "master": "sgr.xisf",
 "filterSet": "Canon EOS 60D", "denoise": { "amount": 0.75, "detail": 0.15 } }, …] }`. Paths are relative to the plan file.
 - **Show the user the draft pictures before choosing a projection.** Default `plate-carree` (curved frame edges, the user's choice);
-  `gnomonic` keeps frame edges straight and stretches long strips. `scale` default: the coarsest panel's own, at two digits.
+  `gnomonic` keeps frame edges straight and stretches long strips. **Away from the Milky Way use `gnomonic`:** `plate-carree`
+  stretches sideways by 1/cos(galactic latitude) (IC1805 0 %, M31 8 %, M33 17 %, M81 32 %); the command warns from 3 % on. `scale` default: the coarsest panel's own, at two digits.
 - **Panels** are finished, plate-solved colour masters (no solution: the command prints the `crop-solve` line). Each gets
   GradientCorrection, ABE 1 per channel, optional NXT, SPCC with its own `filterSet` or `red`/`green`/`blue`. `"prepared": true` skips
   all that. A shallow panel next to a deep one needs `denoise`, or its grain shows as a seam.
