@@ -1,6 +1,6 @@
 # Old code: keep what nothing replaced, archive the rest
 
-Status: approved 2026-12-22. Step 3 of the processing-stack cleanup, after the same-image check
+Status: approved and built 2026-12-22 (branch `chore/old-code`). Step 3 of the processing-stack cleanup, after the same-image check
 and the widefield mosaic.
 
 ## Why
@@ -155,3 +155,21 @@ The trial needs a PixInsight of its own: it closes every open image, so it start
 
 Own branch `chore/old-code`, not merged or pushed without the user's word: trial, notes and settings, tag, removal,
 corrections, checks.
+
+## Results (2026-12-22)
+
+| Check | Result |
+|---|---|
+| Trial of `run-pipeline` on M33 | Finished picture in 82 s; restart from `stretch` in 42 s, every pixel the same |
+| More trials: luminance alone; luminance with `hdr`, `hue_boost`, `veil_enhance`, `oiii_enhance`; Rosette with Hα | All finished |
+| Archived files against the tag | 23 of 23 identical; the restore command works in a fresh copy of the project |
+| Archived names elsewhere | None left outside the allowed files |
+| Lines taken out of `SKILL.md` | All found again, except four that were reworded on purpose |
+| Numbers copied from archived files | 97 checked against their source by a script, all agree |
+| Imports of the remaining files | All resolve, except the three packages of `engine.mjs` that are known to be missing |
+| `npm test` | 995 tests, 993 passed, 2 skipped, none failed; the same as before |
+| Same-image check | 384 items the same, none different, 10 without a reference (the IC1805 stars, as before) |
+
+The trial found faults in `run-pipeline` that were not repaired: it does not create its preview folder, stops when steps
+are on for files that are missing, always calibrates colour for one filter set and sensor, and its ABE step fails. With
+default settings M33 came out with a burnt-out core and a purple sky. `reference/scripted-pipeline.md` says all of this.
