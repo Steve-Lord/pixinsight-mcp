@@ -14,9 +14,9 @@ on 2026-12-22, unchanged), and settings from archived files.
 |---|---|
 | M33 (Seestar master split into R, G and B), default settings without Hα and luminance steps | finished in 82 s |
 | Restart from `stretch` | finished in 42 s, every pixel the same as the full run |
-| M33, one mono file as `L`, nothing else | finished |
-| M33 with a luminance file, `l_stretch` method `hdr`, `hue_boost`, `veil_enhance`, `oiii_enhance` | finished, all four steps ran |
-| Rosette (Seestar LP) with its own Hα file, default Hα steps | the Hα steps all ran, fine structure (`detailLayer` 0.55) included; finished |
+| M33, its green channel as `L`, nothing else | finished |
+| M33 with its green channel as `L`, `l_stretch` method `hdr`, `hue_boost`, `veil_enhance`, `oiii_enhance` | finished, all four steps ran |
+| Rosette (Seestar LP) with an Hα file made from the same data, default Hα steps | the Hα steps all ran, fine structure (`detailLayer` 0.55) included; finished |
 
 The default settings are not a recommendation: M33 came out with a burnt-out core and an uneven purple sky.
 
@@ -36,7 +36,8 @@ The default settings are not a recommendation: M33 came out with a burnt-out cor
 - Colour calibration always uses the curves of Astronomik filters and a Sony IMX411-type sensor, whatever the settings
   say. For the Seestar and the Canons that is wrong.
 - `gc` method `auto` or `abe`: ABE stops with a script error ("modelImageSampleFormat: Invalid argument type") and leaves
-  the picture as it was. `auto` therefore always picks GradientCorrection. `gc_post` uses the same code.
+  the picture as it was. `auto` therefore always picks GradientCorrection. `gc_post` uses the same code. Likely cause:
+  `runABE` sets that property from `AutomaticBackgroundExtractor.prototype.f32`, which today's PixInsight does not know.
 - `lrgb_combine`: LRGBCombination reported a failure in the trial; the built-in replacement (PixelMath) did the job.
 
 ## Abilities nothing replaced
@@ -60,10 +61,10 @@ To try one, add the step to `steps` in the settings if it is not there: `{ "id":
 "Ran" means that the step did its work without an error. How good the result looks was not judged.
 
 **The automatic tuner** (`agents/orchestrator.mjs`, `state-machine.mjs`, `dossier.mjs`, `critics/`, `doers/`) tries sets of
-settings, scores each result by measurement and keeps the best. It was replaced a day after it was written, in March 2026, and never
-finished. It has no Hα, no star separation and no colour calibration. Three of its eight scores are fixed numbers, and its
-saturation step sets the wrong property. When it was run by mistake it "produced junk" (`AGENTIC_PIPELINE_REVIEW.md`).
-Read it for the idea; do not make pictures with it.
+settings, scores each result by measurement and keeps the best. The first AI version replaced it a day after it was
+written, in March 2026, and it was never finished. It has no Hα, no star separation and no colour calibration. Three of
+its eight scores are fixed numbers, and its saturation step sets the wrong property. When it was run by mistake it
+"produced junk" (`AGENTIC_PIPELINE_REVIEW.md`). Read it for the idea; do not make pictures with it.
 
 # How it works
 
