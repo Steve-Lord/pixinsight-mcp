@@ -42,7 +42,7 @@ node scripts/native-parity.mjs --image <view.xisf> --inv <run>/prep-metrics.json
 
 ## Project Structure
 ```
-agents/llm/giga-run.mjs    — Main process: preparation without AI, then the agent; its tools are in agents/llm/tools.mjs
+agents/llm/giga-run.mjs    — Main process: preparation, then the agent; its tools are in agents/llm/tools.mjs
 agents/ops/                — The processing steps themselves, one file per subject
 scripts/astro-tools.mjs    — Commands for single jobs (Seestar stacking, mosaics, finishing steps)
 scripts/run-pipeline.mjs   — The older scripted process without AI; editor/index.html and editor/default-config.json set it up
