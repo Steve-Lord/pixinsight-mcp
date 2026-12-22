@@ -58,6 +58,12 @@ test('ignores files that are not .fit or .fits', t => {
   assert.deepEqual(r.subs.map(s => path.basename(s.file)), ['a.fit', 'b.FITS']); assert.deepEqual(r.skipped, []);
 });
 
+test("the Seestar app's own stacked image is not a sub", t => {
+  const d = tmp(t); many(d, 3, 'a'); sub(d, 'Stacked_210_M 31_30.0s.fit', { NAXIS: 3, NAXIS3: 3 });
+  const r = readSubs([d]);
+  assert.equal(r.subs.length, 3); assert.match(r.skipped[0].file, /Stacked_210/); assert.match(r.skipped[0].reason, /not a raw sub/);
+});
+
 test('a folder without subs is an error', t => { assert.throws(() => readSubs([tmp(t)]), /no \.fit/i); });
 
 test('refuses mixed image sizes', t => {

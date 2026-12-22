@@ -10,7 +10,7 @@ import { seestarStackOptions } from '../scripts/astro-tools.mjs';
 
 const tmp = t => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'stack-'))); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
 function sub(dir, name, over = {}) {
-  const h = { SIMPLE: true, NAXIS1: 2160, NAXIS2: 3840, CREATOR: 'ZWO Seestar S50 Pro', EXPTIME: 30, FILTER: 'LP', RA: 98.3, DEC: 4.97, FOCALLEN: 260, XPIXSZ: 2.9, 'DATE-OBS': name, ...over };
+  const h = { SIMPLE: true, NAXIS: 2, NAXIS1: 2160, NAXIS2: 3840, CREATOR: 'ZWO Seestar S50 Pro', EXPTIME: 30, FILTER: 'LP', RA: 98.3, DEC: 4.97, FOCALLEN: 260, XPIXSZ: 2.9, 'DATE-OBS': name, ...over };
   const s = [...Object.entries(h).map(([k, v]) => `${k.padEnd(8)}= ${typeof v === 'string' ? `'${v}'` : v === true ? 'T' : v}`.padEnd(80)), 'END'.padEnd(80)].join('');
   fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), s.padEnd(2880)); return path.join(dir, name);
 }
@@ -118,6 +118,10 @@ test('a work folder left by a failed run stops the next one unless --force', asy
   const d = tmp(t), out = path.join(d, 'out'), o = { lights: [lights(d)], name: 'Rosette', outDir: out }; fs.mkdirSync(path.join(out, '.seestar-work/LP'), { recursive: true });
   await assert.rejects(seestarStack(o, deps()), /\.seestar-work\/LP.*--force/); assert.equal((await seestarStack({ ...o, force: true }, deps())).exitCode, 0);
 });
+test('an interrupted stack says where its large work folder is', async t => {
+  const d = tmp(t), out = path.join(d, 'out'), x = deps(); x.runWbpp = async () => { throw new Error('interrupted (SIGINT)'); };
+  await assert.rejects(seestarStack({ lights: [lights(d)], name: 'Rosette', outDir: out }, x), e => /interrupted/.test(e.message) && e.message.includes(path.join(out, '.seestar-work/LP')));
+});
 test('--keep-work keeps the work folder', async t => {
   const d = tmp(t), out = path.join(d, 'out'); await seestarStack({ lights: [lights(d)], name: 'Rosette', outDir: out, keepWork: true }, deps());
   assert.ok(fs.existsSync(path.join(out, '.seestar-work/LP/out')));
@@ -136,7 +140,7 @@ test('when solving fails the masters are kept, the report says so, and the exit 
   const d = tmp(t), out = path.join(d, 'out'), x = unsolved(); x.solve = async () => ({ solved: false, reason: 'the watcher is not running' });
   const r = await seestarStack({ lights: [lights(d)], name: 'Rosette', outDir: out }, x);
   assert.equal(r.exitCode, 3); assert.deepEqual(ls(out), EIGHT); assert.match(fs.readFileSync(path.join(out, 'Rosette_LP_report.md'), 'utf8'), /no plate solution.*watcher is not running/i);
-  assert.match(fs.readFileSync(path.join(out, 'Rosette_LP_report.md'), 'utf8'), /crop-solve.*seestar-stack --master/);   // Ha and OIII need it too, so the rest is redone from the solved master
+  assert.match(fs.readFileSync(path.join(out, 'Rosette_LP_report.md'), 'utf8'), /crop-solve.*seestar-stack --master.*--force/);   // Ha and OIII need it too, so the rest is redone from the solved master
 });
 test('a failed extraction keeps the colour master and its config, and exits 1', async t => {
   const d = tmp(t), out = path.join(d, 'out'), x = deps(); x.dualBand = async () => { throw new Error('dual-band: boom'); };

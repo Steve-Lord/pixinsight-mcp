@@ -76,7 +76,7 @@ function reportText({ title, used, stack, files, info, solveNote, extraction, co
   if (used) L.push(`- Subs used: ${exposureText(used.exposures)} (${used.count} of ${used.total}, ${(used.seconds / 3600).toFixed(1)} h)`);
   if (stack) L.push(`- Stacked by WBPP in ${stack.minutes.toFixed(1)} min${stack.drizzle ? ', drizzle 1x' : ', no drizzle'}${stack.crop ? `; crop ${stack.crop}` : ''}`);
   L.push(`- Colour master: ${files.rgb}`);
-  L.push(solveNote ? `- No plate solution: ${solveNote}. Colour calibration needs one. Solve the colour master with \`astro-tools crop-solve\` (PixInsight open, watcher running), then run \`seestar-stack --master\` on the solved file.` : `- Plate solution: yes${info.pixelScale ? `, ${info.pixelScale} arcsec per pixel` : ''}`);
+  L.push(solveNote ? `- No plate solution: ${solveNote}. Colour calibration needs one. Solve the colour master with \`astro-tools crop-solve\` (PixInsight open, watcher running), then run \`seestar-stack --master <solved file> --force\`.` : `- Plate solution: yes${info.pixelScale ? `, ${info.pixelScale} arcsec per pixel` : ''}`);
   if (extraction) {
     const f = v => v.toFixed(2);
     L.push(`- Ha: ${extraction.ha}`, `- OIII: ${extraction.oiii}`,
@@ -117,7 +117,8 @@ async function stackGroup(g, { name, outDir, workRoot, drizzle, skipped }, d) {
   fs.rmSync(workDir, { recursive: true, force: true });   // only reached with --force when it exists; holds links and WBPP's files, never subs
   const links = linkSubs(g.subs, subsDir);
   d.log(`${filter}: stacking ${exposureText(g.exposures)} with WBPP`);
-  const v = await d.runWbpp({ subsDir, workDir, n: g.subs.length, drizzle });
+  const v = await d.runWbpp({ subsDir, workDir, n: g.subs.length, drizzle })
+    .catch(e => { throw new Error(`${e.message}. Its work folder can be deleted: ${workDir}`); });
   if (!v.ok) { d.log(`${filter}: ${v.reason}. Work folder kept: ${workDir}`); return { filter, ok: false, solved: false, reason: v.reason, workDir }; }
 
   for (const s of [...SUFFIXES.made, ...SUFFIXES.stacked]) fs.rmSync(`${base}_${s}`, { force: true });   // --force: no mix of old and new

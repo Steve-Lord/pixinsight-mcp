@@ -36,6 +36,7 @@ export function readSubs(folders) {
       const file = path.join(dir, name);
       let h;
       try { h = readFitsHeader(file); } catch (e) { skipped.push({ file, reason: `unreadable header (${e.message})` }); continue; }
+      if (h.NAXIS !== 2) { skipped.push({ file, reason: 'not a raw sub (the Seestar app\'s own stack?)' }); continue; }
       const id = `${name}|${h['DATE-OBS']}`;
       if (seen.has(id)) { skipped.push({ file, reason: 'duplicate' }); continue; }
       seen.add(id);
