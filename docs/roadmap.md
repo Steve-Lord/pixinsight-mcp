@@ -1,5 +1,8 @@
 # Implementation Roadmap
 
+> Written in February 2026: it describes the plan of that time. Current notes: [README](../README.md) and
+> [the skill](../.claude/skills/pixinsight-pipeline/SKILL.md).
+
 ## Phase 0 — Project Setup
 - [x] Create knowledge base documentation
 - [x] Create GitHub repository

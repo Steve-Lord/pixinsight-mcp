@@ -4,7 +4,7 @@ An autonomous deep sky astrophotography processing pipeline that uses Claude (vi
 
 **Status**: Work in progress. Actively developed and used for production processing.
 
-> **Note on `scripts/run-pipeline.mjs`**: The original fully-scripted pipeline in `scripts/run-pipeline.mjs` was the first approach — a deterministic, config-driven processing chain with no LLM involvement. It is now **superseded by the GIGA agentic pipeline** (`agents/llm/giga-run.mjs`) which uses Claude as a creative processing director. The scripted pipeline remains in the repo for reference but is no longer actively maintained. All new development targets the agentic architecture.
+> **Note on `scripts/run-pipeline.mjs`**: this was the first approach, a scripted chain of steps without any LLM. The agentic process (`agents/llm/giga-run.mjs`) took over from it and gets all new development. The scripted process still runs, and it can do some things the new one cannot: see [Scripted process](.claude/skills/pixinsight-pipeline/reference/scripted-pipeline.md). For other old code, see [Old code](docs/old-code.md).
 
 ---
 
@@ -88,7 +88,7 @@ Mono narrowband masters (S/H/O or H/O) are detected automatically and routed thr
 
 Node.js communicates with PixInsight's PJSR scripting engine through a file-based bridge at `~/.pixinsight-mcp/bridge/`. A watcher script (`pjsr/pixinsight-mcp-watcher.js`) runs inside PixInsight, polls for JSON command files, executes them via the PJSR engine, and writes result files. This is the only way to programmatically control PixInsight -- there is no socket or HTTP API. A round trip costs about **0.1 s** (v0.5.0: the watcher re-checks for commands every ~100 ms of wall time and the Node side polls every 100 ms; before, a bare `1+1` took 3.5 s because the idle loop was 25 x (sleep + UI events) and UI events are slow with large images open).
 
-**The watcher runs on PixInsight's V8 runtime** (`#engine v8` on its first line, PixInsight >= 1.9.5). Without that directive a script runs on the legacy SpiderMonkey runtime, whose garbage collector aborted PixInsight 1.9.5 on Apple Silicon with large images open (explicit `gc()` or automatic collections alike). The V8 watcher ships a small compatibility layer for command snippets written in the legacy style: `processEvents`/`msleep`/`sleep` globals, `gc()` as a no-op, and a rewrite of `Process.prototype.CONST` to `Process.CONST` before eval. It also includes the V8 ImageSolver library (`MCP_WITH_SOLVER`) so prep can plate-solve when the masters carry no astrometric solution. The SpiderMonkey version is kept as `pjsr/pixinsight-mcp-watcher-sm-legacy.js` for reference only.
+**The watcher runs on PixInsight's V8 runtime** (`#engine v8` on its first line, PixInsight >= 1.9.5). Without that directive a script runs on the legacy SpiderMonkey runtime, whose garbage collector aborted PixInsight 1.9.5 on Apple Silicon with large images open (explicit `gc()` or automatic collections alike). The V8 watcher ships a small compatibility layer for command snippets written in the legacy style: `processEvents`/`msleep`/`sleep` globals, `gc()` as a no-op, and a rewrite of `Process.prototype.CONST` to `Process.CONST` before eval. It also includes the V8 ImageSolver library (`MCP_WITH_SOLVER`) so prep can plate-solve when the masters carry no astrometric solution. The SpiderMonkey version is archived (`docs/old-code.md`).
 
 ### Native Metrics in Rust (pixmetrics)
 
@@ -397,7 +397,7 @@ node scripts/native-parity.mjs --image /path/to/view.xisf --inv <run>/prep-metri
 
 Other useful flags: `--base-run <runId>` (warm start from a previous run), `--core-specialist` / `--post-pass-only <runId>`, `--keep-runs N`, `--model-giga opus`, `--effort-gradient medium`.
 
-The legacy deterministic pipeline (no LLM) is still available: `node scripts/run-pipeline.mjs --config /path/to/config.json [--restart-from stretch]`.
+The scripted process without an LLM: `node scripts/run-pipeline.mjs --config /path/to/config.json [--restart-from stretch]`. It needs separate R, G and B masters; see [Scripted process](.claude/skills/pixinsight-pipeline/reference/scripted-pipeline.md).
 
 ---
 
@@ -468,7 +468,7 @@ agents/
     aesthetic-critic.mjs, composer.mjs, warmstart.mjs, vision.mjs, trace-*.mjs
     prompts/                    -- giga-orchestrator (generic, trait-driven, gate table), gradient-agent, core-specialist
   legacy/
-    llm/                        -- ARCHIVED API-provider engine (engine.mjs, orchestrator.mjs, 8 old stage prompts); not used by giga-run
+    llm/engine.mjs              -- Old engine for API keys (Claude, Gemini, Mistral); not used by giga-run, see docs/old-code.md
   ops/
     bridge.mjs                  -- File-based IPC with PixInsight (command log, crash detection, safeClose)
     native-metrics.mjs          -- Bridge to pixmetrics: view export + fingerprint cache, nativeOr fallback, nativeBatch
@@ -497,11 +497,10 @@ scripts/
   backtest-gates.mjs            -- Gate back-test harness against the approved-image registry
   native-parity.mjs             -- PixInsight vs Rust parity check, metric by metric
   pi-relaunch.sh                -- Headless PixInsight relaunch with RC-Astro module + watcher
-  clean-swap.mjs, ping-watcher.mjs, relevel-legacy-universal.mjs
-  run-pipeline.mjs              -- Legacy deterministic pipeline (~2000 lines)
+  clean-swap.mjs, ping-watcher.mjs
+  run-pipeline.mjs              -- Scripted process without an LLM (~4000 lines)
 pjsr/
   pixinsight-mcp-watcher.js     -- PixInsight-side watcher (V8 runtime, #engine v8)
-  pixinsight-mcp-watcher-sm-legacy.js -- Legacy SpiderMonkey watcher (reference only)
 test/
   *.test.mjs                    -- node --test suite (gates, state machine, crash/resume, prompts, ...)
   golden/                       -- Prompt snapshot goldens
@@ -565,7 +564,7 @@ MIT
 
 ### 2026-10-28 / 2026-10-30 -- V8 watcher, calibrated gates, crash resilience, narrowband
 
-- **Watcher moved to PixInsight's V8 runtime** (`#engine v8`). The legacy SpiderMonkey runtime's GC aborted PixInsight 1.9.5 on Apple Silicon; the V8 watcher adds compatibility shims (`Process.prototype.CONST` rewrite, legacy globals) and the ImageSolver library. Legacy watcher kept as `pjsr/pixinsight-mcp-watcher-sm-legacy.js`. `scripts/pi-relaunch.sh` relaunches PixInsight headlessly with the RC-Astro module and the watcher.
+- **Watcher moved to PixInsight's V8 runtime** (`#engine v8`). The legacy SpiderMonkey runtime's GC aborted PixInsight 1.9.5 on Apple Silicon; the V8 watcher adds compatibility shims (`Process.prototype.CONST` rewrite, legacy globals) and the ImageSolver library. The old watcher is archived (`docs/old-code.md`). `scripts/pi-relaunch.sh` relaunches PixInsight headlessly with the RC-Astro module and the watcher.
 - **Gate contract + calibration registry.** All finish thresholds live in `agents/llm/gate-contract.mjs`; per-profile overrides only count when back-tested (`_calibration`). `agents/calibration/approved-images.json` + `scripts/backtest-gates.mjs` (exit 1/2/3) back-test the battery against user-approved and rejected images; `giga-run --approve` registers new ones. The classifier auto-picks a same-target approved image as the reference.
 - **New and reworked gates**: `background_floor` (blocking where calibrated), `star_retention` (advisory), single-pass burn scan feeding both clip and bright-block gates, structured-core advisory for core contrast, L-usage provenance, SHO/HOO palette balance, chroma-only reference metrics, `run_quality_gates` read-only battery, one GATE TABLE rendered into the prompt.
 - **Advisory diagnostics**: star-field metrics (FWHM, ellipticity, centre/edge), field-dependent PSF map, chroma noise, banding detection in the color-gradient metric, highlight-texture and detail baselines recorded by prep.

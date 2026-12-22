@@ -1,5 +1,8 @@
 # GIGA Agentic Pipeline — Architecture Review Request
 
+> Written in March 2026: it describes the state of that time. Current notes: [README](../README.md) and
+> [the skill](../.claude/skills/pixinsight-pipeline/SKILL.md).
+
 ## What This Is
 
 An autonomous deep sky astrophotography processing pipeline. A Claude Opus 4.6 (1M context) agent drives PixInsight (professional astro image processing software) via MCP tools to transform raw astronomical data into publication-quality images. The agent makes ALL creative decisions — no hardcoded workflow, no human in the loop during processing.

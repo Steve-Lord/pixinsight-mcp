@@ -1,5 +1,8 @@
 # PJSR (PixInsight JavaScript Runtime) Reference
 
+> Written in February 2026: it describes PixInsight's old script engine. Current notes: [README](../README.md) and
+> [the skill](../.claude/skills/pixinsight-pipeline/SKILL.md).
+
 ## Overview
 
 PJSR is PixInsight's built-in scripting engine based on **Mozilla SpiderMonkey** (ECMAScript 5). Every installed PixInsight process is automatically scriptable through PJSR.

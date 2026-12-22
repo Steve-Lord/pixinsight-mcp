@@ -1,5 +1,8 @@
 # PixInsight Processes Catalog
 
+> Written in February 2026: it describes the plan of that time. Current notes: [README](../README.md) and
+> [the skill](../.claude/skills/pixinsight-pipeline/SKILL.md).
+
 Reference of the key PixInsight processes we plan to expose as MCP tools, organized by processing stage.
 
 ## Pre-Processing
