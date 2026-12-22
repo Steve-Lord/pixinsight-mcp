@@ -1,0 +1,42 @@
+{
+  "run": "run_2026-12-18_fac3fa8a",
+  "gradient": [
+    {"seq":4,"tool":"clone_image","args":{"source_id":"Rosette","clone_id":"Rosette_pre_gc"}},
+    {"seq":5,"tool":"run_gradient_correction","args":{"view_id":"Rosette"}},
+    {"seq":9,"tool":"close_image","args":{"view_id":"Rosette_pre_gc"}}
+  ],
+  "steps": [
+    {"seq":13,"save":1,"stage":"base","view":"Rosette"},
+    {"seq":16,"tool":"clone_image","args":{"source_id":"Rosette","clone_id":"r_base"}},
+    {"seq":17,"tool":"run_curves","args":{"view_id":"Rosette","channel":"RGB","points":[[0,0],[0.08,0.05],[0.12,0.085],[0.2,0.17],[0.4,0.4],[0.7,0.72],[1,1]]}},
+    {"seq":17,"save":2,"stage":"automatic","view":"Rosette"},
+    {"seq":18,"tool":"clone_image","args":{"source_id":"Rosette","clone_id":"r_tone"}},
+    {"seq":19,"tool":"shell_detail_enhance","args":{"view_id":"Rosette","medium_amount":1,"large_amount":0.5}},
+    {"seq":21,"save":3,"stage":"branch_detail","view":"Rosette"},
+    {"seq":22,"tool":"clone_image","args":{"source_id":"r_tone","clone_id":"r_push"}},
+    {"seq":23,"tool":"shell_detail_enhance","args":{"view_id":"r_push","medium_amount":1.4,"large_amount":0.7}},
+    {"seq":25,"save":4,"stage":"branch_detail","view":"r_push"},
+    {"seq":28,"tool":"close_image","args":{"view_id":"r_push"}},
+    {"seq":29,"tool":"run_curves","args":{"view_id":"Rosette","channel":"S","points":[[0,0],[0.3,0.38],[0.6,0.7],[1,1]]}},
+    {"seq":31,"save":5,"stage":"branch_color","view":"Rosette"},
+    {"seq":32,"tool":"clone_image","args":{"source_id":"Rosette","clone_id":"r_col_bold"}},
+    {"seq":33,"tool":"run_curves","args":{"view_id":"r_col_bold","channel":"S","points":[[0,0],[0.3,0.4],[0.6,0.73],[1,1]]}},
+    {"seq":34,"save":6,"stage":"branch_color","view":"r_col_bold"},
+    {"seq":36,"tool":"close_image","args":{"view_id":"r_col_bold"}},
+    {"seq":37,"tool":"run_curves","args":{"view_id":"Rosette","channel":"G","points":[[0,0],[0.1,0.095],[0.3,0.275],[0.6,0.565],[1,1]]}},
+    {"seq":38,"tool":"stretch_stars","args":{"view_id":"Rosette_stars","midtone":0.25,"iterations":4}},
+    {"seq":39,"tool":"run_curves","args":{"view_id":"Rosette_stars","channel":"RGB","points":[[0,0],[0.8,0.8],[1,0.93]]}},
+    {"seq":40,"tool":"run_curves","args":{"view_id":"Rosette_stars","channel":"S","points":[[0,0],[0.3,0.55],[0.6,0.85],[1,1]]}},
+    {"seq":41,"tool":"check_star_layer_integrity","args":{"view_id":"Rosette_stars"}},
+    {"seq":42,"save":7,"stage":"branch_stars","view":"Rosette_stars"},
+    {"seq":44,"tool":"clone_image","args":{"source_id":"Rosette","clone_id":"r_prelift"}},
+    {"seq":45,"tool":"masked_ha_lift","args":{"view_id":"Rosette","mid":0.27}},
+    {"seq":46,"tool":"restore_from_clone","args":{"target_id":"Rosette","clone_id":"r_prelift"}},
+    {"seq":47,"tool":"close_image","args":{"view_id":"Rosette_lift_mask"}},
+    {"seq":48,"tool":"run_nxt","args":{"view_id":"Rosette","denoise":0.25,"detail":0.15,"color_separation":true,"denoise_color":0.95}},
+    {"seq":49,"save":8,"stage":"composition","view":"Rosette"},
+    {"seq":50,"tool":"clone_image","args":{"source_id":"Rosette","clone_id":"r_prestar"}},
+    {"seq":51,"tool":"star_protected_blend","args":{"target_id":"Rosette","stars_id":"Rosette_stars","strength":0.9,"core_threshold_low":0.55,"core_threshold_high":0.75,"reduction":1.5,"pre_star_id":"r_prestar"}},
+    {"seq":53,"save":9,"stage":"final","view":"Rosette"}
+  ]
+}

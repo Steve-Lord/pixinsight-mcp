@@ -1,0 +1,126 @@
+// Same-image check: what is checked. Recorded steps of the saved runs live in test/image-check/cases/*.json; tool cases
+// are here, one per image tool that no replay uses (arguments from the trial of 2026-12-22). A case id is `group:name`,
+// an item id `group:name:item`.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const STEPS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'test', 'image-check', 'cases');
+const cache = {};
+export const replayRecord = id => (cache[id] ||= JSON.parse(fs.readFileSync(path.join(STEPS, `${id}.json`), 'utf8')));
+export const replaySteps = id => { const r = replayRecord(id); return [...r.gradient, ...r.steps]; };
+
+// start: views the agent steps begin with. run/ = files the run kept; prep/ = what the check's own preparation made when
+// the references were recorded (the runs did not keep their linear star layers).
+export const REPLAYS = [
+  { id: 'rosette-rgb', target: 'Rosette', masters: { RGB: 'master_RGB.xisf' }, parts: ['settings', 'prep', 'steps', 'finalists'],
+    start: { Rosette: 'run/giga_orchestrator/variant_01/image.xisf', Rosette_stars: 'prep/view-Rosette_stars.xisf' } },
+  { id: 'rosette-hoo', target: 'Rosette', masters: { Ha: 'master_Ha.xisf', O: 'master_O.xisf' }, parts: ['settings', 'prep', 'steps', 'finalists'],
+    start: { Rosette: 'run/giga_orchestrator/variant_01/image.xisf', FILTER_Ha: 'run/prep/FILTER_Ha.xisf', FILTER_O: 'run/prep/FILTER_O.xisf' } },
+  { id: 'm33', target: 'M33', masters: { RGB: 'master_RGB.xisf' }, parts: ['settings', 'prep', 'steps'],
+    start: { M33: 'prep/view-M33.xisf', M33_stars: 'prep/view-M33_stars.xisf' } },
+  // masters on the Photos volume, not copied yet: the steps with stars have no reference until they are
+  { id: 'ic1805', target: 'IC1805', masters: {}, parts: ['settings', 'steps'],
+    start: { IC1805: 'run/giga_orchestrator/variant_01/image.xisf', FILTER_Ha: 'run/giga_orchestrator/variant_02/image.xisf' } },
+];
+export const MONO = [
+  { id: 'lrgb', files: { L: 'mL', R: 'mR', G: 'mG', B: 'mB', Ha: 'mH' }, classification: 'galaxy_spiral' },
+  { id: 'sho', files: { S: 'mS', Ha: 'mH', O: 'mO' }, classification: 'emission_nebula' },
+];
+
+const PIECE = 'a 1200 px piece of ';
+/** Small inputs, made once by fixtures.mjs from files of the saved runs. */
+export const FIXTURES = {
+  LIN: `${PIECE}the linear Rosette master, plate-solved`, LLO: 'LIN with its sky level lowered', LSL: 'LIN without stars',
+  NEB: `${PIECE}the stretched starless Rosette`, NEB2: `${PIECE}an earlier stage of it`, STR: `${PIECE}its stretched stars`,
+  PAL: `${PIECE}the HOO palette image`, HA: `${PIECE}the stretched Ha`, OX: `${PIECE}the stretched OIII`, STH: `${PIECE}the linear Ha stars`,
+  LUM: 'brightness of NEB2, one channel', MSK: 'a mask from LUM',
+  FULL_NEB: 'the whole starless Rosette', FULL_FIN: 'the whole finished Rosette', FULL_HOO: 'the whole finished HOO Rosette',
+  mL: 'made-up L', mR: 'red of LIN', mG: 'green of LIN', mB: 'blue of LIN', mH: 'made-up Ha', mO: 'made-up OIII', mS: 'made-up SII',
+};
+
+const W = { view_id: 'W' }, neb = { W: 'NEB' }, lin = { W: 'LIN' }, pal = { W: 'PAL', FILTER_Ha: 'HA', FILTER_O: 'OX' };
+const t = (tool, args, views, more = {}) => ({ id: `tools:${more.name || tool}`, tool, args, views, brief: 'rosette-rgb', ...more });
+const HOO = { brief: 'rosette-hoo' };
+export const TOOL_CASES = [
+  // linear data
+  t('subtract_sky_plane', W, { W: 'LLO' }), t('run_abe', { ...W, poly_degree: 1 }, lin), t('run_per_channel_abe', { ...W, poly_degree: 1 }, lin),
+  t('run_graxpert_bge', W, { W: 'LLO' }), t('run_bxt', { ...W, correct_only: true }, lin), t('run_sxt', { ...W, is_linear: true }, lin),
+  t('run_plate_solve', W, lin), t('copy_astrometric_solution', { source_file: '{LIN}', target_id: 'W' }, neb), t('run_spcc', W, lin),
+  t('run_background_neutralization', W, lin), t('align_to_reference', { reference_id: 'W', target_id: 'X' }, { W: 'LIN', X: 'LSL' }),
+  // stretches, on starless data
+  t('seti_stretch', { ...W, target_median: 0.12 }, { W: 'LSL' }), t('auto_stretch', { ...W, target_bg: 0.12 }, { W: 'LSL' }),
+  // detail and tone
+  t('run_lhe', { ...W, radius: 64, amount: 0.3 }, neb), t('run_hdrmt', { ...W, layers: 6 }, neb), t('multi_scale_enhance', W, neb, { brief: 'm33' }),
+  t('continuous_clamp', { ...W, max_clamp: 0.6 }, neb), t('lift_outer_disc', W, neb), t('lift_dust', W, neb),
+  t('inject_l_ifn', W, { W: 'NEB', FILTER_L: 'LUM' }), t('trim_disc_hue', W, neb, { brief: 'm33' }), t('restrain_red_hue', W, neb, { hasHa: true }),
+  t('run_pixelmath', { ...W, expression: '$T*0.9' }, neb),
+  // masks and regions
+  t('mask_ops', { mask_id: 'MK', output_id: 'Z', blur_sigma: 5, dilate_px: 2, gamma: 1.2 }, { MK: 'MSK' }),
+  t('zone_mask', { zone: 'core', output_id: 'Z', reference_id: 'W' }, neb), t('region_mask', { region: 'corner_tl', output_id: 'Z', reference_id: 'W' }, neb),
+  t('create_zone_masks', W, neb), t('create_adaptive_zone_masks', W, { W: 'FULL_NEB' }),
+  t('blend_regions', { base_view: 'W', donor_view: 'X', mask_view: 'MK', strength: 0.6 }, { W: 'NEB', X: 'NEB2', MK: 'MSK' }),
+  t('blend_images', { target_id: 'W', source_id: 'X', weight: 0.4 }, { W: 'NEB', X: 'NEB2' }),
+  t('level_coverage', W, neb), t('crop_edges', { ...W, left: 10, top: 12, right: 14, bottom: 16 }, neb),
+  // stars
+  t('star_screen_blend', { target_id: 'W', stars_id: 'X' }, { W: 'NEB', X: 'STR' }, { before: [['check_star_layer_integrity', { view_id: 'X' }]] }),
+  t('restore_star_color', { target_id: 'W', pre_star_id: 'X', restore_start: 0.3, restore_end: 0.6 }, { W: 'FULL_FIN', X: 'FULL_NEB' }),
+  t('repair_star_residuals', { view_ids: ['FILTER_Ha'], star_layer_paths: ['{STH}'] }, pal, HOO),
+  // luminance, Ha, OIII and palettes
+  t('lrgb_combine', { rgb_id: 'W', l_id: 'FILTER_L' }, { W: 'NEB', FILTER_L: 'LUM' }), t('inject_luminance', W, { W: 'NEB', FILTER_L: 'LUM' }),
+  t('extract_pseudo_oiii', { rgb_id: 'W', output_id: 'Z' }, neb), t('continuum_subtract_ha', { ha_id: 'FILTER_Ha', rgb_id: 'W' }, { W: 'NEB', FILTER_Ha: 'HA' }),
+  t('dynamic_narrowband_blend', { target_id: 'W', ha_id: 'FILTER_Ha', oiii_id: 'FILTER_O' }, { W: 'NEB', FILTER_Ha: 'HA', FILTER_O: 'OX' }),
+  t('create_synthetic_luminance', { ha_id: 'FILTER_Ha', oiii_id: 'FILTER_O', output_id: 'Z' }, pal, HOO),
+  t('combine_channels', { r_view_id: 'FILTER_Ha', g_view_id: 'FILTER_O', b_view_id: 'FILTER_O', output_id: 'Z' }, pal, HOO),
+  t('reload_narrowband_channel', { channel: 'H', nxt_post: 0.2 }, pal, { ...HOO, runStore: true }),
+  ...['foraxx', 'sho', 'hue_screen'].map(palette => t('sho_combine', { palette, output_id: 'Z' }, { FILTER_Ha: 'HA', FILTER_O: 'OX', FILTER_S: 'LUM' }, { ...HOO, name: `sho_combine-${palette}` })),
+  t('sho_hue_shift', W, pal, HOO), t('lift_faint_halo', { ...W, override: true }, pal, HOO),
+  t('body_edge_contrast', W, pal, { ...HOO, before: [['lift_faint_halo', { ...W, override: true }]] }), t('compress_outer_haze', W, pal, HOO),
+  // windows and records
+  t('open_image', { file_path: '{NEB}' }, {}), t('rename_view', { old_id: 'W', new_id: 'Q' }, neb), t('purge_undo', W, neb),
+  t('compute_scores', W, neb), t('stage_checkpoint', { ...W, stage: 'tone' }, { W: 'FULL_NEB' }),
+];
+
+const m = (tool, view = 'NEB', args = {}, more = {}) => ({ id: `measure:${tool}${more.name ? `-${more.name}` : ''}`, tool, args: { view_id: 'W', ...args }, views: { W: view, ...(more.views || {}) }, brief: more.brief || 'rosette-rgb' });
+export const MEASURE_CASES = [
+  m('get_image_stats'), m('measure_uniformity'), m('measure_color_gradient', 'FULL_FIN'), m('measure_color_gradient', 'LIN', { linear: true }, { name: 'linear' }), m('check_constraints'),
+  m('measure_lum_tilt', 'LIN'), m('measure_faint_signal', 'LLO', { reference_view_id: 'X' }, { views: { X: 'LIN' } }), m('measure_background_grid', 'HA'),
+  m('measure_palette_balance', 'FULL_HOO', {}, HOO), { ...m('suggest_narrowband_balance', 'OX', {}, { ...HOO, views: { X: 'HA' } }), args: { ha_id: 'X', o_id: 'W' } },
+  { ...m('get_image_dimensions'), args: { view_ids: ['W'] } }, m('check_star_quality', 'STR'), m('check_ringing'), m('check_sharpness'), m('scan_burnt_regions'), m('check_saturation', 'FULL_FIN'),
+  m('check_tonal_presence', 'FULL_FIN'), m('check_star_layer_integrity', 'STR'), m('check_bright_chroma'), m('measure_subject_detail', 'FULL_FIN'), m('check_core_contrast', 'FULL_FIN'),
+  m('measure_psf_field', 'LIN'), m('measure_chroma_noise'), m('check_background_floor', 'FULL_FIN'), m('check_noise', 'FULL_FIN'), m('measure_dust_coverage'), m('check_highlight_texture', 'FULL_FIN'),
+  m('compare_to_reference', 'FULL_FIN', { reference_path: '{FULL_HOO}' }),
+  m('run_quality_gates', 'FULL_FIN', { include_aesthetic: false }), m('run_quality_gates', 'FULL_HOO', { include_aesthetic: false }, { ...HOO, name: 'hoo' }),
+];
+
+const records = 'keeps records, changes no image', asks = 'asks a model';
+export const NOT_REPLAYED = {
+  vision_aesthetic_critic: asks, submit_scores: records, save_variant: 'each save is a comparison point of the replays', load_variant: 'reloads a saved file', load_prior_winner: 'reloads a saved file',
+  list_variants: records, list_open_images: records, recall_memory: records, save_memory: records, recall_champion: records, compare_to_champions: 'compares with the user\'s own ledger',
+  begin_composition: records, finish: records, save_and_show_preview: 'a preview for the agent',
+};
+
+export function uncovered(names) {
+  const have = new Set([...TOOL_CASES, ...MEASURE_CASES].map(c => c.tool).concat(Object.keys(NOT_REPLAYED), REPLAYS.flatMap(r => replaySteps(r.id).map(s => s.tool))));
+  return names.filter(n => !have.has(n));
+}
+
+export function allCases() {
+  return [
+    ...REPLAYS.flatMap(r => r.parts.map(part => ({ id: `${r.id}:${part}`, kind: part, replay: r }))),
+    ...MONO.map(x => ({ id: `mono:${x.id}`, kind: 'mono', mono: x })),
+    ...TOOL_CASES.map(c => ({ ...c, kind: 'tool' })), ...MEASURE_CASES.map(c => ({ ...c, kind: 'measure' })),
+  ];
+}
+
+/** Cases by comma-separated group (`m33`) or name (`tools:run_abe`); null = all. */
+export function selectCases(only) {
+  const all = allCases(); if (!only) return all;
+  const out = new Set();
+  for (const w of String(only).split(',').map(s => s.trim()).filter(Boolean)) {
+    const hit = all.filter(c => c.id === w || c.id.startsWith(`${w}:`));
+    if (!hit.length) { const g = w.split(':')[0], near = all.filter(c => c.id.startsWith(`${g}:`)); throw new Error(`no case "${w}". ${near.length ? `In ${g}: ${near.map(c => c.id.slice(g.length + 1)).join(', ')}` : `Groups: ${[...new Set(all.map(c => c.id.split(':')[0]))].join(', ')}`}`); }
+    hit.forEach(c => out.add(c));
+  }
+  return all.filter(c => out.has(c));
+}

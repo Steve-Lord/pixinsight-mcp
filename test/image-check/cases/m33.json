@@ -1,0 +1,25 @@
+{
+  "run": "run_2026-12-11_8b431dc9",
+  "gradient": [
+
+  ],
+  "steps": [
+    {"seq":3,"save":1,"stage":"base","view":"M33"},
+    {"seq":4,"tool":"clone_image","args":{"source_id":"M33","clone_id":"r8b4_target"}},
+    {"seq":5,"tool":"masked_galaxy_finish","args":{"view_id":"r8b4_target"}},
+    {"seq":6,"save":2,"stage":"branch_detail","view":"r8b4_target"},
+    {"seq":7,"tool":"clone_image","args":{"source_id":"M33","clone_id":"r8b4_push"}},
+    {"seq":8,"tool":"masked_galaxy_finish","args":{"view_id":"r8b4_push","core_lo":0.5,"disc_lo":0.24,"disc_hi":0.36,"lhe":[[80,0.34,1.9],[180,0.12,1.5]],"core_saturation":0.5}},
+    {"seq":9,"tool":"adjust_levels","args":{"view_id":"r8b4_push","shadows":0.13}},
+    {"seq":9,"save":3,"stage":"automatic","view":"r8b4_push"},
+    {"seq":10,"tool":"run_nxt","args":{"view_id":"r8b4_push","denoise":0.3,"detail":0.15}},
+    {"seq":12,"tool":"run_curves","args":{"view_id":"r8b4_push","channel":"RGB","points":[[0,0],[0.3,0.3],[0.6,0.6],[0.85,0.85],[1,0.92]]}},
+    {"seq":14,"save":4,"stage":"branch_detail","view":"r8b4_push"},
+    {"seq":16,"tool":"stretch_stars","args":{"view_id":"M33_stars","midtone":0.25,"iterations":4}},
+    {"seq":17,"tool":"run_curves","args":{"view_id":"M33_stars","channel":"RGB","points":[[0,0],[0.8,0.8],[1,0.93]]}},
+    {"seq":18,"tool":"check_star_layer_integrity","args":{"view_id":"M33_stars"}},
+    {"seq":19,"tool":"star_protected_blend","args":{"target_id":"r8b4_push","stars_id":"M33_stars","strength":0.85,"reduction":2.5}},
+    {"seq":20,"save":5,"stage":"composition","view":"r8b4_push"},
+    {"seq":23,"save":6,"stage":"final","view":"r8b4_push"}
+  ]
+}

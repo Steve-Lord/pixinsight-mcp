@@ -1,0 +1,31 @@
+{
+  "run": "run_2026-12-18_04bd553a",
+  "gradient": [
+
+  ],
+  "steps": [
+    {"seq":4,"save":1,"stage":"base","view":"Rosette"},
+    {"seq":6,"tool":"sho_combine","args":{"palette":"hoo","o_gain":3.85,"h_gain":0.9,"hoo_o_weight":0.65,"output_id":"P65"}},
+    {"seq":7,"tool":"sho_combine","args":{"palette":"hoo","o_gain":3.85,"h_gain":0.9,"hoo_o_weight":0.5,"output_id":"P50"}},
+    {"seq":10,"tool":"clone_image","args":{"source_id":"P65","clone_id":"P65_raw"}},
+    {"seq":11,"tool":"run_curves","args":{"view_id":"P65","channel":"RGB","points":[[0,0],[0.12,0.075],[0.26,0.4],[0.45,0.72],[0.7,0.88],[1,0.97]]}},
+    {"seq":12,"tool":"run_curves","args":{"view_id":"P50","channel":"RGB","points":[[0,0],[0.12,0.075],[0.26,0.4],[0.45,0.72],[0.7,0.88],[1,0.97]]}},
+    {"seq":13,"tool":"sho_hue_saturation","args":{"view_id":"P65","red":0.15,"gold":0.15,"cyan":0.1,"blue":0.1}},
+    {"seq":14,"save":2,"stage":"branch_palette","view":"P50"},
+    {"seq":15,"save":3,"stage":"branch_palette","view":"P65"},
+    {"seq":16,"tool":"clone_image","args":{"source_id":"P65","clone_id":"D_push"}},
+    {"seq":17,"tool":"shell_detail_enhance","args":{"view_id":"P65","medium_amount":1,"large_amount":0.5}},
+    {"seq":18,"tool":"shell_detail_enhance","args":{"view_id":"D_push","medium_amount":1.4,"large_amount":0.7}},
+    {"seq":21,"save":4,"stage":"branch_detail","view":"P65"},
+    {"seq":22,"save":5,"stage":"branch_detail","view":"D_push"},
+    {"seq":25,"tool":"run_nxt","args":{"view_id":"D_push","denoise":0.3,"detail":0.1,"color_separation":true,"denoise_color":0.95}},
+    {"seq":26,"tool":"neutralize_palette_background","args":{"view_id":"D_push"}},
+    {"seq":27,"tool":"run_curves","args":{"view_id":"D_push","channel":"RGB","points":[[0,0.02],[0.028,0.08],[0.15,0.17],[0.4,0.41],[0.7,0.7],[1,0.95]]}},
+    {"seq":28,"tool":"soft_glow","args":{"view_id":"D_push","amount":0.06}},
+    {"seq":30,"tool":"run_curves","args":{"view_id":"D_push","channel":"RGB","points":[[0,0],[0.111,0.088],[0.4,0.41],[0.7,0.7],[1,0.95]]}},
+    {"seq":31,"save":6,"stage":"composition","view":"D_push"},
+    {"seq":33,"tool":"chroma_smooth","args":{"view_id":"D_push","sigma":7}},
+    {"seq":34,"tool":"neutralize_palette_background","args":{"view_id":"D_push"}},
+    {"seq":36,"save":7,"stage":"final","view":"D_push"}
+  ]
+}
