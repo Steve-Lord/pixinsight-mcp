@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // ============================================================================
 // calibrate-integrate.mjs — headless "WBPP-lite" for mono data, driven through
-// the PixInsight bridge (the WBPP script itself cannot be driven headless).
+// the PixInsight bridge. For Seestar subs use `astro-tools seestar-stack`, which
+// runs WBPP itself (possible since WBPP 3.2.2, see agents/ops/wbpp.mjs).
 //
 // Mirrors the settings of the user's WBPP runs (PACMAN, 2026-11-01 log):
 //   ImageCalibration: master dark (exposure-matched, no bias, no dark

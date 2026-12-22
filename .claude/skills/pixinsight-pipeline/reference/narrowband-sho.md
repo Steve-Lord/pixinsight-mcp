@@ -114,7 +114,7 @@ It sets stretch target 0.12, SPCC off, Ha-injection off, and saturation max_p90 
 Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`; the classifier picks workflow `HOO`, `starless: true`).
 - `sho_combine` defaults to palette `hoo` for an HOO brief. A non-hoo palette without SII returns `palette X needs SII; this is an HOO dataset — use palette "hoo"`. `suggest_narrowband_balance` and `repair_star_residuals` skip `FILTER_S` for HOO.
 - `files.narrowband.hooOWeight` (0-1) sets the PREP composite's G weight (default 0.65; 1.0 = classic G = B = OIII). The agent still brackets its own weights afterwards. To deliver a fixed mapping, set G = B on the agent's starless final (exact: R = H and B = O survive every channel-uniform step), then `add-rgb-stars --reuse-reg`.
-- **HOO from an OSC dual-band colour stack** (Seestar LP, 2026-12-08 Rosette): extract Ha = R and OIII from the LINEAR master with PixelMath (no rescale), use them as `files.Ha` / `files.O`, and set `files.stars.rgbConfig` to the colour config for the stars. The stars lean cyan, because the LP filter cuts most continuum.
+- **HOO from an OSC dual-band colour stack** (Seestar LP, 2026-12-08 Rosette): `astro-tools seestar-stack` makes Ha, OIII and the HOO config from the subs; `astro-tools dual-band --in <linear colour master> --out-dir <folder>` makes only Ha and OIII from an existing master (identical to the approved Rosette files). `files.stars.rgbConfig` is the colour config for the stars. The stars lean cyan, because the LP filter cuts most continuum.
   - **The OIII must remove the full Ha leak.** On the Seestar LP the G and B pixels record Ha at about 0.36x and 0.28x of R (2026-12-09 Rosette).
   - Measure this on sky-subtracted 32 px block medians in the outer, Ha-only shell: take the 10th percentile of G/R and B/R over the brightest 20 % of R blocks.
   - The first formula, 0.5G + 0.5B - 0.15R, left the "OIII" about three-quarters Ha. Both HOO channels then carried the same structure, and the agent could only make a pale grey-blue wash (critic 6.8 twice).
@@ -122,7 +122,8 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
   - This gives OIII in the inner bowl only, with an orange-red Ha halo (iteration 03; prep suggested o_gain 3.85).
   - A global least-squares fit of G on R (0.47 / 0.39) over-subtracts: the central OIII inflates it, and the bright Ha filaments turn dark.
   - The leak is the sensor + filter response, not processing. The raw CFA photosites of 60 s subs show the same ratios, and the drizzle and plain masters are identical.
-  - Refit the ratios for other cameras or filters. Watch the extra ringing and the background colour gradient that the high O gain brings out.
+  - `dual-band` measures the ratios the same way and warns when they differ by more than 25 % from the ones used; it never applies them by itself. The Rosette reads 0.37 / 0.28, the Veil East LP master (79 x 20 s) 0.19 / 0.22; whether that is noise or real is not known yet.
+  - For other cameras or filters refit the ratios and pass `--leak-g` / `--leak-b`. Watch the extra ringing and the background colour gradient that the high O gain brings out.
   - **HOO nebula on an RGB background and stars** (2026-12-09 Rosette). The HOO run's sky came out navy and its stars read cyan on the orange halo; the colour run's sky and stars are neutral. To combine them:
     1. Run the colour config too, then SXT (unscreen) its final.
     2. Build a soft nebula mask from the RGB starless R channel:

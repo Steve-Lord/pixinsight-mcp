@@ -23,6 +23,9 @@ node scripts/run-pipeline.mjs --config /path/to/config.json
 # Resume from checkpoint
 node scripts/run-pipeline.mjs --config /path/to/config.json --restart-from stretch
 
+# Seestar subs -> masters + configs (runs WBPP itself; PixInsight need not be open)
+node scripts/astro-tools.mjs seestar-stack --lights <folder> --name <Target> --out-dir <folder>
+
 # Start editor
 node editor/server.mjs
 

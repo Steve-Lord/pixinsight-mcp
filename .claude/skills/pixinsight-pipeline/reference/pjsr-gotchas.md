@@ -418,3 +418,14 @@ that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md a
 - **SCNR `colorToRemove=0` is RED, not green** (0 red, 1 green, 2 blue). Removing red from a warm target flattens it and
   makes green look worse. Use `SCNR.prototype.Green` or 1 (our code does).
 - **Judge NXT with an MRS noise estimate, not stdDev:** stdDev is dominated by signal and can rise after a good denoise.
+
+## WBPP without its window (2026-12-22, WBPP 3.2.2, PI 1.9.6; code: agents/ops/wbpp.mjs, pi-launch.mjs)
+- Start: `PixInsight -n --automation-mode "-r=<BatchPreprocessing/WBPP.js>,automationMode=true,outputDirectory=...,dir=<subs>,<setting>=<value>" --force-exit`. Arguments are split at commas, so no value may contain one. `dir=` includes subfolders.
+- It starts from WBPP's defaults and neither reads nor saves the user's WBPP settings. There is no resume: an interrupted run starts again.
+- **The exit code is 0 even when a step failed.** Read the "Execution summary" in `<out>/logs/*.log` (`*** Failed: <step>`) and check that the master exists.
+- Settings with a name: `lightExposureTolerancePost=60` puts 10-60 s subs into one master. `autoIntegrationMode=false` stops WBPP from switching to fast integration (no local normalisation, no drizzle) at 200 subs per group.
+- Drizzle has no setting name. `usePipelineBuilderScript=true,pipelineBuilderScriptFile=<js>` runs a script that calls `g.enableDrizzle()` / `g.enableFastIntegration( false, true )` per post-calibration group and then `engine.pipelineManager.buildPipelineForLight()`. If that script fails, WBPP carries on with its defaults, so ours prints a marker line that the verdict requires.
+- A second PixInsight instance uses its own settings file (`core-002-pxi.settings`): no Gaia database, so plate solving fails, while stacking works.
+- PixInsight writes stray files into the folder it is started from: always start it from a work folder.
+- A master of mixed exposures is named after one of them (`EXPOSURE-60.00s` or `-30.00s`, same `EXPTIME`); trust the report for the real exposures.
+- Large stacks have XISF headers of up to 4 MB, because WBPP lists every sub: read the length from bytes 8-11.

@@ -1289,3 +1289,15 @@ Lessons from building it:
 - **HOO tournament** from the leak-fitted Ha / OIII extracted from the same master (run 04bd553a): seti won the recipe round, C won the finalists on colour (crimson Ha against A's burnt orange), **the user kept C**. Details and numbers: reference/narrowband-sho.md, Recipe tournament on narrowband.
 - On both runs the user picked C, the 50/50 "between" bracket: the agent's finish with half of its push taken back. This matches the IC1396 feedback (A "too far into the pink", contrast "really artificial") that made "between" the default. The critic leans to the more saturated, higher-contrast image; with one overrule so far, that is a watch item for taste.md, not yet a rule (ask the user before writing taste.md).
 - Two bugs only a live run showed, both fixed with tests: GHS luminance mode on mono channels (reference/ghs-stretch.md) and `saveAs` into a missing folder (reference/pjsr-gotchas.md). When a recipe round fails, stop the run before the agent: the fallback composite gets no finalists, so the agent's tokens buy nothing the tournament wanted.
+
+## One-command Seestar stack against the December Rosette master (2026-12-22)
+- Same 760 LP subs (462 x 30 s + 298 x 60 s) through `astro-tools seestar-stack`: 756 used, plate-solved, 42.5 min. Local normalisation took 14.8 min, registration 10, integration 9.7, debayering 2.6, drizzle 0.9.
+- Measured at the same sky positions on each master's own pixels (no resampling; noise = MAD in the 16 darkest 48 px cells, relative to the nebula signal):
+  | | New | December |
+  |---|---|---|
+  | Signal-to-noise R / G / B | 26.1 / 20.8 / 9.7 | 22.0 / 19.5 / 8.4 |
+  | Star FWHM (SubframeSelector) | 2.70 px | 2.85 px |
+  | Stars found | 6873 | 6064 |
+- So 6-16 % less noise and 5 % smaller stars. Likely reason (not tested apart): in December WBPP switched the 298 x 60 s subs to fast integration, and the two exposures were combined afterwards. The new run integrates all subs together, with local normalisation.
+- Leak check on the new master: 0.36 / 0.28, as measured in December.
+- Resampling a master hides its grain: a first side-by-side picture with the December master interpolated made it look smoother than it is. Compare 1:1 crops with untouched pixels.

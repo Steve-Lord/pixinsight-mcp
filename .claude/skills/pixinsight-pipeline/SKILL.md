@@ -18,7 +18,7 @@ that sends PJSR commands to PixInsight via file-based IPC (`~/.pixinsight-mcp/br
 
 ## Quick Start — New Target
 
-1. **Prepare data** — Stack your subs in WBPP. Place linear masters (`.xisf`) in one folder.
+1. **Prepare data** — Seestar subs: one command makes the masters and starter configs (see "Seestar subs to masters"); then go to step 5 and run `giga-run` on the config. Other cameras: stack your subs in WBPP and place the linear masters (`.xisf`) in one folder.
 2. **Create config** — Copy `editor/default-config.json`, or use the web editor (`node editor/server.mjs`).
 3. **Set file paths** — Fill in `files.R`, `files.G`, `files.B`, `files.Ha`, `files.L` (if applicable), `files.outputDir`, `files.targetName`.
 4. **Choose workflow**:
@@ -388,8 +388,24 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   reference 0.140), all blocking finish gates pass. The user's own m31_final fails 2 gates (bright regions, detail):
   the galaxy_spiral gates are not calibrated for frame-filling targets.
 
+## Seestar subs to masters (`astro-tools seestar-stack`, 2026-12-22)
+```bash
+node scripts/astro-tools.mjs seestar-stack --lights <folder> [--lights <folder2>] --name Rosette --out-dir ~/AstroWork/NGC2239
+node scripts/astro-tools.mjs seestar-stack --master <WBPP colour master.xisf> --name Rosette --out-dir ~/AstroWork/NGC2239   # stacked in WBPP by hand
+node scripts/astro-tools.mjs dual-band     --in <LP colour master.xisf> --out-dir <folder>                                   # Ha + OIII only
+```
+- **What it does:** groups the subs by filter, runs PixInsight's own WBPP without its window (all exposures into one master, local normalisation, drizzle 1x, autocrop, plate solution), extracts Ha and OIII from LP data, writes `giga-run` configs and a report. It starts its own PixInsight and never changes the subs.
+- **Files:** `<name>_<FILTER>_RGB.xisf` (cropped), `_RGB_full.xisf`, `_Ha.xisf`, `_OIII.xisf` (LP only), `_rgb.json`, `_hoo.json` (LP only), `_report.md`, `_wbpp.log`. Read the report: it lists the subs WBPP dropped and any warning.
+- **Options:** `--dry-run` (groups, disk space, WBPP command), `--no-drizzle`, `--keep-work`, `--force` (replace earlier results). Needs 200 MB free per sub + 20 GB while it runs.
+- **Close PixInsight first if you can.** A second PixInsight has no star database, so WBPP cannot plate-solve while another one is open. With the watcher running the command solves the masters there; without it, exit 3 (masters written, no plate solution).
+- **Exit codes:** 0 done, 1 failed (the work folder `.seestar-work/` is kept and the failed step named), 3 no plate solution.
+- **Not for Seestar mosaic mode:** WBPP cannot stack it; use `astro-tools mosaic`.
+- Filters: `LP` and `IRCUT` have colour-calibration curves. Another filter gets a master but no config.
+- **Time:** 760 subs took 42.5 min, 20 subs under a minute (M5 Pro). Quality against the December master: processing-knowledge.md "One-command Seestar stack".
+- Code: `agents/ops/seestar-stack.mjs` (steps, report), `seestar-subs.mjs`, `wbpp.mjs`, `pi-launch.mjs`, `dual-band.mjs`, `seestar-configs.mjs`. WBPP's command line: pjsr-gotchas.md "WBPP without its window".
+
 ## Finishing and prep tools (`scripts/astro-tools.mjs`, 2026-11-29)
-Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/finish-tools.mjs` and `agents/ops/mosaic.mjs`, tests: `test/finish-tools.test.mjs`, `test/mosaic.test.mjs`). Session scratchpads get cleared: promote any script worth keeping. The watcher must be running.
+Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/finish-tools.mjs` and `agents/ops/mosaic.mjs`, tests: `test/finish-tools.test.mjs`, `test/mosaic.test.mjs`). Session scratchpads get cleared: promote any script worth keeping. The watcher must be running (not for `seestar-stack` and `dual-band`, which start their own PixInsight).
 - `crop-solve --in M.xisf --out F.xisf --left L --top T [--right R --bottom B]`: Crop drops the plate solution; this re-solves with ImageSolver, hinting the crop centre and scale from the input's solution (or `--ra --dec --scale`); with neither, the solve is blind (Gaia astrometric index, see pjsr-gotchas.md). The input's solution is cleared before Crop (a spline solution otherwise raises a blocking dialog in PI 1.9.6). Exit 3 = saved but not solved.
 - `star-split --in X.xisf --out-dir D [--linear]`: SXT into `D/starless.xisf` + `D/stars.xisf` (unscreen unless `--linear`).
 - `masked-lift --in final.xisf --out final_lift`: masked Hα lift on the starless layer, stars screened back; also writes `_mask.png`. Splits first (cached in `<out>_layers/`), or pass `--starless/--stars`. Defaults are the NGC 7635 values (mid 0.30, sigma 12, k0 2, fr 0.5); see processing-knowledge.md "NGC 7635 Bubble + M52" for tuning (low k0 with narrow fr gives a halo).
