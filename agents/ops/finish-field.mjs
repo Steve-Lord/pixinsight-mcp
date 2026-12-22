@@ -9,7 +9,10 @@
 // ============================================================================
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { readXisf, readXisfHeader, parseXisfImage, writeXisf, writePng16 } from './mosaic.mjs';
+import { starSplit } from './finish-tools.mjs';
+import { withPixInsight } from './pi-own.mjs';
 
 const clamp = v => Math.max(0, Math.min(1, v)), planes = N => [0, 1, 2].map(() => new Float32Array(N));
 const lum = (a, b, c) => 0.2126 * a + 0.7152 * b + 0.0722 * c;
@@ -176,4 +179,43 @@ export async function blur(ctx, input, output, sigma) {
 var C = new Convolution; C.mode = Convolution.prototype.Parametric; C.sigma = ${Number(sigma)}; C.shape = 2; C.aspectRatio = 1; C.rotationAngle = 0; if (!C.executeOn(w.mainView)) throw new Error('Convolution failed');
 var p = ${JSON.stringify(output)}; if (File.exists(p)) File.remove(p); w.saveAs(p, false, false, false, false); w.forceClose(); 'ok';`, { timeout: 600000 });
   if (r?.status === 'error' || !fs.existsSync(output)) throw new Error(`blur: ${r?.error?.message || 'PixInsight wrote no file'}`); return output;
+}
+
+// ---------- one step on files (CLI) ----------
+/** Starless and star layer: the ones given, or a split of the picture, kept beside the result for the next try. */
+async function layersOf(o, { session, split, log }) {
+  if (o.starless) return { starless: o.starless, stars: o.stars };
+  const dir = `${o.out.replace(/\.xisf$/i, '')}_layers`, note = path.join(dir, 'from.json'), l = { starless: path.join(dir, 'starless.xisf'), stars: path.join(dir, 'stars.xisf') }, st = fs.statSync(o.input), from = JSON.stringify({ input: o.input, size: st.size, mtime: st.mtimeMs });
+  if (fs.existsSync(note) && fs.readFileSync(note, 'utf8') === from && fs.existsSync(l.starless) && fs.existsSync(l.stars)) { log(`using the layers in ${dir} again`); return l; }
+  fs.rmSync(note, { force: true }); log(`splitting ${o.input} into ${dir}`); await session(ctx => split(ctx, { input: o.input, outDir: dir }), { log }); fs.writeFileSync(note, from); return l;
+}
+
+/** Runs one finishing step from file to file. `o`: finishOptions of astro-tools. PixInsight is opened only for a split or a blur. */
+export async function finishStep(cmd, o, { session = withPixInsight, split = starSplit, blurred = blur, log = () => {} } = {}) {
+  const tools = { session, split, log }, cov = () => { const c = readXisf(o.coverage); if (c.C !== 1) throw new Error(`${o.coverage} is no coverage mask: it has ${c.C} channels`); return c.data; };
+  const save = (img, ch, like) => { const file = writePicture(o.out, { W: img.W, H: img.H, ch }, { like }); return { out: file, png: file.replace(/\.xisf$/, '.png') }; };
+  const soft = async (img, sigma) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finish-')), a = path.join(dir, 'in.xisf'), b = path.join(dir, 'out.xisf'); try { writeXisf(a, img.W, img.H, img.ch.length, img.ch); await session(ctx => blurred(ctx, a, b, sigma), { log }); return readXisf(b); } finally { fs.rmSync(dir, { recursive: true, force: true }); } };
+  switch (cmd) {
+    case 'sky-fit': {
+      const img = readPicture(o.input), c = o.coverage && cov(), fit = fitSky(skyBlocks(c ? { ...img, ch: outline(img, c) } : img, { min: c ? 0.01 : 0 }), img.W, img.H), ch = subtractSky(img, fit);
+      return { ...save(img, c ? outline({ ...img, ch }, c) : ch, o.input), grey: fit.T, skyBlocks: fit.used, blocks: fit.blocks, cast: fit.cast };
+    }
+    case 'star-colour': {
+      const l = await layersOf(o, tools), base = readPicture(l.starless), s = starColour(readPicture(o.linear), readPicture(l.stars), o);
+      return { ...save(base, screen(base, { W: base.W, H: base.H, ch: s.ch }), o.input || o.starless), starPixels: s.starPixels, balance: s.wb, offset: s.off, ...(s.starPixels < 1000 ? { warning: `only ${s.starPixels} star pixels (fewer than 1,000) set the white balance, so the star colours may be weak or tinted` } : {}) };
+    }
+    case 'lift': {
+      const c = o.coverage && cov(), how = { target: o.target, midtone: o.midtone, coverage: c || null }, done = (img, ch, r) => ({ ...save(img, ch, o.input || o.starless), midtone: r.midtone, before: r.before, after: r.after });
+      if (o.withStars) { const img = o.input ? readPicture(o.input) : (() => { const a = readPicture(o.starless); return { ...a, ch: screen(a, readPicture(o.stars)) }; })(), r = lift(img, how); return done(img, r.ch, r); }
+      const l = await layersOf(o, tools), base = readPicture(l.starless), r = lift(base, how); return done(base, screen({ ...base, ch: r.ch }, readPicture(l.stars)), r);
+    }
+    case 'white-cores': {
+      const master = readPicture(o.linear); if (o.from == null || o.span == null) { const b = brightLevels(master), f = v => v.toFixed(4); throw new Error(`white-cores needs --from and --span, which depend on the master. The brightest channel of ${o.linear}: the top 0.1 % of the pixels lie above ${f(b.p999)}, the top 0.01 % above ${f(b.p9999)}, the brightest is ${f(b.max)}. Clipped stars sit at the top: M42 took 0.45 and 0.30, M8/M20 0.050 and 0.008`); }
+      const img = readPicture(o.input), mask = coreMask(cropLike(master, img), o); let n = 0; for (const v of mask) if (v > 0) n++; if (!n) throw new Error(`no pixel of ${o.linear} is above ${o.from} here, so there is no core to whiten`);
+      return { ...save(img, whitenCores(img, (await soft({ W: img.W, H: img.H, ch: [mask] }, 2.5)).data), o.input), corePixels: n };
+    }
+    case 'green-cast': { const img = readPicture(o.input), b = await soft(img, o.sigma), N = img.W * img.H; return save(img, removeGreen(img, { W: b.W, H: b.H, ch: [0, 1, 2].map(c => b.data.subarray(c * N, (c + 1) * N)) }, o.amount), o.input); }
+    case 'outline': { const img = readPicture(o.input); return save(img, outline(img, cov()), o.input); }
+    default: throw new Error(`unknown step ${cmd}`);
+  }
 }
