@@ -21,8 +21,12 @@ const rad = Math.PI / 180;
 
 // ---------- XISF I/O (uncompressed Float32 only) ----------
 export function readXisfHeader(file) {
-  const fd = fs.openSync(file, 'r'), hb = Buffer.alloc(200000); const n = fs.readSync(fd, hb, 0, hb.length, 0); fs.closeSync(fd);
-  return hb.subarray(0, n).toString('latin1');
+  const fd = fs.openSync(file, 'r');
+  try {   // bytes 8-11 give the XML length: up to 4 MB in WBPP masters, which list every sub
+    const start = Buffer.alloc(16); fs.readSync(fd, start, 0, 16, 0);
+    const hb = Buffer.alloc(start.toString('latin1', 0, 8) === 'XISF0100' ? 16 + start.readUInt32LE(8) : 200000), n = fs.readSync(fd, hb, 0, hb.length, 0);
+    return hb.subarray(0, n).toString('latin1');
+  } finally { fs.closeSync(fd); }
 }
 
 export function parseXisfImage(header, file = 'xisf') {

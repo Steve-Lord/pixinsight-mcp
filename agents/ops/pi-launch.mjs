@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 
-const PI_BIN = process.env.PIXINSIGHT_BIN || '/Applications/PixInsight/PixInsight.app/Contents/MacOS/PixInsight';
+export const PI_BIN = process.env.PIXINSIGHT_BIN || '/Applications/PixInsight/PixInsight.app/Contents/MacOS/PixInsight';
 const KILL_AFTER_MS = 10_000;
 
 export function piArgs(script, params = {}) {

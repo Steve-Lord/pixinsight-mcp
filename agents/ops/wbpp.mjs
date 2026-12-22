@@ -7,7 +7,7 @@
 // ============================================================================
 import fs from 'fs';
 import path from 'path';
-import { runPixInsight } from './pi-launch.mjs';
+import { PI_BIN, piArgs, runPixInsight } from './pi-launch.mjs';
 
 const WBPP_SCRIPT = process.env.WBPP_SCRIPT || '/Applications/PixInsight/src/scripts/BatchPreprocessing/WBPP.js';
 const MARK = 'seestar-stack settings:';
@@ -49,13 +49,14 @@ export function readWbppLog(text) {
     finished: lines.some(l => /^\d+ operation\(s\) completed, /.test(l)) && !lines.some(l => l.includes('The execution was interrupted before its completion')),
     configured: lines.some(l => l.startsWith(MARK)),
     notStarted: grab(/^\*\*\* Error: The automation run has not been started(?:: )?(.*)$/)[0] ?? null,
+    crop: grab(/^Autocrop: the applied crop region is (.*)$/)[0] ?? null,
     failed: grab(/^\*\*\* Failed: (.*)$/), canceled: grab(/^\*\* Canceled: (.*)$/),
     excluded: lines.slice(at + 1, at + 1 + n).map(l => { const i = l.indexOf(' -- '); return i < 0 ? { file: l, reason: '' } : { file: l.slice(0, i), reason: l.slice(i + 4) }; }),
   };
 }
 
 export function wbppVerdict({ log, masterDir, drizzle }) {
-  const r = readWbppLog(log), base = { ok: false, solved: false, reason: null, cropped: null, full: null, excluded: r.excluded };
+  const r = readWbppLog(log), base = { ok: false, solved: false, reason: null, cropped: null, full: null, excluded: r.excluded, crop: r.crop };
   const fail = reason => ({ ...base, reason });
   if (r.notStarted !== null) return fail(`WBPP did not start: ${r.notStarted}`);
   if (!r.finished) return fail('WBPP did not finish');
@@ -70,8 +71,13 @@ export function wbppVerdict({ log, masterDir, drizzle }) {
   return { ...base, ok: true, solved: !unsolved.length, full, cropped: fs.existsSync(crop) ? crop : full };
 }
 
+const filesIn = workDir => ({ outDir: path.join(workDir, 'out'), builder: path.join(workDir, 'wbpp-settings.js') });
+
+/** The command runWbpp starts, for --dry-run. */
+export const wbppCommand = ({ subsDir, workDir }) => [PI_BIN, ...piArgs(WBPP_SCRIPT, wbppParams({ subsDir, ...filesIn(workDir) }))].map(a => (/[^\w@%+=:,./-]/.test(a) ? `'${a}'` : a)).join(' ');
+
 export async function runWbpp({ subsDir, workDir, n, drizzle, launch = runPixInsight }) {
-  const outDir = path.join(workDir, 'out'), builder = path.join(workDir, 'wbpp-settings.js');
+  const { outDir, builder } = filesIn(workDir);
   fs.writeFileSync(builder, builderScript({ drizzle }));
   const run = await launch({ script: WBPP_SCRIPT, params: wbppParams({ subsDir, outDir, builder }), cwd: workDir, limitMin: limitMinutes(n) });
   const logDir = path.join(outDir, 'logs'), name = fs.existsSync(logDir) ? fs.readdirSync(logDir).filter(f => f.endsWith('.log')).sort().at(-1) : null;

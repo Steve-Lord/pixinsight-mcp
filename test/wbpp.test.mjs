@@ -40,6 +40,7 @@ test('reads a clean log', () => {
   const r = readWbppLog(CLEAN);
   assert.equal(r.finished, true); assert.equal(r.configured, true); assert.deepEqual(r.failed, []); assert.equal(r.excluded.length, 2);
   assert.equal(r.excluded[0].file, '/data/lights/Light_NGC 2244 Satellite Cluster_60.0s_LP_20261209-041622.fit');
+  assert.equal(r.crop, '(0,34), (2053,3720)');
   assert.match(r.excluded[0].reason, /weight below the minimum/); assert.match(r.excluded[1].reason, /excluded from the integration/);
 });
 
