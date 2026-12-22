@@ -88,7 +88,7 @@ The plan names the panels:
 |---|---|---|
 | `projection` | `plate-carree` (curved frame edges, the user's preferred look) | `gnomonic` (straight frame edges) |
 | `scale` | the coarsest panel's own scale, rounded | arcsec per pixel |
-| `reference` | the panel that overlaps the most others, the first one on a tie | a panel id |
+| `reference` | the panel that overlaps the most others; on a tie the largest shared area, then the first one | a panel id |
 | `match` per panel | `per-channel` (approved) | `common`: one gain for all colours |
 | colour curves per panel | `filterSet`, or `red`/`green`/`blue` names as in a run config | `"prepared": true`: the panel is already flat and calibrated |
 | `denoise` per panel | none | NoiseXTerminator amount and detail, before calibration |

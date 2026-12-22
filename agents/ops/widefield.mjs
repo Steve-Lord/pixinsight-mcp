@@ -86,9 +86,9 @@ function sharedBlocks(c, p, q) {
 }
 const shares = (c, panels) => { const m = panels.map(() => new Array(panels.length).fill(0)); for (let i = 0; i < panels.length; i++) for (let j = i + 1; j < panels.length; j++) m[i][j] = m[j][i] = sharedBlocks(c, panels[i], panels[j]); return m; };
 
-/** Id of the panel that overlaps the most others; the first one on a tie. */
+/** Id of the panel that overlaps the most others; on a tie the one that shares the largest area with them, then the first one. */
 export function pickReference(c, panels) {
-  const n = shares(c, panels).map(r => r.filter(v => v >= ENOUGH).length); return panels[n.indexOf(Math.max(...n))].id;
+  const rank = shares(c, panels).map(r => { const on = r.filter(v => v >= ENOUGH); return on.length * c.W * c.H + on.reduce((s, v) => s + v, 0); }); return panels[rank.indexOf(Math.max(...rank))].id;
 }
 
 /** Medians and noise of both panels in every 32 px block they share. */

@@ -53,6 +53,10 @@ test('the grid is empty where a panel is far away', () => {
   assert.ok(seen > 50 && seen < g.gx.length); assert.equal(g.gx.length, gridPoints(c).points.length);
 });
 
+test('three panels that all overlap: the one with the largest shared area is the reference', () => {
+  const p = [panel('A', 30, 0), panel('B', 33, 0), panel('C', 36, 0)]; assert.equal(pickReference(lay(p), p), 'B');
+});
+
 test('the reference is the panel that overlaps the most others, the first one on a tie', () => {
   const p = chain().slice(0, 3); assert.equal(pickReference(lay(p), p), 'B'); const two = chain().slice(0, 2); assert.equal(pickReference(lay(two), two), 'A');
 });
