@@ -213,6 +213,9 @@ Not part of this work, and not fixed by it:
   linear Seestar masters are above that (0.021, 0.034, 0.053), so the agent can never use these two tools on Seestar data.
 - `run_lhe` is in the catalogue but always answers that it is disabled.
 - `align_to_reference` leaves a colour target under the name stored in the file instead of the name it was given.
+- `run_spcc` takes its camera curves from `/tmp/spcc-curves-prep.json`, which every colour preparation on this Mac overwrites:
+  after preparing another target it calibrates with the wrong camera. The check found this by itself (second run, unchanged code).
+- `add-rgb-stars.mjs` only works when started from the project folder.
 
 ## Left to the builder
 

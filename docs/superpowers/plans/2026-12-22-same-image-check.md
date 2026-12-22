@@ -1,7 +1,7 @@
 # Same-image Check Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task (the
-> user works without subagents). Steps use checkbox (`- [ ]`) syntax for tracking.
+> user works without subagents). Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** One command that replays saved runs and every image tool through today's code and says, stage by stage, whether
 the images are still the same as the recorded references.
@@ -48,14 +48,14 @@ case into named items (image or text). All imports from the processing code sit 
 - `recordedJudge(tournaments) -> async (X, Y) => verdict`
 - `remap(value, pairs) -> value` (replaces path prefixes anywhere in a JSON value)
 
-- [ ] Failing tests: refused calls (`error` set) are dropped; `measure_*`, critics, `finish`, memory and list calls are
+- [x] Failing tests: refused calls (`error` set) are dropped; `measure_*`, critics, `finish`, memory and list calls are
   dropped but `check_star_layer_integrity` stays; only `giga_orchestrator` rows count; a `save_variant` becomes
   `{ save: 7 }` from its result summary; an automatic save goes after the last step that started before its time stamp;
   without a star view the star blend and the saves built on its result are missing, and `restore_from_clone` from an intact
   clone makes the view usable again; the judge answers in either order and returns a low-confidence tie for a pair that was
   never judged.
-- [ ] Run `node --test test/image-check-record.test.mjs`; expected: fails, module not found.
-- [ ] Implement; run again; expected: pass. Commit.
+- [x] Run `node --test test/image-check-record.test.mjs`; expected: fails, module not found.
+- [x] Implement; run again; expected: pass. Commit.
 
 ### Task 2: Compare and picture
 
@@ -67,10 +67,10 @@ case into named items (image or text). All imports from the processing code sit 
 - `cleanText(text) -> string` (drops seconds, temporary paths and run folders; keeps every other number)
 - `differencePicture(refFile, nowFile, png)` (reference | today | difference, at most 900 px high each)
 
-- [ ] Failing tests with small files from `writeXisf`: identical; one pixel off by 1e-7 is not the same and `tiny`; other
+- [x] Failing tests with small files from `writeXisf`: identical; one pixel off by 1e-7 is not the same and `tiny`; other
   size; other channel count; `cleanText` equal for "in 8.3 s" and "in 9.1 s" but not for medians 0.0342 and 0.0343; the
   picture is a PNG three panels wide.
-- [ ] Run, expect failure; implement; run, expect pass. Commit.
+- [x] Run, expect failure; implement; run, expect pass. Commit.
 
 ### Task 3: References, verdicts and exit code
 
@@ -85,12 +85,12 @@ case into named items (image or text). All imports from the processing code sit 
 
 `refs` is `{ versions, commit, items: { '<case>:<item>': { kind, sha, size?, solved?, sameAsRun?, accepted?: [{ why, date, from }] } } }`.
 
-- [ ] Failing tests: each verdict; an item missing from today's run is `different` ("no longer made"); an item nobody
+- [x] Failing tests: each verdict; an item missing from today's run is `different` ("no longer made"); an item nobody
   recorded is `different` ("new") once its case has references; exit codes, including a difference together with something
   unchecked (1) and only known gaps (0); recording twice changes nothing; accept refuses without a reason, after a code
   change, and for an id that did not differ; the note names the version that changed; the report never says "same" for a
   case that did not run.
-- [ ] Run, expect failure; implement; run, expect pass. Commit.
+- [x] Run, expect failure; implement; run, expect pass. Commit.
 
 ### Task 4: The cases, and proof that no tool is forgotten
 
@@ -100,11 +100,11 @@ Test `test/image-check-cases.test.mjs`
 **Interfaces — Produces:** `REPLAYS`, `MONO`, `TOOL_CASES`, `MEASURE_CASES`, `NOT_REPLAYED` (`{ tool: reason }`),
 `uncovered(catalogueNames, replaySteps) -> string[]`, `selectCases(only) -> [...]` (throws on an unknown name).
 
-- [ ] Failing tests: `uncovered(Object.keys(TOOL_CATALOG), steps)` is empty; a made-up tool name is reported; every tool
+- [x] Failing tests: `uncovered(Object.keys(TOOL_CATALOG), steps)` is empty; a made-up tool name is reported; every tool
   case names a tool that exists and gives its required arguments; the recorded step files contain no absolute paths;
   `selectCases('tools:run_abe')` gives one, `selectCases('tols')` throws and lists the names.
-- [ ] Write the step files from the copied runs with `readSteps`. Tool arguments come from the trial of 2026-12-22.
-- [ ] Run, expect pass. Commit.
+- [x] Write the step files from the copied runs with `readSteps`. Tool arguments come from the trial of 2026-12-22.
+- [x] Run, expect pass. Commit.
 
 ### Task 5: A PixInsight of our own
 
@@ -116,11 +116,11 @@ Test `test/image-check-cases.test.mjs`
 - `openSession({ start, stop, isOpen, limits }) -> { ctx, step(fn), restart(), close() }`
 - `stack.mjs` exports `loadStack()`: the tool catalogue, preparation, finalists, gates, brief and bridge functions
 
-- [ ] Failing tests with stand-in start/stop functions: refuses when a PixInsight is open; a command that never answers
+- [x] Failing tests with stand-in start/stop functions: refuses when a PixInsight is open; a command that never answers
   ends in `StepTimeout` naming the command and stops only the process id it started; a handler that swallows the time-out
   still marks the case as hung; the next case gets a fresh session; the stand-in agent leaves its mark; `close()` runs after
   an error; the throwaway folder holds no copy of the user's ledger.
-- [ ] Run, expect failure; implement; run, expect pass. Commit.
+- [x] Run, expect failure; implement; run, expect pass. Commit.
 
 ### Task 6: The judge can be replaced in preparation
 
@@ -130,8 +130,8 @@ Test `test/image-check-cases.test.mjs`
 **Interfaces — Produces:** `runDeterministicPrep(ctx, config, { ..., compare })`, handed on as
 `runNbTournament(..., { deps: { compare } })`. Without it nothing changes.
 
-- [ ] Failing test: `runNarrowbandPrep`'s call hands `opts.compare` on (source-level check, as other prep tests do).
-- [ ] Implement; `npm test`; expected: all pass. Commit.
+- [x] Failing test: `runNarrowbandPrep`'s call hands `opts.compare` on (source-level check, as other prep tests do).
+- [x] Implement; `npm test`; expected: all pass. Commit.
 
 ### Task 7: Run the cases, record and report
 
@@ -139,26 +139,26 @@ Test `test/image-check-cases.test.mjs`
 
 **Interfaces:** `runCase(session, stack, case, dirs) -> { items: [{ id, kind, file?, text? }], notChecked: [{ id, why }] }`
 
-- [ ] `fixtures.mjs` makes the crop, star layer, mask and mono channels once and never again; their fingerprints are kept.
-- [ ] Replays: settings, preparation, agent steps from saved start views, finalists. The star layer for the agent steps is
+- [x] `fixtures.mjs` makes the crop, star layer, mask and mono channels once and never again; their fingerprints are kept.
+- [x] Replays: settings, preparation, agent steps from saved start views, finalists. The star layer for the agent steps is
   the one preparation makes, copied to the inputs when the references are recorded.
-- [ ] Smoke test: `node scripts/image-check.mjs --record --only tools:run_abe,tools:run_curves` then the same without
+- [x] Smoke test: `node scripts/image-check.mjs --record --only tools:run_abe,tools:run_curves` then the same without
   `--record`; expected: recorded, then "same", exit 0. Commit.
 
 ### Task 8: Record the references
 
-- [ ] `--record` for every case, compared with December's images where they exist. Expected: the matches listed in the spec.
-- [ ] A second full run. Expected: everything the same, exit 0. Anything else is investigated, not accepted.
-- [ ] Commit `test/image-check/references.json`.
+- [x] `--record` for every case, compared with December's images where they exist. Expected: the matches listed in the spec.
+- [x] A second full run. Expected: everything the same, exit 0. Anything else is investigated, not accepted.
+- [x] Commit `test/image-check/references.json`.
 
 ### Task 9: Prove that it catches things
 
-- [ ] In a separate worktree, change one number in `shell_detail_enhance`. Expected: exactly the stages from its first use
+- [x] In a separate worktree, change one number in `shell_detail_enhance`. Expected: exactly the stages from its first use
   onward differ, in the runs that use it, and nothing else. Discard the worktree.
-- [ ] Make a step hang on purpose. Expected: that case "not checked", the next one runs, exit 2.
-- [ ] Open PixInsight by hand first. Expected: refuses, that PixInsight untouched.
+- [x] Make a step hang on purpose. Expected: that case "not checked", the next one runs, exit 2.
+- [x] Open PixInsight by hand first. Expected: refuses, that PixInsight untouched.
 
 ### Task 10: Docs and review
 
-- [ ] `CLAUDE.md` key commands, `SKILL.md`, `reference/processing-knowledge.md` (when to run it, what to do after a
+- [x] `CLAUDE.md` key commands, `SKILL.md`, `reference/processing-knowledge.md` (when to run it, what to do after a
   PixInsight update), spec status. `npm test`. Self-review of the whole branch against the spec. Commit.

@@ -411,7 +411,7 @@ four saved runs (Rosette colour and HOO, M33, IC1805), prepares made-up LRGB+Ha 
 image and measuring tool once, then compares every pixel with the references. No agent, no tokens.
 
 ```bash
-node scripts/image-check.mjs                                # all of it (about @@MIN@@ min); PixInsight must be closed
+node scripts/image-check.mjs                                # all of it (about 17 min); PixInsight must be closed
 node scripts/image-check.mjs --only tools:run_abe,m33       # a group or a case; --list shows the names
 node scripts/image-check.mjs --accept <item> --why "..."    # one intended change becomes the reference
 ```
@@ -425,6 +425,8 @@ node scripts/image-check.mjs --accept <item> --why "..."    # one intended chang
 - All calls into the processing code sit in `scripts/image-check/stack.mjs`: a cleanup that moves a function changes only that file.
 - Reference images (6.8 GB) live in `~/.pixinsight-mcp/image-check/references/`, the inputs beside them; git holds the
   recorded steps, the fingerprints and the reasons of accepted changes (`test/image-check/`).
+- Every case starts without the camera curves the last preparation left (see "run_spcc uses the last prepared run's curves" in
+  pjsr-gotchas.md); the user's file is put back at the end. Images approved since then are left out of the replayed settings.
 - Not covered: IC1805's three stages with stars (its star layer needs the masters on the Photos volume), and the RGB
   preparation behind the HOO run's star layer (its gradient step was an agent's); the layer that run saved is used instead.
 - **After a PixInsight, RC-Astro or GraXpert update** the check says that versions differ. If images differ then, it may be the
