@@ -2,8 +2,8 @@
 
 ## What This Project Is
 Automated deep sky astrophotography processing for PixInsight. Node.js drives PixInsight's PJSR scripting
-engine via file-based IPC. The main process is agentic: `giga-run` prepares linear masters without AI, then an
-agent finishes the picture. An older scripted process without AI (`run-pipeline`) is still there.
+engine via file-based IPC. The main process is agentic: `giga-run` prepares linear masters, then an agent
+finishes the picture. An older scripted process without AI (`run-pipeline`) is still there.
 
 ## Environment
 - Node.js 22 or later on the PATH (this Mac: `/usr/local/bin/node`, v24). Run all commands from the project root
@@ -16,7 +16,8 @@ agent finishes the picture. An older scripted process without AI (`run-pipeline`
 # Build
 npm run build
 
-# Masters -> finished picture (costs tokens: ask the user before every run; --prep-only stops before the agents)
+# Masters -> finished picture (costs tokens: ask the user before every run. --prep-only skips the main agent,
+# but the gradient agent and the tournament's critic still run in the preparation, so it costs tokens too)
 node agents/llm/giga-run.mjs --config /path/to/config.json
 
 # The same without AI, from separate R/G/B masters (reference/scripted-pipeline.md; --restart-from stretch resumes)

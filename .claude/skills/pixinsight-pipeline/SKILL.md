@@ -15,8 +15,9 @@ description: |
 Linear masters go in, a finished picture comes out. Two commands do the work:
 
 1. `astro-tools seestar-stack` turns the Seestar's subs into linear masters and a config (other cameras: WBPP by hand).
-2. `giga-run` prepares the masters without AI, then an agent finishes the picture. It costs tokens; `--prep-only` stops
-   after the preparation.
+2. `giga-run` prepares the masters, then an agent finishes the picture. It costs tokens. `--prep-only` stops after the
+   preparation, but costs tokens too: on colour data a small agent removes the gradient (unless its result is cached), and
+   in tournament mode the critic compares the recipes.
 
 Node sends PJSR commands to PixInsight through files in `~/.pixinsight-mcp/bridge/`.
 
