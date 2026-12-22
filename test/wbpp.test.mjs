@@ -54,8 +54,9 @@ test('without drizzle it gives the plain masters', t => {
   assert.equal(path.basename(v.cropped), `${BASE}_autocrop.xisf`); assert.equal(path.basename(v.full), `${BASE}.xisf`);
 });
 test('a failed plate solution is ok but not solved', t => {
-  const v = wbppVerdict({ log: withLine('*** Failed: Astrometric solution [Light frames, 2160x3840, LP, RGB]: 4 failed'), masterDir: masters(t, ...ALL), drizzle: true });
-  assert.deepEqual([v.ok, v.solved], [true, false]);
+  const log = fs.readFileSync(new URL('./fixtures/wbpp-unsolved.log', import.meta.url), 'utf8');   // real run beside an open PixInsight, 2026-12-22
+  const v = wbppVerdict({ log, masterDir: masters(t, ...ALL), drizzle: true });
+  assert.deepEqual([v.ok, v.solved, v.excluded.length], [true, false, 2]);
 });
 test('any other failed step fails the run and is named', t => {
   const v = wbppVerdict({ log: withLine('*** Failed: Autocrop [Light frames]: 1 failed'), masterDir: masters(t, ...ALL), drizzle: true });

@@ -76,7 +76,7 @@ function reportText({ title, used, stack, files, info, solveNote, extraction, co
   if (used) L.push(`- Subs used: ${exposureText(used.exposures)} (${used.count} of ${used.total}, ${(used.seconds / 3600).toFixed(1)} h)`);
   if (stack) L.push(`- Stacked by WBPP in ${stack.minutes.toFixed(1)} min${stack.drizzle ? ', drizzle 1x' : ', no drizzle'}${stack.crop ? `; crop ${stack.crop}` : ''}`);
   L.push(`- Colour master: ${files.rgb}`);
-  L.push(solveNote ? `- No plate solution: ${solveNote}. Colour calibration needs one: solve the master with \`astro-tools crop-solve\`.` : `- Plate solution: yes${info.pixelScale ? `, ${info.pixelScale} arcsec per pixel` : ''}`);
+  L.push(solveNote ? `- No plate solution: ${solveNote}. Colour calibration needs one. Solve the colour master with \`astro-tools crop-solve\` (PixInsight open, watcher running), then run \`seestar-stack --master\` on the solved file.` : `- Plate solution: yes${info.pixelScale ? `, ${info.pixelScale} arcsec per pixel` : ''}`);
   if (extraction) {
     const f = v => v.toFixed(2);
     L.push(`- Ha: ${extraction.ha}`, `- OIII: ${extraction.oiii}`,

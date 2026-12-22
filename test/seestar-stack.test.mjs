@@ -136,6 +136,7 @@ test('when solving fails the masters are kept, the report says so, and the exit 
   const d = tmp(t), out = path.join(d, 'out'), x = unsolved(); x.solve = async () => ({ solved: false, reason: 'the watcher is not running' });
   const r = await seestarStack({ lights: [lights(d)], name: 'Rosette', outDir: out }, x);
   assert.equal(r.exitCode, 3); assert.deepEqual(ls(out), EIGHT); assert.match(fs.readFileSync(path.join(out, 'Rosette_LP_report.md'), 'utf8'), /no plate solution.*watcher is not running/i);
+  assert.match(fs.readFileSync(path.join(out, 'Rosette_LP_report.md'), 'utf8'), /crop-solve.*seestar-stack --master/);   // Ha and OIII need it too, so the rest is redone from the solved master
 });
 test('a failed extraction keeps the colour master and its config, and exits 1', async t => {
   const d = tmp(t), out = path.join(d, 'out'), x = deps(); x.dualBand = async () => { throw new Error('dual-band: boom'); };
