@@ -49,7 +49,7 @@ export const TOOL_CASES = [
   // linear data
   t('subtract_sky_plane', W, { W: 'LLO' }), t('run_abe', { ...W, poly_degree: 1 }, lin), t('run_per_channel_abe', { ...W, poly_degree: 1 }, lin),
   t('run_graxpert_bge', W, { W: 'LLO' }), t('run_bxt', { ...W, correct_only: true }, lin), t('run_sxt', { ...W, is_linear: true }, lin),
-  t('run_plate_solve', { ...W, center_ra: 97.98, center_dec: 4.94, pixel_scale: 2.37 }, { W: 'LIN2' }), t('copy_astrometric_solution', { source_file: '{LIN}', target_id: 'W' }, neb), t('run_spcc', W, lin),
+  t('run_plate_solve', { ...W, center_ra: 97.98, center_dec: 4.94, pixel_scale: 2.37 }, { W: 'LIN2' }), t('copy_astrometric_solution', { source_file: '{LIN}', target_id: 'W' }, neb), t('run_spcc', W, lin, { curves: true }), t('run_spcc', W, lin, { name: 'run_spcc-default' }),
   t('run_background_neutralization', W, lin), t('align_to_reference', { reference_id: 'W', target_id: 'X' }, { W: 'LIN', X: 'LIN2' }),
   // stretches, on starless data
   t('seti_stretch', { ...W, target_median: 0.12 }, { W: 'LSL' }), t('auto_stretch', { ...W, target_bg: 0.12 }, { W: 'LSL' }),

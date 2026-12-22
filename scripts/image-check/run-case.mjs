@@ -1,5 +1,5 @@
 // Same-image check: runs one case and names what it made. Every item is an image (file, fingerprint) or a text.
-// `kit`: { ctx, stack, io, inputs, work, realHome, repo, fixture(name) }. Items land in `out` as they are
+// `kit`: { ctx, stack, io, inputs, work, realHome, repo, curves (the file the colour tool reads), fixture(name) }. Items land in `out` as they are
 // made, so a case that stops halfway keeps what it had.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -104,6 +104,7 @@ const tool = async (kit, c, make) => {
   if (c.coverage) {   // the left fifth of the piece has 60 subs, the rest 100
     const f = path.join(kit.work, 'coverage.json'), w = 150; fs.writeFileSync(f, JSON.stringify({ factor: 8, w, h: w, grid: Array.from({ length: w * w }, (_, i) => (i % w < 30 ? 60 : 100)) })); brief.coverageSource = { explicit: f };
   }
+  if (c.curves) fs.writeFileSync(kit.curves, JSON.stringify(kit.stack.curves(configOf(kit, { id: c.brief, masters: {} }))));
   const store = storeAt(kit.work); if (c.runStore) fs.cpSync(path.join(kit.inputs, c.brief, 'run', 'prep'), path.join(kit.work, 'prep'), { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
   await kit.io.closeAll(); for (const [id, f] of Object.entries(c.views)) await kit.io.open(kit.fixture(f), id);
   for (const [name, args] of c.before || []) await call(kit, make, null, name, args, brief, store);
@@ -115,6 +116,7 @@ const tool = async (kit, c, make) => {
 
 const KINDS = { settings, prep, steps, stars, finalists, mono, tool, measure: tool };
 export async function runCase(kit, c, out) {
+  if (kit.curves) fs.rmSync(kit.curves, { force: true });   // run_spcc would use what the last preparation of any image left there
   const make = maker(kit, out); make.last = n => out.items[n]; make.drop = n => { delete out.items[n]; };
   await KINDS[c.kind](kit, c, make, out);
 }

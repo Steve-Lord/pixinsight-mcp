@@ -61,6 +61,14 @@ test('a case can say what the data are, and bring a coverage map', async () => {
   const b = k.calls[0][2]; assert.deepEqual(b.dataDescription, { workflow: 'SHO', channels: { S: true } }); const m = JSON.parse(fs.readFileSync(b.coverageSource.explicit)); assert.equal(m.grid.length, m.w * m.h); assert.equal(m.w * m.factor, 1200);
 });
 
+test('camera curves an earlier case left behind never reach the next one; a case can ask for those of a run', async () => {
+  const curves = path.join(root, 'spcc-curves.json'), seen = [], k = kit({ curves, tools: { t: () => { seen.push(fs.existsSync(curves) ? JSON.parse(fs.readFileSync(curves, 'utf8')) : null); return 'ok'; } } });
+  k.stack.curves = config => ({ red: '1,2', of: config.files.targetName });
+  fs.writeFileSync(curves, '{"red":"of another image"}');
+  await run(k, tool('t', {}, { W: 'NEB' })); await run(k, tool('t', {}, { W: 'NEB' }, { curves: true })); await run(k, tool('t', {}, { W: 'NEB' }));
+  assert.deepEqual(seen, [null, { red: '1,2', of: 'T' }, null]);
+});
+
 test('what must run before the tool runs before it', async () => {
   const k = kit({ tools: { first: () => 'x', t: () => 'y' } });
   const o = await run(k, tool('t', {}, { W: 'NEB' }, { before: [['first', { a: 1 }]] })); assert.deepEqual(k.calls.map(c => c[0]), ['first', 't']); assert.match(o.items.answer.text, /^y/);

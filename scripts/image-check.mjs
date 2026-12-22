@@ -17,10 +17,11 @@ import { fileURLToPath } from 'node:url';
 import { selectCases, allCases, about } from './image-check/cases.mjs';
 import { runCheck, accept, passes, codeId, parseArgs } from './image-check/check.mjs';
 import { emptyRefs, exitCode, reportLines, versionNote } from './image-check/references.mjs';
-import { readLock, throwawayHome, openSession, startPixInsight, stopPixInsight, startedAt, isWatcher } from './image-check/session.mjs';
+import { setAside, readLock, throwawayHome, openSession, startPixInsight, stopPixInsight, startedAt, isWatcher } from './image-check/session.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), HOME = os.homedir(), BASE = path.join(HOME, '.pixinsight-mcp', 'image-check');
 const REFS = path.join(REPO, 'test', 'image-check', 'references.json'), LOCK = path.join(BASE, 'session.json');
+const CURVES = '/tmp/spcc-curves-prep.json', CURVES_KEPT = path.join(BASE, 'spcc-curves-kept.json');   // every preparation writes this one file, run_spcc reads it
 const dirs = Object.fromEntries(['inputs', 'references', 'results'].map(n => [n, path.join(BASE, n)]));
 const git = (...a) => execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim();
 const refs = fs.existsSync(REFS) ? JSON.parse(fs.readFileSync(REFS, 'utf8')) : emptyRefs();
@@ -55,16 +56,16 @@ async function check({ only, record }) {
   const now = versions(), note = Object.keys(refs.items).length ? versionNote(refs, now) : null; if (note) console.log(note);
   if (record && !Object.keys(refs.items).length) refs.versions = now;
   if (record && note) throw new Error('new references would mix program versions: check with the old versions, or start the references again (see the skill notes)');
-  const home = throwawayHome(HOME); let session = null, starting = null, done = false;
+  const home = throwawayHome(HOME); let session = null, starting = null, done = false; const putBack = setAside(CURVES, CURVES_KEPT);
   const lock = (pi = null) => fs.writeFileSync(LOCK, JSON.stringify({ node: process.pid, nodeAt: startedAt(process.pid), pi, piAt: pi && startedAt(pi), home: home.dir }));
-  const clean = async () => { if (done) return; done = true; try { await session?.close(); const pid = await starting?.catch(() => null); if (pid) await stopPixInsight(pid); } finally { home.remove(); fs.rmSync(LOCK, { force: true }); } };
+  const clean = async () => { if (done) return; done = true; try { await session?.close(); const pid = await starting?.catch(() => null); if (pid) await stopPixInsight(pid); } finally { putBack(); home.remove(); fs.rmSync(LOCK, { force: true }); } };
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, async () => { console.log('\nStopped; closing the PixInsight of this check'); await clean(); process.exit(130); });
   try {
     lock(); for (const k of Object.keys(process.env)) if (!(k in home.env)) delete process.env[k];
     Object.assign(process.env, home.env); process.chdir(REPO);   // as in a real run: some scripts are started by a relative path
     const { loadStack } = await import('./image-check/stack.mjs'), { makeFixtures } = await import('./image-check/fixtures.mjs'), { pixinsightIo } = await import('./image-check/io.mjs'), stack = await loadStack();
     session = await openSession({ makeCtx: stack.connect, start: () => (starting = startPixInsight(HOME).then((pid) => { lock(pid); return pid; })) });
-    const kitFor = (ctx, work) => ({ ctx, stack, work, inputs: dirs.inputs, realHome: HOME, repo: fs.realpathSync(REPO), io: pixinsightIo(ctx), fixture: n => path.join(dirs.inputs, 'fixtures', `${n}.xisf`) });
+    const kitFor = (ctx, work) => ({ ctx, stack, work, inputs: dirs.inputs, realHome: HOME, repo: fs.realpathSync(REPO), curves: CURVES, io: pixinsightIo(ctx), fixture: n => path.join(dirs.inputs, 'fixtures', `${n}.xisf`) });
     if (record) { const made = await session.step(ctx => makeFixtures({ ...kitFor(ctx, home.dir) })); if (made.length) console.log(`Made the small input images: ${made.join(', ')}`); }
     const results = await runCheck({ cases, refs, dirs: { ...dirs, tmp: path.join(home.dir, 'work') }, session, kitFor, agentWasCalled: () => home.agentWasCalled({ forget: true }), record, whole: !only, code: codeId(REPO), commit: git('rev-parse', '--short', 'HEAD'), say: l => console.log(l), saveRefs });
     const code = exitCode(results), n = v => results.filter(r => r.verdict === v).length;

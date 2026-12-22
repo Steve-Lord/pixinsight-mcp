@@ -23,6 +23,12 @@ export function throwawayHome(realHome, env = process.env) {
 /** What a check that is running, or was cut off, noted about itself: null = none, {} = unreadable. */
 export const readLock = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return e.code === 'ENOENT' ? null : {}; } };
 
+/** Notes what is in `file` (or that there is none) in `keep` and returns what puts it back. A note an interrupted check left is the older truth. */
+export function setAside(file, keep) {
+  if (!fs.existsSync(keep)) fs.writeFileSync(keep, JSON.stringify(fs.existsSync(file) ? { text: fs.readFileSync(file, 'utf8') } : {}));
+  return () => { if (!fs.existsSync(keep)) return; const { text } = JSON.parse(fs.readFileSync(keep, 'utf8')); if (text === undefined) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, text); fs.rmSync(keep); };
+}
+
 export class StepTimeout extends Error { constructor(m) { super(m); this.name = 'StepTimeout'; } }
 /** PixInsight's trouble, not the code's: nothing can be said about the images. */
 export const isOutage = e => e instanceof StepTimeout || /PixInsight process not found|a PixInsight is open|PixInsight did not start/.test(e?.message);

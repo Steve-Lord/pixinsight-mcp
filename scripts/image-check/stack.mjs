@@ -1,18 +1,22 @@
 // The only place where the same-image check touches the processing code. When a cleanup step moves or renames something,
 // this file follows and the cases stay as they are. Load it after HOME points at the throwaway folder.
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ADD_STARS = fileURLToPath(new URL('../add-rgb-stars.mjs', import.meta.url));
 
 export async function loadStack() {
-  const [bridge, tools, prep, finalists, classifier, tournament, stars] = await Promise.all([
+  const [bridge, tools, prep, finalists, classifier, tournament, stars, spcc] = await Promise.all([
     import('../../agents/ops/bridge.mjs'), import('../../agents/llm/tools.mjs'), import('../../agents/llm/deterministic-prep.mjs'), import('../../agents/llm/finalists.mjs'),
-    import('../../agents/classifier.mjs'), import('../../agents/llm/tournament.mjs'), import('../../agents/llm/rgb-stars-step.mjs')]);
+    import('../../agents/classifier.mjs'), import('../../agents/llm/tournament.mjs'), import('../../agents/llm/rgb-stars-step.mjs'), import('../../agents/ops/spcc-profile.mjs')]);
+  const equipment = JSON.parse(fs.readFileSync(new URL('../../equipment.json', import.meta.url), 'utf8')).spcc || {};
   return {
     connect: () => bridge.createBridgeContext({ log: () => {} }),
     settings: (config) => { const b = classifier.generateBrief(config); tournament.applyDecisionMode(b, config, {}); return JSON.parse(JSON.stringify(b)); },
     prepare: prep.runDeterministicPrep,
+    /** The camera's curves as preparation leaves them for run_spcc. */
+    curves: (config) => { const names = spcc.resolveSpccProfile(config, equipment); return { ...spcc.loadSpccCurves(names), names }; },
     tool: (ctx, name, args, brief, store, agent = 'giga_orchestrator') => tools.TOOL_CATALOG[name].handler(ctx, store, brief, args, agent),
     gates: (ctx, store, brief, id) => tools.evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false }),
     finalists: finalists.buildFinalists,
