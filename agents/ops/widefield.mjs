@@ -180,3 +180,32 @@ export function fillOutline({ W, H, ch }, cov) {
   for (let k = 0; k < W * H; k++) if (!cov[k]) for (let c = 0; c < 3; c++) { const u = rnd(), v = rnd(), g = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); out[c][k] = Math.max(0, level[c] + noise[c] * g); }
   return { ch: out, level, noise };
 }
+
+const LINE = [[1, 0.2, 1], [1, 0.85, 0], [0, 1, 1], [0.3, 1, 0.3], [1, 0.45, 0.2], [0.5, 0.6, 1]];   // frame colours, in plan order
+/**
+ * A rough picture of the layout: every panel with a stretch of its own, frames in colour, and the sky covered, in square
+ * degrees, by each panel, by each pair together, and by all. Nothing is matched. `panels` need `edges` and `grid`.
+ */
+export function draftPanels(c, panels) {
+  const { W, H } = c, buf = [0, 1, 2].map(() => new Float32Array(W * H)), n = panels.length, single = new Array(n).fill(0), pair = new Map(); let all = 0;
+  const stretch = panels.map(p => p.ch.map((a) => { const s = []; for (let k = 0; k < a.length; k += 7) s.push(a[k]); const m = med(s), c0 = m - 1.25 * 1.4826 * med(s.map(v => Math.abs(v - m))), t = (m - c0) / (1 - c0), y = 0.25, mt = t * (y - 1) / (2 * y * t - y - t); return v => { const x = Math.max(0, (v - c0) / (1 - c0)); return x <= 0 ? 0 : ((mt - 1) * x) / ((2 * mt - 1) * x - mt); }; }));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const xi = (c.CX - x) * c.S, eta = (c.CY - y) * c.S, sq = c.S * c.S / (D * D) * (c.projection === 'plate-carree' ? Math.cos(c.B0 + eta) : (1 + xi * xi + eta * eta) ** -1.5), on = []; let ws = 0;
+    for (let t = 0; t < n; t++) { const p = panels[t], q = at(p, x, y); if (!q) continue; on.push(t); single[t] += sq;
+      const w = Math.max(1e-3, Math.min(1, Math.min(q[0], q[1], p.W - 1 - q[0], p.H - 1 - q[1]) / (0.12 * Math.min(p.W, p.H)))), j = Math.round(q[1]) * p.W + Math.round(q[0]); ws += w; for (let i = 0; i < 3; i++) buf[i][y * W + x] += w * stretch[t][i](p.ch[i][j]); }
+    if (!on.length) continue; all += sq; for (let i = 0; i < 3; i++) buf[i][y * W + x] /= ws; for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) { const k = `${on[i]} ${on[j]}`; pair.set(k, (pair.get(k) || 0) + sq); }
+  }
+  panels.forEach((p, t) => p.edges.forEach(([ra, dec], i) => { const q = project(c, ...toGalactic(ra, dec)), r = project(c, ...toGalactic(...p.edges[(i + 4) % p.edges.length])); if (!q || !r || i + 4 >= p.edges.length) return;   // every fourth point lies on the same side
+    const a = [c.CX - q[0] / c.S, c.CY - q[1] / c.S], b = [c.CX - r[0] / c.S, c.CY - r[1] / c.S], steps = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1])) + 1;
+    for (let s = 0; s <= steps; s++) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const x = Math.round(a[0] + (b[0] - a[0]) * s / steps) + dx, y = Math.round(a[1] + (b[1] - a[1]) * s / steps) + dy; if (x >= 0 && y >= 0 && x < W && y < H) for (let i2 = 0; i2 < 3; i2++) buf[i2][y * W + x] = LINE[t % LINE.length][i2]; } }));
+  const px = Buffer.alloc(W * H * 3); for (let k = 0; k < W * H; k++) for (let i = 0; i < 3; i++) px[k * 3 + i] = Math.round(255 * Math.max(0, Math.min(1, buf[i][k])));
+  const id = t => panels[t].id; return { W, H, px, areas: [...single.map((v, t) => ({ panels: [id(t)], deg2: v })), ...[...pair].map(([k, v]) => ({ panels: k.split(' ').map(t => id(+t)), deg2: v })), { panels: ['all'], deg2: all }] };
+}
+
+/** Linear picture as an 8-bit preview: one stretch for all colours, read from the covered pixels, sky at 0.2. */
+export function previewOf({ W, H, ch }, longest = 1800) {
+  const s = []; for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) { const g = ch[1][y * W + x]; if (g > 0) s.push(g); }
+  const m = med(s), c0 = Math.max(0, m - 2.8 * 1.4826 * med(s.map(v => Math.abs(v - m)))), t = (m - c0) / (1 - c0), y0 = 0.2, mt = t * (y0 - 1) / (2 * y0 * t - y0 - t), f = Math.max(1, Math.ceil(Math.max(W, H) / longest)), w = Math.floor(W / f), h = Math.floor(H / f), px = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) { let v = 0; for (let j = 0; j < f; j++) for (let i = 0; i < f; i++) v += ch[c][(y * f + j) * W + x * f + i]; v /= f * f; const z = Math.max(0, (v - c0) / (1 - c0)); px[(y * w + x) * 3 + c] = v <= 0 ? 0 : Math.round(255 * Math.max(0, Math.min(1, ((mt - 1) * z) / ((2 * mt - 1) * z - mt)))); }
+  return { W: w, H: h, px };
+}

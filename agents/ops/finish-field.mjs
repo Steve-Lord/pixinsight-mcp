@@ -7,6 +7,10 @@
 // apart: `lift` is meant for a starless layer, `screen` puts the stars back.
 // An image is { W, H, ch: [Float32Array, Float32Array, Float32Array] }; every step returns new planes.
 // ============================================================================
+import fs from 'fs';
+import path from 'path';
+import { readXisf, readXisfHeader, parseXisfImage, writeXisf, writePng16 } from './mosaic.mjs';
+
 const clamp = v => Math.max(0, Math.min(1, v)), planes = N => [0, 1, 2].map(() => new Float32Array(N));
 const lum = (a, b, c) => 0.2126 * a + 0.7152 * b + 0.0722 * c;
 /** As PixInsight's image median: the mean of the two middle values when the number is even. */
@@ -109,4 +113,67 @@ export function outline(img, cov) {
   fits(img, cov); const { W, H } = img, soft = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let s = 0, n = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H) { s += cov[yy * W + xx]; n++; } } soft[y * W + x] = s / n * cov[y * W + x]; }
   return img.ch.map(a => a.map((v, k) => v * soft[k]));
+}
+
+/** The part of a linear master that a picture cropped from it shows; the master itself when the sizes are equal. */
+export const cropLike = (linear, picture) => (linear.W === picture.W && linear.H === picture.H ? linear : cut(linear, findOffset(linear, picture), picture.W, picture.H));
+
+// ---------- clipped star cores -> white (blur the mask with sigma 2.5 between the two steps) ----------
+const brightest = ch => Float32Array.from(ch[0], (v, k) => Math.max(v, ch[1][k], ch[2][k]));
+/** Mask from the linear master: 0 up to `from`, 1 from `from + span` on, by the brightest channel. */
+export function coreMask({ ch }, { from, span }) {
+  if (!(from > 0 && from < 1)) throw new Error(`from must lie between 0 and 1 (got ${from})`); if (!(span > 0)) throw new Error(`span must be larger than 0 (got ${span})`);
+  return brightest(ch).map(v => Math.min(1, Math.max(0, (v - from) / span)));
+}
+/** Under the blurred, doubled mask every pixel takes its brightest channel. */
+export function whitenCores({ ch }, blurred) {
+  if (blurred.length !== ch[0].length) throw new Error('the core mask does not fit the picture'); const out = planes(blurred.length);
+  for (let k = 0; k < blurred.length; k++) { const m = Math.fround(Math.min(1, 2 * blurred[k])), top = Math.max(ch[0][k], ch[1][k], ch[2][k]); for (let c = 0; c < 3; c++) out[c][k] = clamp(ch[c][k] * (1 - m) + top * m); }
+  return out;
+}
+/** Where a master's stars clip: its brightest 0.1 %, 0.01 % and the top, by the brightest channel. */
+export function brightLevels({ ch }) { const s = brightest(ch).sort(), at = f => s[Math.min(s.length - 1, Math.floor(f * s.length))]; return { p999: at(0.999), p9999: at(0.9999), max: s[s.length - 1] }; }
+
+/**
+ * Takes out a broad green excess, brightness unchanged. The excess is read from a copy blurred with sigma 16, so the grain
+ * gets no magenta tint; where red or blue lead there is none.
+ */
+export function removeGreen(img, blurred, amount = 0.8) {
+  sameSize(img, blurred, 'the picture and its blurred copy'); const out = planes(img.W * img.H), [r, g, b] = blurred.ch;
+  for (let k = 0; k < r.length; k++) { const e = amount * Math.max(0, g[k] - (r[k] + b[k]) / 2); out[0][k] = clamp(img.ch[0][k] + 0.715 * e); out[1][k] = clamp(img.ch[1][k] - 0.285 * e); out[2][k] = clamp(img.ch[2][k] + 0.715 * e); }
+  return out;
+}
+
+// ---------- files ----------
+export function readPicture(file) {
+  if (!fs.existsSync(file)) throw new Error(`file not found: ${file}`); const i = readXisf(file), N = i.W * i.H; if (i.C !== 3) throw new Error(`${file} has ${i.C} channel${i.C === 1 ? '' : 's'}; this step needs a colour picture`);
+  return { W: i.W, H: i.H, ch: [0, 1, 2].map(c => i.data.subarray(c * N, (c + 1) * N)) };
+}
+/** Small picture some programs show for the file: made from the new pixels. */
+function newThumbnail(fd, head, { W, H, ch }) {
+  const t = (head.match(/<Thumbnail\b[^>]*>/) || [''])[0], geo = (t.match(/geometry="(\d+):(\d+):3"/) || []).slice(1).map(Number), loc = t.match(/location="attachment:(\d+):(\d+)"/);
+  if (!geo.length || !loc || !/sampleFormat="UInt8"/.test(t) || /compression=/.test(t) || +loc[2] !== geo[0] * geo[1] * 3) return; const [w, h] = geo, b = Buffer.alloc(w * h * 3);
+  for (let c = 0; c < 3; c++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) b[c * w * h + y * w + x] = Math.round(255 * clamp(ch[c][Math.floor((y + 0.5) * H / h) * W + Math.floor((x + 0.5) * W / w)]));
+  fs.writeSync(fd, b, 0, b.length, +loc[1]);
+}
+/**
+ * Writes <out>.xisf and, unless png is false, a 16-bit <out>.png beside it. `like`: a file of the same size whose header is
+ * kept, with its plate solution, keywords and colour profile. Half a file never carries the final name.
+ */
+export function writePicture(out, { W, H, ch }, { like = null, png = true } = {}) {
+  const base = out.replace(/\.xisf$/i, ''), file = `${base}.xisf`, part = `${base}.part.xisf`; if (like && path.resolve(like) === path.resolve(file)) throw new Error(`${file} would replace its own input`); fs.mkdirSync(path.dirname(file), { recursive: true });
+  const head = like && readXisfHeader(like), g = head && parseXisfImage(head, like);
+  if (g && g.W === W && g.H === H && g.C === 3 && !/checksum=/.test(head)) {
+    fs.copyFileSync(like, part, fs.constants.COPYFILE_FICLONE); fs.chmodSync(part, 0o644); const fd = fs.openSync(part, 'r+');
+    try { ch.forEach((a, c) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength); for (let n = 0; n < b.length;) n += fs.writeSync(fd, b, n, b.length - n, g.offset + c * W * H * 4 + n); }); newThumbnail(fd, head, { W, H, ch }); } finally { fs.closeSync(fd); }
+  } else writeXisf(part, W, H, 3, ch);
+  fs.renameSync(part, file); if (png) { writePng16(`${base}.part.png`, W, H, ch); fs.renameSync(`${base}.part.png`, `${base}.png`); } return file;
+}
+
+/** PixInsight's own Gaussian blur of a file. */
+export async function blur(ctx, input, output, sigma) {
+  const r = await ctx.pjsr(`var ws = ImageWindow.open(${JSON.stringify(input)}), w = ws[0]; for (var i = 1; i < ws.length; i++) ws[i].forceClose(); w.mainView.id = 'FF_blur';
+var C = new Convolution; C.mode = Convolution.prototype.Parametric; C.sigma = ${Number(sigma)}; C.shape = 2; C.aspectRatio = 1; C.rotationAngle = 0; if (!C.executeOn(w.mainView)) throw new Error('Convolution failed');
+var p = ${JSON.stringify(output)}; if (File.exists(p)) File.remove(p); w.saveAs(p, false, false, false, false); w.forceClose(); 'ok';`, { timeout: 600000 });
+  if (r?.status === 'error' || !fs.existsSync(output)) throw new Error(`blur: ${r?.error?.message || 'PixInsight wrote no file'}`); return output;
 }

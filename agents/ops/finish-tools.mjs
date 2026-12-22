@@ -20,7 +20,7 @@ function __save(w, p) { if (File.exists(p)) File.remove(p); if (!w.saveAs(p, fal
 function __closeIds(ids) { for (var i = 0; i < ids.length; i++) { var o = ImageWindow.windowById(ids[i]); if (!o.isNull) o.forceClose(); } }
 `;
 
-function parseResult(r, what) {
+export function parseResult(r, what) {
   if (r?.status === 'error') throw new Error(`${what}: ${r.error?.message || r.message || JSON.stringify(r).slice(0, 400)}`);
   const out = r?.outputs?.consoleOutput;
   try { return JSON.parse(out); } catch { throw new Error(`${what}: unexpected output ${String(out).slice(0, 400)}`); }

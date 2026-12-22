@@ -85,3 +85,24 @@ test('16-bit PNG: the pixel values, rounded to 1 of 65535', () => {
   assert.deepEqual([0, 1, 2].map(x => raw.readUInt16BE(1 + x * 6)), [0, 16384, 65535]); assert.deepEqual([0, 1, 2].map(x => raw.readUInt16BE(20 + x * 6)), [32768, 6554, 65535]); assert.equal(raw.readUInt16BE(20 + 14), 0);
   writePng16(f, 1, 1, [[0.5 / 65535], [1.5 / 65535], [2.5 / 65535]].map(a => Float32Array.from(a))); const c = fs.readFileSync(f), m = c.indexOf('IDAT'), one = zlib.inflateSync(c.subarray(m + 4, m + 4 + c.readUInt32BE(m - 4))); assert.deepEqual([1, 3, 5].map(i => one.readUInt16BE(i)), [0, 2, 2], 'halves go to the even number, as in PixInsight'); fs.rmSync(path.dirname(f), { recursive: true });
 });
+
+// ---------- files, white cores, green cast ----------
+import { readPicture, writePicture, coreMask, whitenCores, brightLevels, removeGreen } from '../agents/ops/finish-field.mjs';
+import { writeXisf, readXisfHeader } from '../agents/ops/mosaic.mjs';
+
+test('a picture written like another keeps its header, solution and all; a one-channel file is refused', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'like-')), a = path.join(dir, 'a.xisf'), b = path.join(dir, 'b.xisf'), p = picture(9, 7, (x, y) => [x / 9, y / 7, 0.5]); writeXisf(a, 9, 7, 3, p.ch, '<Property id="PCL:AstrometricSolution:X" type="String">here</Property>');
+  const q = { ...p, ch: p.ch.map(v => v.map(z => z / 2)) }; writePicture(b, q, { like: a }); assert.match(readXisfHeader(b), /AstrometricSolution:X/); assert.deepEqual(readPicture(b).ch, q.ch); assert.deepEqual(readPicture(a).ch, p.ch); assert.ok(fs.existsSync(path.join(dir, 'b.png')));
+  assert.throws(() => writePicture(a, q, { like: a }), /its own input/); writePicture(b, picture(3, 3, () => [1, 1, 1]), { like: a }); assert.equal(readPicture(b).W, 3, 'another size: a plain file');
+  writeXisf(b, 3, 3, 1, [new Float32Array(9)]); assert.throws(() => readPicture(b), /b\.xisf.*1 channel/); assert.throws(() => readPicture(path.join(dir, 'c.xisf')), /not found/); fs.rmSync(dir, { recursive: true });
+});
+
+test('white cores: the mask rises from `from` over `span`, and under it a pixel takes its brightest channel', () => {
+  const m = coreMask(picture(4, 1, x => [[0.1, 0.2, 0.3][x] ?? 0, [0.45, 0.6, 0.9][x] ?? 0, 0]), { from: 0.45, span: 0.3 }); assert.deepEqual([...m].map(v => +v.toFixed(4)), [0, 0.5, 1, 0]);
+  const r = whitenCores(picture(3, 1, () => [0.9, 0.4, 0.2]), Float32Array.from([0, 0.25, 0.8])); assert.deepEqual(r.map(a => [...a].map(v => +v.toFixed(3))), [[0.9, 0.9, 0.9], [0.4, 0.65, 0.9], [0.2, 0.55, 0.9]]);
+  assert.throws(() => coreMask(layer, { from: 0.4 }), /span/); const l = brightLevels(linear); assert.ok(l.p999 < l.p9999 && l.p9999 <= l.max);
+});
+
+test('green cast: only the blurred excess goes, brightness stays, red and blue areas untouched', () => {
+  const p = picture(2, 1, x => (x ? [0.5, 0.2, 0.3] : [0.2, 0.4, 0.2])), r = removeGreen(p, p, 1); assert.ok(Math.abs(lumAt(r, 0) - lumAt(p.ch, 0)) < 1e-3); assert.ok(r[1][0] < 0.35 && r[0][0] > 0.3); assert.deepEqual(r.map(a => +a[1].toFixed(6)), [0.5, 0.2, 0.3]);
+});

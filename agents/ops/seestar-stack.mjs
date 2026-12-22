@@ -3,7 +3,6 @@
 // data, starter giga-run configs and a report. WBPP does the stacking (wbpp.mjs).
 // Spec: docs/superpowers/specs/2026-12-22-seestar-stack-design.md
 // ============================================================================
-import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -14,6 +13,7 @@ import { dualBand } from './dual-band.mjs';
 import { hooConfig, rgbConfig } from './seestar-configs.mjs';
 import { groupSubs, linkSubs, needGB, readSubs } from './seestar-subs.mjs';
 import { runWbpp, wbppCommand } from './wbpp.mjs';
+import { watcherAnswers } from './pi-own.mjs';
 
 const clean = s => String(s).replace(/[^\w-]+/g, '_');
 const SUFFIXES = { made: ['Ha.xisf', 'OIII.xisf', 'rgb.json', 'hoo.json', 'report.md'], stacked: ['RGB.xisf', 'RGB_full.xisf', 'wbpp.log'] };
@@ -37,17 +37,6 @@ function freeGBAt(dir) {
 // when PixInsight was already open.
 // ----------------------------------------------------------------------------
 const BRIDGE = path.join(os.homedir(), '.pixinsight-mcp/bridge');
-
-async function watcherAnswers(cmdDir, resDir, ms) {
-  const id = crypto.randomUUID(), cmd = path.join(cmdDir, `${id}.json`), res = path.join(resDir, `${id}.json`);
-  try { fs.writeFileSync(cmd, JSON.stringify({ id, timestamp: new Date().toISOString(), tool: 'list_open_images', process: '__internal__', parameters: {} })); } catch { return false; }
-  try {
-    for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise(r => setTimeout(r, 100))) {
-      try { if (JSON.parse(fs.readFileSync(res, 'utf8')).status !== 'running') return true; } catch { /* not there yet, or half written */ }
-    }
-    return false;
-  } finally { fs.rmSync(cmd, { force: true }); fs.rmSync(res, { force: true }); }   // an unanswered ping must not run in a later session
-}
 
 export async function solveInWatcher(file, { cmdDir = path.join(BRIDGE, 'commands'), resDir = path.join(BRIDGE, 'results'), pingMs = 10_000, solver = cropSolve, log = () => {}, ra, dec, scale } = {}) {
   if (!await watcherAnswers(cmdDir, resDir, pingMs)) return { solved: false, reason: 'the watcher is not running in PixInsight' };

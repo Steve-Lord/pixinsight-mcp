@@ -3,12 +3,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { openPixInsight, startPixInsight, stopPixInsight } from '../../agents/ops/pi-own.mjs';
 
-const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const MODELS = 'Library/Application Support/GraXpert/bge-ai-models', WATCHER = 'pixinsight-mcp-watcher';
-const wait = ms => new Promise(r => setTimeout(r, ms));
+export { openPixInsight, startedAt, isWatcher, startPixInsight, stopPixInsight } from '../../agents/ops/pi-own.mjs';
+
+const MODELS = 'Library/Application Support/GraXpert/bge-ai-models';
 
 /** A home folder that holds only links to the bridge and GraXpert's models. `env` is for this process and its children. */
 export function throwawayHome(realHome, env = process.env) {
@@ -75,29 +75,6 @@ export async function openSession({ start = startPixInsight, stop = stopPixInsig
     },
     async close() { closed = true; await end(); },
   };
-}
-
-const ps = (pid, what) => spawnSync('ps', ['-o', `${what}=`, '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
-const pids = () => (spawnSync('pgrep', ['-x', 'PixInsight'], { encoding: 'utf8' }).stdout || '').trim().split('\n').filter(Boolean).map(Number);
-/** Process id of any open PixInsight, ours or not; null = none. */
-export const openPixInsight = () => pids()[0] ?? null;
-export const startedAt = pid => ps(pid, 'lstart');
-export const isWatcher = pid => ps(pid, 'command').includes(WATCHER);
-
-const relaunch = realHome => new Promise((yes) => { const c = spawn(path.join(REPO, 'scripts/pi-relaunch.sh'), [], { env: { ...process.env, HOME: realHome }, stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; }); c.on('close', code => yes({ code, out })); });
-const watchers = () => pids().filter(isWatcher);
-/** Starts one with our watcher. `onPid` hears the process id as soon as there is one, seconds before PixInsight is ready. */
-export async function startPixInsight(realHome = os.userInfo().homedir, { onPid = () => {}, launch = relaunch, find = watchers } = {}) {
-  let told = null; const tell = () => { const [pid] = find(); if (pid && pid !== told) onPid(told = pid); }, look = setInterval(tell, 100);
-  let r; try { r = await launch(realHome); } finally { clearInterval(look); }
-  tell(); const mine = find(); if (r.code !== 0 || mine.length !== 1) { for (const p of mine) await stopPixInsight(p); throw new Error(`PixInsight did not start: ${r.out.trim().split('\n').pop()}`); }   // none was open before, so these are ours
-  return mine[0];
-}
-
-/** Stops the PixInsight the check started: asks first, then insists. Never one without our watcher on its command line. */
-export async function stopPixInsight(pid) {
-  if (!isWatcher(pid)) return;
-  for (const [sig, tries] of [['SIGTERM', 20], ['SIGKILL', 20]]) { try { process.kill(pid, sig); } catch { return; } for (let i = 0; i < tries; i++) { await wait(250); if (!pids().includes(pid)) return; } }
 }
 
 /** For code that blocks Node (a script run inside a tool): another process ends PixInsight, and the code sees a crash. */
