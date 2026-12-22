@@ -9,7 +9,9 @@
 //   node scripts/astro-tools.mjs moon-lucky  (--in a.dng --in b.dng ... | --dir D [--match '\.dng$']) --out-dir moon/ [--name moon] [--top 10] [--size 1800] [--bxt-amount 1] [--lhe-radius 128 --lhe-amount 0.25] [--no-finish]
 //                                            [--drizzle 2 [--pixfrac 0.6] [--no-colour-align] [--raw-scale 1] [--luminance all|green [--lum-pixfrac P]]] [--linear-nxt 0.6 --final-nxt 0.3]
 //   node scripts/astro-tools.mjs mosaic      --work dir/ [--raw lights/] [--name M] [--scale 2.5] [--sub-scale 2.247] [--no-match] [--plane] [--kappa 3] [--margin 12] [--min-coverage 6 | --crop x0,x1,y0,y1 | --no-crop] [--rebuild]
+//   node scripts/astro-tools.mjs dual-band   --in colour_master.xisf --out-dir dir/ [--name M] [--leak-g 0.36 --leak-b 0.28] [--force]
 //
+// dual-band: Ha and OIII from a Seestar LP colour master, <name>_Ha.xisf and <name>_OIII.xisf (starts its own PixInsight).
 // moon-lucky: many short RGB frames (e.g. DxO DNGs) -> rank by limb sharpness, align the best --top (affine + local tile
 // field, one Lanczos warp each), mean, then BXT lunar at the stack's limb FWHM + tone + LHE. Crops are reused from <name>_work/.
 // With --drizzle S the frames are camera raws (default --match: ORF/ORI/CR2/CR3/NEF/ARW/RAF/RW2/PEF) opened as their CFA
@@ -27,9 +29,11 @@
 // ============================================================================
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import { createBridgeContext } from '../agents/ops/bridge.mjs';
 import { cropSolve, starSplit, maskedLift, moonStack } from '../agents/ops/finish-tools.mjs';
 import { moonLucky, listInputs } from '../agents/ops/moon-lucky.mjs';
+import { dualBand, LEAK } from '../agents/ops/dual-band.mjs';
 import { debayerSubs, solveSubs, buildMosaic, autoCropBox, cropAndSolveMosaic, readXisf } from '../agents/ops/mosaic.mjs';
 
 export function parseArgs(argv) {
@@ -73,6 +77,18 @@ export function moonLuckyOptions(a) {
     linearNxt: +(a.linearNxt ?? (drizzle ? 0.6 : 0)), finalNxt: +(a.finalNxt ?? (drizzle ? 0.3 : 0)) };
 }
 
+const cleanName = s => String(s).replace(/[^\w-]+/g, '_');
+
+export function dualBandOptions(a) {
+  need(a, 'in', 'outDir');
+  const factor = (v, dflt, flag) => { const n = v == null ? dflt : Number(v); if (!(n >= 0 && n < 1)) throw new Error(`${flag} must be from 0 to 1 (got ${v})`); return n; };
+  const input = abs(a.in), outDir = abs(a.outDir), name = cleanName(a.name || path.basename(input).replace(/\.xisf$/i, ''));
+  const leak = { g: factor(a.leakG, LEAK.g, '--leak-g'), b: factor(a.leakB, LEAK.b, '--leak-b') };
+  const old = ['Ha', 'OIII'].map(k => path.join(outDir, `${name}_${k}.xisf`)).find(f => fs.existsSync(f));
+  if (old && !a.force) throw new Error(`${old} exists; pass --force to replace it`);
+  return { input, outDir, name, leak };
+}
+
 async function main() {
   const a = parseArgs(process.argv.slice(2)), cmd = a._[0];
   if (!cmd || a.help) { console.log(USAGE); return 0; }
@@ -113,6 +129,13 @@ async function main() {
     case 'moon-lucky':
       res = await moonLucky(ctx, { ...moonLuckyOptions(a), log });
       break;
+    case 'dual-band': {
+      const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dual-band-'));
+      res = await dualBand({ ...dualBandOptions(a), workDir });
+      fs.rmSync(workDir, { recursive: true, force: true });
+      if (res.warning) log(res.warning);
+      break;
+    }
     case 'mosaic': {
       need(a, 'work');
       const work = abs(a.work), name = a.name || path.basename(work), deb = path.join(work, 'debayered'), grids = path.join(work, 'grids');
