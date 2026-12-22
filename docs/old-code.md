@@ -1,0 +1,59 @@
+# Old code
+
+Code from early 2026 that no command in use today reaches. Part of it stays in the project, because it can do things
+nothing has replaced. The rest was archived on 2026-12-22. Reasons and history:
+[design](superpowers/specs/2026-12-22-old-code-design.md).
+
+## Still in the project
+
+| Files | What for |
+|---|---|
+| `scripts/run-pipeline.mjs`, with the editor's start page and `editor/default-config.json` | The scripted process: a finished picture without any AI |
+| `agents/orchestrator.mjs`, `agents/state-machine.mjs`, `agents/dossier.mjs`, `agents/critics/`, `agents/doers/` | An unfinished automatic tuner. Not a way to make pictures: it "produced junk" when it was run |
+| `agents/legacy/llm/engine.mjs` | Runs an agent on Claude, Gemini or Mistral with an API key. Its packages (`@anthropic-ai/sdk`, `@google/generative-ai`, `@mistralai/mistralai`) are not installed, and nothing calls it |
+| `scripts/pi-tool.mjs` | One processing step on an open image, from the command line |
+| `scripts/channel-permutation-test.mjs` | The six ways to assign three mono masters to R, G and B, when filter names are in doubt |
+| `scripts/clean-swap.mjs` | Deletes PixInsight's leftover swap files |
+| `scripts/calibrate-integrate.mjs` | Calibrates and stacks mono subs without WBPP |
+| `scripts/ghs-adaptive-smoke.mjs` | Tries the adaptive GHS stretch on one linear image |
+| `agents/llm/rate-critique.mjs` | Records your own ratings next to the AI critic's and reports how far they agree |
+
+How the scripted process works, how far each ability was tried, and what today's tools do instead:
+`.claude/skills/pixinsight-pipeline/reference/scripted-pipeline.md`.
+
+## Archived
+
+The tag `archive/old-code-2026-12-22` marks the last commit that holds these files. To bring one back:
+
+```bash
+git checkout archive/old-code-2026-12-22 -- scripts/test-l-branch.mjs
+```
+
+| File | What it did | Replaced by |
+|---|---|---|
+| `agents/legacy/llm/orchestrator.mjs` | First AI version (March 2026): eight agents one after the other | `agents/llm/giga-run.mjs` |
+| `agents/legacy/llm/prompts/readiness.mjs` | Its instructions: open, align and combine the masters | preparation in `giga-run` |
+| `agents/legacy/llm/prompts/rgb-cleanliness.mjs` | Its instructions: gradient, colour, noise | preparation in `giga-run` |
+| `agents/legacy/llm/prompts/star-policy.mjs` | Its instructions: stars | `giga-run` |
+| `agents/legacy/llm/prompts/ha-integration.mjs` | Its instructions: Hα | `giga-run` |
+| `agents/legacy/llm/prompts/luminance-detail.mjs` | Its instructions: luminance and detail | `giga-run` |
+| `agents/legacy/llm/prompts/composition.mjs` | Its instructions: final picture | `giga-run` |
+| `agents/legacy/llm/prompts/aesthetic-critic.mjs` | Its instructions: judging the look | `agents/llm/aesthetic-critic.mjs` |
+| `agents/legacy/llm/prompts/technical-critic.mjs` | Its instructions: judging the technique | the finish gates |
+| `pjsr/pixinsight-mcp-watcher-sm-legacy.js` | Watcher for PixInsight's old script engine | `pjsr/pixinsight-mcp-watcher.js` |
+| `pjsr/scpp.js` | Nothing, the file is empty | |
+| `scripts/process-rosetta.mjs` | First Rosette script, L, R, V, B and Hα (February 2026) | `scripts/run-pipeline.mjs` |
+| `scripts/process-rosetta-v2.mjs` | Its later version (v8) | `scripts/run-pipeline.mjs` |
+| `scripts/process-interactive.mjs` | Commands to PixInsight by hand | `scripts/pi-tool.mjs`, `scripts/ping-watcher.mjs` |
+| `scripts/relevel-legacy-universal.mjs` | Moved old notes in the agent's memory, once | done, no entry is left to move |
+| `scripts/research-bubble.mjs` | Web search for one Bubble Nebula picture | |
+| `scripts/research-debug.mjs` | Fault finding for that search | |
+| `scripts/spcc-props.mjs` | Listed the settings of the colour calibration | the `describe_process` tool |
+| `scripts/test-spcc.mjs` | Trial of the colour calibration | preparation in `giga-run` |
+| `scripts/test-spcc2.mjs` | The same, smaller | preparation in `giga-run` |
+| `scripts/test-channel-swap.mjs` | The six channel orders, for one M27 data set | `scripts/channel-permutation-test.mjs` |
+| `scripts/test-l-branch.mjs` | Seven luminance recipes on M81/M82 | settings kept in `scripted-pipeline.md` |
+| `scripts/test-ghs-l.mjs` | Three-pass GHS stretch, tuned pass by pass | settings kept in `scripted-pipeline.md` |
+
+**Updates from the original project** (`upstream`) may still change an archived file. The merge then reports a conflict
+for it: keep it removed with `git rm <file>`, after a look at whether the change is something today's code needs.
