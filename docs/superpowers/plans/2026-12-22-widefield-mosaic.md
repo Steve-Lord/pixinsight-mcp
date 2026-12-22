@@ -1,7 +1,7 @@
 # Widefield Mosaic Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task (the
-> user works without subagents). Steps use checkbox (`- [ ]`) syntax for tracking.
+> user works without subagents). Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** `astro-tools widefield` turns finished panel masters into a solved mosaic with a run config, `--finish` finishes
 the run's picture, and each finishing step is a command for any picture.
@@ -50,12 +50,12 @@ plate solutions, the star split and two blurs; everything else is Node.
   `{ id, W, H, ch, grid, pixelScale, match }`, a fit `{ to, blocks, perChannel, common, fit: [{s,o}x3], noise, weight }`
 - `coverageOf(ch) -> Float32Array`, `fillOutline({ W, H, ch }, coverage) -> { ch, level, noise }`
 
-- [ ] Tests first: there-and-back of both projections and the galactic transform (< 1e-9 deg); a made-up sky cut into four
+- [x] Tests first: there-and-back of both projections and the galactic transform (< 1e-9 deg); a made-up sky cut into four
   overlapping panels with known gains (chain, reference first in the chain, plan order shuffled) joins to the sky within
   1e-3 and returns the gains within 1 %; a panel without overlap throws `panel D shares no sky with the others`; `common` gives
   one gain for three colours; a bright blob in one panel does not change the gain (clipping); fill leaves covered pixels
   alone, is the same twice, has the sky level within 1 sigma/10.
-- [ ] Run, see them fail for the missing module; implement; pass; `npm test`; commit.
+- [x] Run, see them fail for the missing module; implement; pass; `npm test`; commit.
 
 ### Task 2: Finishing maths
 
@@ -67,12 +67,12 @@ plate solutions, the star split and two blurs; everything else is Node.
 - `screen(base, stars)`, `lift(img, { target, midtone, coverage }) -> { ch, midtone, before, after }`, `outline(img, coverage)`
 - `writePng16(file, W, H, ch)`
 
-- [ ] Tests first: a tilted coloured sky with a bright nebula becomes flat grey; blocks below `min` are left out; crop offset
+- [x] Tests first: a tilted coloured sky with a bright nebula becomes flat grey; blocks below `min` are left out; crop offset
   [5, 3] is found; stars keep their luminance while red and blue ones differ; `measuredGreen` keeps a green star green;
   `clip` makes a clipped star white; `reduce` lowers luminance and keeps ratios; no usable star throws; `lift` reaches its
   target, keeps ratios, never exceeds 1; `outline` is 0 outside and 1 px soft; PNG values read back are the 16-bit rounding;
   sizes that differ throw.
-- [ ] Fail, implement, pass, `npm test`, commit.
+- [x] Fail, implement, pass, `npm test`, commit.
 
 ### Task 3: The plan, the PixInsight steps and `--finish`
 
@@ -88,21 +88,21 @@ PixInsight to `agents/ops/pi-own.mjs` and re-export them there.
 - `buildWidefield(planFile, opts) -> report`, `draftWidefield`, `finishWidefield`
 - `runConfig(plan, files) -> object`
 
-- [ ] Tests first, PixInsight replaced by a stand-in `ctx`: every plan fault named in one error; defaults; reference = most
+- [x] Tests first, PixInsight replaced by a stand-in `ctx`: every plan fault named in one error; defaults; reference = most
   overlaps; a changed master or setting is prepared again, an unchanged one is not; a failing panel stops with its id and no
   mosaic; an existing mosaic needs `--force`; no config when unsolved; config equals the approved one except for paths and
   names; `--finish` order with and without `--with-stars`; own PixInsight closed after an error, an open one left open.
-- [ ] Fail, implement, pass, `npm test`, commit.
+- [x] Fail, implement, pass, `npm test`, commit.
 
 ### Task 4: Commands
 
 **Files:** Modify `scripts/astro-tools.mjs`; test `test/widefield-cli.test.mjs`.
 
-- [ ] Option parsing first in tests: `widefield` (`--plan`, `--draft`, `--finish`, `--with-stars`, `--force`), `sky-fit`,
+- [x] Option parsing first in tests: `widefield` (`--plan`, `--draft`, `--finish`, `--with-stars`, `--force`), `sky-fit`,
   `star-colour` (`--linear`, `--strength`, `--clip`, `--max-level`, `--measured-green`, `--reduce`), `white-cores` (`--linear`,
   `--from`, `--span`), `green-cast` (`--amount 0.8`, `--sigma 16`), `lift` (`--target` | `--midtone`, `--with-stars`), `outline`
   (`--coverage`). Output that exists is refused without `--force`; output equal to the input is always refused.
-- [ ] Fail, implement, pass, `npm test`, commit.
+- [x] Fail, implement, pass, `npm test`, commit.
 
 ### Task 5: Same-image check
 

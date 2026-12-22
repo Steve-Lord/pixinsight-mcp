@@ -117,7 +117,7 @@ The plan names the panels:
 each combination of panels covers. The user picks the projection from pictures, not from names.
 
 Finished parts are reused when their inputs and settings are unchanged, and made again when they are not. An existing
-mosaic is replaced only with `--force`. If PixInsight is open with the watcher it is used, and only windows the command
+mosaic is replaced only with `--force`, and a file this command did not make is never replaced, with `--force` either. If PixInsight is open with the watcher it is used, and only windows the command
 opened are closed. Otherwise the command starts its own PixInsight and closes it.
 
 `--finish` runs the finishing steps below with the settings of the approved mosaics: sky fit without the outline (blocks
@@ -150,6 +150,8 @@ Each writes a new XISF and a 16-bit PNG and leaves its input alone. `star-split`
   on the stack, so `white-cores` has no default and prints the master's brightest levels when `--from` is missing.
 - Without `--clip`, the white balance uses stars whose red and blue are below 0.085 in the linear master, as in the
   approved widefields. `--max-level` changes that, for masters with a brighter sky.
+- A picture smaller than its linear master is placed by its stars. If the best place does not stand out clearly, the step
+  refuses instead of guessing.
 - `star-colour` warns below 1,000 usable star pixels and refuses when there are none. The rejected common-gain mosaic had
   256, which gave weak colour. The approved one had 6,458.
 

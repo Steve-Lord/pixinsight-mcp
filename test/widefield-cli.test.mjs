@@ -45,6 +45,12 @@ test('star-colour: splits, colours the stars, puts them back; the split is kept 
   fs.copyFileSync(b.at('starless.xisf'), b.at('other.xisf')); await b.run('star-colour', '--in @other.xisf --linear @linear.xisf --out @c --force'); assert.equal(b.calls.at(-1), 'split other.xisf', 'another picture under the same output name is split again');
 });
 
+test('layers this command did not split are never replaced; a split that broke off is done again', async () => {
+  const b = bench(); fs.mkdirSync(b.at('s_layers')); fs.writeFileSync(b.at('s_layers/starless.xisf'), 'mine'); await assert.rejects(b.run('lift', '--in @final.xisf --target 0.25 --out @s'), /s_layers.*--starless/); assert.equal(fs.readFileSync(b.at('s_layers/starless.xisf'), 'utf8'), 'mine'); assert.deepEqual(b.calls, []);
+  const o = finishOptions('lift', args(`lift --in ${b.at('final.xisf')} --target 0.25 --out ${b.at('t')}`)), deps = { session: async fn => fn({}), split: async (_c, { outDir }) => { fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, 'starless.xisf'), 'half'); throw new Error('stopped'); } };
+  await assert.rejects(finishStep('lift', o, deps), /stopped/); await b.run('lift', '--in @final.xisf --target 0.25 --out @t'); assert.deepEqual(b.calls, ['session', 'split final.xisf']);
+});
+
 test('lift: only the starless layer by default, everything with --with-stars; given layers need no PixInsight', async () => {
   const b = bench(); await b.run('lift', '--starless @starless.xisf --stars @stars.xisf --target 0.25 --out @a'); assert.deepEqual(b.calls, []); const l = lift({ W, H, ch: b.starless }, { target: 0.25 }); assert.deepEqual(readPicture(b.at('a.xisf')).ch, screen({ W, H, ch: l.ch }, { W, H, ch: b.stars }));
   await b.run('lift', '--in @final.xisf --with-stars --midtone 0.387 --out @w'); assert.deepEqual(b.calls, []); assert.deepEqual(readPicture(b.at('w.xisf')).ch, lift(readPicture(b.at('final.xisf')), { midtone: 0.387 }).ch);

@@ -190,7 +190,8 @@ async function layersOf(o, { session, split, log }) {
   if (o.starless) return { starless: o.starless, stars: o.stars };
   const dir = `${o.out.replace(/\.xisf$/i, '')}_layers`, note = path.join(dir, 'from.json'), l = { starless: path.join(dir, 'starless.xisf'), stars: path.join(dir, 'stars.xisf') }, st = fs.statSync(o.input), from = JSON.stringify({ input: o.input, size: st.size, mtime: st.mtimeMs });
   if (fs.existsSync(note) && fs.readFileSync(note, 'utf8') === from && fs.existsSync(l.starless) && fs.existsSync(l.stars)) { log(`using the layers in ${dir} again`); return l; }
-  fs.rmSync(note, { force: true }); log(`splitting ${o.input} into ${dir}`); await session(ctx => split(ctx, { input: o.input, outDir: dir }), { log }); fs.writeFileSync(note, from); return l;
+  if (!fs.existsSync(note) && (fs.existsSync(l.starless) || fs.existsSync(l.stars))) throw new Error(`${dir} holds layers this step did not split. Use them with --starless and --stars, or choose another --out`);
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(note, '{}'); log(`splitting ${o.input} into ${dir}`); await session(ctx => split(ctx, { input: o.input, outDir: dir }), { log }); fs.writeFileSync(note, from); return l;
 }
 
 /** Runs one finishing step from file to file. `o`: finishOptions of astro-tools. PixInsight is opened only for a split or a blur. */
