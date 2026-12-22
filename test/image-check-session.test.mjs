@@ -115,6 +115,10 @@ test('a file the check has to use is put back as it was, also by the next check 
   fs.rmSync(f); back = setAside(f, keep); fs.writeFileSync(f, 'of the check'); back(); assert.equal(read(), null, 'there was none'); back(); fs.rmSync(d, { recursive: true });
 });
 
+test('an image approved since then does not change the settings of a replay', () => {
+  const h = throwawayHome(os.tmpdir(), {}); h.remove(); assert.ok(h.env.PIXINSIGHT_MCP_NO_AUTO_REFERENCE);
+});
+
 test('a damaged lock file is no obstacle', () => {
   const f = path.join(os.tmpdir(), `lock-${process.pid}.json`); assert.equal(readLock(f), null); fs.writeFileSync(f, '{"node": 12, "pi'); assert.deepEqual(readLock(f), {}); fs.writeFileSync(f, '{"node": 12}'); assert.deepEqual(readLock(f), { node: 12 }); fs.rmSync(f);
 });

@@ -42,7 +42,7 @@
   "rosette-rgb/run/giga_orchestrator/variant_01/image.xisf": "a435345ec27e0a41f8e195b7"
  },
  "items": {
-  "ic1805:settings:settings": {"kind":"text","sha":"0d01795ba7910aee6e3e9644","commit":"0728171"},
+  "ic1805:settings:settings": {"kind":"text","sha":"548a55a49eaf9f122ffaddaa","commit":"d1b8852","accepted":[{"why":"the check no longer looks for approved images, which change without a code change","date":"2026-12-22","commit":"d1b8852","from":"0d01795ba7910aee6e3e9644"}]},
   "ic1805:steps:stage-1-base": {"kind":"image","sha":"3b3e10281cbcf967827ad5f0","size":"3520x2344x3","solved":true,"commit":"0728171","sameAsRun":true},
   "ic1805:steps:stage-2-base": {"kind":"image","sha":"dc59776bf2afc3f9da3f9ad7","size":"3520x2344x1","solved":false,"commit":"0728171","sameAsRun":true},
   "ic1805:steps:stage-3-branch_color": {"kind":"image","sha":"6cab58c6419d79a39fbf7352","size":"3520x2344x3","solved":true,"commit":"0728171","sameAsRun":true},

@@ -17,7 +17,7 @@ export function throwawayHome(realHome, env = process.env) {
   link('.pixinsight-mcp/bridge'); link(MODELS);
   fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\n[ "$1" = "--help" ] || echo called >> '${mark}'\nexit 1\n`, { mode: 0o755 });
   const kept = Object.fromEntries(Object.entries(env).filter(([k]) => !/API_KEY|AUTH_TOKEN|OAUTH/.test(k)));
-  return { dir, env: { ...kept, HOME: dir, PATH: `${bin}:${env.PATH || ''}`, PIX_CLAUDE_BIN: path.join(bin, 'claude') }, agentWasCalled: ({ forget = false } = {}) => { const was = fs.existsSync(mark); if (forget) fs.rmSync(mark, { force: true }); return was; }, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  return { dir, env: { ...kept, HOME: dir, PATH: `${bin}:${env.PATH || ''}`, PIX_CLAUDE_BIN: path.join(bin, 'claude'), PIXINSIGHT_MCP_NO_AUTO_REFERENCE: '1' }, agentWasCalled: ({ forget = false } = {}) => { const was = fs.existsSync(mark); if (forget) fs.rmSync(mark, { force: true }); return was; }, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
 /** What a check that is running, or was cut off, noted about itself: null = none, {} = unreadable. */
