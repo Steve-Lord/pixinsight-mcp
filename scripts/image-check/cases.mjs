@@ -38,7 +38,8 @@ export const FIXTURES = {
   NEB: `${PIECE}the stretched starless Rosette`, NEB2: `${PIECE}an earlier stage of it`, STR: `${PIECE}its stretched stars`,
   PAL: `${PIECE}the HOO palette image`, HA: `${PIECE}the stretched Ha`, OX: `${PIECE}the stretched OIII`, STH: `${PIECE}the linear Ha stars`,
   LUM: 'brightness of NEB2, one channel', MSK: 'a mask from LUM',
-  FULL_NEB: 'the whole starless Rosette', FULL_FIN: 'the whole finished Rosette', FULL_HOO: 'the whole finished HOO Rosette',
+  PA: 'the west piece of the solved Rosette master', PB: 'the middle piece, with other gains and sky levels', PC: 'the east piece, brighter, touching only the middle one',
+  FULL_LIN: 'the whole linear Rosette master', FULL_NEB: 'the whole starless Rosette', FULL_FIN: 'the whole finished Rosette', FULL_HOO: 'the whole finished HOO Rosette',
   mL: 'made-up L', mR: 'red of LIN', mG: 'green of LIN', mB: 'blue of LIN', mH: 'made-up Ha', mO: 'made-up OIII', mS: 'made-up SII',
 };
 
@@ -96,6 +97,19 @@ export const MEASURE_CASES = [
   m('run_quality_gates', 'FULL_FIN', { include_aesthetic: false }), m('run_quality_gates', 'FULL_HOO', { include_aesthetic: false }, { ...HOO, name: 'hoo' }),
 ];
 
+// The widefield mosaic from three pieces of one master, and each finishing step (scripts/astro-tools.mjs).
+const lp = { red: 'Seestar-LP-R', green: 'Seestar-LP-G', blue: 'Seestar-LP-B' }, layers = { starless: 'NEB', stars: 'STR' }, wf = (name, more) => ({ id: `widefield:${name}`, ...more });
+const mosaic = (projection, panels) => wf(`mosaic-${projection}`, { kind: 'mosaic', files: Object.fromEntries(panels.map(p => [p.id, `P${p.id}`])), plan: { name: 'Pieces', projection, scale: 3, panels } });
+const step = (cmd, files, args = {}, name = cmd) => wf(name, { kind: 'finish', step: cmd, files, args });
+export const WIDEFIELD_CASES = [
+  mosaic('plate-carree', [{ id: 'A', ...lp, denoise: { amount: 0.75, detail: 0.15 } }, { id: 'B', ...lp }, { id: 'C', prepared: true }]),
+  mosaic('gnomonic', [{ id: 'A', prepared: true }, { id: 'B', prepared: true }, { id: 'C', prepared: true, match: 'common' }]),
+  step('sky-fit', { in: 'NEB' }), step('sky-fit', { in: 'NEB', coverage: 'MSK' }, {}, 'sky-fit-coverage'),
+  step('star-colour', { ...layers, linear: 'FULL_LIN' }), step('star-colour', { ...layers, linear: 'FULL_LIN' }, { clip: 0.3, reduce: 1.5 }, 'star-colour-clip-reduce'), step('star-colour', { ...layers, linear: 'FULL_LIN' }, { measuredGreen: true }, 'star-colour-measured-green'),
+  step('white-cores', { in: 'STR', linear: 'FULL_LIN' }, { from: 0.2, span: 0.1 }), step('green-cast', { in: 'PAL' }),
+  step('lift', layers, { target: 0.2 }), step('lift', layers, { midtone: 0.387, withStars: true }, 'lift-with-stars'), step('outline', { in: 'NEB', coverage: 'MSK' }),
+];
+
 const records = 'keeps records, changes no image', asks = 'asks a model';
 export const NOT_REPLAYED = {
   vision_aesthetic_critic: asks, submit_scores: records, save_variant: 'each save is a comparison point of the replays', load_variant: 'reloads a saved file', load_prior_winner: 'reloads a saved file',
@@ -112,13 +126,13 @@ export function allCases() {
   return [
     ...REPLAYS.flatMap(r => r.parts.map(part => ({ id: `${r.id}:${part}`, kind: part, replay: r }))),
     ...MONO.map(x => ({ id: `mono:${x.id}`, kind: 'mono', mono: x })),
-    ...TOOL_CASES.map(c => ({ ...c, kind: 'tool' })), ...MEASURE_CASES.map(c => ({ ...c, kind: 'measure' })),
+    ...TOOL_CASES.map(c => ({ ...c, kind: 'tool' })), ...MEASURE_CASES.map(c => ({ ...c, kind: 'measure' })), ...WIDEFIELD_CASES,
   ];
 }
 
 const PARTS = { settings: 'settings derived from the run\'s config', prep: 'preparation from the masters: channels, stars, recipes', steps: 'the agent\'s recorded steps, stage by stage', stars: 'the RGB star layer: stretched, registered, blended on a finalist', finalists: 'finalists A, B, C, their defects and the pick' };
 /** What a case covers, in a few words. */
-export const about = c => (c.replay ? `${c.replay.target}: ${PARTS[c.kind]}` : c.mono ? `preparation of made-up ${Object.keys(c.mono.files).join('/')} channels, one stretch` : `${c.tool} on ${Object.values(c.views).map(v => FIXTURES[v]).join(', ') || 'no image'}`);
+export const about = c => (c.kind === 'mosaic' ? `three panels prepared, joined, solved and filled, ${c.plan.projection}` : c.kind === 'finish' ? `${[c.step, ...Object.entries(c.args).map(([k, v]) => (v === true ? k : `${k} ${v}`))].join(', ')} on ${Object.values(c.files).map(f => FIXTURES[f]).join(', ')}` : c.replay ? `${c.replay.target}: ${PARTS[c.kind]}` : c.mono ? `preparation of made-up ${Object.keys(c.mono.files).join('/')} channels, one stretch` : `${c.tool} on ${Object.values(c.views).map(v => FIXTURES[v]).join(', ') || 'no image'}`);
 
 /** Cases by comma-separated group (`m33`) or name (`tools:run_abe`); null = all. */
 export function selectCases(only) {

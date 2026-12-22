@@ -435,6 +435,40 @@ node scripts/image-check.mjs --accept <item> --why "..."    # one intended chang
 - It cannot see changed prompts or agent choices: those still need a real run and the user's eye. A failure it met while being
   built is kept as it is today: `run_lhe` always refuses (see the spec, "Found on the way").
 
+## Widefield mosaic from panel masters (`astro-tools widefield`, 2026-12-22)
+```bash
+node scripts/astro-tools.mjs widefield --plan milkyway.json --draft                  # one picture of the layout per projection, sky area covered
+node scripts/astro-tools.mjs widefield --plan milkyway.json                          # panels -> solved mosaic + config for a run
+node scripts/astro-tools.mjs widefield --plan milkyway.json --finish <final .xisf>   # finishing chain on the picture that run left
+```
+Plan: `{ "name", "outDir", "projection": "plate-carree", "scale": 72, "reference": "AQL", "panels": [{ "id": "SGR", "master": "sgr.xisf",
+"filterSet": "Canon EOS 60D", "denoise": { "amount": 0.75, "detail": 0.15 } }, …] }`. Paths are relative to the plan file.
+- **Show the user the draft pictures before choosing a projection.** Default `plate-carree` (curved frame edges, the user's choice);
+  `gnomonic` keeps frame edges straight and stretches long strips. `scale` default: the coarsest panel's own, at two digits.
+- **Panels** are finished, plate-solved colour masters (no solution: the command prints the `crop-solve` line). Each gets
+  GradientCorrection, ABE 1 per channel, optional NXT, SPCC with its own `filterSet` or `red`/`green`/`blue`. `"prepared": true` skips
+  all that. A shallow panel next to a deep one needs `denoise`, or its grain shows as a seam.
+- **Matching** is per channel onto `reference` (default: the panel with the most overlaps); `"match": "common"` keeps a panel's own
+  colour. Panels that do not touch the reference are matched through a neighbour; one that touches none is refused.
+- **Output:** `<name>_linear`, `_filled` (empty outline filled with sky and noise; the run uses this one), `_coverage`, `_preview.png`,
+  `_config.json`, `_report.json`. Unchanged panels are used again; an existing mosaic is replaced only with `--force`. Exit 3: no plate
+  solution, so no config. It never starts a run.
+- `--finish` = sky-fit, star-colour 1.5, lift 0.387 of the starless layer, stars back, outline. `--with-stars` lifts the stars too, as in
+  the pictures approved in December 2026.
+
+## Finishing steps on any stretched picture (`astro-tools`, 2026-12-22)
+Each writes `<out>.xisf` and a 16-bit `<out>.png`, never over an input; the plate solution is kept.
+
+| Command | Use it for |
+|---|---|
+| `sky-fit --in --out [--coverage]` | sky with a colour cast or tilt left over: degree-2 fit per channel, sky to neutral grey |
+| `star-colour --in --linear --out [--strength 1.5]` | pale or mottled stars: colour from the linear master, which may be larger (crop offset found) |
+| … `--clip L` / `--reduce 1.5` / `--measured-green` | clipped stars to white / smaller stars / **Seestar and unmodified cameras** (default evens out the full-spectrum 30D's infrared) |
+| `white-cores --in --linear --from --span --out` | tinted clipped star cores; without `--from` it names the master's brightest levels |
+| `green-cast --in --out [--amount 0.8]` | broad olive or green glow; brightness and red nebulae unchanged |
+| `lift --in --out --target 0.09` or `--midtone` | a dim result: brighter with colours kept; **stars are left alone** unless `--with-stars` |
+| `outline --in --coverage --out` | black outline back on a filled mosaic |
+
 ## Finishing and prep tools (`scripts/astro-tools.mjs`, 2026-11-29)
 Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/finish-tools.mjs` and `agents/ops/mosaic.mjs`, tests: `test/finish-tools.test.mjs`, `test/mosaic.test.mjs`). Session scratchpads get cleared: promote any script worth keeping. The watcher must be running (not for `seestar-stack` and `dual-band`, which start their own PixInsight).
 - `crop-solve --in M.xisf --out F.xisf --left L --top T [--right R --bottom B]`: Crop drops the plate solution; this re-solves with ImageSolver, hinting the crop centre and scale from the input's solution (or `--ra --dec --scale`); with neither, the solve is blind (Gaia astrometric index, see pjsr-gotchas.md). The input's solution is cleared before Crop (a spline solution otherwise raises a blocking dialog in PI 1.9.6). Exit 3 = saved but not solved.

@@ -142,3 +142,15 @@ test('the inputs a case reads are known beforehand', () => {
   assert.deepEqual(needed({ kind: 'stars', replay: withStars }), ['r/ha.xisf', 'r/finalists/stars_linear.xisf', 'r/finalists/A_starless.xisf']); assert.deepEqual(needed({ kind: 'finalists', replay: withStars }), ['r/finalists/stars_registered.xisf']);
   assert.deepEqual(needed({ kind: 'steps', replay }), ['r/run/v1.xisf', 'r/prep/S.xisf']);
 });
+
+test('a finishing step gets its files and keeps the picture and the numbers it reports', async () => {
+  const seen = [], k = kit(); k.stack.finish = async (_ctx, cmd, a) => { seen.push([cmd, a]); put(a.out, 0.3); return { out: a.out, grey: 0.12345678901234 }; };
+  const c = { id: 'widefield:x', kind: 'finish', step: 'lift', files: { in: 'NEB', linear: 'LIN' }, args: { target: 0.2 } }, o = await run(k, c); assert.deepEqual(needed(c), ['fixtures/NEB.xisf', 'fixtures/LIN.xisf']);
+  assert.deepEqual(seen[0], ['lift', { in: k.fixture('NEB'), linear: k.fixture('LIN'), target: 0.2, out: path.join(k.work, 'items', 'result.xisf') }]); assert.deepEqual(Object.keys(o.items).sort(), ['numbers', 'result']); assert.match(o.items.numbers.text, /grey/); assert.doesNotMatch(o.items.numbers.text, /k\d+|0\.12345678901/);
+});
+
+test('a mosaic is built from a plan; its panels, pictures, config and numbers are kept', async () => {
+  const k = kit(); let plan; k.stack.mosaic = async (_ctx, file) => { plan = JSON.parse(fs.readFileSync(file, 'utf8')); const f = n => put(path.join(plan.outDir, n), 0.4), files = { linear: f('M_linear.xisf'), filled: f('M_filled.xisf'), coverage: f('M_coverage.xisf'), config: path.join(plan.outDir, 'c.json') }; f('panels/A.xisf'); fs.writeFileSync(files.config, JSON.stringify({ files: { RGB: files.filled } })); return { solved: true, solution: { centre: [1.23456789, 2] }, panels: [{ id: 'A', gain: [1.000000012345] }], files, made: 'x', next: 'y' }; };
+  const c = { id: 'widefield:m', kind: 'mosaic', files: { A: 'NEB', B: 'LIN' }, plan: { name: 'M', panels: [{ id: 'A' }, { id: 'B', prepared: true }] } }, o = await run(k, c); assert.deepEqual(plan.panels, [{ id: 'A', master: k.fixture('NEB') }, { id: 'B', prepared: true, master: k.fixture('LIN') }]);
+  assert.deepEqual(Object.keys(o.items).sort(), ['config', 'coverage', 'filled', 'linear', 'panel-A', 'report']); assert.doesNotMatch(o.items.config.text, new RegExp(k.work)); assert.match(o.items.report.text, /1\.235/); assert.doesNotMatch(o.items.report.text, /1\.2345|made|next/); assert.deepEqual(needed(c), ['fixtures/NEB.xisf', 'fixtures/LIN.xisf']);
+});

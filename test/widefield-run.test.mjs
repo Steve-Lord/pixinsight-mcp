@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { panel, chain } from './widefield-sky.mjs';
 import { readXisf, readXisfHeader, writeXisf } from '../agents/ops/mosaic.mjs';
-import { readPlan, buildWidefield, draftWidefield, finishWidefield, runConfig, planFiles } from '../agents/ops/widefield-run.mjs';
+import { readPlan, buildWidefield, draftWidefield, finishWidefield, runConfig, planFiles, coarsest } from '../agents/ops/widefield-run.mjs';
 import { readPicture } from '../agents/ops/finish-field.mjs';
 
 const SOLVED = '<Property id="PCL:AstrometricSolution:ProjectionSystem" type="String">Gnomonic</Property>';
@@ -80,18 +80,36 @@ test('a file of the same name that the command did not make is never replaced', 
   const b = bench(); save(b.at('Test_Mosaic_filled.xisf'), panel('X', 1, 1)); for (const force of [false, true]) await assert.rejects(buildWidefield(b.file, { ...b.opts, force }), /was not made by this command/); assert.deepEqual(b.calls, []);
 });
 
+test('nothing that was in the output folder before is deleted or replaced', async () => {
+  const mine = { 'work/notes.txt': 'mine', 'panels/A.xisf': 'my panel', 'Test_Mosaic_config.json': '{"mine":1}', 'finish/work/x.txt': 'mine too' };
+  const b = bench(), put = (n) => { fs.mkdirSync(path.dirname(b.at(n)), { recursive: true }); fs.writeFileSync(b.at(n), mine[n]); }; Object.keys(mine).forEach(put); const intact = () => Object.keys(mine).filter(n => fs.existsSync(b.at(n))).forEach(n => assert.equal(fs.readFileSync(b.at(n), 'utf8'), mine[n], n));
+  await draftWidefield(b.file, b.opts); intact(); await assert.rejects(buildWidefield(b.file, { ...b.opts, force: true }), /Test_Mosaic_config\.json was not made by this command/); fs.rmSync(b.at('Test_Mosaic_config.json')); await assert.rejects(buildWidefield(b.file, { ...b.opts, force: true }), /panels\/A\.xisf was not made by this command/); intact(); assert.deepEqual(b.calls.filter(c => c.startsWith('prepare')), []);
+  fs.rmSync(b.at('panels/A.xisf')); await buildWidefield(b.file, b.opts); const f = path.join(b.dir, 'r.xisf'); fs.copyFileSync(b.at('Test_Mosaic_filled.xisf'), f); await finishWidefield(b.file, f, b.opts).catch(() => {}); assert.ok(fs.existsSync(b.at('work/notes.txt')) && fs.existsSync(b.at('finish/work/x.txt')));
+  assert.deepEqual(fs.readdirSync(b.out).filter(n => /^\./.test(n)), [], 'no work folder is left');
+});
+
+test('a failed run leaves no work folder; paths with spaces are quoted in the next command', async () => {
+  const b = bench({ plan: { outDir: 'my out' } }), at = path.join(b.dir, 'my out'); await assert.rejects(buildWidefield(b.file, { ...b.opts, tools: { ...b.tools, grid: async () => { throw new Error('gone'); } } }), /gone/); assert.deepEqual(fs.readdirSync(at), ['panels']); assert.match((await buildWidefield(b.file, b.opts)).next, /--config '.*my out\/Test_Mosaic_config\.json'/);
+});
+
 test('an unsolved mosaic is kept and reported, without a config; the next run tries again', async () => {
   const b = bench(), tools = { ...b.tools, solve: async (_c, { input, output }) => { b.calls.push('solve'); fs.copyFileSync(input, output); return { solved: false, error: 'no match' }; } }, r = await buildWidefield(b.file, { ...b.opts, tools });
   assert.equal(r.solved, false); assert.match(r.next, /crop-solve/); assert.ok(fs.existsSync(b.at('Test_Mosaic_linear.xisf'))); assert.ok(!fs.existsSync(b.at('Test_Mosaic_config.json'))); assert.equal(b.calls.filter(c => c === 'solve').length, 2, 'without hints, then with the known centre');
   assert.equal((await buildWidefield(b.file, b.opts)).solved, true); assert.ok(fs.existsSync(b.at('Test_Mosaic_config.json')));
 });
 
-test('scale: the coarsest panel, rounded, unless the plan says', async () => { const b = bench({ plan: { scale: undefined } }); assert.equal((await buildWidefield(b.file, b.opts)).scale, 90); });
+test('scale: the coarsest panel, rounded, unless the plan says', async () => { const b = bench({ plan: { scale: undefined } }); assert.equal((await buildWidefield(b.file, b.opts)).scale, 90); assert.equal(coarsest([{ pixelScale: 1.2 }, { pixelScale: 2.37 }]), 2.4); });
 
 test('the run config is the approved one, with these files', () => {
   const plan = { name: 'M', outDir: '/x', scale: 72, projection: 'plate-carree', panels: [{ id: 'A' }, { id: 'B' }] }, c = runConfig(plan, planFiles(plan));
   assert.deepEqual(Object.keys(c.files).sort(), ['RGB', 'autoCropBorder', 'outputDir', 'pixelScale', 'targetName']); assert.equal(c.files.autoCropBorder, false); assert.equal(c.files.pixelScale, 72); assert.equal(c.files.targetName, 'M'); assert.equal(c.decisionMode, undefined);
   assert.equal(c.spcc.precalibrated, true); assert.deepEqual(c.models.giga_orchestrator, { model: 'sonnet', effort: 'medium', fallbackModel: 'haiku', maxTurns: 100 }); assert.deepEqual(c.models.aesthetic_critic, { model: 'sonnet' });
+});
+
+test('what was matched is told in words, and a config that went missing is written again', async () => {
+  const b = bench(), said = [], opts = { ...b.opts, log: m => said.push(m) }; await buildWidefield(b.file, opts); const t = said.join('\n'); assert.match(t, /A -> B: \d+ blocks, gain [\d.]+ [\d.]+ [\d.]+/); assert.match(t, /B: reference/);
+  fs.rmSync(b.at('Test_Mosaic_config.json')); await buildWidefield(b.file, b.opts); assert.ok(fs.existsSync(b.at('Test_Mosaic_config.json')));
+  said.length = 0; await draftWidefield(b.file, opts); assert.match(said.join('\n'), /square degrees: A \d+, B \d+, C \d+, all \d+; shared: A\+B \d+, B\+C \d+/);
 });
 
 // ---------- draft ----------

@@ -126,7 +126,7 @@ export function widefieldOptions(a) {
 }
 
 const LAYERS = ['in', 'starless', 'stars'];
-const STEPS = {   // files it needs, files it may take, numbers with their defaults, switches
+export const STEPS = {   // files it needs, files it may take, numbers with their defaults, switches
   'sky-fit': { files: ['in'], may: ['coverage'] },
   'star-colour': { files: ['linear'], may: LAYERS, numbers: { strength: 1.5, clip: null, maxLevel: 0.085, reduce: 1 }, flags: ['measuredGreen'] },
   'white-cores': { files: ['in', 'linear'], numbers: { from: null, span: null } },

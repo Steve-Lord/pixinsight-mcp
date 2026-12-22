@@ -66,7 +66,7 @@ Throwaway copies of the old scripts, today's PixInsight 1.9.6, results in a scra
 ```
 node scripts/astro-tools.mjs widefield --plan milkyway.json --draft      quick picture of the layout, both projections
 node scripts/astro-tools.mjs widefield --plan milkyway.json              panels -> solved mosaic + config for a run
-node scripts/giga-run.mjs --config <the config it wrote>                 (as today; costs tokens)
+node agents/llm/giga-run.mjs --config <the config it wrote>                 (as today; costs tokens)
 node scripts/astro-tools.mjs widefield --plan milkyway.json --finish <the run's final .xisf>
 ```
 
@@ -87,7 +87,7 @@ The plan names the panels:
 | Setting | Default | Other choices |
 |---|---|---|
 | `projection` | `plate-carree` (curved frame edges, the user's preferred look) | `gnomonic` (straight frame edges) |
-| `scale` | the coarsest panel's own scale, rounded | arcsec per pixel |
+| `scale` | the coarsest panel's own scale, at two digits (72.3 → 72, 2.37 → 2.4) | arcsec per pixel |
 | `reference` | the panel that overlaps the most others; on a tie the largest shared area, then the first one | a panel id |
 | `match` per panel | `per-channel` (approved) | `common`: one gain for all colours |
 | colour curves per panel | `filterSet`, or `red`/`green`/`blue` names as in a run config | `"prepared": true`: the panel is already flat and calibrated |

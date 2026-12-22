@@ -7,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 const ADD_STARS = fileURLToPath(new URL('../add-rgb-stars.mjs', import.meta.url));
 
 export async function loadStack() {
-  const [bridge, tools, prep, finalists, classifier, tournament, stars, spcc] = await Promise.all([
+  const [bridge, tools, prep, finalists, classifier, tournament, stars, spcc, field, widefield, commands] = await Promise.all([
     import('../../agents/ops/bridge.mjs'), import('../../agents/llm/tools.mjs'), import('../../agents/llm/deterministic-prep.mjs'), import('../../agents/llm/finalists.mjs'),
-    import('../../agents/classifier.mjs'), import('../../agents/llm/tournament.mjs'), import('../../agents/llm/rgb-stars-step.mjs'), import('../../agents/ops/spcc-profile.mjs')]);
+    import('../../agents/classifier.mjs'), import('../../agents/llm/tournament.mjs'), import('../../agents/llm/rgb-stars-step.mjs'), import('../../agents/ops/spcc-profile.mjs'),
+    import('../../agents/ops/finish-field.mjs'), import('../../agents/ops/widefield-run.mjs'), import('../astro-tools.mjs')]);
   const equipment = JSON.parse(fs.readFileSync(new URL('../../equipment.json', import.meta.url), 'utf8')).spcc || {};
   return {
     connect: () => bridge.createBridgeContext({ log: () => {} }),
@@ -20,6 +21,9 @@ export async function loadStack() {
     tool: (ctx, name, args, brief, store, agent = 'giga_orchestrator') => tools.TOOL_CATALOG[name].handler(ctx, store, brief, args, agent),
     gates: (ctx, store, brief, id) => tools.evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false }),
     finalists: finalists.buildFinalists,
+    /** A finishing step and a widefield mosaic as the commands run them, in the check's own PixInsight. */
+    finish: (ctx, cmd, args) => field.finishStep(cmd, commands.finishOptions(cmd, args), { session: fn => fn(ctx) }),
+    mosaic: (ctx, plan) => widefield.buildWidefield(plan, { session: fn => fn(ctx) }),
     /** Stretches, registers and blends the star layer that is open in PixInsight. */
     starLayer: ({ rgbConfig, starless, ref, out }) => new Promise((yes, no) => {
       const c = spawn(process.execPath, [ADD_STARS, '--skip-prep', '--rgb-config', rgbConfig, '--starless', starless, '--ref', ref, '--out', out], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = '';

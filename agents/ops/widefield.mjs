@@ -199,7 +199,7 @@ export function draftPanels(c, panels) {
     const a = [c.CX - q[0] / c.S, c.CY - q[1] / c.S], b = [c.CX - r[0] / c.S, c.CY - r[1] / c.S], steps = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1])) + 1;
     for (let s = 0; s <= steps; s++) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const x = Math.round(a[0] + (b[0] - a[0]) * s / steps) + dx, y = Math.round(a[1] + (b[1] - a[1]) * s / steps) + dy; if (x >= 0 && y >= 0 && x < W && y < H) for (let i2 = 0; i2 < 3; i2++) buf[i2][y * W + x] = LINE[t % LINE.length][i2]; } }));
   const px = Buffer.alloc(W * H * 3); for (let k = 0; k < W * H; k++) for (let i = 0; i < 3; i++) px[k * 3 + i] = Math.round(255 * Math.max(0, Math.min(1, buf[i][k])));
-  const id = t => panels[t].id; return { W, H, px, areas: [...single.map((v, t) => ({ panels: [id(t)], deg2: v })), ...[...pair].map(([k, v]) => ({ panels: k.split(' ').map(t => id(+t)), deg2: v })), { panels: ['all'], deg2: all }] };
+  const id = t => panels[t].id; return { W, H, px, areas: [...single.map((v, t) => ({ panels: [id(t)], deg2: v })), ...[...pair].map(([k, v]) => [k.split(' ').map(Number), v]).sort(([a], [b]) => a[0] - b[0] || a[1] - b[1]).map(([k, v]) => ({ panels: k.map(id), deg2: v })), { panels: ['all'], deg2: all }] };
 }
 
 /** Linear picture as an 8-bit preview: one stretch for all colours, read from the covered pixels, sky at 0.2. */

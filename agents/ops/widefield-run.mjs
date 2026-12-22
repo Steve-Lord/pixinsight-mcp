@@ -19,6 +19,9 @@ import { readPicture, writePicture, skyBlocks, fitSky, subtractSky, starColour, 
 const VERSION = 1;   // of the panel preparation and the joining: a change that alters pixels raises it, so that nothing old is reused
 const q = JSON.stringify, D = 180 / Math.PI, json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const shaOf = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+const sh = p => (/[^\w@%+=:,.\/~-]/.test(p) ? `'${p.replace(/'/g, `'\\''`)}'` : p);   // for a command line
+/** Runs fn with a new folder inside `dir` that is gone afterwards; a folder that was there before is never touched. */
+async function inWork(dir, fn) { fs.mkdirSync(dir, { recursive: true }); const work = fs.mkdtempSync(path.join(dir, '.widefield-')); try { return await fn(work); } finally { fs.rmSync(work, { recursive: true, force: true }); } }
 const writeText = (f, t) => { fs.writeFileSync(`${f}.part`, t); fs.renameSync(`${f}.part`, f); };
 
 // ---------- the plan ----------
@@ -28,7 +31,7 @@ const positive = v => typeof v === 'number' && v > 0 && Number.isFinite(v), know
 /** Every file the command writes for a plan. */
 export function planFiles({ name, outDir }) {
   const f = s => path.join(outDir, `${name}_${s}`);
-  return { linear: f('linear.xisf'), filled: f('filled.xisf'), coverage: f('coverage.xisf'), preview: f('preview.png'), config: f('config.json'), report: f('report.json'), draft: p => f(`draft_${p}.png`), panels: path.join(outDir, 'panels'), work: path.join(outDir, 'work'), finish: path.join(outDir, 'finish') };
+  return { linear: f('linear.xisf'), filled: f('filled.xisf'), coverage: f('coverage.xisf'), preview: f('preview.png'), config: f('config.json'), report: f('report.json'), draft: p => f(`draft_${p}.png`), panels: path.join(outDir, 'panels'), finish: path.join(outDir, 'finish') };
 }
 
 /** Reads and checks a plan. All faults are named in one message, before PixInsight is started. */
@@ -49,7 +52,7 @@ export function readPlan(file, { curves = loadSpccCurves } = {}) {
     if (out.denoise && !(out.denoise.amount > 0 && out.denoise.amount <= 1 && (out.denoise.detail === undefined || (out.denoise.detail >= 0 && out.denoise.detail <= 1)))) say('denoise needs an amount from 0 to 1, and detail, if given, from 0 to 1');
     if (!master) say('master is missing'); else if (!fs.existsSync(master)) say(`no file ${master}`); else if (own?.includes(master) || (files && master.startsWith(files.panels + path.sep) && !out.prepared)) say(`${master} is this command's own output`);
     else {
-      try { const h = readXisfHeader(master), g = parseXisfImage(h, master); if (g.C !== 3) say(`${path.basename(master)} has ${g.C} channel(s), a colour master with 3 channels is needed`); if (!/PCL:AstrometricSolution|name="CTYPE1"/.test(h)) say(`${path.basename(master)} has no plate solution. Solve it first: node scripts/astro-tools.mjs crop-solve --in ${master} --out ${master.replace(/\.xisf$/i, '')}_wcs.xisf`); } catch (e) { say(e.message); }
+      try { const h = readXisfHeader(master), g = parseXisfImage(h, master); if (g.C !== 3) say(`${path.basename(master)} has ${g.C} channel(s), a colour master with 3 channels is needed`); if (!/PCL:AstrometricSolution|name="CTYPE1"/.test(h)) say(`${path.basename(master)} has no plate solution. Solve it first: node scripts/astro-tools.mjs crop-solve --in ${sh(master)} --out ${sh(`${master.replace(/\.xisf$/i, '')}_wcs.xisf`)}`); } catch (e) { say(e.message); }
     }
     if (!out.prepared) { const spcc = Object.fromEntries(['filterSet', 'red', 'green', 'blue', 'sensorQE', 'whiteReference'].filter(k => p[k] !== undefined).map(k => [k, p[k]])); try { out.spcc = resolveSpccProfile({ files: { RGB: master || 'x' }, spcc }); curves(out.spcc); } catch (e) { say(e.message.replace(/^config\.spcc needs/, 'the camera\'s colour curves are missing: give')); } }
     return out;
@@ -100,22 +103,24 @@ export const piTools = {
 };
 
 // ---------- the mosaic ----------
-const say = (log, m) => log(m), nn = (v, n = 4) => +v.toFixed(n);
+const nn = (v, n = 4) => +v.toFixed(n);
 const madeOf = p => ({ version: VERSION, sha: shaOf(p.master), spcc: p.spcc, denoise: p.denoise });
 
 /** The panels ready to join, from finished parts where master and settings are the same as last time. */
-async function preparePanels(ctx, plan, files, tools, log) {
+async function preparePanels(ctx, plan, files, tools, work, log) {
   const out = [];
   for (const p of plan.panels) {
     if (p.prepared) { out.push(p.master); continue; }
-    const f = path.join(files.panels, `${p.id}.xisf`), note = `${f}.json`, made = JSON.stringify(madeOf(p)); if (fs.existsSync(f) && fs.existsSync(note) && fs.readFileSync(note, 'utf8') === made) { say(log, `panel ${p.id}: unchanged, used again`); out.push(f); continue; }
-    const t = Date.now(), part = path.join(files.panels, `${p.id}.part.xisf`); fs.rmSync(note, { force: true });
-    try { await tools.prepare(ctx, p, part, files); } catch (e) { fs.rmSync(part, { force: true }); throw new Error(`panel ${p.id}: ${e.message}`); }
-    fs.renameSync(part, f); writeText(note, made); say(log, `panel ${p.id}: flattened${p.denoise ? ', denoised' : ''} and calibrated (${((Date.now() - t) / 1000).toFixed(0)} s)`); out.push(f);
+    const f = path.join(files.panels, `${p.id}.xisf`), note = `${f}.json`, made = JSON.stringify(madeOf(p)); if (fs.existsSync(f) && fs.existsSync(note) && fs.readFileSync(note, 'utf8') === made) { log(`panel ${p.id}: unchanged, used again`); out.push(f); continue; }
+    const t = Date.now(), part = path.join(work, `${p.id}.xisf`); fs.rmSync(f, { force: true });   // the note stays, so that the place is known to be ours
+    try { await tools.prepare(ctx, p, part, { work }); } catch (e) { throw new Error(`panel ${p.id}: ${e.message}`); }
+    writeText(note, made); fs.renameSync(part, f); log(`panel ${p.id}: flattened${p.denoise ? ', denoised' : ''} and calibrated (${((Date.now() - t) / 1000).toFixed(0)} s)`); out.push(f);
   }
   return out;
 }
-const spread = async (ctx, tools, canvas, panels, sources, files) => { const { points } = gridPoints(canvas); for (const [i, p] of panels.entries()) p.grid = makeGrid(canvas, await tools.grid(ctx, sources[i], points, files), p); };
+/** The coarsest panel's own scale at two digits: 72.3 -> 72, 2.37 -> 2.4. */
+export const coarsest = panels => +Math.max(...panels.map(p => p.pixelScale)).toPrecision(2);
+const spread = async (ctx, tools, canvas, panels, sources, work) => { const { points } = gridPoints(canvas); for (const [i, p] of panels.entries()) p.grid = makeGrid(canvas, await tools.grid(ctx, sources[i], points, { work }), p); };
 
 export function runConfig(plan, files) {
   const sonnet = (effort, maxTurns) => ({ model: 'sonnet', effort, fallbackModel: 'haiku', maxTurns });
@@ -130,59 +135,63 @@ export function runConfig(plan, files) {
 export async function buildWidefield(planFile, { force = false, curves, session = withPixInsight, tools = piTools, log = () => {} } = {}) {
   const plan = readPlan(planFile, { curves }), files = planFiles(plan), results = [files.linear, files.filled, files.coverage], old = fs.existsSync(files.report) ? json(files.report) : null;
   const made = JSON.parse(JSON.stringify({ projection: plan.projection, scale: plan.scale, reference: plan.reference, panels: plan.panels.map(p => ({ id: p.id, match: p.match, pixelScale: p.pixelScale, prepared: p.prepared, ...madeOf(p) })) })), same = old && q(old.made) === q(made), there = results.filter(f => fs.existsSync(f));
-  if (same && old.solved && there.length === results.length) { say(log, 'nothing changed since this mosaic was made'); return { ...old, reused: true }; }
-  if (there.length && !old) throw new Error(`${there[0]} was not made by this command and is left alone: move it, or choose another name or outDir`);
+  if (same && old.solved && there.length === results.length && fs.existsSync(files.config)) { log('nothing changed since this mosaic was made'); return { ...old, reused: true }; }
+  const foreign = [...(old ? [] : [...there, files.config, files.preview].filter(f => fs.existsSync(f))), ...plan.panels.filter(p => !p.prepared).map(p => path.join(files.panels, `${p.id}.xisf`)).filter(f => fs.existsSync(f) && !fs.existsSync(`${f}.json`))];
+  if (foreign.length) throw new Error(`${foreign[0]} was not made by this command and is left alone: move it, or choose another name or outDir`);
   if (there.length && !same && !force) throw new Error(`${there[0]} exists, made from other panels or settings; pass --force to replace it`);
-  for (const d of [files.panels, files.work]) fs.mkdirSync(d, { recursive: true });
+  fs.mkdirSync(files.panels, { recursive: true });
 
-  return session(async (ctx) => {
-    const sources = await preparePanels(ctx, plan, files, tools, log), panels = [];
+  return inWork(plan.outDir, work => session(async (ctx) => {
+    const sources = await preparePanels(ctx, plan, files, tools, work, log), panels = [];
     for (const [i, p] of plan.panels.entries()) { const l = await tools.look(ctx, sources[i]); panels.push({ id: p.id, match: p.match, pixelScale: p.pixelScale ?? l.scale, edges: l.edges, ...readPicture(sources[i]) }); }
-    plan.scale ??= Math.round(Math.max(...panels.map(p => p.pixelScale)));
-    const canvas = planGalacticCanvas(panels.map(p => p.edges), plan), { W, H } = canvas; await spread(ctx, tools, canvas, panels, sources, files);
+    plan.scale ??= coarsest(panels);
+    const canvas = planGalacticCanvas(panels.map(p => p.edges), plan), { W, H } = canvas; await spread(ctx, tools, canvas, panels, sources, work);
     const reference = plan.reference ?? pickReference(canvas, panels), fits = matchPanels(canvas, panels, { reference }), m = joinPanels(canvas, panels, fits), cov = coverageOf(m.ch), fill = fillOutline(m, cov);
-    say(log, `joined ${W}x${H} at ${plan.scale}"/px, ${(100 * m.coverage).toFixed(0)} % covered, matched onto ${reference}`);
+    log(`joined ${W}x${H} at ${plan.scale}"/px, ${(100 * m.coverage).toFixed(0)} % covered`); for (const f of fits) log(f.to ? `${f.id} -> ${f.to}: ${f.blocks} blocks, gain ${f.fit.map(x => x.s.toFixed(3)).join(' ')}, offset ${f.fit.map(x => x.o.toFixed(5)).join(' ')}` : `${f.id}: reference`);
 
-    const raw = path.join(files.work, 'joined.xisf'), solved = path.join(files.work, 'solved.xisf'), centre = skyAt(canvas, W / 2, H / 2); writePicture(raw, m, { png: false });
+    const raw = path.join(work, 'joined.xisf'), solved = path.join(work, 'solved.xisf'), centre = skyAt(canvas, W / 2, H / 2); writePicture(raw, m, { png: false });
     let s = null; for (const hint of [{}, { ra: centre[0], dec: centre[1], scale: plan.scale }]) { try { s = await tools.solve(ctx, { input: raw, output: solved, ...hint }); } catch (e) { s = { solved: false, error: e.message }; } if (s.solved) break; }
-    say(log, s.solved ? `solved: centre ${s.centre.map(v => v.toFixed(3)).join(' ')}` : `not solved: ${s.error}`);
+    log(s.solved ? `solved: centre ${s.centre.map(v => v.toFixed(3)).join(' ')}` : `not solved: ${s.error}`);
 
     const back = fits.findIndex(f => f.id === reference), report = {
       name: plan.name, W, H, projection: plan.projection, scale: plan.scale, reference, centre: { l: nn((canvas.L0 * D % 360 + 360) % 360, 3), b: nn(canvas.B0 * D, 3), ra: centre[0], dec: centre[1] }, coverage: m.coverage,
       panels: fits.map((f, i) => ({ id: f.id, to: f.to, blocks: f.blocks, gain: f.fit.map(x => x.s), offset: f.fit.map(x => x.o), perChannel: f.perChannel, common: f.common, noise: f.noise, weight: f.weight / fits[back].weight, pixelScale: panels[i].pixelScale })),
       sky: { level: fill.level, noise: fill.noise }, solved: s.solved, solution: s.solved ? { centre: s.centre, scale: s.solvedScale } : { error: s.error }, files: { linear: files.linear, filled: files.filled, coverage: files.coverage, preview: files.preview, ...(s.solved ? { config: files.config } : {}) },
-      next: s.solved ? `node agents/llm/giga-run.mjs --config ${files.config}` : `node scripts/astro-tools.mjs crop-solve --in ${files.linear} --out ${files.linear.replace(/\.xisf$/, '_wcs.xisf')} --ra ${centre[0].toFixed(3)} --dec ${centre[1].toFixed(3)} --scale ${plan.scale}`, made,
+      next: s.solved ? `node agents/llm/giga-run.mjs --config ${sh(files.config)}` : `node scripts/astro-tools.mjs crop-solve --in ${sh(files.linear)} --out ${sh(files.linear.replace(/\.xisf$/, '_wcs.xisf'))} --ra ${centre[0].toFixed(3)} --dec ${centre[1].toFixed(3)} --scale ${plan.scale}`, made,
     };
     // the report goes first: after an interruption the files it names are known to be ours
     fs.rmSync(files.config, { force: true }); writeText(files.report, JSON.stringify(report, null, 1)); const like = s.solved ? solved : raw;
     writePicture(files.linear, m, { like, png: false }); writePicture(files.filled, { W, H, ch: fill.ch }, { like, png: false }); const part = `${files.coverage}.part`; writeXisf(part, W, H, 1, [cov]); fs.renameSync(part, files.coverage);
-    const p = previewOf(m); writePng(files.preview, p.W, p.H, p.px); if (s.solved) writeText(files.config, JSON.stringify(runConfig(plan, files), null, 2)); fs.rmSync(files.work, { recursive: true, force: true }); return report;
-  }, { log });
+    const p = previewOf(m); writePng(files.preview, p.W, p.H, p.px); if (s.solved) writeText(files.config, JSON.stringify(runConfig(plan, files), null, 2)); return report;
+  }, { log }));
 }
 
 export async function draftWidefield(planFile, { curves, session = withPixInsight, tools = piTools, log = () => {} } = {}) {
-  const plan = readPlan(planFile, { curves }), files = planFiles(plan), pictures = []; let areas; fs.mkdirSync(files.work, { recursive: true });
-  return session(async (ctx) => {
+  const plan = readPlan(planFile, { curves }), files = planFiles(plan), pictures = []; let areas;
+  return inWork(plan.outDir, work => session(async (ctx) => {
     const sources = plan.panels.map(p => p.master), panels = []; for (const [i, p] of plan.panels.entries()) { const l = await tools.look(ctx, sources[i]); panels.push({ id: p.id, pixelScale: p.pixelScale ?? l.scale, edges: l.edges, ...readPicture(sources[i]) }); }
-    const scale = plan.scale ?? Math.round(Math.max(...panels.map(p => p.pixelScale))), full = {};
+    const scale = plan.scale ?? coarsest(panels), full = {};
     for (const projection of PROJECTIONS) {
-      const edges = panels.map(p => p.edges), c0 = planGalacticCanvas(edges, { scale, projection }), c = planGalacticCanvas(edges, { projection, scale: scale * Math.max(1, Math.max(c0.W, c0.H) / 1600) }); await spread(ctx, tools, c, panels, sources, files);
-      const d = draftPanels(c, panels), f = files.draft(projection); writePng(f, d.W, d.H, d.px); pictures.push(f); areas ??= d.areas; full[projection] = [c0.W, c0.H]; say(log, `${projection}: ${c0.W}x${c0.H} at ${scale}"/px -> ${f}`);
+      const edges = panels.map(p => p.edges), c0 = planGalacticCanvas(edges, { scale, projection }), c = planGalacticCanvas(edges, { projection, scale: scale * Math.max(1, Math.max(c0.W, c0.H) / 1600) }); await spread(ctx, tools, c, panels, sources, work);
+      const d = draftPanels(c, panels), f = files.draft(projection); writePng(f, d.W, d.H, d.px); pictures.push(f); areas ??= d.areas; full[projection] = [c0.W, c0.H]; log(`${projection}: ${c0.W}x${c0.H} at ${scale}"/px -> ${f}`);
     }
-    fs.rmSync(files.work, { recursive: true, force: true }); return { pictures, scale, size: full, areas: areas.map(a => ({ ...a, deg2: nn(a.deg2, 1) })) };
-  }, { log });
+    const part = few => areas.filter(a => few === (a.panels.length > 1)).map(a => `${a.panels.join('+')} ${a.deg2.toFixed(0)}`).join(', '); log(`square degrees: ${part(false)}; shared: ${part(true) || 'none'}`);
+    return { pictures, scale, size: full, areas: areas.map(a => ({ ...a, deg2: nn(a.deg2, 1) })) };
+  }, { log }));
 }
 
 /** The approved mosaics' finishing chain on the picture a run made from the filled mosaic. withStars: December's order, everything lifted. */
 export async function finishWidefield(planFile, picture, { withStars = false, midtone = 0.387, strength = 1.5, force = false, curves, session = withPixInsight, tools = piTools, log = () => {} } = {}) {
   if (!fs.existsSync(picture)) throw new Error(`file not found: ${picture}`); const plan = readPlan(planFile, { curves }), files = planFiles(plan); if (![files.linear, files.coverage].every(f => fs.existsSync(f))) throw new Error(`${files.linear} is missing: run the command without --finish first`);
   const img = readPicture(picture), linear = readPicture(files.linear), cov = readXisf(files.coverage).data; if (img.W !== linear.W || img.H !== linear.H) throw new Error(`${picture} is ${img.W}x${img.H}, the mosaic is ${linear.W}x${linear.H}: it was cropped, or belongs to another mosaic`);
-  const out = path.join(files.finish, `${path.basename(picture).replace(/\.xisf$/i, '')}_finished.xisf`), work = path.join(files.finish, 'work'); if (fs.existsSync(out) && !force) throw new Error(`${out} exists; pass --force to replace it`); fs.rmSync(work, { recursive: true, force: true }); fs.mkdirSync(work, { recursive: true });
+  const out = path.join(files.finish, `${path.basename(picture).replace(/\.xisf$/i, '')}_finished.xisf`), there = [out, out.replace(/\.xisf$/, '.png')].find(f => fs.existsSync(f)); if (there && !force) throw new Error(`${there} exists; pass --force to replace it`);
 
-  const on = ch => ({ W: img.W, H: img.H, ch }), sky = fitSky(skyBlocks(on(outline(img, cov)), { min: 0.01 }), img.W, img.H), flat = writePicture(path.join(work, 'sky.xisf'), on(subtractSky(img, sky)), { png: false }); say(log, `sky: ${sky.used} of ${sky.blocks} blocks, set to grey ${sky.T.toFixed(4)}`);
-  await session(ctx => tools.split(ctx, { input: flat, outDir: work }), { log }); const starless = readPicture(path.join(work, 'starless.xisf')), stars = starColour(linear, readPicture(path.join(work, 'stars.xisf')), { strength });
-  say(log, `star colour from ${stars.starPixels} star pixels${stars.starPixels < 1000 ? ': few, so the colours may be weak' : ''}`);
-  let end, l; if (withStars) { l = lift(on(outline(on(screen(starless, on(stars.ch))), cov)), { midtone }); end = l.ch; } else { l = lift(starless, { midtone }); end = outline(on(screen(on(l.ch), on(stars.ch))), cov); }
-  writePicture(out, on(end), { like: files.linear }); const report = { picture: out, from: picture, sky: { grey: sky.T, used: sky.used, blocks: sky.blocks, cast: sky.cast }, starPixels: stars.starPixels, balance: stars.wb, strength, midtone: l.midtone, withStars };
-  writeText(out.replace(/\.xisf$/, '.json'), JSON.stringify(report, null, 1)); fs.rmSync(work, { recursive: true, force: true }); return report;
+  return inWork(files.finish, async (work) => {
+    const on = ch => ({ W: img.W, H: img.H, ch }), sky = fitSky(skyBlocks(on(outline(img, cov)), { min: 0.01 }), img.W, img.H), flat = writePicture(path.join(work, 'sky.xisf'), on(subtractSky(img, sky)), { png: false }); log(`sky: ${sky.used} of ${sky.blocks} blocks, set to grey ${sky.T.toFixed(4)}`);
+    await session(ctx => tools.split(ctx, { input: flat, outDir: work }), { log }); const starless = readPicture(path.join(work, 'starless.xisf')), stars = starColour(linear, readPicture(path.join(work, 'stars.xisf')), { strength });
+    log(`star colour from ${stars.starPixels} star pixels${stars.starPixels < 1000 ? ': few, so the colours may be weak' : ''}`);
+    let end, l; if (withStars) { l = lift(on(outline(on(screen(starless, on(stars.ch))), cov)), { midtone }); end = l.ch; } else { l = lift(starless, { midtone }); end = outline(on(screen(on(l.ch), on(stars.ch))), cov); }
+    writePicture(out, on(end), { like: files.linear }); const report = { picture: out, from: picture, sky: { grey: sky.T, used: sky.used, blocks: sky.blocks, cast: sky.cast }, starPixels: stars.starPixels, balance: stars.wb, strength, midtone: l.midtone, withStars };
+    writeText(out.replace(/\.xisf$/, '.json'), JSON.stringify(report, null, 1)); return report;
+  });
 }
