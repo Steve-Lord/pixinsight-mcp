@@ -12,139 +12,30 @@ description: |
 
 ## Overview
 
-Config-driven, branching pipeline that processes linear astronomical masters into
-publication-quality deep sky images. The pipeline is a Node.js script (`scripts/run-pipeline.mjs`)
-that sends PJSR commands to PixInsight via file-based IPC (`~/.pixinsight-mcp/bridge/`).
+Linear masters go in, a finished picture comes out. Two commands do the work:
+
+1. `astro-tools seestar-stack` turns the Seestar's subs into linear masters and a config (other cameras: WBPP by hand).
+2. `giga-run` prepares the masters without AI, then an agent finishes the picture. It costs tokens; `--prep-only` stops
+   after the preparation.
+
+Node sends PJSR commands to PixInsight through files in `~/.pixinsight-mcp/bridge/`.
+
+There is also an older process without any AI, `scripts/run-pipeline.mjs`: [Scripted process](reference/scripted-pipeline.md).
+That file also lists abilities of the old code that today's tools do not have. What was archived: `docs/old-code.md`.
 
 ## Quick Start — New Target
 
-1. **Prepare data** — Seestar subs: one command makes the masters and starter configs (see "Seestar subs to masters"); then go to step 5 and run `giga-run` on the config. Other cameras: stack your subs in WBPP and place the linear masters (`.xisf`) in one folder.
-2. **Create config** — Copy `editor/default-config.json`, or use the web editor (`node editor/server.mjs`).
-3. **Set file paths** — Fill in `files.R`, `files.G`, `files.B`, `files.Ha`, `files.L` (if applicable), `files.outputDir`, `files.targetName`.
-4. **Choose workflow**:
-   - **HaRGB** (no luminance): disable `l_stretch`, `l_nxt`, `l_bxt`, `lrgb_combine`
-   - **HaLRGB** (with luminance): enable lum branch steps + `lrgb_combine`
-   - **LRGB** (no Ha): set `files.Ha` to `""`, disable `ha_sxt`, `ha_stretch`, `ha_curves`, `ha_ghs`, `ha_inject`. Pipeline auto-detects `hasHa` and skips Ha file opening/cloning.
-   - **RGB only** (no Ha, no L): set `files.Ha` and `files.L` to `""`, disable Ha + lum branch steps
+1. **Prepare data** — Seestar subs: one command makes the masters and starter configs (see "Seestar subs to masters"); then go to step 3 and run `giga-run` on the config. Other cameras: stack your subs in WBPP and place the linear masters (`.xisf`) in one folder.
+2. **Check the config** — `seestar-stack` writes it. By hand: a JSON with `files` (masters, `outputDir`, `targetName`), then by kind of data:
+   - **Mono filters**: `files.R`, `files.G`, `files.B`, and `files.L`, `files.Ha` if there are any.
    - **Colour master (OSC / DSLR, e.g. a WBPP master)**: set `files.RGB` (leave R/G/B empty; L/Ha optional, aligned to it). A top-level `"spcc"` block is REQUIRED (prep refuses to start without it, since equipment.json describes mono filters): `"spcc": { "filterSet": "Canon Full Spectrum" }` for the IR-modified Canon; QE defaults to `"Ideal QE curve"` (the camera curves in PI's database already include the sensor response). Use `"red"/"green"/"blue"` for sets not named `<set> R` (e.g. `Seestar-LP-R`), and `"sensorQE"` / `"whiteReference"` to override. Curves are read by name from `/Applications/PixInsight/library/filters.xspd` (`agents/ops/spcc-profile.mjs`); a wrong name fails at prep start and lists close matches. Give WBPP masters an astrometric solution (WBPP's solver), because headerless DSLR masters can't seed the fallback plate solve. **Seestar stacks** (alt-az field rotation leaves wide low-coverage wedges that WBPP's autocrop keeps): set `files.autoCropBorder: true` so prep trims the noisy low-coverage edges after SPCC (corner wedges are trimmed on every prep since 2026-12-15, autoCropBorder or not: blocks in each corner with ≥ 2 × the interior's pixel-difference noise, connected to the corner, trimmed on the side that loses less, at most 4 % per side (a deeper wedge is left with a log note; the 18 % corner window is only where it looks); a zone filling the corner window both ways is left with a log note; `prep.cornerWedge: false` turns it off). **Since 2026-12-15, after SPCC and before any crop** (spec 2026-12-15-sky-colour-and-coverage-design, `agents/ops/sky-coverage.mjs`): low-coverage zones are levelled when the stack's coverage map is found (`files.coverage`, else a `coverage_*.json` beside the RGB master whose grid matches the frame; skipped with `centerCrop`). Each separate piece of each zone loses the per-channel median step across its boundary (64 px strips either side), at full strength inside and blended ±32 px across the line. The same pass (levelling, then matching each low-coverage piece's sky colour to the full-coverage sky, then the tapered empty-sky neutralisation) runs again on every stretched starless image after its post-stretch NXT, recipes and classic stretch alike (`stretchedSkyPass`, about 80 s on IC1805): a linear step of 0.0001 becomes a visible band after the stretch. It refuses a frame that no longer matches the map (a crop after prep). The colour match measures the median colour (channel minus pixel mean) of each piece and of the full-coverage sky on the same luminance band (the full-coverage 2nd–25th percentile), adds the difference inside the piece (blended across its boundary), and fades it out from sky + 0.02 to sky + 0.17, so brightness and Hα are kept. Pieces down to 0.1 % of the frame count. Then the colour is neutralised on the EMPTY sky: the darkest tenth of the 64 px interior blocks at full coverage, each channel lifted to the highest reference. Whole-image BN and SPCC's own neutralisation take faint Hα for sky and leave empty sky teal. Opt out with `prep.coverageLevel: false` / `prep.skyNeutral: false`; Seestar LP (dual-band) masters use `"spcc": { "red": "Seestar-LP-R", "green": "Seestar-LP-G", "blue": "Seestar-LP-B" }`. Seestar IRCUT (broadband) masters: PI has no Seestar IR-cut set, so use `"spcc": { "red": "Sony Color Sensor R-UVIRcut", "green": "Sony Color Sensor G-UVIRcut", "blue": "Sony Color Sensor B-UVIRcut" }` (M33 2026-12-07: SPCC_OK).
    - **SHO / HOO narrowband** (mono S/H/O, false-color Hubble palette): set `files.S`, `files.Ha`, `files.O` (no R/G/B), `"palette": "SHO"`, `"starless": true`. A starless run must also set `files.stars = { "rgbConfig": "<R/G/B-only config>", "ref"?: "<NB master>", "reuseReg"?: "<registered stretched star layer>" }`: after export, giga-run adds the RGB stars with `scripts/add-rgb-stars.mjs` (ONE screen blend) and writes `<target>_giga_RGBstars.xisf/.jpg`; without it the run refuses to start (opt out explicitly with `"deliverStarless": true`). Exit code 3 = stars step failed (starless export only).
      The agentic pipeline detects the workflow and runs `narrowband-prep.mjs`: no SPCC, unlinked per-channel stretch, star-residual repair, and classic SHO + hue shift + SCNR.
      See [Narrowband SHO](reference/narrowband-sho.md).
-5. **Open PixInsight** — Start PixInsight, then run `pjsr/pixinsight-mcp-watcher.js` from Script > Script Editor. The watcher runs on PJSR's V8 runtime (`#engine v8`, PI >= 1.9.5): the console banner must print `Engine: V8 ...` (and `~/.pixinsight-mcp/bridge/watcher-state.json` reports `engine: "v8"`). Never add `#engine sm`: the legacy SpiderMonkey runtime's GC aborts PI 1.9.5 on arm64. ES2025 is allowed inside the watcher file; the command snippets sent from Node still use ES5 style by convention (V8 runs them fine; `Process.prototype.CONST` is rewritten to `Process.CONST` by the watcher).
-6. **Run** — `node scripts/run-pipeline.mjs --config path/to/config.json`
-7. **Iterate** — Review JPEG previews at each step. Adjust params in config. Re-run.
+3. **Open PixInsight** — Start PixInsight, then run `pjsr/pixinsight-mcp-watcher.js` from Script > Script Editor. The watcher runs on PJSR's V8 runtime (`#engine v8`, PI >= 1.9.5): the console banner must print `Engine: V8 ...` (and `~/.pixinsight-mcp/bridge/watcher-state.json` reports `engine: "v8"`). Never add `#engine sm`: the legacy SpiderMonkey runtime's GC aborts PI 1.9.5 on arm64. ES2025 is allowed inside the watcher file; the command snippets sent from Node still use ES5 style by convention (V8 runs them fine; `Process.prototype.CONST` is rewritten to `Process.CONST` by the watcher).
+4. **Run** — `node agents/llm/giga-run.mjs --config path/to/config.json`. In tournament mode, pick a finalist afterwards (see "Recipe tournament").
 
-## Pipeline Architecture
-
-### Branches
-| Branch | Label | Color | Forks After | Merges At |
-|--------|-------|-------|-------------|-----------|
-| `main` | RGB | blue | — | — |
-| `stars` | Stars | yellow | `sxt` | `star_add` |
-| `ha` | H-alpha | red | `combine_rgb` | `ha_inject` |
-| `lum` | Luminance | purple | `sxt` | `lrgb_combine` |
-
-### Standard Processing Order
-
-**Pre-combination (Phase 0):**
-0a. `gc_per_channel` — Per-channel GradientCorrection on R, G, B, L individually (`perChannel: true`). CRITICAL for LRGB — different channels have different gradients.
-0b. `align` — StarAlignment (align G, B to R reference)
-
-**Linear (on combined RGB composite):**
-1. `combine_rgb` — PixelMath R/G/B into RGB, copy astrometry
-2. `gc` — AutomaticBackgroundExtraction or GradientCorrection on combined image
-3. `bxt_correct` — BlurXTerminator correctOnly (fix aberrations before calibration)
-4. `plate_solve` — ImageSolver astrometry (needed for SPCC)
-5. `spcc` — SpectrophotometricColorCalibration
-6. `scnr` — Green cast removal
-7. `bxt_sharpen` — BlurXTerminator sharpening pass
-8. `nxt_pass1` — NoiseXTerminator linear denoise (moderate: 0.30)
-9. `sxt` — StarXTerminator on linear (stars=true, NO unscreen)
-
-**Stars branch (non-linear extraction):**
-10. `star_stretch` — Load pre-SXT checkpoint, apply same HT+GHS, SXT with unscreen=true
-11. `star_saturate` — CurvesTransformation S channel boost
-
-**Ha branch:**
-12. `ha_sxt` — StarXTerminator on linear Ha
-13. `ha_stretch` — HT auto-stretch
-14. `ha_curves` — Custom transfer curve
-15. `ha_ghs` — GHS midtone/highlight control
-
-**Luminance branch (if L data):**
-16. `l_stretch` — HT auto-stretch
-17. `l_nxt` — NoiseXTerminator denoise
-18. `l_bxt` — BlurXTerminator sharpening (optional)
-
-**Main stretch:**
-19. `stretch` — HT auto-stretch + GHS refinement passes
-
-**Non-linear processing:**
-20. `nxt_pass2` — Post-stretch denoise (stronger: 0.50)
-21. `curves_main` — Contrast S-curve + saturation
-22. `ha_inject` — Three-part Ha injection with nebula mask
-23. `lrgb_combine` — LRGBCombination (if L data; LinearFit L to RGB luminance first)
-24. `lhe` — Local Histogram Equalization (tonal separation, with lum mask + maskGamma)
-25. `lhe_fine` — LHE with smaller radius for micro-contrast (optional)
-26. `hdrmt` — HDRMultiscaleTransform (core detail in bright regions, with lum mask + maskGamma)
-27. `nxt_final` — Light denoise after LHE/HDRMT (0.30 — cleans amplified noise without over-smoothing)
-28. `hue_boost` — Hue-selective saturation (blue spiral arms, pink HII regions; galaxies only)
-29. `shadow_darken` — Gentle background darkening via lightness curve (galaxies only)
-30. `channel_boost` — Per-channel color correction (filter-specific residual cast)
-31. `curves_final` — Gentle lightness/saturation refinement
-32. `star_add` — Screen blend stars back
-
-### Key Techniques
-
-**Non-linear star extraction** — Avoids halo bloating. Load pre-SXT checkpoint, apply identical
-stretch (HT+GHS), then SXT with `unscreen=true`. Screen blend to recombine: `~(~$T*~(strength*stars))`.
-
-**Ha injection (three-part with nebula mask):**
-1. Conditional R-channel: `R + strength * max(0, Ha - threshold*R)` — adds Ha where it exceeds existing R
-2. Luminance boost: LRGBCombination with Ha as luminance — transfers structural detail to all channels
-3. Detail layer: `$T + detailStr * (Ha - GaussianBlur(Ha, sigma=15))` — color-neutral filament enhancement
-
-**GHS** — The native `GeneralizedHyperbolicStretch` process is installed (2026-11-30, PI 1.9.6). `ghsApplyPjsr` in
-`agents/ops/stretch.mjs` runs it when present and falls back to the PixelMath formula (`exp(exponent*ln(base))`, no
-`pow()` in PixelMath) otherwise; the two agree within 6e-8. The luminance-preserving GHS (`ghs2` colour 'luminance')
-stays PixelMath. See [GHS reference](reference/ghs-stretch.md).
-
-**Checkpoint system** — XISF checkpoints before heavy steps. `--restart-from <stepId>` to resume.
-
-**Mask gamma compression** — Luminance masks for LHE/HDRMT on galaxies must use gamma compression
-to prevent bright cores from saturating to 1.0 in the mask. Formula: `exp(gamma * ln(max(rescaled, 0.00001)))`.
-LHE uses maskGamma=2.0, HDRMT uses maskGamma=1.5.
-
-**Hue-selective saturation (hue_boost)** — Replaces blanket saturation for galaxy targets. Uses PixelMath
-to classify pixels by hue (R/G/B ratios) and apply per-hue boost factors: blue spiral arms (1.30),
-pink HII regions (1.25), golden bulge (1.0). Formula: `lum + factor * (channel - lum)`.
-
-**Per-channel gradient correction** — Phase 0c applies GradientCorrection to R, G, B, L individually
-before combination. Essential for LRGB where different filters/nights produce different gradient profiles.
-Has baseline guard that reverts if GC makes any channel worse.
-
-**HDR headroom** — Modified Seti Hermite HDR compress that caps maximum pixel value below 1.0.
-Gives HDRMT working room in bright galaxy cores. L headroom=0.10, RGB headroom=0.05.
-
-## Config Format
-
-```json
-{
-  "version": 2,
-  "name": "TargetName Workflow (Iteration N - description)",
-  "files": {
-    "sourceFolder": "/path/to/data",
-    "L": "", "R": "path.xisf", "G": "path.xisf", "B": "path.xisf", "Ha": "path.xisf",
-    "haAlignCrop": { "left": 0, "top": 0, "right": 0, "bottom": 0 },
-    "outputDir": "/path/to/output", "targetName": "TargetName"
-  },
-  "branches": { ... },
-  "steps": [
-    { "id": "step_id", "name": "Display Name", "branch": "main",
-      "enabled": true, "params": { ... } }
-  ]
-}
-```
+## Target class
 
 **Target class:** the agentic pipeline classifies the target from `files.targetName` (`KNOWN_OBJECTS` in `agents/classifier.mjs`);
 an unrecognised name becomes `mixed_field`. Check `brief.json` in the run folder. Force it with a top-level `"classification"`
@@ -152,26 +43,10 @@ an unrecognised name becomes `mixed_field`. Check `brief.json` in the run folder
 2026-12-03 "Veil_West" became mixed_field, so the agent ran SCNR 0.3 on the Veil's real OIII teal (refused for SNRs/PNe).
 The class is keyed into the prep cache.
 
-## Iteration Workflow
+## Settings of a run
 
-1. Run pipeline with current config
-2. **IMMEDIATELY write `iteration_XX.md`** — this is the FIRST thing after the run completes, before any other analysis or conversation. DO NOT SKIP THIS STEP.
-3. Review JPEG previews (exported at each step)
-4. Identify what needs adjustment (too much/little contrast, color, noise, etc.)
-5. Modify params in config JSON
-6. Re-run (or `--restart-from` a checkpoint for speed)
-
-### Mandatory Deliverables (every iteration, no exceptions)
-- `iteration_XX.xisf` — Full-resolution XISF (saved by pipeline)
-- `iteration_XX.jpg` — Full-resolution JPEG preview (saved by pipeline)
-- `iteration_XX.md` — **MANDATORY** markdown write-up. Must include: config used, parameter change table vs previous iteration, results (final median), assessment, issues found, and credits/software. See existing `iteration_*.md` files for format. Write this IMMEDIATELY after the run — do not defer.
-
-## Parameter Tuning Guide
-
-### Core Parameters
 | What to adjust | Parameter | Range | Notes |
 |----------------|-----------|-------|-------|
-| Background brightness | `stretch.targetBg` | 0.10-0.25 | 0.10 for galaxies, 0.25 for nebulae |
 | Star reduction | `files.profileOverrides.stars.reduction_gamma` (agent: `star_protected_blend.reduction`) | 1.0-2.5 | Luminance gamma on a temporary copy of the stretched star layer before the blend (colour kept, no erosion). 1 = off. Alone it cannot beat a stronger star stretch: IC1396 used it WITH `stars.stretch_iterations: 3` + `screen_blend_strength: 0.80` and gamma 2.0 |
 | HDR short-exposure master | `files.RGBShort` (+ optional `files.hdr` {rampLo, rampHi, fitLo, fitHi, maskBlur, out}) | — | giga-run merges a short-exposure colour master into `files.RGB` before prep (agents/ops/hdr-merge.mjs; standalone `scripts/hdr-merge.mjs --long --short`). Both masters must come from ONE WBPP run with the same registration reference and identical crop (same geometry; it refuses otherwise). Writes `<RGB>_hdr.xisf` + a sidecar json and reuses it while inputs/params are unchanged. A per-channel fit scatter > 25 % is reported as likely misalignment. Prep then tries the arcsinh core stretch (+ core-masked HDRMT) first and makes the finish relC check advisory (`prep.hdrCoreAdvisory: false` to opt out); white/desaturated/cooked-core gates stay blocking |
 | Agentic stretch target | `files.profileOverrides.stretch.target_median` | 0.10-0.20 | Per-target override of the profile's prep stretch (keyed into the prep cache). Widefield_2 Aquila: 0.12 -> 0.18 only lifted the final median 0.070 -> 0.080, because the agent darkens with its own curves |
@@ -182,62 +57,13 @@ The class is keyed into the prep cache.
 | Profile limits (tournament) | `processingProfile.limits.{lhe_amount, lhe_min_radius, hdrmt_layers, min_sky}` and the `masked_galaxy` block | numbers | In tournament mode tools clamp or refuse beyond these and say so (`LIMITED (profile): ...` / `REFUSED (profile limit ...)`): masked_galaxy_finish passes/radius/amount/slope, multi_scale_enhance, run_hdrmt layers, adjust_levels predicted sky |
 | Picking a finalist | editor `node editor/server.mjs` -> http://localhost:3847/finalists, or `node agents/llm/pick.mjs --run <id> --pick A|B|C [--note ...] [--approve]` | A / B / C | The pick replaces `<target>_giga.*` (the critic's pick stays as `_giga_critic.*`), adds one record per losing finalist to `~/.pixinsight-mcp/preferences/picks.jsonl` (the critic's future examples), `--approve` registers it. Thumbs of approved images: `node scripts/render-approved-thumbs.mjs` |
 | Multi-pass GHS stretch | `files.profileOverrides.stretch: {method: "ghs2", ghs2: {D1,b1,HP1, D2,b2,HP2, D3,b3,HP3, sp2_offset, sp3_offset}}` | — | GHS on the STARLESS linear image (SXT runs first), SP1 = linear sky, SP2 = sky+0.04, optional pass 3 (D3 > 0) at sky+0.015 for the faintest arms; no core guard. M33 Seestar 4 h 40 min with the user's Siril numbers (D 4/1.5/0.75, b 7.5/4/2.5, HP 0.875/0.85/0.80): prep sky 0.236, final disc matched the user's hand stretch (iteration_04) where Seti + masked lifts plateaued at half. With ghs2 the agent reaches for masked_galaxy_finish and can trip edge_softness |
-| Ha strength | `ha_inject.injectionStrength` | 0.3-0.8 | Higher = more Ha in red channel |
-| Ha structure | `ha_inject.detailLayer` | 0.3-0.7 | Higher = more filament detail |
-| Ha luminance | `ha_inject.lumBoost` | 0.3-0.7 | Adds Ha brightness to all channels |
-| Denoise (linear) | `nxt_pass1.denoise` | 0.2-0.5 | Don't over-denoise linear data |
-| Denoise (non-linear) | `nxt_pass2.denoise` | 0.4-0.7 | Can be stronger post-stretch |
-| Denoise (final) | `nxt_final.denoise` | 0.25-0.35 | 0.30 after LHE/HDRMT; 0.40 over-smooths recovered detail |
-| Star sharpening | `bxt_sharpen.sharpenStars` | 0.1-0.5 | Subtle is better |
-| Nebula sharpening | `bxt_sharpen.sharpenNonstellar` | 0.3-0.75 | Can be more aggressive |
-| Halo reduction | `bxt_sharpen.adjustStarHalos` | -0.5 to 0 | 0.00 for galaxies (neg. causes ringing before SXT) |
-| Seti midtone | `star_stretch.setiMidtone` | 0.15-0.25 | Lower = more aggressive stretch per iteration |
-| Seti iterations | `star_stretch.setiIterations` | 3-7 | More = brighter faint stars |
-| Star saturation | `star_saturate.starSaturationCurve` | curve points | Must be aggressive — Seti stretch desaturates |
-| Star strength | `star_add.starStrength` | 1.0 | Use 1.0 with simple addition (screenBlend: false) |
-| Green removal | `scnr.amount` | 0.2-0.5 | 0.35 is a good default |
 
-### Gradient Correction
-| What to adjust | Parameter | Range | Notes |
-|----------------|-----------|-------|-------|
-| Per-channel mode | `gc.perChannel` | true/false | **Always true for LRGB** — fixes per-channel color gradients that combined-image GC cannot |
-| GC method | `gc.method` | "auto"/"abe"/"gc" | "auto" compares ABE vs GC and picks best |
-| ABE polynomial | `gc.polyDegree` | 2-4 | 2-3 for galaxies (higher eats signal) |
+## Gradients: preparation and agent
 
-> Two gradient phases: (1) the procedural prep GC above; (2) the agentic gradient sub-agent (giga-run Phase 1.5) on LINEAR combined RGB/L: run_gradient_correction, then run_per_channel_abe poly_degree 1-2 (cap 2 on faint IFN/dust/halo fields), run_abe default 2; run_scnr is excluded for it (`AGENT_TOOL_EXCLUDES`). It ends with a `GRADIENT RESULT:` line, persisted to `<run>/gradient-result.md`. Cache hash is salted with `GRADIENT_PROMPT_VERSION` (now 8) and with GraXpert availability.
+> Two gradient phases: (1) GradientCorrection in the preparation; (2) the agentic gradient sub-agent (giga-run Phase 1.5) on LINEAR combined RGB/L: run_gradient_correction, then run_per_channel_abe poly_degree 1-2 (cap 2 on faint IFN/dust/halo fields), run_abe default 2; run_scnr is excluded for it (`AGENT_TOOL_EXCLUDES`). It ends with a `GRADIENT RESULT:` line, persisted to `<run>/gradient-result.md`. Cache hash is salted with `GRADIENT_PROMPT_VERSION` (now 8) and with GraXpert availability.
 > Linear safety metric (2026-11-30): `measure_subject_detail` does not respond on linear data (Bubble read 0, M45 a constant 0.001118 through every step), so the gradient agent was correcting blind. `measure_faint_signal(view_id, reference_view_id)` (gradient agent only) compares the faint extended signal with the pre-correction clone (`measureExtendedSignal`, 32 px block medians, outer 15 % ignored) and returns HELD / DROPPED (any channel < 0.8x). Bubble raw -> GraXpert: DROPPED 0.95/0.61/0.68; M45 unfixed -> GraXpert: HELD. The GRADIENT RESULT field is now `faint_signal=held|dropped`.
 > Edge glow bands (2026-11-30, `agents/ops/edge-bands.mjs`): amp glow / stray light along one edge (M45 Canon 10D: right edge R +10 %) is invisible to the colour-gradient score and its column/row band fit (they read the same on the unfixed and the hand-fixed master) and GC/ABE cannot follow it. `measureEdgeBands` compares the outer 64 px (4 px strips, 25th percentile, per third of each edge) with a strip ~420 px in, per channel in % of sky; a POSITIVE excess >= 4 % is a glow band (M45 unfixed +9.9; hand-fixed +1.0, GraXpert +1.6, Bubble +1.8; a darker edge never triggers). Phase 1.5a in giga-run (before the gradient agent, when GraXpert is available): on a band, apply GraXpert BGE automatically and keep it only if the band drops below 4 % (and halves) and no channel's extended signal (`measureExtendedSignal`: 32 px block medians over the 25th-percentile block, outer 15 % ignored) falls below 0.8x; otherwise undo. The agent is told what was done; `measure_color_gradient` (linear) prints the edge reading and the prompt has a hard EDGE GLOW BAND rule. Not a blanket default: on the Bubble (no band) GraXpert thinned the faint cloud (signal ratio G/B 0.61/0.68) while GC + per-channel ABE kept it.
 > GraXpert AI background extraction (2026-11-30): `run_graxpert_bge` (agents/ops/graxpert.mjs) is offered to the gradient agent only when GraXpert and a cached BGE model are installed (`/Applications/GraXpert.app` or `$GRAXPERT_PATH`; models in `~/Library/Application Support/GraXpert/bge-ai-models`). It calls the GraXpert CLI on CPU (`-gpu false`; CoreML gave identical output, slower) with the newest LOCAL model pinned (never downloads), then copies the pixels back into the original window: GraXpert's output keeps the keywords but drops the astrometric solution. Linear only; also neutralises background colour. Prompt: try it from a clone of the GC result when GC + per-channel ABE leave an uneven residual. GraXpert DENOISE is deliberately not wrapped (its CoreML path fails on macOS without an unreleased fix; NXT covers it). Per-target override `config.gradient.maxPolyDegree` (1-4) lifts the faint-field degree-2 cap and is keyed into the cache hash: the Widefield_2 17 mm frame (72x45 deg) had a smooth yellow light dome 2.5x the sky in R that degree 2 left at ~10% of sky in one corner. A least-squares grid fit predicted ~3% at degree 3, but per-channel ABE at degree 3 only reached colour 0.028 (degree 2: 0.029): ABE most likely rejects the glowing corner's samples as signal, so a higher degree alone does not remove a light dome much brighter than the sky (unconfirmed; image abandoned).
-
-### LHE / HDRMT Masks
-| What to adjust | Parameter | Range | Notes |
-|----------------|-----------|-------|-------|
-| LHE tonal separation | `lhe.amount` | 0.25-0.50 | 0.25 edge-on, 0.35 face-on spirals, 0.50 nebulae |
-| LHE contrast limit | `lhe.slopeLimit` | 1.3-2.0 | 1.3 edge-on, 1.5 face-on, 1.8 nebulae |
-| LHE mask gamma | `lhe.maskGamma` | 1.5-2.5 | **2.0 for galaxies** — protects bright cores from flattening |
-| HDRMT layers | `hdrmt.numberOfLayers` | 5-8 | 6 for L, 7 for RGB on spiral galaxies |
-| HDRMT iterations | `hdrmt.numberOfIterations` | 1-4 | 3 for spirals, 1 for edge-on |
-| HDRMT mask gamma | `hdrmt.maskGamma` | 1.0-2.0 | **1.5 for galaxies** — lighter than LHE (HDRMT has built-in lum mask) |
-| HDRMT mask clip low | `hdrmt.maskClipLow` | 0.10-0.30 | 0.20 for L channel, 0.10 for main RGB |
-
-### HDR Headroom
-| What to adjust | Parameter | Range | Notes |
-|----------------|-----------|-------|-------|
-| L headroom | `l_stretch.hdrHeadroom` | 0-0.15 | 0.10 for galaxies — prevents core clipping before HDRMT |
-| RGB headroom | `stretch.hdrHeadroom` | 0-0.10 | 0.05 for galaxies — less aggressive for color fidelity |
-
-### Hue-Selective Saturation (hue_boost)
-| What to adjust | Parameter | Range | Notes |
-|----------------|-----------|-------|-------|
-| Blue arm boost | `hue_boost.blueBoost` | 1.0-1.5 | 1.30 — enhances spiral arms |
-| Pink HII boost | `hue_boost.pinkBoost` | 1.0-1.4 | 1.25 — enhances emission regions |
-| Golden bulge | — | 1.0 (fixed) | Left untouched — already warm enough |
-
-### Channel Color Correction
-| What to adjust | Parameter | Range | Notes |
-|----------------|-----------|-------|-------|
-| G channel factor | `channel_boost.G` | 0.90-1.0 | 0.94 for Astronomik filters — reduces green cast |
-| B channel factor | `channel_boost.B` | 1.0-1.15 | 1.12 for Astronomik filters — compensates blue deficit |
 
 ## Recipe tournament (`decisionMode: "tournament"`, 2026-12-10)
 
@@ -298,7 +124,7 @@ giga-run records the PixInsight windows open at start and, after the summary, cl
 - Under `moderate`/`muted` the giga prompt renders Branch C as "NATURAL BROADBAND" (single S-curve bracket around `look.s_curve_midpoint`, P90 judged at composition); `vivid` text is unchanged (emission/SHO/PNe render is byte-identical).
 - Gate 7 / `check_saturation`: warn above `look.target_p90`, FAIL above `look.max_p90` (classes without `look`: warn above `saturation.max_p90`, fail above +0.10). Helpers: `saturationThresholds(brief)`, `evaluateSaturationGate(p90S, brief)` in `agents/llm/tools.mjs`.
 - Ledger `color_richness` for galaxy classes = `1-|P90-target|/target` (closeness to the profile target, not "more is better").
-- `scripts/relevel-legacy-universal.mjs` (dry run by default, `--apply` backs up) moves target-specific legacy memory out of `universal`.
+- Target-specific legacy memory was moved out of `universal` once, by a script archived since (`docs/old-code.md`).
 
 ## Frame-filling galaxies: two-pass GHS + `masked_galaxy_finish` (2026-11-21)
 For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the config:
@@ -493,39 +319,11 @@ Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/
 - **PixInsight crash**: Check memory (warn at 8GB). Close intermediate images aggressively.
 - **ImageSolver not defined**: Known — `#include` doesn't work in eval. SPCC still works without plate solve if image has WCS.
 
-## Star Method: Linear Seti Stretch (Recommended)
+## Stars
 
-Inspired by [Seti Astro](https://www.setiastro.com) (Bill Blanshan). This is the recommended approach —
-produces tight, point-like stars without bloating.
-
-**How it works:**
-1. SXT on linear data (`stars=true`, no unscreen) — extract stars before stretch
-2. Clip background pedestal from linear star residuals
-3. Stretch with N iterations of the Midtone Transfer Function (MTF):
-   ```
-   MTF(m, x) = (1-m)*x / ((1-2m)*x + m)
-   ```
-4. Apply strong saturation boost (CurvesTransformation S channel) — the MTF stretch
-   desaturates stars, so aggressive saturation compensation is needed
-5. Add stars back with simple PixelMath addition at 100% strength (`screenBlend: false`)
-
-**Config params:**
-```json
-"star_stretch": { "starMethod": "linear", "setiMidtone": 0.20, "setiIterations": 5 }
-"star_saturate": { "starSaturationCurve": [[0,0],[0.10,0.55],[0.30,0.80],[0.55,0.95],[1,1]] }
-"star_add": { "starStrength": 1.00, "screenBlend": false }
-```
-
-**Key lessons:**
 - Agentic `stretch_stars`: midtone floor 0.25 and iteration ceiling 4 for EVERY class (profile `stars.stretch_midtone/iterations` override; galaxies 0.22/5). Each pass multiplies faint light by ~(1-m)/m, so 0.20x5 (~1000x) turns a real bright-star glow into a huge halo (M42 iota Ori: 228 px vs 96 px at 0.25x4).
-- Scripted pipeline: `setiMidtone` 0.20 with 5 iterations was the original starting point; prefer 0.25 x 4 on fields with bright stars
-- Star saturation must be applied AFTER the Seti stretch (stretch desaturates)
-- Use a very aggressive S-curve — linear stars have low inherent saturation
-- Simple addition at 1.00 strength works well (not screen blend)
 - Do NOT use star erosion/threshold — creates artifacts. Clean extraction is sufficient.
-
-**Alternative `"nonlinear"` method** (legacy, not recommended): loads pre-SXT checkpoint, applies
-identical HT+GHS stretch, then SXT with `unscreen=true`. Produces slightly bloated stars.
+- How the linear star stretch works: [Scripted process](reference/scripted-pipeline.md), "Star Method".
 
 ## Credits / Inspired By
 
@@ -538,52 +336,10 @@ identical HT+GHS stretch, then SXT with `unscreen=true`. Produces slightly bloat
 | STF Auto-stretch | PixInsight built-in STF algorithm |
 | Ha 3-part injection | Combination of community techniques for narrowband |
 
-## Iteration Workflow — Required Artifacts
-
-Every pipeline run MUST produce a complete set of artifacts in the target's `output/processed/` folder. This is the standard way of working — follow it for every target.
-
-### Artifacts per iteration
-
-| Artifact | File | Purpose |
-|----------|------|---------|
-| **XISF** | `iteration_XX.xisf` | Full-resolution output (auto-generated by pipeline) |
-| **JPEG preview** | `iteration_XX.jpg` | Quick visual review (auto-generated by pipeline) |
-| **Config JSON** | `TargetName_vXX.json` | Exact parameters used (created before run) |
-| **Iteration notes** | `iteration_XX.md` | Analysis, metrics, assessment, next steps |
-| **Pipeline diagram** | `pipeline_vXX.md` | Mermaid.js flowchart of the processing graph |
-| **Step previews** | `~/.pixinsight-mcp/previews/*.jpg` | Per-step JPEG exports (auto-generated, cleared each run) |
-
-### Iteration notes template
-
-Write `iteration_XX.md` **IMMEDIATELY** after every pipeline run (before any other work). Include:
-
-1. **Config**: which JSON file, one-line description
-2. **Key Changes**: table of what changed from previous iteration, with rationale
-3. **Results**: per-channel GC stats, stretch metrics (median, max), shadow darken pre/post, final median
-4. **Assessment**: wins (what improved), problems (what's still wrong), diagnosis
-5. **Next Steps**: specific parameter changes for the next iteration
-
-### Pipeline diagram
-
-Generate a Mermaid.js flowchart showing:
-- All enabled steps as nodes with key parameters
-- Branch architecture (main, stars, lum, ha) with fork/merge points
-- Different colors per branch (main=blue, stars=gold, lum=purple, ha=red)
-- Merge points highlighted (green)
-- Disabled steps omitted
-
-Update the diagram when the pipeline structure changes (new steps added/removed, branch changes).
-
-### Config JSON versioning
-
-- Name configs as `TargetName_vXX.json` (e.g., `M81_M82_LRGB_v39.json`)
-- Keep only the latest "best" config and the immediately previous version in the project
-- Archive iteration notes for reference, but configs older than N-2 can be cleaned up
-- The config IS the reproducible recipe — it must fully specify every parameter
-
 ## Reference Files
 
 - [PJSR Process Parameters](reference/pjsr-processes.md) — LHE, HDRMT, MorphologicalTransformation, LRGBCombination, Convolution, SCNR
+- [Scripted process](reference/scripted-pipeline.md) — the AI-free `run-pipeline`, abilities nothing replaced, settings from archived trials
 - [PJSR Gotchas](reference/pjsr-gotchas.md) — V8 runtime (#engine v8) + breaking-changes checklist, File I/O, eval quirks, crop masks, ES5-style convention for command snippets
 - [Xterminator Tools](reference/xterminator-tools.md) — SXT, NXT, BXT parameter reference
 - [GHS Stretch](reference/ghs-stretch.md) — GHS formula, PixelMath implementation, multi-pass strategy

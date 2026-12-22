@@ -6,7 +6,7 @@
 // build whose garbage collector aborts PixInsight 1.9.5 (crash stack:
 // libmozjs-24 FinalizeArenas -> signal -> __cxa_throw -> abort). Ten crashes in
 // two days, explicit gc() or automatic collections alike. The V8 runtime is the
-// supported engine; the legacy file is kept as pixinsight-mcp-watcher-sm-legacy.js.
+// supported engine; the legacy file is archived (docs/old-code.md).
 //
 // Polls the bridge directory for commands, executes them, writes results.
 // Command scripts (run_script) are eval'd inside this runtime; see handleRunScript

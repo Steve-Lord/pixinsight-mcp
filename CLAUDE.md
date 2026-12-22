@@ -1,12 +1,12 @@
 # PixInsight MCP — Project Instructions
 
 ## What This Project Is
-Automated deep sky astrophotography processing pipeline for PixInsight. A Node.js script
-drives PixInsight's PJSR scripting engine via file-based IPC to process astronomical images
-through a configurable, branching pipeline (HaRGB, HaLRGB, LRGB workflows).
+Automated deep sky astrophotography processing for PixInsight. Node.js drives PixInsight's PJSR scripting
+engine via file-based IPC. The main process is agentic: `giga-run` prepares linear masters without AI, then an
+agent finishes the picture. An older scripted process without AI (`run-pipeline`) is still there.
 
 ## Environment
-- Node.js: `/Users/aescaffre/.local/node-v22.13.1-darwin-arm64/bin` (add to PATH)
+- Node.js 22 or later on the PATH (this Mac: `/usr/local/bin/node`, v24). Run all commands from the project root
 - PixInsight: `/Applications/PixInsight/`
 - Bridge: `~/.pixinsight-mcp/bridge/` (file-based IPC)
 - PJSR: runs on the V8 runtime (`#engine v8` at the top of `pjsr/pixinsight-mcp-watcher.js`, PI >= 1.9.5). ES5 style (var/function, no arrows) remains the convention for command snippets sent from Node; the watcher rewrites `Process.prototype.CONST` -> `Process.CONST`
@@ -14,14 +14,13 @@ through a configurable, branching pipeline (HaRGB, HaLRGB, LRGB workflows).
 ## Key Commands
 ```bash
 # Build
-export PATH="/Users/aescaffre/.local/node-v22.13.1-darwin-arm64/bin:$PATH"
-cd /Users/aescaffre/pixinsight-mcp && npm run build
+npm run build
 
-# Run pipeline
+# Masters -> finished picture (costs tokens: ask the user before every run; --prep-only stops before the agents)
+node agents/llm/giga-run.mjs --config /path/to/config.json
+
+# The same without AI, from separate R/G/B masters (reference/scripted-pipeline.md; --restart-from stretch resumes)
 node scripts/run-pipeline.mjs --config /path/to/config.json
-
-# Resume from checkpoint
-node scripts/run-pipeline.mjs --config /path/to/config.json --restart-from stretch
 
 # Seestar subs -> masters + configs (runs WBPP itself; PixInsight need not be open)
 node scripts/astro-tools.mjs seestar-stack --lights <folder> --name <Target> --out-dir <folder>
@@ -42,10 +41,12 @@ node scripts/native-parity.mjs --image <view.xisf> --inv <run>/prep-metrics.json
 
 ## Project Structure
 ```
-scripts/run-pipeline.mjs  — Main pipeline script (~1600 lines)
-editor/default-config.json — Default pipeline configuration
-editor/index.html          — Web UI for pipeline editor
-editor/server.mjs          — Editor backend (Express.js)
+agents/llm/giga-run.mjs    — Main process: preparation without AI, then the agent; its tools are in agents/llm/tools.mjs
+agents/ops/                — The processing steps themselves, one file per subject
+scripts/astro-tools.mjs    — Commands for single jobs (Seestar stacking, mosaics, finishing steps)
+scripts/run-pipeline.mjs   — The older scripted process without AI; editor/index.html and editor/default-config.json set it up
+editor/server.mjs          — Local web server: /finalists to pick a result, / for the scripted process
+docs/old-code.md           — Old code that stays although nothing uses it, and what was archived
 src/                       — MCP server TypeScript source
 scripts/image-check/       — Same-image check (cases, comparing, own PixInsight); recorded steps + fingerprints in test/image-check/
 native/pixmetrics/         — Rust: XISF reader + all gate metrics (agents/ops/native-metrics.mjs bridges it)
@@ -54,7 +55,8 @@ native/pixmetrics/         — Rust: XISF reader + all gate metrics (agents/ops/
 
 ## Skills
 The `.claude/skills/pixinsight-pipeline/` directory contains comprehensive processing knowledge:
-- **SKILL.md** — Pipeline overview, quick start, parameter tuning guide
+- **SKILL.md** — Overview, quick start, settings of a run
+- **reference/scripted-pipeline.md** — The scripted process, its tuning guide, and abilities today's tools do not have
 - **reference/pjsr-processes.md** — LHE, HDRMT, MorphologicalTransformation, LRGBCombination
 - **reference/pjsr-gotchas.md** — V8 runtime + breaking changes, ES5-style convention, file I/O, crop masks, memory
 - **reference/xterminator-tools.md** — SXT, NXT, BXT parameters and best practices
@@ -66,9 +68,9 @@ When processing a new target, read the SKILL.md first, then reference files as n
 ## Continuous Skill Improvement
 Skills and memory must be kept up to date as the project evolves. After every session:
 - **New technique discovered?** Add it to the relevant reference file or SKILL.md
-- **Parameter tuned or validated?** Update the parameter tuning guide and processing-knowledge.md
+- **Parameter tuned or validated?** Update "Settings of a run" in SKILL.md and processing-knowledge.md
 - **Bug or gotcha found?** Document it in pjsr-gotchas.md or the "Common Issues" section
-- **Pipeline code changed?** Keep SKILL.md processing order and config format in sync
+- **Pipeline code changed?** Keep SKILL.md in sync (for `run-pipeline`: reference/scripted-pipeline.md)
 - **New process or tool used?** Add PJSR parameter reference to pjsr-processes.md
 
 Do this proactively — don't wait to be asked. The goal is that skills always reflect the latest validated knowledge, so any new session starts with the best available information.

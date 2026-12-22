@@ -1,5 +1,8 @@
 # Processing Recipes Catalog
 
+> Written in February 2026: it describes the plan of that time. Current notes: [README](../README.md) and
+> [the skill](../.claude/skills/pixinsight-pipeline/SKILL.md).
+
 ## Concept
 
 The recipes catalog is a searchable database of PixInsight post-processing workflows contributed by the astrophotography community. Each recipe documents a proven approach for processing a specific type of target, always with attribution to its original source.

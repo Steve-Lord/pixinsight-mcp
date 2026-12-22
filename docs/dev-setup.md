@@ -1,5 +1,8 @@
 # Development Setup
 
+> Written in February 2026: it describes the setup of that time. Current notes: [README](../README.md) and
+> [the skill](../.claude/skills/pixinsight-pipeline/SKILL.md).
+
 ## Prerequisites
 
 - **Node.js** >= 18
