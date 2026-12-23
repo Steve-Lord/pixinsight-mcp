@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { openPixInsight, startPixInsight, stopPixInsight } from '../../agents/ops/pi-own.mjs';
 
 export { openPixInsight, startedAt, isWatcher, startPixInsight, stopPixInsight } from '../../agents/ops/pi-own.mjs';
@@ -31,17 +31,22 @@ export class StepTimeout extends Error { constructor(m) { super(m); this.name = 
 export const isOutage = e => e instanceof StepTimeout || /PixInsight process not found|a PixInsight is open|PixInsight did not start/.test(e?.message);
 const WAITS = new Set(['pjsr', 'send', 'listImages', 'detectNewImages', 'ping']);
 
+const NAP = 8;   // PixInsight is that much slower at most while the screen is locked: macOS lowers its priority to 4 (pjsr-gotchas.md)
+const priority = pid => `ps -o pri= -p ${Number(pid)}`, isNapping = pid => Number(spawnSync('/bin/sh', ['-c', priority(pid)], { encoding: 'utf8' }).stdout || 99) <= 4;
+/** Calls `late` after `ms`, or up to NAP times later while PixInsight is slowed down. Returns what stops it. */
+function deadline(ms, napping, late) { let n = 1, t = setTimeout(function due() { if (n++ < NAP && napping()) t = setTimeout(due, ms); else late(); }, ms); return () => clearTimeout(t); }
+
 /** The bridge with a limit per command. After a hang, a crash or end(error) every further command fails at once. */
-export function limited(ctx, { commandMs, onHang = () => {} }) {
+export function limited(ctx, { commandMs, onHang = () => {}, napping = () => false }) {
   let dead = null; const made = {};
   const wrap = (name, fn) => async (...args) => {
     if (dead) throw dead;
-    let timer; const late = new Promise((_, no) => { timer = setTimeout(() => {
+    let stop; const late = new Promise((_, no) => { stop = deadline(commandMs, napping, () => {
       const what = String(args.find(a => typeof a === 'string') || name).replace(/\s+/g, ' ').slice(0, 160);
       if (!dead) { dead = new StepTimeout(`PixInsight did not answer within ${commandMs / 1000} s: ${what}`); onHang(dead); } no(dead);
-    }, commandMs); });
+    }); });
     try { return await Promise.race([fn.apply(ctx, args), late]); }
-    catch (e) { if (/PixInsight process not found/.test(e?.message)) dead ||= e; throw e; } finally { clearTimeout(timer); }
+    catch (e) { if (/PixInsight process not found/.test(e?.message)) dead ||= e; throw e; } finally { stop(); }
   };
   return new Proxy(ctx, { get: (t, k) => (WAITS.has(k) && typeof t[k] === 'function' ? (made[k] ||= wrap(k, t[k])) : k === 'died' ? dead : k === 'end' ? (e) => { dead ||= e; } : t[k]) });
 }
@@ -50,12 +55,12 @@ export function limited(ctx, { commandMs, onHang = () => {} }) {
  * One PixInsight for the whole check, replaced after a hang or a crash.
  * step(fn, { ms }) runs fn(ctx); it rejects when a command or the step took too long, even if the tool swallowed that.
  */
-export async function openSession({ start = startPixInsight, stop = stopPixInsight, isOpen = openPixInsight, guard = killAfter, makeCtx, commandMs = 90_000, stepMs = 300_000 }) {
+export async function openSession({ start = startPixInsight, stop = stopPixInsight, isOpen = openPixInsight, guard = killAfter, napping = isNapping, makeCtx, commandMs = 90_000, stepMs = 300_000 }) {
   let pid = null, ctx = null, closed = false;
   const open = async () => {
     if (isOpen()) throw new Error('a PixInsight is open. The check closes all images, so it needs one of its own: save your work, close PixInsight and start the check again');
     pid = await start(); if (closed) { await stop(pid); throw new Error('stopped'); }
-    ctx = limited(makeCtx(), { commandMs, onHang: () => end() });
+    ctx = limited(makeCtx(), { commandMs, onHang: () => end(), napping: () => pid && napping(pid) });
   };
   let ending = Promise.resolve();
   const end = () => { const p = pid; pid = null; ctx = null; if (p) ending = ending.then(() => stop(p)); return ending; };
@@ -64,18 +69,18 @@ export async function openSession({ start = startPixInsight, stop = stopPixInsig
     pid: () => pid,
     async step(fn, { ms = stepMs } = {}) {
       await ending; if (!ctx) await open();
-      const mine = ctx, release = guard(pid, ms + 20_000); let timer;
-      const late = new Promise((_, no) => { timer = setTimeout(() => no(new StepTimeout(`the step took more than ${ms / 1000} s`)), ms); });
+      const mine = ctx, release = guard(pid, ms + 20_000); let stopLimit;
+      const late = new Promise((_, no) => { stopLimit = deadline(ms, () => pid && napping(pid), () => no(new StepTimeout(`the step took more than ${ms / 1000} s`))); });
       try { const r = await Promise.race([Promise.resolve().then(() => fn(mine)), late]); if (mine.died) throw mine.died; return r; }
       catch (e) { const died = mine.died; if (died || e instanceof StepTimeout || !isOpen()) { mine.end(e); await end(); } throw died || e; }
-      finally { clearTimeout(timer); release(); }
+      finally { stopLimit(); release(); }
     },
     async close() { closed = true; await end(); },
   };
 }
 
 /** For code that blocks Node (a script run inside a tool): another process ends PixInsight, and the code sees a crash. */
-export function killAfter(pid, ms) {
-  const c = spawn('/bin/sh', ['-c', `sleep ${Math.ceil(ms / 1000)}; kill -9 ${Number(pid)}`], { detached: true, stdio: 'ignore' }); c.unref();
+export function killAfter(pid, ms, { pri = priority(pid) } = {}) {
+  const c = spawn('/bin/sh', ['-c', `n=1; while sleep ${Math.ceil(ms / 1000)}; do [ $n -lt ${NAP} ] && [ "$(${pri})" -le 4 ] && { n=$((n+1)); continue; }; break; done; kill -9 ${Number(pid)}`], { detached: true, stdio: 'ignore' }); c.unref();
   return () => { try { process.kill(-c.pid, 'SIGKILL'); } catch { /* already gone */ } };
 }

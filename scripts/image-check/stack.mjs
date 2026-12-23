@@ -36,7 +36,7 @@ export async function loadStack() {
       const bin = path.join(home, 'bin'), claude = path.join(bin, 'claude'), tmp = path.join(home, 'T'); for (const d of [bin, tmp]) fs.mkdirSync(d, { recursive: true });
       fs.writeFileSync(claude, `#!/bin/sh\nexec '${process.execPath}' '${STAND_IN}' "$@"\n`, { mode: 0o755 });
       const env = { ...process.env, HOME: home, TMPDIR: tmp, PATH: `${bin}:${process.env.PATH}`, PIX_CLAUDE_BIN: claude, PIX_STANDIN: script, PIX_STANDIN_NOTES: notes };
-      const c = spawn(process.execPath, [GIGA, '--config', config, ...flags], { env, timeout: ms, stdio: ['ignore', 'pipe', 'pipe'] }); let log = '';
+      const c = spawn(process.execPath, [GIGA, '--config', config, ...flags], { env, timeout: 8 * ms, stdio: ['ignore', 'pipe', 'pipe'] }); let log = '';
       for (const s of [c.stdout, c.stderr]) s.on('data', d => { log += d; }); c.on('error', no); c.on('close', (code, signal) => yes({ code: code ?? signal, log }));
     }),
     finalistStars: (config, brief) => { const p = stars.planRgbStars(config, brief); return p?.stars ? stars.makeFinalistStars(p, { log: () => {} }) : null; },
