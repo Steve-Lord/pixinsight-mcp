@@ -277,3 +277,8 @@ stretches has. One new fixed step mixes 30 % of it in. That took two of the six 
 - `giga-run` ignored options it did not know, so a mistyped `--no-ai` would have started a paid run. It now stops.
 - `giga-run.mjs` went from 1,113 lines to 349, `tools.mjs` from 6,423 to 374. A line-by-line comparison shows that only
   imports, exports, paths and passed-on parameters changed in the moved code.
+- An agent's log was written in chunks cut at 300 characters, so messages could get lost. It now records whole lines.
+
+**Did any image change?** No. The commit that divided `tools.mjs` gives the same result in all tool and measuring cases, the one that
+divided `giga-run.mjs` in all 25 items of the rehearsal. The intended changes are in texts, names and one new file (the star layer in
+the run folder); each is accepted with its reason in `test/image-check/references.json`.
