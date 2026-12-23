@@ -20,7 +20,8 @@ const TOP_N = 300;
 // plateau up (M42 prep view before SXT: largest blob 51 px vs 3008 px in the master).
 export function clippedCorePjsr(filePath, { clipFrac = CLIPPED_CORE_CLIP_FRAC, topN = TOP_N } = {}) {
   const f = JSON.stringify(filePath);
-  return `var ws=ImageWindow.open(${f}); if(!ws.length) throw new Error('clipped-core: cannot open '+${f}); for(var i=1;i<ws.length;i++) ws[i].forceClose(); var w=ws[0];
+  return `(function () {   // loops outside a function are some 200x slower
+var ws=ImageWindow.open(${f}); if(!ws.length) throw new Error('clipped-core: cannot open '+${f}); for(var i=1;i<ws.length;i++) ws[i].forceClose(); var w=ws[0];
 var im=w.mainView.image, W=im.width, H=im.height, N=W*H, m=new Uint8Array(N), levels=[];
 for (var c=0;c<im.numberOfChannels;c++){ var a=new Float32Array(N); im.getSamples(a,new Rect(0,0,W,H),c);
   var srt=a.slice().sort(); var lv=srt[Math.max(0,N-${topN})], t=${clipFrac}*lv; levels.push(lv);
@@ -32,7 +33,8 @@ for (var s=0;s<N;s++){ if(m[s]!==1) continue; var sp=0, sz=0, x0=W,x1=0,y0=H,y1=
     if(y>0&&m[p-W]===1){m[p-W]=2;stack[sp++]=p-W;} if(y<H-1&&m[p+W]===1){m[p+W]=2;stack[sp++]=p+W;} }
   if(sz>best){best=sz; bb=[x0,y0,x1,y1];} }
 m=null; stack=null; w.forceClose();
-JSON.stringify({ largestBlobPx: best, bbox: bb, levels: levels, width: W, height: H });`;
+return JSON.stringify({ largestBlobPx: best, bbox: bb, levels: levels, width: W, height: H });
+})();`;
 }
 
 export async function measureClippedCore(ctx, filePath, opts = {}) {

@@ -40,6 +40,7 @@ export function reflectionBlueK(rgb, { targetHue = REFLECTION_BLUE_DEFAULTS.targ
 /** PJSR: sky level per channel + median excess colour of bluish nebula pixels on viewId. */
 export function reflectionBlueMeasurePjsr(viewId, sigmaMin = REFLECTION_BLUE_DEFAULTS.sigmaMin) {
   return `
+(function () {   // loops outside a function are some 200x slower
 var w = ImageWindow.windowById('${viewId}');
 if (w.isNull) throw new Error('reflectionBlue: view not found: ${viewId}');
 var img = w.mainView.image, W = img.width, H = img.height;
@@ -58,7 +59,8 @@ for (var i = 0; i < N; i += 7) {
   var r = px[0][i] - sky[0], g = px[1][i] - sky[1], b = px[2][i] - sky[2];
   if (b > ${sigmaMin} * sig[2] && b > r && b >= g && px[2][i] < 0.9) { R.push(r); G.push(g); B.push(b); }
 }
-JSON.stringify({ sky: sky, sigma: sig, n: R.length, rgb: [med(R), med(G), med(B)] });`;
+return JSON.stringify({ sky: sky, sigma: sig, n: R.length, rgb: [med(R), med(G), med(B)] });
+})();`;
 }
 
 /** PJSR: apply the correction with factor k; sky = [R, G, B] sky levels (the weight uses sky-subtracted values). */

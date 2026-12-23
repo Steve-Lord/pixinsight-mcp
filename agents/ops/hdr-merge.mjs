@@ -59,6 +59,7 @@ export function hdrMergePjsr(long, short, out, params = {}) {
   return `${hdrFitScale.toString()}
 ${hdrWeight.toString()}
 function __open(f) { var ws = ImageWindow.open(f); if (!ws.length) throw new Error('hdr-merge: cannot open ' + f); for (var i = 1; i < ws.length; i++) ws[i].forceClose(); return ws[0]; }
+(function () {   // loops outside a function are some 200x slower
 var wL = __open(${J(long)}), wS = __open(${J(short)});
 var iL = wL.mainView.image, iS = wS.mainView.image, W = iL.width, H = iL.height, N = W * H, NC = iL.numberOfChannels;
 if (iS.width !== W || iS.height !== H || iS.numberOfChannels !== NC) { var g = iS.width + 'x' + iS.height; wL.forceClose(); wS.forceClose();
@@ -103,7 +104,8 @@ var outPath = ${J(out)};
 if (File.exists(outPath)) File.remove(outPath);
 wL.saveAs(outPath, false, false, false, false);
 wL.forceClose();
-JSON.stringify({ width: W, height: H, clip: clip, sky: sky, fits: fits, replacedPx: replaced, replacedFrac: replaced / N, mergedTop: top, scale: scale });`;
+return JSON.stringify({ width: W, height: H, clip: clip, sky: sky, fits: fits, replacedPx: replaced, replacedFrac: replaced / N, mergedTop: top, scale: scale });
+})();`;
 }
 
 export async function hdrMerge(ctx, { long, short, out, params = {} }) {

@@ -16,6 +16,7 @@ export const COLUMN_PATTERN_DEFAULTS = { window: 51, threshold: 0.10, clipSigma:
 export function columnPatternPjsr(viewId, { apply = true, window = COLUMN_PATTERN_DEFAULTS.window, threshold = COLUMN_PATTERN_DEFAULTS.threshold, clipSigma = COLUMN_PATTERN_DEFAULTS.clipSigma } = {}) {
   const half = Math.floor(window / 2);
   return `
+(function () {   // loops outside a function are some 200x slower
 var w = ImageWindow.windowById('${viewId}');
 if (w.isNull) throw new Error('columnPattern: view not found: ${viewId}');
 var v = w.mainView, img = v.image, W = img.width, H = img.height, NC = img.numberOfChannels;
@@ -63,7 +64,8 @@ if (applied) {
   }
   v.endProcess();
 }
-JSON.stringify({ applied: applied, worstRatio: worst, threshold: ${threshold}, window: ${window}, channels: chans });`;
+return JSON.stringify({ applied: applied, worstRatio: worst, threshold: ${threshold}, window: ${window}, channels: chans });
+})();`;
 }
 
 /** Measure and (if above threshold) remove the column pattern. Returns the parsed result. */
