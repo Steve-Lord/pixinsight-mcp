@@ -359,6 +359,11 @@ This replaces the sentence in Part 4 that the bar for the agent does not move.
   starts from the stretch, is compared with the quick finish, and is sent back only when the critic clearly prefers that one.
 - A picture B that ended without its stars is shown and compared, but never sends the agent back: that comparison would not be fair.
 
+Rehearsed without tokens on M33 (recorded steps and verdicts, 2026-12-23): B is made in about half a minute, the agent's first picture is B
+itself and is sent back, its second one differs from B and is accepted, C is the bolder A. The bolder curve does not make the stars grow
+(709 stars in the sky, 2.26 px wide in all three). The rehearsal shows that the way works, not that an agent makes a better picture: its
+steps and the critic's answers are recorded ones.
+
 Not solved by this: whether an agent can beat B at all. That needs one more paid M33 run. If it cannot, `--no-ai` is the better
 choice for such targets.
 

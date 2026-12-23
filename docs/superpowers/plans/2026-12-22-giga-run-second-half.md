@@ -178,4 +178,8 @@ Design: "Raising the bar: picture B first". Files: new `agents/llm/picture-b.mjs
 - The critic is still asked about B itself: its flaws are what the agent needs to go on.
 - Narrowband without a B keeps its old end (no comparison). The instructions said otherwise and are corrected.
 - C's curve runs on A with its stars in it, as it did for the C the user picked in December. That is the one place left where a curve touches
-  stars; its effect on them is measured below or in the design.
+  stars. Measured in the rehearsal on 709 sky stars: width 2.26 px in A, B and C alike, so it does not make them grow.
+- The counts of refusals and own comparisons are kept with the agent's state: an agent that is told to go on gets a new tool server, which
+  started at 0 again and allowed two more refusals each time.
+- The rehearsal's contest is won by ghs-fixed now, as in run 46eeb5e0. With December's verdicts mas won, and the recorded steps, which begin on
+  the GHS stretch, gave a black picture.
