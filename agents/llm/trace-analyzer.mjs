@@ -9,6 +9,7 @@
 // retry sequences, tool stats, and finish outcome.
 // ============================================================================
 import fs from 'fs';
+import { isFailResult } from './repair-policies.mjs';
 
 // Tools whose repeated calls are informational, not retries.
 // These are read-only measurement/inspection tools.
@@ -191,7 +192,7 @@ function detectQualityGates(entries) {
 
     if (entry.tool === 'finish') {
       // Finish has special pass/fail semantics
-      if (summary.includes('REJECTED')) {
+      if (isFailResult('finish', entry.resultSummary)) {   // only how the text begins counts: an accepted finish can mention rejected stars
         pass = false;
         metric = 'finish_gate';
       } else if (summary.includes('PASSED') || summary.includes('FINISHED')) {
@@ -301,7 +302,7 @@ function detectFinishOutcome(entries) {
     finishAttempts++;
 
     const summary = (entry.resultSummary || '').toUpperCase();
-    if (summary.includes('REJECTED')) {
+    if (isFailResult('finish', entry.resultSummary)) {
       finishRejections++;
     } else if (summary.includes('PASSED') || summary.includes('FINISHED')) {
       // Extract winning view_id from resultSummary
@@ -347,7 +348,7 @@ function aggregateRejectReasons(entries) {
   for (const e of entries) {
     if (e.tool !== 'finish') continue;
     if (e.failedGates && e.failedGates.length) { for (const g of e.failedGates) bump(g.gate || g.tool || 'unknown'); continue; }
-    if (!(e.resultSummary || '').toUpperCase().includes('REJECTED')) continue;
+    if (!isFailResult('finish', e.resultSummary)) continue;
     for (const [re, gate] of LEGACY) if (re.test(e.resultSummary)) bump(gate);
   }
   return out;

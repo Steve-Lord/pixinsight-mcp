@@ -51,3 +51,24 @@ test('analyzeTrace defaults to giga agent and reports perAgent', () => {
   assert.equal(a.perAgent.gradient_agent.blocked, 1);
   assert.equal(Object.keys(analyzeTrace(tp, { agent: null }).branches).length, 2);
 });
+
+test('an accepted finish whose text mentions rejected stars counts as accepted, in the trace and in the diagram', async () => {
+  // The accepted M33 finish of 2026-12-23 was reported as "1 rejection": its star field line says "(rejected: 0 knots, ...)".
+  const { generateMermaidDiagram } = await import(path.join(ROOT, 'agents/llm/trace-mermaid.mjs'));
+  const finish = (seq, resultSummary) => ({ seq, ts: seq, relMs: seq, tool: 'finish', args: { view_id: 'M33' }, viewId: 'M33', durationMs: 1, error: null, agent: 'giga_orchestrator', resultSummary });
+  const accepted = 'Finished (quality gates PASSED). Final artifact: variant_04 (x)\nWarnings:\n  - STAR FIELD: 59 compact stars (rejected: 0 knots, 0 saturated, 8 blends)';
+  const refused = 'FINISH REJECTED \u2014 Quality gates failed:\n  - TOURNAMENT: this image is picture B itself (rejection 1 of 2)';
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'trace-')), 'trace.jsonl');
+  const run = (...entries) => { fs.writeFileSync(file, entries.map(e => JSON.stringify(e)).join('\n') + '\n'); return analyzeTrace(file); };
+  const count = (a) => [a.finishAttempts, a.finishRejections];
+
+  const one = run(finish(1, accepted));
+  assert.deepEqual(count(one), [1, 0]);
+  assert.deepEqual(one.qualityGates.map(g => g.pass), [true]);
+  assert.doesNotMatch(generateMermaidDiagram(one), /REJECTED/);
+
+  const two = run(finish(1, refused), finish(2, accepted));
+  assert.deepEqual(count(two), [2, 1]);
+  assert.deepEqual(two.qualityGates.map(g => g.pass), [false, true]);
+  assert.match(generateMermaidDiagram(two), /REJECTED[\s\S]*PASSED/);
+});
