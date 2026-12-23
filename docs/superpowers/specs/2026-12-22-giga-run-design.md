@@ -314,6 +314,7 @@ lets a correction pass that digs a dark ring around the galaxy.
   GHS versions. B then has a level sky at 0.097 and clean stars, but a dim galaxy. The fixed steps were tuned on `ghs-fixed`
   for galaxies and `ghs-faint` for nebulae; on the other stretches they were already dimmer in the first half. Its label
   names the stretch. In December's kept runs a GHS stretch won for M33 and for the Rosette in colour.
+- **For the Rosette in HOO, B is now almost the same picture as the agent's kept A.** The old B was grey and unfinished.
 
 ## The agent's new instructions: where every old rule went (2026-12-22)
 
