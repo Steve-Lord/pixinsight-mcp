@@ -21,7 +21,7 @@ npm run build
 # The user picks on /finalists: B = the fixed steps alone (made first, no tokens), A = the agent's, which has to beat B, C = a bolder A
 node agents/llm/giga-run.mjs --config /path/to/config.json
 
-# The same without AI and without tokens: fixed steps finish every stretch, the user picks on /finalists
+# The same without AI and without tokens: fixed steps finish every stretch, the last picture is a bolder A; the user picks on /finalists
 node agents/llm/giga-run.mjs --config /path/to/config.json --no-ai
 
 # The older scripted process, from separate R/G/B masters (reference/scripted-pipeline.md; --restart-from stretch resumes)

@@ -123,7 +123,8 @@ node agents/llm/giga-run.mjs --config <config.json> --no-ai
    target is still shown, with that in its label.
 3. **Finish.** The fixed steps on each, stars last. The preparation now saves the untouched star layer to the run folder,
    because every picture needs a fresh one.
-4. **Choice.** The pictures appear on the `/finalists` page as A, B, C and so on, the stretch named by the list first. A is
+4. **One bolder picture** (added 2026-12-23, see "Raising the bar"): A with the bolder curve, always the last one.
+5. **Choice.** The pictures appear on the `/finalists` page as A, B, C and so on, the stretch named by the list first. A is
    also exported as `<target>_giga` straight away. Picking another replaces it.
 
 Rules:
@@ -376,8 +377,21 @@ Not solved by the rehearsal: whether an agent can beat B at all. That needed one
   the same; C keeps more of the outer arms (0.096 above the sky against 0.073) and has a darker sky (0.062 against 0.074).
 - Stars are 2.26 px wide in all of them.
 
-So on M33 most of the visible step comes from a curve that needs no agent. `--no-ai` does not offer that curve yet. One run on one
-target; nebulae are not tested with the new instructions.
+So on M33 most of the visible step comes from a curve that needs no agent. One run on one target; nebulae are not tested with the
+new instructions.
+
+**`--no-ai` has the bolder picture too** (the user: "Add it", 2026-12-23). It is always the last one, and only targets with fixed steps
+get it. Unlike C it is made without the stars: the curve goes on A's starless picture, then the star steps run again. Trial with the real
+command: all other pictures are bit for bit those of the day before.
+
+| | sky, A -> bolder | looks |
+|---|---|---|
+| M33 | 0.095 -> 0.074 | close to the paid run's C; stars 2.26 px wide as in A |
+| Rosette, HOO | darkest tenth 0.061 -> 0.047 | more contrast, colours a little stronger |
+| Rosette, colour | darkest tenth 0.046 -> 0.035 | deeper red, but a third of the picture is darker than 0.045; labelled `burn_clip, background_floor` |
+
+It is not replaced by a gentler one when it clips, as in a run with an agent: nobody ranks these pictures and the label says what was
+measured.
 
 ## The agent's new instructions: where every old rule went (2026-12-22)
 

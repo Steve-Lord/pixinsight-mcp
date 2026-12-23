@@ -375,7 +375,7 @@ node scripts/ping-watcher.mjs
 # 5. Create a config JSON (see Config Format below) and run the GIGA pipeline
 node agents/llm/giga-run.mjs --config /path/to/config.json
 
-# 5b. The same without AI: fixed steps finish one picture per stretch, you choose at /finalists (no tokens)
+# 5b. The same without AI: fixed steps finish one picture per stretch, plus a bolder version of the first; you choose at /finalists (no tokens)
 node agents/llm/giga-run.mjs --config /path/to/config.json --no-ai
 
 # 6. Optional: add a processing intent to guide aesthetic decisions

@@ -1312,6 +1312,8 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **Rosette HOO:** the kept orange comes from Ha in the green channel (`hoo_o_weight` 0.65, so 35 %); the stretches use pure OIII there and
   come out red. Mixing 30 % red into green afterwards (`mixRedIntoGreen`) gives nearly the same colour. With a harder
   contrast curve 35 % turned yellow and 25 % stayed too red. All four stretches work with it.
+- **The bolder curve on A** (last picture of a run without AI, 2026-12-23): good on M33 and the Rosette in HOO. On the Rosette in colour the
+  background gets very dark (a third below 0.045), because that list darkens the shadows already.
 - **One sky level (0.095) before the contrast curve** makes the same curve fit every stretch. HOO needs it a second time at the end:
   the neutral-sky step and NXT darken the sky to about 0.07.
 - **Blotchy sky (M33, the user's remark):** the patches are in the Seestar master. GradientCorrection takes them from ±7.5 to ±2.5

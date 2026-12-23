@@ -160,6 +160,11 @@ Design: "Raising the bar: picture B first". Files: new `agents/llm/picture-b.mjs
 - [x] instructions and first message around beating B; golden text renewed; 12,000 characters as before
 - [x] rehearsal: the stand-in first finishes with B itself and is sent back, then with its own picture; image check; notes
 
+### Task 9: The bolder picture without AI (added 2026-12-23, after the second paid M33 run)
+
+- [x] `buildFixedPictures`: the last picture is a bolder version of A, from A's starless picture; `starSteps(finish)` puts the stars back after the curve
+- [x] trial with the real command on M33 and both Rosettes; rehearsal and finalists of the image check; notes
+
 ## Decisions made while building
 
 - **The critic also hears what the user discarded and what they kept after a steer** (Task 1): these records were read before, but came out as

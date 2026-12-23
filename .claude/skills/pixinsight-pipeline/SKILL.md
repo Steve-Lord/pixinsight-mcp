@@ -18,7 +18,7 @@ Linear masters go in, a finished picture comes out. Two commands do the work:
 2. `giga-run` prepares the masters, then an agent finishes the picture. It costs tokens. `--prep-only` stops after the
    preparation, but costs tokens too: on colour data a small agent removes the gradient (unless its result is cached), and
    the critic compares the stretches.
-   With **`--no-ai`** nothing costs tokens: fixed steps finish a picture for every stretch, and the user picks (see "Without AI").
+   With **`--no-ai`** nothing costs tokens: fixed steps finish a picture for every stretch, plus a bolder version of the first one, and the user picks (see "Without AI").
 
 Node sends PJSR commands to PixInsight through files in `~/.pixinsight-mcp/bridge/`.
 
@@ -35,7 +35,7 @@ That file also lists abilities of the old code that today's tools do not have. W
      The agentic pipeline detects the workflow and runs `narrowband-prep.mjs`: no SPCC, unlinked per-channel stretch, star-residual repair, and classic SHO + hue shift + SCNR.
      See [Narrowband SHO](reference/narrowband-sho.md).
 3. **Open PixInsight** — Start PixInsight, then run `pjsr/pixinsight-mcp-watcher.js` from Script > Script Editor. The watcher runs on PJSR's V8 runtime (`#engine v8`, PI >= 1.9.5): the console banner must print `Engine: V8 ...` (and `~/.pixinsight-mcp/bridge/watcher-state.json` reports `engine: "v8"`). Never add `#engine sm`: the legacy SpiderMonkey runtime's GC aborts PI 1.9.5 on arm64. ES2025 is allowed inside the watcher file; the command snippets sent from Node still use ES5 style by convention (V8 runs them fine; `Process.prototype.CONST` is rewritten to `Process.CONST` by the watcher).
-4. **Run** — `node agents/llm/giga-run.mjs --config path/to/config.json` (with an agent; ask the user first), or the same with `--no-ai` (free). After either, the user picks a picture on `/finalists`. Of a run with an agent, A is the agent's, **B is what the fixed steps make of the same stretch (what `--no-ai` gives)**, C lies between A and that stretch.
+4. **Run** — `node agents/llm/giga-run.mjs --config path/to/config.json` (with an agent; ask the user first), or the same with `--no-ai` (free). After either, the user picks a picture on `/finalists`. Of a run with an agent, A is the agent's, **B is what the fixed steps make of the same stretch (what `--no-ai` gives)**, C is a bolder A.
 
 ## Target class
 
@@ -77,7 +77,8 @@ node agents/llm/giga-run.mjs --config <config.json> --no-ai
 1. **Preparation** as always. The gradient: the result an agent stored for these same masters, else the edge-band check and plain GradientCorrection, for a galaxy GraXpert when it levels the sky better (not stored, so a later paid run still uses its gradient agent).
 2. **All stretches**, four or five. Nobody ranks them.
 3. **Fixed steps** on each (`agents/llm/fixed-finish.mjs`), the agent's own tools with fixed numbers. `run/without-ai.mjs` does the rest.
-4. **Choice**: A, B, C, ... on `/finalists` or with `pick.mjs`. A is the stretch that suits the target; it is exported as `<target>_giga` at once, and what was there becomes `_giga_previous`.
+4. **One bolder picture**, always the last one: the bolder curve of a run with an agent (`BRACKET_CURVES`), put on A without its stars; then the star steps run again. Only where the target has fixed steps, so not for "anything else" in the table.
+5. **Choice**: A, B, C, ... on `/finalists` or with `pick.mjs`. A is the stretch that suits the target; it is exported as `<target>_giga` at once, and what was there becomes `_giga_previous`.
 
 | Kind (from class and data) | A | Steps | Numbers come from |
 |---|---|---|---|
