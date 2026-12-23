@@ -18,7 +18,7 @@ function maker(kit, out) {
   const text = (name, t, more = {}) => { const c = cleanText(tidy(t)); out.items[name] = { kind: 'text', text: c, sha: shaOf(c), ...more }; };
   const image = (name, file, was = null) => { out.items[name] = { kind: 'image', file, ...fingerprint(file), ...(was && fs.existsSync(was) ? { was } : {}) }; };
   const view = async (name, id, was) => { const f = path.join(kit.work, 'items', `${name}.xisf`); fs.mkdirSync(path.dirname(f), { recursive: true }); await kit.io.save(id, f); image(name, f, was); };
-  return { text, image, view, result: (name, v) => text(name, cleanJson(v, tidy)) };
+  return { text, image, view, tidy, result: (name, v) => text(name, cleanJson(v, tidy)) };
 }
 
 const inRun = (kit, r, ...p) => path.join(kit.inputs, r.id, 'run', ...p);
@@ -130,8 +130,8 @@ const mosaic = async (kit, c, make) => {
   for (const f of xisfs(path.join(dir, 'panels'))) make.image(`panel-${nameOf(f)}`, path.join(dir, 'panels', f)); for (const n of ['linear', 'filled', 'coverage']) make.image(n, files[n]); if (files.config) make.result('config', json(files.config)); make.result('report', rounded(r));
 };
 
-/** What is new in every run although nothing changed: its name, times, random ids, the Mac's memory and disk space. */
-export const unnamed = runId => t => t.replace(/^.*(\[MEMORY\]|\[swap-guard\]|WARNING: window pressure).*\n?/gm, '').replace(/RSS \d+ MB/g, 'RSS <mb> MB').replace(/\d+(\.\d+)? GB free/g, '<gb> GB free').replace(/(Gradient solution cached: )[0-9a-f]{12}/g, '$1<hash>')
+/** What is new in every run although nothing changed: its name, times, random ids, the Mac's memory and disk space, the cache key (it holds the code itself). */
+export const unnamed = runId => t => t.replace(/^.*(\[MEMORY\]|\[swap-guard\]|WARNING: window pressure).*\n?/gm, '').replace(/RSS \d+ MB/g, 'RSS <mb> MB').replace(/\d+(\.\d+)? GB free/g, '<gb> GB free').replace(/(Gradient solution cached: )[0-9a-f]{12}/g, '$1<hash>').replace(/((?:Cache key: |phase 1: |prep-cache\/))[0-9a-f]{24}/g, '$1<key>')
   .split(runId).join('<run>').split(runId.slice(-8)).join('<tag>').replace(/\b1[789]\d{11}\b/g, '<ms>').replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<uuid>');
 
 /** What the models were asked: each agent's instructions, first message and tools; each pair of pictures. A text that comes again is not repeated. */
@@ -153,7 +153,7 @@ const rehearsal = async (kit, c, make) => {
   for (const f of xisfs(out)) make.image(hide(nameOf(f)).replace(/^.*?(?:<tag>_)?(finalist_[A-Z]+)$/, '$1').replace('_', '-').replace(new RegExp(`^${r.target}-giga$`), 'export'), path.join(out, f));
   for (const f of xisfs(path.join(run, 'giga_orchestrator'))) make.image(path.dirname(f).replace('_', '-'), path.join(run, 'giga_orchestrator', f));
   text('asked', askedText(notes)); text('answers', notes.filter(n => n.tool).map(n => `${n.tool}: ${n.answer}`).join('\n')); text('log', log);
-  text('finalists', cleanJson(json(path.join(out, fs.readdirSync(out).find(f => f.endsWith('_finalists.json')))))); text('selection', cleanJson(json(path.join(run, 'final-selection.json'))));
+  text('finalists', cleanJson(json(path.join(out, fs.readdirSync(out).find(f => f.endsWith('_finalists.json')))), make.tidy)); text('selection', cleanJson(json(path.join(run, 'final-selection.json')), make.tidy));
   text('files', [...files(out).map(f => `out/${f}`), ...files(run).map(f => `run/${f}`)].join('\n'));
 };
 

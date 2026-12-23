@@ -66,17 +66,18 @@ test('as a program it knows the switch for a system prompt in a file, and reads 
 
 const px = (file, v) => { fs.mkdirSync(path.dirname(file), { recursive: true }); writeXisf(file, 8, 8, 1, [new Float32Array(64).fill(v)], ''); };
 const replay = { id: 'r', target: 'T', masters: { RGB: 'm.xisf' }, start: {} };
+let kits = 0;   // each case works in a folder with its running number, as in the real check
 function kitWith(rehearse) {
-  const dir = fs.mkdtempSync(path.join(root, 'k-')), k = { ctx: {}, inputs: path.join(dir, 'inputs'), work: path.join(dir, 'work'), realHome: '/Users/me', repo: REPO, io: { closeAll: async () => {} }, stack: { rehearse } };
+  const dir = fs.mkdtempSync(path.join(root, 'image-check-')), k = { ctx: {}, inputs: path.join(dir, 'inputs'), work: path.join(dir, 'work', String(kits++)), realHome: '/Users/me', repo: REPO, io: { closeAll: async () => {} }, stack: { rehearse } };
   fs.mkdirSync(k.work, { recursive: true }); fs.mkdirSync(path.join(k.inputs, 'r'), { recursive: true }); fs.writeFileSync(path.join(k.inputs, 'r', 'config.json'), JSON.stringify({ files: { RGB: '/old/m.xisf', targetName: 'T', outputDir: '/old' }, decisionMode: 'tournament' }));
   return k;
 }
 const fakeRun = async ({ config, home, notes }) => {
   const c = JSON.parse(fs.readFileSync(config, 'utf8')), id = `run_2026-12-22_${Math.random().toString(16).slice(2, 10).padEnd(8, '0')}`, tag = id.slice(-8), run = path.join(home, '.pixinsight-mcp', 'runs', id);
   px(path.join(c.files.outputDir, 'T_giga.xisf'), 0.4); px(path.join(c.files.outputDir, `T_${tag}_finalist_A.xisf`), 0.4); px(path.join(run, 'giga_orchestrator', 'variant_01', 'image.xisf'), 0.3);
-  fs.writeFileSync(path.join(c.files.outputDir, `T_${tag}_finalists.json`), JSON.stringify({ runId: id, criticPick: 'A' })); fs.writeFileSync(path.join(run, 'final-selection.json'), JSON.stringify({ variant_id: 'variant_01', run: id, at: 1797000000123 }));
+  fs.writeFileSync(path.join(c.files.outputDir, `T_${tag}_finalists.json`), JSON.stringify({ runId: id, criticPick: 'A', xisf: path.join(c.files.outputDir, `T_${tag}_finalist_A.xisf`) })); fs.writeFileSync(path.join(run, 'final-selection.json'), JSON.stringify({ variant_id: 'variant_01', run: id, at: 1797000000123, variant_path: path.join(run, 'image.xisf') }));
   fs.writeFileSync(notes, [{ agent: 'giga_orchestrator', system: `rules for ${tag}`, first: `see ${run}/x.jpg`, tools: [], allowed: 'Read', args: ['--session-id', '01234567-89ab-cdef-0123-456789abcdef'] }, { tool: 'finish', answer: 'Finished in 3.2 s\nmore' }].map(n => JSON.stringify(n)).join('\n'));
-  return { code: 0, log: 'ok' };
+  const key = `${tag}${tag}${tag}`; return { code: 0, log: `[PREP] Cache key: ${key} (phase 1: ${key}_p1)\n  Cache saved: ${home}/.pixinsight-mcp/prep-cache/${key}_p1` };   // the key holds the code itself: it says nothing about the result
 };
 
 test('a rehearsal keeps the pictures, what the model was asked, and nothing that is new in every run', async () => {
@@ -84,7 +85,7 @@ test('a rehearsal keeps the pictures, what the model was asked, and nothing that
   await runCase(kitWith(fakeRun), c, one); await runCase(kitWith(fakeRun), c, two);
   assert.deepEqual(Object.keys(one.items).sort(), ['answers', 'asked', 'export', 'files', 'finalist-A', 'finalists', 'log', 'selection', 'variant-01']);
   for (const [n, it] of Object.entries(one.items)) assert.equal(it.sha, two.items[n].sha, `${n}: ${it.text}\n${two.items[n].text}`);
-  assert.match(one.items.asked.text, /rules for <tag>/); assert.match(one.items.files.text, /T_<tag>_finalist_A\.xisf/);
+  assert.match(one.items.asked.text, /rules for <tag>/); assert.match(one.items.finalists.text, /"work\/out\/T_<tag>_finalist_A\.xisf"/); assert.match(one.items.log.text, /Cache key: <key> \(phase 1: <key>_p1\)/); assert.match(one.items.files.text, /T_<tag>_finalist_A\.xisf/);
 });
 
 test('a rehearsal that ends with an error, or met a question nobody recorded, says so', async () => {
