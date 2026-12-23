@@ -144,7 +144,7 @@ finishWith = runFixedFinish })`; B's `how` is `fixed finish (<stretch>)`, with `
 - [x] M33 with the raised bar: A preferred over B with low confidence, C over both (`a8a9e2a2`, 10 minutes, 381,000 new tokens; the design has the details)
 - [x] The Rosette in colour: A preferred over C and B with medium confidence, but the agent did the fixed steps twice (`c6b03385`, 9 minutes, 375,000 new tokens; the design has the details). For every run of this task: copies of the configs with a new `outputDir`, `--keep-runs` high enough that no older run goes. Before each, the
   user is told what it will use and is asked. After each: pictures next to the kept ones, calls, tokens and time against December. The user decides.
-- [ ] Then the question about merging.
+- [x] Then the question about merging: merged into local main 2026-12-23 (`1dcf534`).
 
 ### Task 8: Raise the bar (added 2026-12-23, after the paid M33 run)
 

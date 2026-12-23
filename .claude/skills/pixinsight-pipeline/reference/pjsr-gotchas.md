@@ -441,6 +441,7 @@ that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md a
 - **The exit code is 0 even when a step failed.** Read the "Execution summary" in `<out>/logs/*.log` (`*** Failed: <step>`) and check that the master exists.
 - Settings with a name: `lightExposureTolerancePost=60` puts 10-60 s subs into one master. `autoIntegrationMode=false` stops WBPP from switching to fast integration (no local normalisation, no drizzle) at 200 subs per group.
 - Drizzle has no setting name. `usePipelineBuilderScript=true,pipelineBuilderScriptFile=<js>` runs a script that calls `g.enableDrizzle()` / `g.enableFastIntegration( false, true )` per post-calibration group and then `engine.pipelineManager.buildPipelineForLight()`. If that script fails, WBPP carries on with its defaults, so ours prints a marker line that the verdict requires.
+- WBPP's fast drizzle is on by default: `g.setDrizzleFast( false )` in the builder script gives `DI.useLUT = false` in the log. `UndoFlag_NoSwapFile` is not defined on V8; use plain `beginProcess()`.
 - A second PixInsight instance uses its own settings file (`core-002-pxi.settings`): no Gaia database, so plate solving fails, while stacking works.
 - PixInsight writes stray files into the folder it is started from: always start it from a work folder.
 - A master of mixed exposures is named after one of them (`EXPOSURE-60.00s` or `-30.00s`, same `EXPTIME`); trust the report for the real exposures.

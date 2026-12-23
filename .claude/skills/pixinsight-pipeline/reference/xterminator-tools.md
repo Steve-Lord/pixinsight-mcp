@@ -120,6 +120,30 @@ P.executeOn(view);
    P.adjustStarHalos = -0.25;
    ```
 
+### BXT on a 2x enlarged copy (`prep.bxtEnlarged: true`, an option, off by default, 2026-12-23)
+`bxtPjsr(viewId, settings, { enlarged: true })` in `agents/ops/rc-astro.mjs`: copy, enlarge 2x, BXT, reduce, write the pixels back.
+Half of a star's light lies within (px, green), BXT correct + NXT 0.30 + BXT sharpen:
+
+| Data | 1x as always | both passes enlarged |
+|---|---|---|
+| one sharp night (425 x 30 s), centre | 1.82 | 1.49 |
+| Rosette master 30 s + 60 s, centre | 1.77 | 1.62 |
+| M33 master, centre | 2.06 | 1.90 |
+| Rosette, star layer of the real preparation, whole field | 1.83 | 1.89 (better in the middle, worse at the ends) |
+| M33, the same | 2.09 | 2.00 |
+
+- **No gain for the stars in finished pictures** (giga-run `--no-ai`, M33, Rosette HOO and RGB): their width stays the same or grows a little.
+- Fine grain is about halved, partly only from the resizing. Dust and globules look equally sharp.
+- HOO: more OIII light is left around some bright stars after SXT, seen as a blue glow (cluster stars of the Rosette).
+- M33: NGC 604 survives the star removal. At 1x SXT takes it for a star; prep now puts it back (`agents/ops/star-nebula.mjs`), so this is
+  no longer a reason to enlarge.
+- HOO stars do not change: they come from the RGB config through `run-pipeline`, which does not know the option.
+- **How to reduce matters.** `Resample` lines up pixel centres: enlarging with Lanczos3 keeps every old pixel, and reducing with
+  Mitchell-Netravali puts the stars back within 0.002 px. `IntegerResample` averages 2 x 2 and moves the image 0.22 px each time.
+  Reducing with Catmull-Rom leaves stars 1.06 px wide, too few pixels for a round star.
+- The image itself is never resized, so it keeps its plate solution and header. A full Seestar frame takes 10 s per pass.
+- Judge star width by several measures. A Gaussian fit to stars this small overstated the gain.
+
 ### Lunar/planetary mode (tested 2026-12-20, PI 1.9.6, single OM-1 II DxO DNG of the gibbous moon)
 ```javascript
 var P = new BlurXTerminator;

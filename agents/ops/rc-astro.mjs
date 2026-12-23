@@ -87,6 +87,44 @@ export function rcExec(viewExpr, label) {
 }
 
 /**
+ * PJSR: one BlurXTerminator pass on a view, with the settings of bxtSettings().
+ *
+ * enlarged: work on a copy enlarged 2x, reduce it to the old size and write the pixels back. Off unless a config asks for
+ * it: on a single sharp night BXT made stars 18 % smaller this way, in the real preparation it gained nothing on average
+ * (2026-12-23, see xterminator-tools.md).
+ * The image is never resized itself, so it keeps its plate solution. Both filters are chosen for their places: Resample
+ * lines up pixel centres, so Lanczos3 leaves every old pixel as it was and Mitchell-Netravali puts the stars back within
+ * 0.002 px. IntegerResample averages instead and moves the image 0.22 px; Catmull-Rom leaves stars only 1.06 px wide.
+ */
+export function bxtPjsr(viewId, settings, { enlarged = false } = {}) {
+  const label = `BXT on ${viewId}`;
+  const pass = id => `
+    var P=new BlurXTerminator;
+    ${bxtSettings('P', settings)}
+    ${rcExec(`ImageWindow.windowById('${id}').mainView`, label)}
+  `;
+  if (!enlarged) return pass(viewId);
+  const resize = (factor, filter) => `
+      var R=new Resample;R.mode=Resample.RelativeDimensions;R.absoluteMode=Resample.ForceWidthAndHeight;
+      R.xSize=${factor};R.ySize=${factor};R.interpolation=Resample.${filter};R.clampingThreshold=0.3;
+      if(!R.executeOn(big.mainView)) throw new Error('${esc(label)}: resizing by ${factor} failed');`;
+  return `(function(){
+    var src=ImageWindow.windowById('${viewId}').mainView, W=src.image.width, H=src.image.height;
+    var old=ImageWindow.windowById('bxt_enlarged'); if(!old.isNull) old.forceClose();
+    var big=new ImageWindow(W,H,src.image.numberOfChannels,32,true,src.image.isColor,'bxt_enlarged');
+    try{
+      big.mainView.beginProcess(); big.mainView.image.assign(src.image); big.mainView.endProcess();
+      ${resize(2, 'Lanczos3')}
+      ${pass('bxt_enlarged')}
+      ${resize(0.5, 'MitchellNetravaliFilter')}
+      var b=big.mainView.image;
+      if(b.width!==W||b.height!==H) throw new Error('${esc(label)}: the reduced copy is '+b.width+'x'+b.height+', not '+W+'x'+H);
+      src.beginProcess(); src.image.assign(b); src.endProcess();
+    } finally { big.forceClose(); }
+  })();`;
+}
+
+/**
  * PJSR: run BXT (correct only), NXT and SXT on a 256x256 synthetic star field, capture each tool's console
  * error line, close everything it opened, and return JSON {BXT:{ok,msg},NXT:{...},SXT:{...}}.
  */
