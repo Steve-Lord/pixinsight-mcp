@@ -20,7 +20,7 @@ async function off(fn) { const before = process.env.PIX_NO_AI; switchAiOff(); tr
 // before the next test: a refused call would decide the exit code
 test('a stretch that gave no picture is named in the closing lines and in the record, and the run says it is not complete', async () => {
   const r = run('gap'), f = fakes({ brokenOpen: /ghs-fixed/ }), lines = [], before = process.exitCode, ctx = { listImages: async () => [], pjsr: async () => ({ status: 'ok', outputs: {} }) };
-  await finishWithoutAi({ ctx, ...r, opts: { keepWindows: true }, configPath: '/c.json', first: 'ghs-faint', startWindowIds: [], startedAt: Date.now(), log: x => lines.push(x), parts: { evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, finishWith: f.finishWith } });
+  await finishWithoutAi({ ctx, ...r, opts: { keepWindows: true }, configPath: '/c.json', first: 'ghs-faint', startWindowIds: [], startedAt: Date.now(), log: x => lines.push(x), parts: { evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, white: f.white, finishWith: f.finishWith } });
   const code = process.exitCode; process.exitCode = before;
   assert.match(lines.slice(lines.findIndex(l => /Finished without AI/.test(l))).join('\n'), /INCOMPLETE.*ghs-fixed: cannot open/); assert.equal(code, 3);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.outputDir, 'T_abcd1234_finalists.json'), 'utf8')).leftOut, ['ghs-fixed: cannot open']);
@@ -66,12 +66,12 @@ function run(name, { stretches = ['seti', 'mas', 'ghs-fixed', 'ghs-faint'], cls 
   return { dir, store, outputDir: path.join(dir, 'out'), prefsDir: path.join(dir, 'prefs'), targetName: 'T', brief: { target: { classification: cls }, dataDescription: data, processingProfile: {}, _inventory: { centre: [100, 100] } },
     prepResult: { tournament, views: { rgb: 'T' }, ...(stars ? { starsFile: file(path.join(dir, 'run/prep/stars_linear.xisf')) } : {}) } };
 }
-function fakes({ sky = 0.095, failed = [], starsBlended = true, brokenOpen = null } = {}) {
+function fakes({ sky = 0.095, white = 0, failed = [], starsBlended = true, brokenOpen = null } = {}) {
   const views = new Map(), finished = [];
-  return { views, finished, evaluateDefects: async () => [], sky: async () => sky, finishWith: async (_c, o) => { finished.push([o.finish.kind, o.view, o.starsFile && path.basename(o.starsFile)]); views.set(o.view, `${views.get(o.view)}+${o.finish.kind}`); return { sky, failed, starsBlended: starsBlended && !!o.starsFile }; },
+  return { views, finished, evaluateDefects: async () => [], sky: async () => sky, white: async () => { if (white === 'broken') throw new Error('no scan'); return white; }, finishWith: async (_c, o) => { finished.push([o.finish.kind, o.view, o.starsFile && path.basename(o.starsFile)]); views.set(o.view, `${views.get(o.view)}+${o.finish.kind}`); return { sky, failed, starsBlended: starsBlended && !!o.starsFile }; },
     ops: { open: async (_c, f, id) => { if (brokenOpen?.test(f)) throw new Error('cannot open'); views.set(id, fs.readFileSync(f, 'utf8')); }, close: async (_c, id) => { views.delete(id); }, dims: async () => ({ w: 2000, h: 1500 }), save: async (_c, id, f) => { file(f, views.get(id) ?? `view ${id}`); }, overview: async (_c, id, f) => { file(f, id); }, crop: async (_c, id, f) => { file(f, id); } } };
 }
-const build = (r, f, more = {}) => buildFixedPictures({}, { ...r, first: 'ghs-faint', configPath: '/c.json', evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, finishWith: f.finishWith, ...more });
+const build = (r, f, more = {}) => buildFixedPictures({}, { ...r, first: 'ghs-faint', configPath: '/c.json', evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, white: f.white, finishWith: f.finishWith, ...more });
 
 test('every stretch becomes a finished picture, the one that suits the target first, and nobody ranks them', async () => {
   const r = run('all'), f = fakes(), out = await build(r, f), rec = JSON.parse(fs.readFileSync(out.finalistsJson, 'utf8'));
@@ -86,6 +86,8 @@ test('the label says what is missing or went wrong', async () => {
   const how = async (name, r, f) => (await build(run(name, { stretches: ['ghs-faint'], ...r }), fakes(f))).finalists[0].how, views = async v => { const r = run('views', { stretches: ['ghs-faint'] }); Object.assign(r.prepResult.views, v); return (await build(r, fakes())).finalists[0].how; };
   assert.equal(await views({ l: 'L', ha: 'H' }), 'fixed finish (ghs-faint), L not used, Ha not used'); assert.equal(await how('l1', { stars: false }), 'fixed finish (ghs-faint), no stars');
   assert.equal(await how('l2', {}, { failed: ['run_nxt'] }), 'fixed finish (ghs-faint), failed: run_nxt'); assert.equal(await how('l3', {}, { sky: 0.029 }), 'fixed finish (ghs-faint), sky very dark'); assert.equal(await how('l4', {}, { sky: 0.161 }), 'fixed finish (ghs-faint), sky very bright');
+  assert.equal(await how('l5', {}, { white: 0.02 }), 'fixed finish (ghs-faint), largely burnt out'); assert.equal(await how('l6', {}, { white: 0.005 }), 'fixed finish (ghs-faint)'); assert.equal(await how('l7', {}, { white: 'broken' }), 'fixed finish (ghs-faint)');
+  assert.equal(await how('l8', { cls: 'reflection_nebula' }, { white: 0.3 }), 'stretched only (ghs-faint), largely burnt out');
 });
 
 test('a kind without a list is only stretched, and its label says so', async () => {
@@ -123,7 +125,7 @@ test('A is exported; what was there before is kept', () => {
 
 test('the end of such a run: a summary, the page knows it, no entry among the agents', async () => {
   const r = run('end', { stretches: ['ghs-faint'] }), f = fakes(), lines = [], ctx = { listImages: async () => [], pjsr: async () => ({ status: 'ok', outputs: {} }) };
-  await finishWithoutAi({ ctx, ...r, opts: { keepWindows: true }, configPath: '/c.json', first: 'ghs-faint', startWindowIds: [], startedAt: Date.now() - 5000, log: x => lines.push(x), parts: { evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, finishWith: f.finishWith } });
+  await finishWithoutAi({ ctx, ...r, opts: { keepWindows: true }, configPath: '/c.json', first: 'ghs-faint', startWindowIds: [], startedAt: Date.now() - 5000, log: x => lines.push(x), parts: { evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, white: f.white, finishWith: f.finishWith } });
   const s = JSON.parse(fs.readFileSync(path.join(r.store.baseDir, 'run-summary.json'), 'utf8')); assert.deepEqual([s.status, s.agentRuns, s.finalVariant], ['finished', [], 'A']); assert.ok(s.elapsedMs >= 5000);
   const index = fs.readFileSync(path.join(r.prefsDir, 'runs.jsonl'), 'utf8'); assert.match(index, /run_2026-12-22_abcd1234/); assert.equal(r.store.finals[0].variant_id, 'A'); assert.ok(fs.existsSync(path.join(r.outputDir, 'T_giga.xisf')));
   assert.ok(lines.some(l => l.includes('localhost:3847/finalists'))); assert.ok(lines.some(l => l.includes(`--run ${r.store.runId} --pick A`)));

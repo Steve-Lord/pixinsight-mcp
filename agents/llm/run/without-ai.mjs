@@ -2,6 +2,7 @@
 // shown to the user, who chooses. Nobody ranks the pictures; A, the stretch that suits the target, is exported straight away.
 import fs from 'node:fs';
 import path from 'node:path';
+import { assessBurn } from '../../ops/quality-gates.mjs';
 import { measureBackgroundFloor } from '../../ops/subject-metrics.mjs';
 import { closeRunWindows } from '../../ops/run-windows.mjs';
 import { finishFor, orderStretches, runFixedFinish, STARS_ONLY } from '../fixed-finish.mjs';
@@ -13,7 +14,7 @@ import { writeRunArtifacts } from '../run-artifacts.mjs';
 import { setAsidePrevious, updateStarredExport } from '../steering-set.mjs';
 import { finishDefects } from './final-picture.mjs';
 
-const PAGE = 'http://localhost:3847/finalists', DARK = 0.03, BRIGHT = 0.16;   // editor/server.mjs; sky levels a picture is labelled at
+const PAGE = 'http://localhost:3847/finalists', DARK = 0.03, BRIGHT = 0.16, WHITE = 0.01;   // editor/server.mjs; sky levels and white share a picture is labelled at (a burnt-out Rosette: 0.09, good pictures: 0.00002)
 
 /** Every stretch of the contest by name; the round of GHS stretches gives its own instead of the one it handed on. */
 export function allStretches(tournament) {
@@ -22,9 +23,11 @@ export function allStretches(tournament) {
 }
 
 const measuredSky = async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel;
+/** Share of the picture that is white (all channels above 0.9) over an area larger than a star. */
+const measuredWhite = async (ctx, id) => { const b = await assessBurn(ctx, id); return b.brightFraction * b.coreWhiteFraction; };
 
 /** Writes the pictures and <target>_<run>_finalists.json. Returns { finalistsJson, finalists, leftOut }; throws when no picture could be made. */
-export async function buildFixedPictures(ctx, { store, brief, prepResult, outputDir, targetName, prefsDir, first, configPath = null, addStars = null, evaluateDefects, log = () => {}, ops = DEFAULT_OPS, sky = measuredSky, finishWith = runFixedFinish }) {
+export async function buildFixedPictures(ctx, { store, brief, prepResult, outputDir, targetName, prefsDir, first, configPath = null, addStars = null, evaluateDefects, log = () => {}, ops = DEFAULT_OPS, sky = measuredSky, white = measuredWhite, finishWith = runFixedFinish }) {
   const data = brief.dataDescription || {}, finish = finishFor(brief), stretches = allStretches(prepResult.tournament), made = [], problems = [], views = prepResult.views || {};
   const names = orderStretches(Object.keys(stretches), first), unused = data.narrowband ? '' : `${views.l ? ', L not used' : ''}${views.ha ? ', Ha not used' : ''}`, starsFile = data.starless ? null : prepResult.starsFile || null;
   if (!names.length) {   // the contest gave nothing: the plain stretch is in the working view
@@ -37,7 +40,8 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
     try {
       log(`  [without AI] ${label}: ${name}`); await openAs(list ? c.stretchedXisf : c.quickXisf, id);
       const r = list ? await finishWith(ctx, { finish: list, brief, store, view: id, starsFile, log }) : { sky: await sky(ctx, id), failed: [], starsBlended: c.applied?.starsBlended !== false };
-      const how = `${finish ? 'fixed finish' : 'stretched only'} (${name})${unused}${!data.starless && !r.starsBlended ? ', no stars' : ''}${r.failed.length ? `, failed: ${r.failed.join(', ')}` : ''}${r.sky < DARK ? ', sky very dark' : r.sky > BRIGHT ? ', sky very bright' : ''}`;
+      let burnt = false; try { burnt = await white(ctx, id) > WHITE; } catch (e) { log(`  [without AI] ${name}: ${e.message}`); }
+      const how = `${finish ? 'fixed finish' : 'stretched only'} (${name})${unused}${!data.starless && !r.starsBlended ? ', no stars' : ''}${r.failed.length ? `, failed: ${r.failed.join(', ')}` : ''}${r.sky < DARK ? ', sky very dark' : r.sky > BRIGHT ? ', sky very bright' : ''}${burnt ? ', largely burnt out' : ''}`;
       let defects; try { defects = await evaluateDefects(ctx, id); } catch (e) { defects = [`defect check failed: ${e.message}`]; }
       made.push({ stretch: name, finished: !!finish, ...await saveFinalist(ctx, { label, how, id, defects, base: pictureBase({ outputDir, targetName, store }, label), centre: brief._inventory?.centre || null, prefsDir, addStars, ops, log, openAs, closeView }) });
     } catch (e) { problems.push(`${name}: ${e.message}`); log(`  [without AI] ${name} left out: ${e.message}`); }
