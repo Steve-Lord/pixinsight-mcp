@@ -146,4 +146,15 @@ finishWith = runFixedFinish })`; B's `how` is `fixed finish (<stretch>)`, with `
 
 ## Decisions made while building
 
-(filled in as they come)
+- **The critic also hears what the user discarded and what they kept after a steer** (Task 1): these records were read before, but came out as
+  "chose undefined over undefined". At most two of them per run, so one long steering session does not drown the rest.
+- **The instructions are built, not written** (Task 2): steps, limits and tool names come from the code that uses them. A test renders every kind of target
+  with every kind of data, so a tool the agent does not have cannot be named. The design asked for shorter; it came out at 6-8 thousand characters
+  instead of 32-46 thousand. Where each old rule went is in the design.
+- **A tournament's agent starts at work** (Task 2): the state machine no longer sends it through the branches of the older way, and the tool server no longer
+  reminds it of branches it was never asked for. It also got `check_background_floor`, which the older way kept for later.
+- **What the tournament does not cover runs by gates and says so in one line** (Task 3): a warm start, a starless picture from colour data, and the
+  core specialist. Only a config that names the tournament *and* the core specialist is an error. A resumed run keeps the way it began with.
+- **B falls back to the runner-up's quick finish** (Task 4) for a kind of target without fixed steps, for colour data without a saved star layer (runs from
+  before this change), and when the fixed steps break. The name on the page always says which one it is, and the agent's instructions say the same.
+- **The runner-up is not lost** (Task 4): it stays on the page as one of the preparation's cards.
