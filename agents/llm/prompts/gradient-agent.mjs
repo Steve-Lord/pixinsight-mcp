@@ -86,7 +86,11 @@ Tools, from safest to most aggressive:
    **EDGE GLOW BAND rule:** when measure_color_gradient (linear) prints "EDGE GLOW BAND", the band is amp glow or stray
    light along that edge. The colour score barely sees it and GC/ABE cannot follow it, but the stretch turns it into a
    brick-red stripe (M45). Run \`run_graxpert_bge\` from a clone and keep it if the edge excess drops below 4 % —
-   do not skip this on the strength of memory or a "nebulosity" reading of the score.` : ''}
+   do not skip this on the strength of memory or a "nebulosity" reading of the score.` : ''}${graxpert && isGalaxy ? `
+   **PATCHY SKY rule (galaxies):** patches a few hundred pixels wide survive GC, no score above shows them, and they are a
+   tenth of the sky once it is darkened (M33). So even when the score says FLAT: clone the GC result, run \`run_graxpert_bge\`
+   on the view, then \`measure_faint_signal\` with that clone as reference_view_id. "GALAXY SKY: BETTER" = keep it,
+   "NOT BETTER" = restore_from_clone. No ABE after it. Do the same for FILTER_L.` : ''}
 A green cast is a COLOR gradient too — \`run_per_channel_abe\` removes it spatially, and SPCC (next phase) neutralizes any residual global green. SCNR is intentionally unavailable to you: global green is SPCC's job in the next phase.
 
 ## THE LOOP (per view: RGB first, then L if present)

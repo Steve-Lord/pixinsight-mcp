@@ -1,5 +1,5 @@
 // Phase 1.5: the background gradient of the linear images, before colour calibration: from the cache, else edge bands by
-// GraXpert and the gradient agent (without AI: a plain correction).
+// GraXpert and the gradient agent (without AI: a plain correction; for a galaxy GraXpert when it levels the sky better).
 import fs from 'fs';
 import path from 'path';
 import { getStats, measureLumTilt } from '../../ops/stats.mjs';
@@ -7,19 +7,21 @@ import { graxpertAvailable, runGraxpertBge } from '../../ops/graxpert.mjs';
 import { autoEdgeGraxpert, EDGE_BAND_PCT } from '../../ops/edge-bands.mjs';
 import { cloneImage, restoreFromClone, closeImage } from '../../ops/image-mgmt.mjs';
 import { runGC } from '../../ops/gradient.mjs';
+import { levelGalaxySky } from '../../ops/galaxy-sky.mjs';
 import { MaxAgent } from '../engine-max.mjs';
 import { aiIsOff } from '../no-ai.mjs';
 import { buildGradientAgentPrompt } from '../prompts/gradient-agent.mjs';
 import { gradientHash, hasGradientSolution, saveGradientSolution, replayGradientSolution } from '../warmstart.mjs';
 
-const PARTS = { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC };
+const PARTS = { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC, levelGalaxySky };
 
 export async function correctGradient({ ctx, config, brief, store, models, recordAgent }, { targetName, hasL }, parts = PARTS) {
-  const { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC } = parts;
+  const { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC, levelGalaxySky } = parts;
+  const levelled = graxpertAvailable() && !!brief.target?.classification?.startsWith('galaxy');   // patchy sky, see galaxy-sky.mjs
   let gHash = null;
   try {
     const rgbStats0 = await getStats(ctx, targetName);
-    gHash = gradientHash(config.files, rgbStats0, graxpertAvailable() ? { ...(brief.gradient || {}), graxpert: true } : (brief.gradient || null));
+    gHash = gradientHash(config.files, rgbStats0, graxpertAvailable() ? { ...(brief.gradient || {}), graxpert: true, ...(levelled ? { galaxySky: true } : {}) } : (brief.gradient || null));
     if (hasGradientSolution(gHash, hasL)) {
       console.log(`\n--- Phase 1.5: Gradient solution CACHE HIT (${gHash.slice(0, 12)}) — replaying snapshot ---`);
       await replayGradientSolution(ctx, gHash, targetName, hasL);
@@ -54,7 +56,11 @@ export async function correctGradient({ ctx, config, brief, store, models, recor
 
   if (aiIsOff()) {
     console.log('\n--- Phase 1.5: plain gradient correction (without AI) ---');
-    for (const v of [targetName, ...(hasL ? ['FILTER_L'] : [])]) await runGC(ctx, v);
+    for (const v of [targetName, ...(hasL ? ['FILTER_L'] : [])]) {
+      if (!levelled || autoGx.some(r => r.viewId === v && r.applied)) { await runGC(ctx, v); continue; }
+      const rep = await levelGalaxySky(ctx, v, { plain: runGC, runBge: (c, id) => runGraxpertBge(c, id), clone: cloneImage, restore: restoreFromClone, close: closeImage }, console.log);
+      fs.appendFileSync(path.join(store.baseDir, 'trace.jsonl'), JSON.stringify({ type: 'run_meta', ts: Date.now(), event: 'galaxy_sky', ...rep }) + '\n');
+    }
     return;   // not stored as a solution: a later run with AI would skip its gradient agent
   }
 

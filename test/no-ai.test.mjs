@@ -138,10 +138,17 @@ test('runs with and without AI are counted apart when old ones are removed', () 
   assert.deepEqual(cleanOldRuns({ runsDir, keep: 3, log: () => {} }).map(d => d.name).sort(), [names[0], names[1]]);
 });
 
-test('the gradient without AI: the stored solution, else the edge check and a plain correction that is not stored', async () => {
-  const go = async has => { const did = []; await off(() => correctGradient({ ctx: { listImages: async () => [] }, config: { files: {} }, brief: {}, store: { baseDir: folder('grad') }, models: {}, recordAgent: () => { throw new Error('no agent here'); } }, { targetName: 'T', hasL: true },
-    { getStats: async () => ({}), gradientHash: () => 'hash0123456789', hasGradientSolution: () => has, replayGradientSolution: async () => { did.push('replay'); }, saveGradientSolution: async () => { did.push('save'); }, graxpertAvailable: () => true, autoEdgeGraxpert: async (_c, v) => { did.push(`edge ${v}`); return { viewId: v }; }, runGC: async (_c, v) => { did.push(`plain ${v}`); } })); return did; };
-  assert.deepEqual(await go(true), ['replay']); assert.deepEqual(await go(false), ['edge T', 'edge FILTER_L', 'plain T', 'plain FILTER_L']);
+test('the gradient without AI: the stored solution, else the edge check and a correction that is not stored', async () => {
+  const go = async ({ has = false, cls, graxpert = true, edge = false } = {}) => { const did = [], asked = []; await off(() => correctGradient({ ctx: { listImages: async () => [] }, config: { files: {} }, brief: cls ? { target: { classification: cls } } : {}, store: { baseDir: folder('grad') }, models: {}, recordAgent: () => { throw new Error('no agent here'); } }, { targetName: 'T', hasL: true },
+    { getStats: async () => ({}), gradientHash: (_f, _s, o) => { asked.push(o); return 'hash0123456789'; }, hasGradientSolution: () => has, replayGradientSolution: async () => { did.push('replay'); }, saveGradientSolution: async () => { did.push('save'); }, graxpertAvailable: () => graxpert, autoEdgeGraxpert: async (_c, v) => { did.push(`edge ${v}`); return { viewId: v, applied: edge }; }, runGC: async (_c, v) => { did.push(`plain ${v}`); }, levelGalaxySky: async (_c, v) => { did.push(`level ${v}`); return { viewId: v, applied: true }; } })); return { did, asked: asked[0] }; };
+  const edges = ['edge T', 'edge FILTER_L'], plain = ['plain T', 'plain FILTER_L'];
+  assert.deepEqual((await go({ has: true })).did, ['replay']); assert.deepEqual((await go()).did, [...edges, ...plain]);
+  assert.deepEqual((await go({ cls: 'galaxy_spiral' })).did, [...edges, 'level T', 'level FILTER_L'], 'a galaxy: its sky is levelled');
+  assert.deepEqual((await go({ cls: 'emission_nebula' })).did, [...edges, ...plain], 'a nebula stays as it is');
+  assert.deepEqual((await go({ cls: 'galaxy_spiral', graxpert: false })).did, plain, 'no GraXpert');
+  assert.deepEqual((await go({ cls: 'galaxy_spiral', edge: true })).did, [...edges, ...plain], 'GraXpert was already used against an edge band');
+  // a solution an agent stored for a galaxy before it knew about patchy skies is not used again; everything else keeps its key
+  assert.deepEqual((await go({ cls: 'galaxy_spiral' })).asked, { graxpert: true, galaxySky: true }); assert.deepEqual((await go({ cls: 'emission_nebula' })).asked, { graxpert: true }); assert.equal((await go({ cls: 'galaxy_spiral', graxpert: false })).asked, null);
 });
 
 test('the switch goes on to the preparation of the RGB stars', () => {
