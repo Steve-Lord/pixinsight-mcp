@@ -156,7 +156,7 @@ Design: "Raising the bar: picture B first". Files: new `agents/llm/picture-b.mjs
 - [x] `tournamentFinishCheck`: the same picture, a tie or B preferred is sent back, at most twice
 - [x] `TOURNAMENT_DEFAULTS.bracket` "bolder"
 - [x] instructions and first message around beating B; golden text renewed; 12,000 characters as before
-- [ ] rehearsal: the stand-in first finishes with B itself and is sent back, then with its own picture; image check; notes
+- [x] rehearsal: the stand-in first finishes with B itself and is sent back, then with its own picture; image check; notes
 
 ## Decisions made while building
 
@@ -183,3 +183,5 @@ Design: "Raising the bar: picture B first". Files: new `agents/llm/picture-b.mjs
   started at 0 again and allowed two more refusals each time.
 - The rehearsal's contest is won by ghs-fixed now, as in run 46eeb5e0. With December's verdicts mas won, and the recorded steps, which begin on
   the GHS stretch, gave a black picture.
+- Whole image check at 8cabde5: 410 of 415 items the same. Four are the settings of the four saved targets (bracket "bolder", the new
+  default), accepted. The fifth was the gap after a duration in the rehearsal's log (one digit more or less); the check ignores it now.

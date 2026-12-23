@@ -27,7 +27,8 @@ export function comparePixels(refFile, nowFile) {
 export const cleanText = t => String(t)
   .replace(/\b20\d\d-\d\d-\d\dT[\d:.]+Z/g, '<time>')
   .replace(/[^\s"']*image-check-[A-Za-z0-9]+(?=\/)/g, '<tmp>')
-  .replace(/\b\d+(\.\d+)? ?(s|sec|seconds|ms|min|minutes)\b/g, '# $2');
+  .replace(/\b\d+(\.\d+)? ?(s|sec|seconds|ms|min|minutes)\b/g, '# $2')
+  .replace(/(# (?:s|sec|seconds|ms|min|minutes)) {2,}/g, '$1  ');   // the gap to the next column depends on how many digits the time had
 
 const VARIES = new Set(['briefId', 'createdAt', 'cachedAt', 'prepSeconds', 'seconds', 'elapsedMs', 'durationMs', 'ms']);
 /** A result as readable text without what is new in every run: random ids, time stamps, durations. `tidy` shortens known paths, before any is taken for a throwaway one. */
