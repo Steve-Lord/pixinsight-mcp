@@ -316,6 +316,26 @@ lets a correction pass that digs a dark ring around the galaxy.
   names the stretch. In December's kept runs a GHS stretch won for M33 and for the Rosette in colour.
 - **For the Rosette in HOO, B is now almost the same picture as the agent's kept A.** The old B was grey and unfinished.
 
+## The paid M33 run (2026-12-23, run 46eeb5e0)
+
+| | December (8b431dc9) | Now |
+|---|---|---|
+| Agent | 29 turns, 101,000 new tokens | 25 turns, 50,000 |
+| Gradient agent | saved result reused | 19 turns, 60,000 |
+| Critic | 14 calls, 180,000 | 18 calls, 259,000 |
+| All new tokens | 281,000 | 369,000 |
+| Time | 9 min | 11 min |
+| Unevenness of the finished sky (spread of the sky patches, x 0.00001) | 560 | 194 (the free run: 201) |
+
+- **The sky rule works with a real agent:** it corrected, subtracted a plane, ran GraXpert, and kept each step only after measuring.
+- **Picture A is picture B, pixel for pixel.** The agent took the fixed steps with their numbers, tried one brighter curve, dropped it, and
+  finished. So the user paid for the gradient, the choice of stretch and nothing else.
+- **Why:** the check at the end compares with the quick finish, which has a grey sky and no local contrast. The fixed steps beat it with "high"
+  confidence. The critic named flaws in A (stars thinned, outer halo cut off hard, dust lanes too orange); the agent copied them into
+  `remaining_flaws` and mended none. This design kept that bar on purpose ("so the bar for the agent does not move"). That was wrong: with
+  the fixed steps in the instructions, the bar has to be picture B.
+- **Picture C is wasted for the same reason:** halfway to the grey quick finish is a grey picture. In December the user picked "bolder version of A".
+
 ## The agent's new instructions: where every old rule went (2026-12-22)
 
 The tournament's instructions are now their own text (`agents/llm/prompts/tournament-agent.mjs`), built from the target, the data, the
