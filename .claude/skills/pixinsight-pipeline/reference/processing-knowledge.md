@@ -1304,3 +1304,13 @@ Lessons from building it:
 - So 6-16 % less noise and 5 % smaller stars. Likely reason (not tested apart): in December WBPP switched the 298 x 60 s subs to fast integration, and the two exposures were combined afterwards. The new run integrates all subs together, with local normalisation.
 - Leak check on the new master: 0.36 / 0.28, as measured in December.
 - Resampling a master hides its grain: a first side-by-side picture with the December master interpolated made it look smoother than it is. Compare 1:1 crops with untouched pixels.
+
+## Finishing without AI: what the trials showed (2026-12-22, `giga-run --no-ai`)
+Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-finish.mjs`), next to those picks:
+- **M33 (galaxy):** only the `ghs-fixed` stretch gets the galaxy bright enough. `ghs-faint`, `seti` and `mas` end pale with the same steps.
+- **Rosette in colour:** `ghs-faint` is on par with the pick. `ghs-body` ends white (9 % of the picture above 0.9 in all channels).
+- **Rosette HOO:** the kept orange comes from Ha in the green channel (`hoo_o_weight` 0.65, so 35 %); the stretches use pure OIII there and
+  come out red. Mixing 30 % red into green afterwards (`mixRedIntoGreen`) gives nearly the same colour. With a harder
+  contrast curve 35 % turned yellow and 25 % stayed too red. All four stretches work with it.
+- **One sky level (0.095) before the contrast curve** makes the same curve fit every stretch. HOO needs it a second time at the end:
+  the neutral-sky step and NXT darken the sky to about 0.07.

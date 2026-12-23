@@ -249,3 +249,31 @@ The notes (`SKILL.md`, `CLAUDE.md`, `README.md`) follow in each half.
 3. The agent gets to read the user's taste.
 4. Older configs change to the tournament when rerun.
 5. The first half can be merged before the second is built.
+
+## Results of the first half (2026-12-22)
+
+**The command works.** Three targets went through the real `giga-run --no-ai`, each from its stacked master(s) to the export:
+
+| Target | Pictures | Time | A, next to the picture the user kept |
+|---|---|---|---|
+| M33 (Seestar, colour) | 4 | 4 min | very close, colours a little softer, less grain |
+| Rosette, colour | 5 | 3 min | very close, more contrast, slightly more orange |
+| Rosette, HOO with RGB stars | 4 | 4 min | very close, a little more orange |
+
+No AI was called, no step failed, no window was left open. The pictures and a comparison page are in
+`~/AstroWork/no-ai-trial-2026-12-22/`.
+
+**HOO is good enough to keep its own list.** The kept picture owes its orange to Hα in the green channel, which none of the
+stretches has. One new fixed step mixes 30 % of it in. That took two of the six rounds allowed.
+
+**What the other stretches are worth.** For M33 only `ghs-fixed` is good; the other three stay pale. For the Rosette in colour
+`ghs-body` ends white. It is still shown, last, and labelled "largely burnt out".
+
+**Found on the way**
+
+- While the Mac's screen is locked, macOS slows PixInsight down 5 to 8 times. The images are the same. The time limits of the
+  same-image check now allow for it. A lasting fix is a macOS setting, which is the user's decision
+  (`reference/pjsr-gotchas.md`).
+- `giga-run` ignored options it did not know, so a mistyped `--no-ai` would have started a paid run. It now stops.
+- `giga-run.mjs` went from 1,113 lines to 349, `tools.mjs` from 6,423 to 374. A line-by-line comparison shows that only
+  imports, exports, paths and passed-on parameters changed in the moved code.
