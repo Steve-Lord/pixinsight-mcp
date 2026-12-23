@@ -121,7 +121,7 @@ giga-run records the PixInsight windows open at start and, after the summary, cl
 
 ## Natural-look intent and per-class `look` block (WI-03)
 - `aestheticIntent.colorSaturation` is `'muted' | 'moderate' | 'vivid'`. Default: `moderate` for galaxies except `galaxy_cluster`, `vivid` otherwise; override with `config.aesthetic.colorSaturation` or `opts.colorSaturation`.
-- `agents/processing-profiles.json` has a `look` block per class (`s_curve_midpoint`, `target_p90`, `max_p90`, `saturation_stages`, galaxies also `detail_gain_target/max`), all marked `_calibration: 'PROVISIONAL — back-test pending'` until `scripts/backtest-gates.mjs` confirms them on the approved images.
+- `agents/processing-profiles.json` has a `look` block per class (`s_curve_midpoint`, `target_p90`, `max_p90`), all marked `_calibration: 'PROVISIONAL — back-test pending'` until `scripts/backtest-gates.mjs` confirms them on the approved images.
 - Under `moderate`/`muted` the giga prompt renders Branch C as "NATURAL BROADBAND" (single S-curve bracket around `look.s_curve_midpoint`, P90 judged at composition); `vivid` text is unchanged (emission/SHO/PNe render is byte-identical).
 - Gate 7 / `check_saturation`: warn above `look.target_p90`, FAIL above `look.max_p90` (classes without `look`: warn above `saturation.max_p90`, fail above +0.10). Helpers: `saturationThresholds(brief)`, `evaluateSaturationGate(p90S, brief)` in `agents/llm/tools.mjs`.
 - Ledger `color_richness` for galaxy classes = `1-|P90-target|/target` (closeness to the profile target, not "more is better").

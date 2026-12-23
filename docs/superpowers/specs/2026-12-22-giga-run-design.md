@@ -11,8 +11,9 @@ same-image check, the widefield mosaic and the old code.
   ("tournament") the image is stretched several ways, a critic compares the pictures side by side, and the user picks
   from three. Every finished run since 11 December used the tournament, yet the older way is the default.
 - **The agent's instructions contradict themselves.** They are 35,000 to 48,000 characters long. For M33 they said that
-  the last noise reduction is mandatory at 0.30 and also at most 0.15; that faint dust must be "dramatic" and also that
-  restraint wins; and that old best pictures must be used, 29 of 34 of which no longer exist.
+  the last noise reduction is mandatory at 0.30 and also at most 0.15; and that faint dust must be "dramatic" and also
+  that restraint wins. (Corrected on 22 December: they do not ask for old best pictures that no longer exist. The code
+  leaves those out already.)
 - **The agent never hears the user's taste.** `taste.md` and the notes on earlier picks go only to the critic.
 - **There is no way to a picture without tokens.** Even `--prep-only` uses the gradient agent and the critic.
 - **Two files are too big to work on safely:** `tools.mjs` (6,423 lines) and `giga-run.mjs` (1,113 lines, 890 of them
@@ -165,7 +166,7 @@ not counting the user's own words:
 | Faint dust | Only if the profile or the user asks for it; visible but quiet |
 | Weak or extreme trial versions | At most two versions of a step, both meant seriously |
 | Soft highlights | As a curve, since the agent has no free PixelMath |
-| Old best pictures | Not mentioned. The older way names only those whose file still exists |
+| Old best pictures | Not mentioned. The older way names only those whose file still exists, as it already does |
 | Tools the agent does not have | Tool names come from the agent's own list |
 
 **Every old rule is accounted for.** While writing, I list each rule of the old instructions with where it went: kept,

@@ -16,11 +16,8 @@
     },
     "description": "Small, round, faint shells. M97 (Owl), M27 (Dumbbell), M57 (Ring), NGC 7293 (Helix)",
     "characteristics": {
-      "typical_size": "small",
       "dynamic_range": "low",
-      "has_bright_core": false,
-      "color_signature": "emission",
-      "star_density": "moderate"
+      "has_bright_core": false
     },
     "stretch": {
       "target_median": 0.11,
@@ -60,10 +57,7 @@
       },
       "LHE": {
         "use": true,
-        "start_amount": 0.35,
-        "start_radius": 64,
-        "mask_blur": 8,
-        "mask_clipLow": 0.06
+        "mask_blur": 8
       },
       "HDRMT": {
         "use": "donut_try",
@@ -82,15 +76,13 @@
       }
     },
     "saturation": {
-      "hue_selective": true,
       "max_p90": 0.8
     },
     "look": {
       "_calibration": "PROVISIONAL — back-test pending",
       "s_curve_midpoint": 0.72,
       "target_p90": 0.75,
-      "max_p90": 0.85,
-      "saturation_stages": 2
+      "max_p90": 0.85
     },
     "burn": {
       "max_bright_block_pct": 3.0
@@ -147,11 +139,8 @@
     },
     "description": "Face-on spiral. M81, M51, M33, M101, M106",
     "characteristics": {
-      "typical_size": "large",
       "dynamic_range": "high",
-      "has_bright_core": true,
-      "color_signature": "broadband",
-      "star_density": "moderate"
+      "has_bright_core": true
     },
     "stretch": {
       "target_median": 0.08,
@@ -192,10 +181,7 @@
       },
       "LHE": {
         "use": true,
-        "start_amount": 0.2,
-        "start_radius": 128,
         "mask_blur": 6,
-        "mask_clipLow": 0.1,
         "mask_gamma": 2.0
       },
       "HDRMT": {
@@ -203,7 +189,6 @@
         "inverted": true,
         "layers": 6,
         "iterations": 1,
-        "mask_clipLow": 0.3,
         "reason": "Essential for core and arm detail"
       },
       "LRGB": {
@@ -218,7 +203,6 @@
       }
     },
     "saturation": {
-      "hue_selective": true,
       "max_p90": 0.75,
       "min_p50": 0.075,
       "_floor_calibration": "2026-11-07: subject median saturation (checkSaturation). User galaxy references M101 0.128/0.085, M83 0.22; approved NGC4490 0.312, NGC3628 0.179 (edge-on); rejected M74 v2 0.061 ('washed out'). Floor 0.075 = ~12% under the weakest reference.",
@@ -229,10 +213,7 @@
       "_calibration": "PROVISIONAL — back-test pending",
       "s_curve_midpoint": 0.58,
       "target_p90": 0.4,
-      "max_p90": 0.5,
-      "saturation_stages": 1,
-      "detail_gain_target": 0.28,
-      "detail_gain_max": 0.6
+      "max_p90": 0.5
     },
     "burn": {
       "max_bright_block_pct": 3.0,
@@ -244,8 +225,6 @@
       "prominence": "balanced",
       "stretch_midtone": 0.22,
       "stretch_iterations": 5,
-      "saturation_curves": 1,
-      "rolloff_knee": 0.65,
       "notes": "Galaxy stars: use midtone 0.22 and 5 iterations (not 0.15/6 which bloats). Single saturation curve. Blend strength cap 0.95 (the user asked for MORE prominent galaxy stars); protect cores via soft rolloff, not a lower blend."
     },
     "notes": "Dark background (0.08-0.10). IFN may be present — preserve with gentle shadow handling. Dust lanes and spiral arms are primary detail targets. Core easily clips — use headroom. Muted, photographic: single S-curve midpoint ~0.58, P90 ≈ target_p90, neutral background; cooked/synthetic is the failure mode. Stars must be TIGHT and subdued — do NOT use aggressive star stretch (midtone < 0.20 or iterations > 5 will bloat stars).",
@@ -338,11 +317,8 @@
     },
     "description": "Edge-on spiral. NGC 891, NGC 4565, NGC 4631",
     "characteristics": {
-      "typical_size": "medium",
       "dynamic_range": "medium",
-      "has_bright_core": true,
-      "color_signature": "broadband",
-      "star_density": "moderate"
+      "has_bright_core": true
     },
     "stretch": {
       "target_median": 0.08,
@@ -382,10 +358,7 @@
       },
       "LHE": {
         "use": true,
-        "start_amount": 0.2,
-        "start_radius": 64,
         "mask_blur": 5,
-        "mask_clipLow": 0.12,
         "mask_gamma": 2.0
       },
       "HDRMT": {
@@ -393,7 +366,6 @@
         "inverted": true,
         "layers": 5,
         "iterations": 1,
-        "median_transform": true,
         "reason": "Try on L channel — use medianTransform=true to reduce ringing risk. Ringing detector may false-positive on edge-on natural profiles."
       },
       "LRGB": {
@@ -408,17 +380,13 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.8
     },
     "look": {
       "_calibration": "PROVISIONAL — back-test pending",
       "s_curve_midpoint": 0.58,
       "target_p90": 0.45,
-      "max_p90": 0.6,
-      "saturation_stages": 1,
-      "detail_gain_target": 0.28,
-      "detail_gain_max": 0.8
+      "max_p90": 0.6
     },
     "burn": {
       "max_bright_block_pct": 3.0
@@ -458,11 +426,8 @@
     },
     "description": "Elliptical galaxy. M87, M49, M60, NGC 5128 (Cen A)",
     "characteristics": {
-      "typical_size": "medium",
       "dynamic_range": "medium",
-      "has_bright_core": true,
-      "color_signature": "broadband",
-      "star_density": "moderate"
+      "has_bright_core": true
     },
     "stretch": {
       "target_median": 0.08,
@@ -501,10 +466,7 @@
       },
       "LHE": {
         "use": "try",
-        "start_amount": 0.15,
-        "start_radius": 64,
         "mask_blur": 5,
-        "mask_clipLow": 0.12,
         "reason": "Ellipticals are smooth — gentle or skip"
       },
       "HDRMT": {
@@ -525,17 +487,13 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.5
     },
     "look": {
       "_calibration": "PROVISIONAL — back-test pending",
       "s_curve_midpoint": 0.58,
       "target_p90": 0.35,
-      "max_p90": 0.45,
-      "saturation_stages": 1,
-      "detail_gain_target": 0.28,
-      "detail_gain_max": 0.6
+      "max_p90": 0.45
     },
     "burn": {
       "max_bright_block_pct": 3.0
@@ -568,11 +526,8 @@
     },
     "description": "Galaxy cluster. Abell 2151 (Hercules), Abell 1656 (Coma), Stephan's Quintet",
     "characteristics": {
-      "typical_size": "large",
       "dynamic_range": "medium",
-      "has_bright_core": false,
-      "color_signature": "broadband",
-      "star_density": "moderate"
+      "has_bright_core": false
     },
     "stretch": {
       "target_median": 0.09,
@@ -612,17 +567,13 @@
       },
       "LHE": {
         "use": true,
-        "start_amount": 0.25,
-        "start_radius": 96,
-        "mask_blur": 8,
-        "mask_clipLow": 0.08
+        "mask_blur": 8
       },
       "HDRMT": {
         "use": true,
         "inverted": true,
         "layers": 5,
         "iterations": 1,
-        "median_transform": true,
         "reason": "HDRMT with medianTransform is the main detail driver for clusters (+18% on Abell2151). Push harder — try layers 5-7, iterations 1-2."
       },
       "LRGB": {
@@ -635,17 +586,13 @@
       }
     },
     "saturation": {
-      "hue_selective": true,
       "max_p90": 0.75
     },
     "look": {
       "_calibration": "PROVISIONAL — back-test pending",
       "s_curve_midpoint": 0.7,
       "target_p90": 0.55,
-      "max_p90": 0.65,
-      "saturation_stages": 1,
-      "detail_gain_target": 0.28,
-      "detail_gain_max": 0.6
+      "max_p90": 0.65
     },
     "burn": {
       "max_bright_block_pct": 3.0
@@ -687,11 +634,8 @@
     },
     "description": "Bright emission nebula. M42, NGC 7000, Rosette, IC 1396, Crescent, Bubble",
     "characteristics": {
-      "typical_size": "large",
       "dynamic_range": "high",
-      "has_bright_core": true,
-      "color_signature": "emission",
-      "star_density": "dense"
+      "has_bright_core": true
     },
     "stretch": {
       "target_median": 0.1,
@@ -731,10 +675,7 @@
       },
       "LHE": {
         "use": "avoid_on_shells",
-        "start_amount": 0.25,
-        "start_radius": 96,
         "mask_blur": 10,
-        "mask_clipLow": 0.06,
         "reason": "LHE pushes shell brightness causing clamp→flatten cycle. Use shell_detail_enhance for bright shell nebulae."
       },
       "shell_detail_enhance": {
@@ -762,15 +703,13 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.75
     },
     "look": {
       "_calibration": "PROVISIONAL — back-test pending",
       "s_curve_midpoint": 0.72,
       "target_p90": 0.75,
-      "max_p90": 0.85,
-      "saturation_stages": 2
+      "max_p90": 0.85
     },
     "burn": {
       "max_bright_block_pct": 2.0
@@ -778,7 +717,6 @@
     "detail": {
       "_calibration": "PROVISIONAL — advisory only; promote after harness measures approved NGC3628/PACMAN LIFT5",
       "max_gain": 3.0,
-      "preferred_tool": "shell_detail_enhance",
       "reason": "LHE (multi_scale_enhance) pushes shell brightness causing highlight compression cycle"
     },
     "highlight_texture": {
@@ -825,11 +763,8 @@
     },
     "description": "Reflection nebula. M45 (Pleiades), NGC 7023 (Iris), IC 2118",
     "characteristics": {
-      "typical_size": "medium",
       "dynamic_range": "low",
-      "has_bright_core": false,
-      "color_signature": "reflection",
-      "star_density": "sparse"
+      "has_bright_core": false
     },
     "stretch": {
       "target_median": 0.2,
@@ -869,8 +804,6 @@
       },
       "LHE": {
         "use": "try",
-        "start_amount": 0.15,
-        "start_radius": 64,
         "reason": "Very gentle — reflection nebulae are smooth"
       },
       "HDRMT": {
@@ -888,7 +821,6 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.55
     },
     "burn": {
@@ -909,7 +841,6 @@
     "stars": {
       "screen_blend_strength": 1.0,
       "prominence": "prominent",
-      "core_protected_blend": true,
       "min_strength_fraction": 0.0,
       "core_threshold_low": 0.55,
       "core_threshold_high": 0.7,
@@ -938,11 +869,8 @@
     },
     "description": "Dark nebula. Barnard 33 (Horsehead), LDN 1622, Barnard 68",
     "characteristics": {
-      "typical_size": "medium",
       "dynamic_range": "low",
-      "has_bright_core": false,
-      "color_signature": "absorption",
-      "star_density": "moderate"
+      "has_bright_core": false
     },
     "stretch": {
       "target_median": 0.18,
@@ -981,8 +909,6 @@
       },
       "LHE": {
         "use": "try",
-        "start_amount": 0.15,
-        "start_radius": 96,
         "reason": "Very gentle — the dark region IS the subject"
       },
       "HDRMT": {
@@ -1000,7 +926,6 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.55
     },
     "burn": {
@@ -1028,11 +953,8 @@
     },
     "description": "Supernova remnant. Veil (NGC 6960/6992), Simeis 147, IC 443",
     "characteristics": {
-      "typical_size": "large",
       "dynamic_range": "low",
-      "has_bright_core": false,
-      "color_signature": "emission",
-      "star_density": "dense"
+      "has_bright_core": false
     },
     "stretch": {
       "target_median": 0.13,
@@ -1072,10 +994,7 @@
       },
       "LHE": {
         "use": true,
-        "start_amount": 0.25,
-        "start_radius": 64,
         "mask_blur": 8,
-        "mask_clipLow": 0.06,
         "reason": "Enhances filament contrast"
       },
       "HDRMT": {
@@ -1094,15 +1013,13 @@
       }
     },
     "saturation": {
-      "hue_selective": true,
       "max_p90": 0.7
     },
     "look": {
       "_calibration": "PROVISIONAL — back-test pending",
       "s_curve_midpoint": 0.72,
       "target_p90": 0.75,
-      "max_p90": 0.85,
-      "saturation_stages": 2
+      "max_p90": 0.85
     },
     "burn": {
       "max_bright_block_pct": 2.0
@@ -1135,11 +1052,8 @@
     },
     "description": "Globular or open cluster. M13, M3, M5, NGC 884/869",
     "characteristics": {
-      "typical_size": "medium",
       "dynamic_range": "medium",
-      "has_bright_core": true,
-      "color_signature": "broadband",
-      "star_density": "dense"
+      "has_bright_core": true
     },
     "stretch": {
       "target_median": 0.1,
@@ -1177,7 +1091,6 @@
       },
       "LHE": {
         "use": "try",
-        "start_amount": 0.15,
         "reason": "Very gentle if at all — stars don't benefit from LHE"
       },
       "HDRMT": {
@@ -1196,7 +1109,6 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.55
     },
     "burn": {
@@ -1224,11 +1136,8 @@
     },
     "description": "Globular cluster. M13, M3, M5, M92, M2, NGC 7006",
     "characteristics": {
-      "typical_size": "small",
       "dynamic_range": "high",
-      "has_bright_core": true,
-      "color_signature": "broadband",
-      "star_density": "very_dense"
+      "has_bright_core": true
     },
     "stretch": {
       "target_median": 0.1,
@@ -1266,7 +1175,6 @@
       },
       "LHE": {
         "use": "try",
-        "start_amount": 0.1,
         "reason": "Very gentle — helps resolve core stars"
       },
       "HDRMT": {
@@ -1285,7 +1193,6 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.55
     },
     "burn": {
@@ -1313,11 +1220,8 @@
     },
     "description": "Open cluster. NGC 884/869 (Double Cluster), M45 vicinity, M35",
     "characteristics": {
-      "typical_size": "large",
       "dynamic_range": "low",
-      "has_bright_core": false,
-      "color_signature": "broadband",
-      "star_density": "moderate"
+      "has_bright_core": false
     },
     "stretch": {
       "target_median": 0.11,
@@ -1371,7 +1275,6 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.55
     },
     "burn": {
@@ -1399,11 +1302,8 @@
     },
     "description": "Mixed field or unknown object type. Default fallback profile.",
     "characteristics": {
-      "typical_size": "medium",
       "dynamic_range": "medium",
-      "has_bright_core": false,
-      "color_signature": "broadband",
-      "star_density": "moderate"
+      "has_bright_core": false
     },
     "stretch": {
       "target_median": 0.12,
@@ -1439,9 +1339,7 @@
         "use": "try"
       },
       "LHE": {
-        "use": "try",
-        "start_amount": 0.2,
-        "start_radius": 64
+        "use": "try"
       },
       "HDRMT": {
         "use": "try",
@@ -1458,7 +1356,6 @@
       }
     },
     "saturation": {
-      "hue_selective": false,
       "max_p90": 0.6
     },
     "burn": {
@@ -1529,15 +1426,13 @@
       }
     },
     "saturation": {
-      "hue_selective": true,
       "max_p90": 0.85
     },
     "look": {
       "_calibration": "PROVISIONAL — back-test pending",
       "s_curve_midpoint": 0.72,
       "target_p90": 0.75,
-      "max_p90": 0.85,
-      "saturation_stages": 2
+      "max_p90": 0.85
     },
     "palette": {
       "goal": "Hubble look: gold/orange Ha-dominant body, cyan-blue OIII cavities/edges, red-orange SII accents. Green < 10% of subject pixels, magenta < 8%. Neutral dark background.",
@@ -1554,8 +1449,7 @@
     },
     "halo_lift": {
       "use": true,
-      "reason": "USER-APPROVED (PACMAN LIFT5 'really perfect'): the unlinked stretch + contrast curve crushes the faint outer Ha nebulosity. Reveal it through a body-excluding mask, give it the palette's gold, sharpen the body edge. Tools: lift_faint_halo then body_edge_contrast.",
-      "approved_reference": "/Volumes/Extension/PACMAN/output/claude/final/NGC281_SHO_starless_iteration_01_haloLift5.xisf"
+      "reason": "USER-APPROVED (PACMAN LIFT5 'really perfect'): the unlinked stretch + contrast curve crushes the faint outer Ha nebulosity. Reveal it through a body-excluding mask, give it the palette's gold, sharpen the body edge. Tools: lift_faint_halo then body_edge_contrast."
     }
   }
 }
