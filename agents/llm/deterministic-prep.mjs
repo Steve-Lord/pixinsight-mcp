@@ -33,6 +33,7 @@ import { resolveSpccProfile, loadSpccCurves, spccCurvesFile } from '../ops/spcc-
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
+import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
@@ -297,6 +298,7 @@ async function autoCropViews(ctx, { targetName, hasL, log }) {
       if (tag === 'cropped_WCS_NOT_CLEARED') log(`  [WARN] ${id}: WCS not cleared before crop — a modal may have blocked. Check WCS_CLEAR API.`);
     }
     log(`  Cropped ${W}x${H} → ${cropW}x${cropH} (removed ${W-cropW}px W, ${H-cropH}px H)`);
+    return { x0: left, y0: top };
   } else {
     log('  No border detected — full frame kept.');
   }
@@ -421,7 +423,7 @@ async function cornerWedgeCrop(ctx, { targetName, hasL, log }) {
       P.angle=0; P.scaleX=1; P.scaleY=1; P.noGUIMessages=true; P.executeOn(w.mainView); 'ok';`);
   }
   log(`  Corner wedges trimmed: ${m.W}x${m.H} -> ${cropW}x${cropH} (${ids.join(', ')})`);
-  return { trim, wedges };
+  return { trim, wedges, x0: trim.left, y0: trim.top };
 }
 
 /** Pure helper: fractional DynamicCrop box for a pixel crop; null when it does not fit the image. */
@@ -1293,6 +1295,16 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   }
   }
 
+  // The Gaia stars of the field, for the nebulae in the star layer (agents/ops/star-catalogue.mjs): asked for while the picture has its
+  // coordinates, which the crops below drop. Their origin is followed in x0, y0.
+  let catalogueStars = null;
+  const cropped = (box) => { if (box && catalogueStars?.file) { catalogueStars.x0 += box.x0; catalogueStars.y0 += box.y0; } };
+  if (config.prep?.starNebulae !== false && config.prep?.starNebulaeOptions?.catalogue !== false) {
+    try { catalogueStars = await saveCatalogueStars(ctx, targetName, path.join(opts.runDir || outputDir, 'catalogue-stars.json')); }
+    catch (e) { catalogueStars = { reason: e.message }; }
+    log(`  Gaia stars of the field: ${catalogueStars.reason ? `none (${catalogueStars.reason})` : catalogueStars.stars}`);
+  }
+
   // Reflection nebulae: SPCC can leave the blue reflection cyan (M45 04b4f815: hue ~195 deg; filter curves move it
   // <= 1 deg). Measure the bright bluish nebula and pull its green excess to hue ~212 (agents/ops/reflection-blue.mjs).
   // Opt out with config.prep.reflectionBlue = false.
@@ -1316,11 +1328,11 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // off RGB + L (both still linear, pre-NXT/SXT/stretch — keeps them aligned).
   if (F.autoCropBorder || F.forceAlign) {   // forced registration leaves empty bands along the edges: always trim them
     log('\n[PREP] Auto-trimming black + low-coverage edges (post-SPCC)...');
-    await autoCropViews(ctx, { targetName, hasL, log });
+    cropped(await autoCropViews(ctx, { targetName, hasL, log }));
   }
   // Corner wedges (2026-12-15): always checked, trimmed only when a corner holds a low-coverage wedge
   if (config.prep?.cornerWedge !== false) {
-    try { await cornerWedgeCrop(ctx, { targetName, hasL, log }); } catch (e) { log(`  Corner wedges: skipped (${e.message})`); }
+    try { cropped(await cornerWedgeCrop(ctx, { targetName, hasL, log })); } catch (e) { log(`  Corner wedges: skipped (${e.message})`); }
   }
 
   // NXT linear (from profile — gentle for dust profiles to preserve faint IFN)
@@ -1344,11 +1356,13 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
 
   // SXT takes compact nebulae for stars (M33: NGC 604 ended as a small white blob). Put them back into the starless
   // image while both layers are linear (agents/ops/star-nebula.mjs). Opt out with config.prep.starNebulae = false;
-  // override STAR_NEBULA_DEFAULTS with config.prep.starNebulaeOptions.
+  // config.prep.starNebulaeOptions: { catalogue: { ...STAR_CATALOGUE_DEFAULTS } or false, ...STAR_NEBULA_DEFAULTS (the fallback) }.
+  // The surroundings of a sensor-clipped nebula core (M42 Trapezium) are left alone here and by the bright-star fill below.
+  const coreBox = clippedCore?.clipped && clippedCore.bbox ? [[clippedCore.bbox[0] - 100, clippedCore.bbox[1] - 100, clippedCore.bbox[2] + 100, clippedCore.bbox[3] + 100]] : [];
   const restoreNebulae = async (viewId, starsId) => {
     if (config.prep?.starNebulae === false) return;
     try {
-      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, config.prep?.starNebulaeOptions || {});
+      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, { exclude: coreBox, ...config.prep?.starNebulaeOptions }, catalogueStars);
       log(restoreNebulaeReport(viewId, r));
       if (r.applied) noteApplied('Nebulae back from the star layer', viewId, { count: r.parts.length, at: r.parts.slice(0, 5).map(p => [p.x, p.y]) });
     } catch (e) { log(`  Nebulae in the star layer ${viewId}: skipped (${e.message})`); }
@@ -1377,8 +1391,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     // (fillDilate, fillSoften, ...) with config.prep.brightStarFillOptions (Horsehead 2026-12-01: Alnitak ring at r ~70).
     if (config.prep?.brightStarFill !== false) {
       try {
-        const bb = clippedCore?.clipped && clippedCore.bbox ? [[clippedCore.bbox[0] - 100, clippedCore.bbox[1] - 100, clippedCore.bbox[2] + 100, clippedCore.bbox[3] + 100]] : [];
-        const bf = await fillBrightStarResiduals(ctx, targetName, starView.id, config.prep?.brightStarFillOptions || {}, bb);
+        const bf = await fillBrightStarResiduals(ctx, targetName, starView.id, config.prep?.brightStarFillOptions || {}, coreBox);
         log(brightStarFillReport(targetName, bf));
         if (bf.applied) noteApplied('Bright-star residual fill', targetName, { footprintPx: bf.footprintPx, weightMax: +bf.weightMax.toFixed(3), excluded: bf.excluded });
       } catch (e) { log(`  Bright-star residual fill ${targetName}: skipped (${e.message})`); }

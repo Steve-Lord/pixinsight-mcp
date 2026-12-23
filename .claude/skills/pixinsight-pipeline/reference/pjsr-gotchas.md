@@ -446,3 +446,21 @@ that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md a
 - PixInsight writes stray files into the folder it is started from: always start it from a work folder.
 - A master of mixed exposures is named after one of them (`EXPOSURE-60.00s` or `-30.00s`, same `EXPTIME`); trust the report for the real exposures.
 - Large stacks have XISF headers of up to 4 MB, because WBPP lists every sub: read the length from bytes 8-11.
+
+## Pixel loops belong inside a function (2026-12-23, PI 1.9.6)
+- A loop written directly in a script sent to PixInsight runs about 200x slower than the same loop in a function: 50 million steps take 7.3 s
+  against 0.04 s (variables of a script are looked up as globals each time). Copying the channels of one M33 layer took 9 s of a 9.4 s step.
+- Wrap the body: `(function () { ...; return JSON.stringify(o); })();`. Done in `restoreNebulaePjsr` (9-10 s -> 0.4 s).
+  About 26 other scripts still have such loops (rough count; most in quality-gates.mjs, subject-metrics.mjs, narrowband-enhance.mjs).
+
+## Star charts and annotation without their windows (trial 2026-12-23, PI 1.9.6; SkyChartGenerator 1.0.1, AnnotateImage 2.4.0)
+- `new Script(path)` throws and `Script.filePath` is read-only, so one script cannot start another. Use both tools as a library instead:
+  `#define SETTINGS_MODULE "<own name>"`, `#define USE_SKYCHART_LIBRARY`, `#include ".../SkyChartGenerator/SkyChartGenerator.js"`. That one
+  include also brings `AnnotationEngine` and the layers. Run it with `runPixInsight` (pi-launch.mjs). About 7 s for two overlays and two charts.
+- Without `SETTINGS_MODULE` the script ends silently (exit code 0, nothing written). The library has no `Parameters`: set the engine's fields.
+- Overlay: `e.Init(window)`, then `e.layers = [...]`, `e.applySTF = false` for a finished picture, `e.Render()` gives a new window.
+  Chart: `e.window = w; e.SetDefaults(); e.CopyFromImage(w, {...}); e.Render()`; it writes `svgPath` / `pdfPath`.
+- Finished pictures have no plate solution. `picture.copyAstrometricSolution(master)` works while both have the same size in pixels: on
+  M33, 83 Gaia stars to G 11.5 land on the picture's stars with a median offset of 0.13 px.
+- **Read `Gaia.sources` once.** `g.sources[i]` in a loop over some 30 000 stars had not ended after 7 minutes; with
+  `var S = g.sources;` before the loop, search and pixel positions of a whole field (77 000 stars) take 1.5 s.

@@ -11,10 +11,10 @@ let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 /** 300 stars on a grid with jitter (30 of them bright), room left free around (300, 250). */
-function field({ clip = 1 } = {}) {
+function field({ clip = 1, width = 1.4 } = {}) {
   seed = 7;
   const a = new Float32Array(W * H);
-  const star = (x, y, pk, s = 1.4, top = clip) => {
+  const star = (x, y, pk, s = width, top = clip) => {
     for (let j = -12; j <= 12; j++) for (let i = -12; i <= 12; i++) {
       const X = Math.round(x) + i, Y = Math.round(y) + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
       const r2 = (X - x) ** 2 + (Y - y) ** 2;
@@ -73,10 +73,75 @@ test('a bright star with a halo and a close pair stay stars', () => {
   assert.equal(findNebulaeInStars(a, W, H, NOISE, STAR_NEBULA_DEFAULTS).parts.length, 0);
 });
 
-test('a nebula with a real star on it stays in the star layer, so no star gets into the starless image', () => {
-  const { a, star } = field(); nebula(a, 300, 250); star(307, 254, 0.11);
+test('a nebula with a real star on it: the nebula goes back, the star stays a star, no hole under it (NGC 592)', () => {
+  const { a, star } = field(), only = new Float32Array(W * H); nebula(only, 300, 250); nebula(a, 300, 250); star(307, 254, 0.09);
+  const r = findNebulaeInStars(a, W, H, NOISE, STAR_NEBULA_DEFAULTS), at = 254 * W + 307, less = new Float32Array(W * H), before = a[at];
+  assert.equal(r.parts.length, 1); assert.deepEqual(r.parts[0].star, [307, 254]);
+  moveNebulae(a, less, r.weight);
+  assert.ok(a[at] > 0.9 * before, `the star keeps its light: ${a[at]} of ${before}`);
+  let worst = 0; for (let y = 244; y <= 264; y++) for (let x = 297; x <= 317; x++) worst = Math.max(worst, less[y * W + x]);
+  assert.ok(worst < 1.3 * only.reduce((m, v) => Math.max(m, v)), `nothing star-like in the starless image: ${worst}`);
+  assert.ok(less[at] > 0.3 * only[at], `no hole where the star was: ${less[at]} of ${only[at]}`);
+  assert.ok(less[250 * W + 295] > 0.9 * only[250 * W + 295], 'the nebula beside the star goes back whole');
+});
+
+test('a faint nebula of small knots is one object, not pieces too small to count (IC 133)', () => {
+  const { a } = field({ width: 0.8 });   // stars as BXT leaves them
+  const knots = [[0, -16, 4], [3, -12, 3], [-2, -9, 5], [2, -5, 4], [-3, -1, 3], [1, 2, 6], [-1, 7, 4], [2, 11, 10], [0, 15, 3]];
+  for (let y = 220; y <= 280; y++) for (let x = 280; x <= 320; x++) {
+    let v = 3.3e-4 * Math.exp(-((x - 300) ** 2) / 50 - ((y - 250) ** 2) / 500);
+    for (const [i, j, p] of knots) v += p * 1e-3 * Math.exp(-((x - 300 - i) ** 2 + (y - 250 - j) ** 2) / 2);
+    a[y * W + x] += v;
+  }
+  const r = findNebulaeInStars(a, W, H, NOISE, STAR_NEBULA_DEFAULTS);
+  assert.equal(r.parts.length, 1); assert.ok(r.parts[0].area > 150, `${r.parts[0].area} px`);
+  assert.equal(r.parts[0].star, null);
+});
+
+test('a row of ordinary stars and a pair with its own glow stay stars (Bubble, Rosette)', () => {
+  const { a, star } = field({ width: 0.8 });
+  for (const [i, p] of [0.03, 0.022, 0.04, 0.026].entries()) star(278 + 4 * i, 235 + (i % 2) * 2, p);
+  star(300, 275, 0.12, 1); star(300, 275, 0.0015, 4); star(306, 278, 0.05);
   assert.equal(findNebulaeInStars(a, W, H, NOISE, STAR_NEBULA_DEFAULTS).parts.length, 0);
-  assert.equal(findNebulaeInStars(a, W, H, NOISE, { ...STAR_NEBULA_DEFAULTS, minFlat: 0 }).parts.length, 1, 'only the evenness tells');
+});
+
+test('four stars close together stay stars, also when what is left without the brightest is large (Rosette)', () => {
+  const { a, star } = field();
+  for (const [x, y, p] of [[300, 250, 0.05], [291, 246, 0.0485], [290, 253, 0.048], [283, 260, 0.03]]) star(x, y, p);
+  assert.equal(findNebulaeInStars(a, W, H, NOISE, STAR_NEBULA_DEFAULTS).parts.length, 0);
+});
+
+test('a small nebula with a soft bright centre: the centre is not taken for a star and cut out (IC 135)', () => {
+  const { a } = field({ width: 0.8 });
+  for (let y = 235; y <= 265; y++) for (let x = 285; x <= 315; x++) {
+    const g = (i, j, s) => Math.exp(-((x - 300 - i) ** 2 + (y - 250 - j) ** 2) / (2 * s * s));
+    a[y * W + x] += 4e-3 * g(0, 0, 1.7) + 1.2e-3 * g(1, 5, 1.2) + 1.5e-3 * g(3, 8, 0.9) + 8e-4 * g(-3, -4, 1.5);
+  }
+  const r = findNebulaeInStars(a, W, H, NOISE, STAR_NEBULA_DEFAULTS);
+  assert.equal(r.parts.length, 1); assert.equal(r.parts[0].star, null);
+});
+
+test('a small background galaxy, one soft spot without knots, is no star', () => {
+  for (const p of [3.6e-3, 3.8e-3, 5e-3]) {   // 3.9, 4.1 and more x a star's light: a brighter one must not drop out
+    const { a } = field({ width: 0.8 });
+    for (let y = 235; y <= 265; y++) for (let x = 285; x <= 315; x++) a[y * W + x] += p * Math.exp(-((x - 300) ** 2) / 4 - ((y - 250) ** 2) / 16);
+    assert.equal(findNebulaeInStars(a, W, H, NOISE, STAR_NEBULA_DEFAULTS).parts.length, 1, `peak ${p}`);
+  }
+});
+
+test('a chain of stars in a crowded field stays stars; the same chain standing alone does not (North America Nebula)', () => {
+  const chain = (a, star) => { for (let k = 0; k < 9; k++) star(286 + 3.2 * k, 246 + 4 * Math.sin(k), 0.012 + 0.002 * (k % 3)); return a; };
+  const alone = field({ width: 0.8 }), crowded = field({ width: 0.8 });
+  chain(alone.a, alone.star); chain(crowded.a, crowded.star);
+  for (let y = 200; y < 300; y += 7) for (let x = 250; x < 352; x += 7) if (Math.hypot(x - 300, y - 248) > 19) crowded.star(x + 2 * rnd(), y + 2 * rnd(), 0.004 + 0.01 * rnd());
+  assert.equal(findNebulaeInStars(alone.a, W, H, NOISE, STAR_NEBULA_DEFAULTS).parts.length, 1);
+  assert.equal(findNebulaeInStars(crowded.a, W, H, NOISE, STAR_NEBULA_DEFAULTS).parts.length, 0);
+});
+
+test('nothing is taken from around a burnt-out core (M42: the stars at the Trapezium)', () => {
+  const { a } = field(); nebula(a, 300, 250);
+  assert.equal(findNebulaeInStars(a, W, H, NOISE, { ...STAR_NEBULA_DEFAULTS, exclude: [[250, 200, 350, 300]] }).parts.length, 0);
+  assert.equal(findNebulaeInStars(a, W, H, NOISE, { ...STAR_NEBULA_DEFAULTS, exclude: [[0, 0, 200, 200]] }).parts.length, 1);
 });
 
 test('too few stars to compare with: nothing is done', () => {
@@ -117,5 +182,6 @@ test('prep does it right after the star removal on RGB, L and linear Ha, with an
   assert.ok(at("restoreNebulae('FILTER_L', lStars.id)") < at('Seti stretch L'));
   assert.ok(at("restoreNebulae('FILTER_Ha', haStars.id)") > at('SXT on Ha (linear)'));
   assert.match(src, /starNebulae === false\) return/);
-  assert.ok(STAR_NEBULA_DEFAULTS.maxPeak > 0.14 && STAR_NEBULA_DEFAULTS.maxPeak < 0.75, 'between the true hits (0.14 and less) and the false ones (0.79 and more)');
+  assert.ok(STAR_NEBULA_DEFAULTS.maxPeak > 0.18 && STAR_NEBULA_DEFAULTS.maxPeak < 0.24, 'between the true finds (0.18 and less) and the false ones (0.24 and more)');
+  assert.match(src, /restoreNebulaeFromStars\(ctx, viewId, starsId, \{ exclude: coreBox, /, 'the box around a burnt-out core is handed over');
 });
