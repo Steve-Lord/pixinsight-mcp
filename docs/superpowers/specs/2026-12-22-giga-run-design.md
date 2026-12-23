@@ -364,8 +364,20 @@ itself and is sent back, its second one differs from B and is accepted, C is the
 (709 stars in the sky, 2.26 px wide in all three). The rehearsal shows that the way works, not that an agent makes a better picture: its
 steps and the critic's answers are recorded ones.
 
-Not solved by this: whether an agent can beat B at all. That needs one more paid M33 run. If it cannot, `--no-ai` is the better
-choice for such targets.
+Not solved by the rehearsal: whether an agent can beat B at all. That needed one more paid M33 run.
+
+**The paid run (2026-12-23, `run_2026-12-23_a8a9e2a2`, 10 minutes, 381,000 new tokens):** the agent beat B, narrowly.
+
+- A is no longer B. Its first finish was accepted, so nothing was sent back. The critic: A over B with low confidence, C over both with
+  medium confidence, each pair judged in both orders with the same answer.
+- What the agent did to B: one contrast curve (four attempts, held back by the noise limit) and slightly stronger stars. In the ring
+  300-500 px from the core the disc stands about 30 % higher above the sky (0.110 against 0.084).
+- What the critic liked most, C, is the fixed bolder curve on A. The same curve on B, made afterwards without tokens, looks almost
+  the same; C keeps more of the outer arms (0.096 above the sky against 0.073) and has a darker sky (0.062 against 0.074).
+- Stars are 2.26 px wide in all of them.
+
+So on M33 most of the visible step comes from a curve that needs no agent. `--no-ai` does not offer that curve yet. One run on one
+target; nebulae are not tested with the new instructions.
 
 ## The agent's new instructions: where every old rule went (2026-12-22)
 
