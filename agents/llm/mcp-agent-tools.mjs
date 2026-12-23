@@ -23,7 +23,7 @@ import { createStateMachine, createCounterBudget, checkBudgetExhausted, checkBra
 import { checkRepairToolAccess, createRepairTracker } from './repair-policies.mjs';
 import { withheldTools } from './tool-scope.mjs';
 import { isTournament } from './gate-contract.mjs';
-import { FATAL_TEXT, writeCrashFile, isCrashed, countTraceLines, saveAgentState, restoreAgentState } from './agent-state.mjs';
+import { FATAL_TEXT, writeCrashFile, isCrashed, countTraceLines, saveAgentState, restoreAgentState, restoreCounts } from './agent-state.mjs';
 
 // Parse arguments
 const agentName = process.argv[2] || 'giga_orchestrator';
@@ -91,6 +91,7 @@ if (briefPath && fs.existsSync(briefPath)) {
   brief = JSON.parse(fs.readFileSync(briefPath, 'utf-8'));
   brief._lUsage = [];   // WI-13: Gate 10 provenance ({tool, viewId, seq}); restored by restoreAgentState on resume
   brief._lRoots = [];   // views cloned (transitively) from FILTER_L
+  restoreCounts(storeBaseDir, agentName, brief);
 }
 
 // === STATE MACHINE + TRACE + PROVENANCE ===
@@ -130,7 +131,7 @@ function persistAgentState() {
   if (!storeBaseDir) return;
   let counters = {};
   try { counters = { [agentName]: store ? store.maxVariantOnDisk(agentName) : 0 }; } catch {}
-  saveAgentState(storeBaseDir, agentName, { stateMachine, provenance: viewProvenance, starIntegrity: brief?._starIntegrity, traceSeq, variantCounters: counters, lUsage: brief?._lUsage, lRoots: brief?._lRoots });
+  saveAgentState(storeBaseDir, agentName, { stateMachine, provenance: viewProvenance, starIntegrity: brief?._starIntegrity, traceSeq, variantCounters: counters, lUsage: brief?._lUsage, lRoots: brief?._lRoots, brief });
 }
 
 // Expose state machine + provenance to tool handlers via brief
