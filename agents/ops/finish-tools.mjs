@@ -132,7 +132,7 @@ function liftOpts(opts) {
 }
 
 // Shared core: `sl` is the starless RGB window whose view id is `id`. Leaves the mask in window ML_M and the lift
-// applied to sl; defines e0, e1, med, sd, cov, N, m0 (channel medians before).
+// applied to sl; defines e0, e1, med, sd, cov, N, m0 (channel medians before). Its pixel loop needs a function around it.
 function liftCoreJs(id, o) {
   const v = c => `${id}[${c}]`;
   return `if (sl.mainView.image.numberOfChannels !== 3) throw new Error('masked lift needs an RGB starless image');
@@ -170,6 +170,7 @@ export function maskedLiftCode(opts) {
   const base = String(o.output).replace(/\.(xisf|png|jpe?g|tiff?)$/i, '');
   const stars = o.stars ? `__open(${q(o.stars)}, 'ML_ST')` : 'null';
   return `${OPEN_FN}
+(function () {
 __closeIds(['ML_SL', 'ML_ST', 'ML_M', 'ML_MC']);
 var sl = __open(${q(o.starless)}, 'ML_SL'), st = ${stars};
 ${liftCoreJs('ML_SL', o)}
@@ -179,7 +180,8 @@ if (st) { var P3 = new PixelMath; P3.expression = '~(~$T * ~(${o.starStrength} *
 __save(sl, ${q(base + '.xisf')}); __save(sl, ${q(base + '.png')});
 var res = { e0: e0, e1: e1, excessMedian: med, excessSd: sd, maskOver50pct: +(100 * cov / N).toFixed(2), median: __med3(sl), maskSaturation: maskSat, mode: '${o.mode}', starsAdded: !!st,
   xisf: ${q(base + '.xisf')}, png: ${q(base + '.png')}, mask: ${q(base + '_mask.png')} };
-mw.forceClose(); if (st) st.forceClose(); sl.forceClose(); JSON.stringify(res);`;
+mw.forceClose(); if (st) st.forceClose(); sl.forceClose(); return JSON.stringify(res);
+})();`;
 }
 
 /** In-place masked lift of an open starless RGB view (agent tool). keepMask -> the mask stays open as maskId. */
@@ -190,12 +192,14 @@ export function maskedLiftViewCode(viewId, opts = {}) {
   const maskId = opts.maskId || `${id}_lift_mask`;
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(maskId)) throw new Error(`bad mask id: ${maskId}`);
   return `${OPEN_FN}
+(function () {
 __closeIds(['ML_M']);
 var sl = ImageWindow.windowById(${q(id)}); if (sl.isNull) throw new Error('view not found: ${id}');
 ${liftCoreJs(id, o)}
 var res = { e0: e0, e1: e1, excessMedian: med, excessSd: sd, maskOver50pct: +(100 * cov / N).toFixed(2), maskOver50pctDefault: +(100 * covDef / N).toFixed(2), medianBefore: m0, median: __med3(sl), maskSaturation: maskSat, mode: '${o.mode}', maskId: null };
 ${opts.keepMask ? `mw.mainView.id = ${q(maskId)}; res.maskId = ${q(maskId)};` : 'mw.forceClose();'}
-JSON.stringify(res);`;
+return JSON.stringify(res);
+})();`;
 }
 
 /** Run the in-place lift; returns the parsed result. */

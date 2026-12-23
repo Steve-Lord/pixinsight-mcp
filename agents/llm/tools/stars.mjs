@@ -68,7 +68,7 @@ export const TOOLS = {
       // 1. Check linearity — refuse if already non-linear
       // 2. Clip background pedestal (subtract median, rescale)
       // 3. MTF iterations: progressively lift faint stars while constraining bright ones
-      const r = await ctx.pjsr(`
+      const r = await ctx.pjsr(`(function () {   // haloAwareStretchPjsr loops over every pixel
         var w = ImageWindow.windowById('${input.view_id}');
         if (w.isNull) throw new Error('View not found: ${input.view_id}');
         var v = w.mainView;
@@ -96,7 +96,7 @@ export const TOOLS = {
 
         // If >30% of star pixels are already above 0.5, data is non-linear
         if (highFraction > 0.30) {
-          JSON.stringify({ alreadyStretched: true, highFraction: highFraction, maxVal: maxVal, med: med });
+          return JSON.stringify({ alreadyStretched: true, highFraction: highFraction, maxVal: maxVal, med: med });
         } else {
 
         // Step 1: Clip background pedestal
@@ -142,10 +142,10 @@ export const TOOLS = {
         v = ImageWindow.windowById('${input.view_id}').mainView;
         var finalMed = v.image.median();
         var finalMax = v.image.maximum();
-        JSON.stringify({ bgClip: med, bgClipPerChannel: meds, midtone: m, iterations: ${iterations}, finalMedian: finalMed, finalMax: finalMax, halo: __bsh });
+        return JSON.stringify({ bgClip: med, bgClipPerChannel: meds, midtone: m, iterations: ${iterations}, finalMedian: finalMed, finalMax: finalMax, halo: __bsh });
 
         } // end else (linearity guard)
-      `);
+      })();`);
       const result = JSON.parse(r.outputs?.consoleOutput || '{}');
 
       // Handle already-stretched guard

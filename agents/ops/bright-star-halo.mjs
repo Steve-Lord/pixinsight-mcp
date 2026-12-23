@@ -54,6 +54,7 @@ const num = (v) => Number(v).toFixed(6);
 /**
  * PJSR that creates mono window `weightId` (W in [0,1]) from the LINEAR star view `starsId`, plus `${weightId}_core`
  * stays closed. Defines no globals other than the window. Sets var __bshMax / __bshMean for the caller.
+ * The caller puts it inside a function: its pixel loops are some 200x slower outside one.
  */
 export function haloWeightPjsr(starsId, weightId, o = {}) {
   const p = { ...BRIGHT_STAR_HALO_DEFAULTS, ...o };
@@ -161,6 +162,7 @@ export function fillBrightStarResidualsPjsr(starlessId, starsId, o = {}, exclude
   const fId = `${starlessId}__bshf`, nId = `${starlessId}__bshn`, dId = `${starlessId}__bshd`;
   const ex = exclude.filter(b => Array.isArray(b) && b.length === 4).map(b => b.map(v => Math.round(v)));
   return `
+(function () {
 ${haloWeightPjsr(starsId, fId, { ...p, t0: p.fillT0, t1: p.fillT1, dilate: p.fillDilate, soften: p.fillSoften })}
 var __bshRes = { applied: false, weightMax: __bshMax, footprintPx: 0, excluded: ${ex.length} };
 if (__bshMax >= ${num(p.minWeight)}) {
@@ -195,7 +197,8 @@ if (__bshMax >= ${num(p.minWeight)}) {
   }
 }
 __bshWw.forceClose();
-JSON.stringify(__bshRes);
+return JSON.stringify(__bshRes);
+})();
 `;
 }
 

@@ -64,16 +64,16 @@ export async function measureChange(ctx, oldXisf, newXisf) {
   await openXisfAs(ctx, oldXisf, a);
   try {
     await openXisfAs(ctx, newXisf, b);
-    const r = await ctx.pjsr(`
+    const r = await ctx.pjsr(`(function () {   // loops outside a function are some 200x slower
       var A=ImageWindow.windowById('${a}').mainView.image, B=ImageWindow.windowById('${b}').mainView.image;
-      if (A.width!==B.width || A.height!==B.height) JSON.stringify({sizeChanged:true, cells:[]}); else {
+      if (A.width!==B.width || A.height!==B.height) return JSON.stringify({sizeChanged:true, cells:[]}); else {
         var W=A.width, H=A.height, nc=Math.min(A.numberOfChannels,B.numberOfChannels), cells=[];
         for (var gy=0; gy<3; gy++) for (var gx=0; gx<3; gx++) {
           var x0=Math.floor(gx*W/3), x1=Math.floor((gx+1)*W/3), y0=Math.floor(gy*H/3), y1=Math.floor((gy+1)*H/3), s=[0,0,0], n=0;
           for (var y=y0; y<y1; y+=4) for (var x=x0; x<x1; x+=4) { for (var c=0; c<nc; c++) s[c]+=Math.abs(B.sample(x,y,c)-A.sample(x,y,c)); n++; }
           cells.push(s.slice(0,nc).map(function(v){ return v/Math.max(1,n); }));
         }
-        JSON.stringify({sizeChanged:false, cells:cells}); }`);
+        return JSON.stringify({sizeChanged:false, cells:cells}); } })();`);
     return JSON.parse(String(r.outputs?.consoleOutput || '').trim());
   } finally {
     for (const id of [b, a]) await closeImage(ctx, id).catch(() => {});

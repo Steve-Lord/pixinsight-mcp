@@ -25,7 +25,7 @@ export async function extractPseudoOIII(ctx, rgbId, factor = 0.25, outputId = 'O
   // Extract B channel, subtract scaled R as continuum estimate
   // OIII_pseudo = max(0, B - factor * R)
   // Then normalize to bring the emission signal into a useful range
-  const r = await ctx.pjsr(`
+  const r = await ctx.pjsr(`(function () {   // loops outside a function are some 200x slower
     var src = ImageWindow.windowById('${rgbId}');
     if (src.isNull) throw new Error('extractPseudoOIII: source not found: ${rgbId}');
     var img = src.mainView.image;
@@ -67,8 +67,8 @@ export async function extractPseudoOIII(ctx, rgbId, factor = 0.25, outputId = 'O
     outImg = outW.mainView.image;
     var med = outImg.median();
     var mx = outImg.maximum();
-    JSON.stringify({ viewId: '${outputId}', median: med, max: mx, width: w, height: h, denoised: denoiseVal > 0 });
-  `);
+    return JSON.stringify({ viewId: '${outputId}', median: med, max: mx, width: w, height: h, denoised: denoiseVal > 0 });
+  })();`);
 
   if (r.status === 'error') {
     throw new Error('extractPseudoOIII failed: ' + (r.error?.message || 'unknown'));
@@ -149,7 +149,7 @@ export async function dynamicNarrowbandBlend(ctx, targetId, haId, oiiiId, opts =
   // OIII pseudo (B-R) has noise residuals that, when multiplied by oiii_strength,
   // create a blue color cast across the entire background. The mask ensures
   // the blend only affects nebula/subject regions.
-  const r = await ctx.pjsr(`
+  const r = await ctx.pjsr(`(function () {   // loops outside a function are some 200x slower
     var tgtW = ImageWindow.windowById('${targetId}');
     if (tgtW.isNull) throw new Error('dynamicNarrowbandBlend: target not found: ${targetId}');
     var img = tgtW.mainView.image;
@@ -236,8 +236,8 @@ export async function dynamicNarrowbandBlend(ctx, targetId, haId, oiiiId, opts =
     finalImg.selectedChannel = 0; var rMax = finalImg.maximum();
     finalImg.selectedChannel = 2; var bMax = finalImg.maximum();
     finalImg.resetChannelSelection();
-    JSON.stringify({ median: finalImg.median(), max: finalImg.maximum(), rMax: rMax, bMax: bMax, maskClip: clipVal });
-  `);
+    return JSON.stringify({ median: finalImg.median(), max: finalImg.maximum(), rMax: rMax, bMax: bMax, maskClip: clipVal });
+  })();`);
 
   if (r.status === 'error') {
     throw new Error('dynamicNarrowbandBlend failed: ' + (r.error?.message || 'unknown'));
@@ -329,7 +329,7 @@ export async function continuousClamp(ctx, viewId, opts = {}) {
   const blurSigmaExpr = opts.blur_sigma != null ? String(opts.blur_sigma) : null;
   const range = maxClamp - minClamp;
 
-  const r = await ctx.pjsr(`
+  const r = await ctx.pjsr(`(function () {   // loops outside a function are some 200x slower
     var src = ImageWindow.windowById('${viewId}');
     if (src.isNull) throw new Error('continuousClamp: view not found: ${viewId}');
     var img = src.mainView.image;
@@ -421,7 +421,7 @@ export async function continuousClamp(ctx, viewId, opts = {}) {
 
     // Report stats
     var finalImg = src.mainView.image;
-    JSON.stringify({
+    return JSON.stringify({
       median: finalImg.median(),
       max: finalImg.maximum(),
       clampRange: [${minClamp}, ${maxClamp}],
@@ -430,7 +430,7 @@ export async function continuousClamp(ctx, viewId, opts = {}) {
       headroom: ${headroom},
       rate: ${rate}
     });
-  `);
+  })();`);
 
   if (r.status === 'error') {
     throw new Error('continuousClamp failed: ' + (r.error?.message || 'unknown'));
@@ -452,7 +452,7 @@ export async function continuousClamp(ctx, viewId, opts = {}) {
 export function buildZoneMasksPjsr(viewId, cfg) {
   const { coreClip, shellClip, haloClip, sigma } = cfg;
   const clamp1 = (e) => `min(1,${e})`;
-  return `
+  return `(function () {   // loops outside a function are some 200x slower
     var src = ImageWindow.windowById('${viewId}');
     if (src.isNull) throw new Error('createZoneMasks: view not found: ${viewId}');
     var img = src.mainView.image;
@@ -503,13 +503,13 @@ export function buildZoneMasksPjsr(viewId, cfg) {
       out.push({ mean: mi.mean(), coverage: n ? on / n : 0 });
       made[m].show();
     }
-    JSON.stringify({
+    return JSON.stringify({
       coreId: 'mask_core', shellId: 'mask_shell', haloId: 'mask_halo',
       thresholds: { core: ${coreClip}, shell: ${shellClip}, halo: ${haloClip} },
       blur: { core: sig[0], shell: sig[1], halo: sig[2] },
       stats: { core: out[0], shell: out[1], halo: out[2] }
     });
-  `;
+  })();`;
 }
 
 export async function createZoneMasks(ctx, viewId, thresholds = {}) {

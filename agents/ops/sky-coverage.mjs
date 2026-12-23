@@ -142,7 +142,7 @@ export function seamCells(cov, level, { edgePx = 64 } = {}) {
 
 /** Per-block channel medians of a colour view (PJSR), block x block px, sampled every 4th pixel. */
 async function measureBlocks(ctx, viewId, block) {
-  const r = await ctx.pjsr(`
+  const r = await ctx.pjsr(`(function () {   // loops outside a function are some 200x slower
     var img=ImageWindow.windowById('${viewId}').mainView.image, W=img.width, H=img.height, B=${block}, out=[];
     function med(a){ a.sort(function(x,y){return x-y;}); return a[a.length>>1]; }
     for (var y0=0; y0+B<=H; y0+=B) for (var x0=0; x0+B<=W; x0+=B) {
@@ -151,7 +151,7 @@ async function measureBlocks(ctx, viewId, block) {
       out.push([x0,y0,med(c[0]),med(c[1]),med(c[2])]);
     }
     var all=[]; for (var y=0;y<H;y+=16) for (var x=0;x<W;x+=16) all.push(0.2126*img.sample(x,y,0)+0.7152*img.sample(x,y,1)+0.0722*img.sample(x,y,2));
-    JSON.stringify({W:W,H:H,median:med(all),blocks:out});`);
+    return JSON.stringify({W:W,H:H,median:med(all),blocks:out}); })();`);
   if (r.status === 'error') throw new Error(`sky blocks: ${r.error?.message}`);
   return JSON.parse(r.outputs?.consoleOutput || '{}');
 }
@@ -200,7 +200,7 @@ export async function levelCoverage(ctx, viewId, cov, { featherPx = 32, edgePx =
     const w = zoneWeights(piece, level, { featherPx });
     const role = enc(seamCells(piece, level, { edgePx }), v => v);
     const wq = enc(w, v => Math.round(v * 20));
-    const r = await ctx.pjsr(`
+    const r = await ctx.pjsr(`(function () {   // loops outside a function are some 200x slower
       var view=ImageWindow.windowById('${viewId}').mainView, img=view.image, W=img.width, H=img.height, cw=${cov.w}, ch=${cov.h}, f=${cov.factor};
       if (Math.ceil(W/f)!==cw||Math.ceil(H/f)!==ch) throw new Error('frame size '+W+'x'+H+' does not match the coverage map');
       var role='${role}', wq='${wq}';
@@ -209,7 +209,7 @@ export async function levelCoverage(ctx, viewId, cov, { featherPx = 32, edgePx =
       for (var y=0;y<H;y+=4) for (var x=0;x<W;x+=4) { var c=role.charCodeAt(cell(x,y))-65; if(!c) continue; var t=c===1?z:g; for (var k=0;k<3;k++) t[k].push(img.sample(x,y,k)); }
       function p50(a){ a.sort(function(p,q){return p-q;}); return a.length? a[Math.floor(0.5*(a.length-1))] : null; }
       var zp=[p50(z[0]),p50(z[1]),p50(z[2])], gp=[p50(g[0]),p50(g[1]),p50(g[2])];
-      if (zp[0]===null || gp[0]===null) { JSON.stringify({skipped:true}); } else {
+      if (zp[0]===null || gp[0]===null) { return JSON.stringify({skipped:true}); } else {
         var off=[gp[0]-zp[0], gp[1]-zp[1], gp[2]-zp[2]];
         function wt(x,y){ var gx=Math.max(0,Math.min(cw-1,(x+0.5)/f-0.5)), gy=Math.max(0,Math.min(ch-1,(y+0.5)/f-0.5)), x0=Math.floor(gx), y0=Math.floor(gy), x1=Math.min(cw-1,x0+1), y1=Math.min(ch-1,y0+1), ax=gx-x0, ay=gy-y0;
           function q(i,j){ return (wq.charCodeAt(j*cw+i)-65)/20; }
@@ -225,8 +225,8 @@ export async function levelCoverage(ctx, viewId, cov, { featherPx = 32, edgePx =
             img.setSamples(row,rect,k); }
         }
         view.endProcess();
-        JSON.stringify({off:off,zp:zp,gp:gp});
-      }`);
+        return JSON.stringify({off:off,zp:zp,gp:gp});
+      } })();`);
     if (r.status === 'error') throw new Error(`coverage level ${level}: ${r.error?.message}`);
     const res = JSON.parse(r.outputs?.consoleOutput || '{}');
     if (!res.skipped) out.push({ level, cells: piece.cells, offsets: res.off, zoneMedian: res.zp, seamMedian: res.gp });
@@ -255,7 +255,7 @@ export async function matchEdgeColour(ctx, viewId, cov, { featherPx = 32, minFra
     for (let c = 0; c < w.length; c++) if (w[c] > 0) { const y = Math.floor(c / cov.w); if (y < r0) r0 = y; if (y > r1) r1 = y; }
     if (r1 < 0) continue;
     const y0 = r0 * cov.factor, y1 = (r1 + 1) * cov.factor;
-    const r = await ctx.pjsr(`
+    const r = await ctx.pjsr(`(function () {   // loops outside a function are some 200x slower
       var view=ImageWindow.windowById('${viewId}').mainView, img=view.image, W=img.width, H=img.height, cw=${cov.w}, ch=${cov.h}, f=${cov.factor};
       if (Math.ceil(W/f)!==cw||Math.ceil(H/f)!==ch) throw new Error('frame size '+W+'x'+H+' does not match the coverage map');
       var role='${role}', wq='${wq}', lift=${lift}, span=${span}, y0=${y0}, y1=Math.min(H,${y1});
@@ -270,7 +270,7 @@ export async function matchEdgeColour(ctx, viewId, cov, { featherPx = 32, minFra
       function band(list){ var m=[], s=list.filter(function(e){return e[0]>=lo && e[0]<=hi;}); if (s.length<50) return null;
         for (var k=1;k<4;k++){ var v=s.map(function(e){return e[k];}); v.sort(function(p,q){return p-q;}); m.push(v[Math.floor(0.5*(v.length-1))]); } return m; }
       var cp=band(P), cr=band(R);
-      if (!cp || !cr) { JSON.stringify({skipped:true}); } else {
+      if (!cp || !cr) { return JSON.stringify({skipped:true}); } else {
         var sh=[cr[0]-cp[0], cr[1]-cp[1], cr[2]-cp[2]];
         function wt(x,y){ var gx=Math.max(0,Math.min(cw-1,(x+0.5)/f-0.5)), gy=Math.max(0,Math.min(ch-1,(y+0.5)/f-0.5)), x0=Math.floor(gx), yy0=Math.floor(gy), x1=Math.min(cw-1,x0+1), yy1=Math.min(ch-1,yy0+1), ax=gx-x0, ay=gy-yy0;
           function q(i,j){ return (wq.charCodeAt(j*cw+i)-65)/20; }
@@ -289,8 +289,8 @@ export async function matchEdgeColour(ctx, viewId, cov, { featherPx = 32, minFra
           for (var k=0;k<3;k++) img.setSamples(o[k],rect,k);
         }
         view.endProcess();
-        JSON.stringify({shift:sh, sky:sky, n:[P.length,R.length]});
-      }`);
+        return JSON.stringify({shift:sh, sky:sky, n:[P.length,R.length]});
+      } })();`);
     if (r.status === 'error') throw new Error(`edge colour ${level}: ${r.error?.message}`);
     const res = JSON.parse(r.outputs?.consoleOutput || '{}');
     if (!res.skipped) out.push({ level, cells: piece.cells, shift: res.shift, sky: res.sky });

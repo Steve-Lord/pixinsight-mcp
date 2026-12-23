@@ -1833,7 +1833,7 @@ export async function measureSignalInventory(ctx, viewId, { previewDir = null, l
       const fsMod = await import('fs'); fsMod.mkdirSync(previewDir, { recursive: true });
       // hard stretch scaled to what the OUTER zone holds: its p90 lands near 0.45, the core saturates (by design)
       const oz = zz.zones[2], span = Math.max(((oz?.n ? oz.p90 : sky) - sky) * 2.5, 10 * noise);
-      await ctx.pjsr(`
+      await ctx.pjsr(`(function () {   // loops outside a function are some 200x slower
         var w = ImageWindow.windowById('${viewId}'); var img = w.mainView.image, W = img.width, H = img.height, n = W * H, i, R = new Rect(0,0,W,H);
         var L = new Float32Array(n);
         if (img.isColor) { var c = new Float32Array(n); img.getSamples(c, R, 0); for (i = 0; i < n; i++) L[i] = 0.2126 * c[i];
@@ -1843,7 +1843,7 @@ export async function measureSignalInventory(ctx, viewId, { previewDir = null, l
         t.mainView.beginProcess(); t.mainView.image.setSamples(L, R, 0); t.mainView.endProcess();
         var C = new Convolution; C.mode = Convolution.prototype.Parametric; C.sigma = 4; C.shape = 2; C.aspectRatio = 1; C.rotationAngle = 0; C.executeOn(t.mainView);
         var P = new PixelMath; P.expression = 'v = max(0, ($T - ${sky.toFixed(6)}) / ${span.toExponential(4)} + 0.03); v / (v + 0.25) * 1.25';
-        P.symbols = 'v'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; P.executeOn(t.mainView); 'ok';`);
+        P.symbols = 'v'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; P.executeOn(t.mainView); return 'ok'; })();`);
       const { generateDiagnosticViews } = await import('../llm/vision.mjs');
       out.preview = await generateDiagnosticViews(ctx, 'INV_HARD', previewDir);
     } catch (e) { log(`  [inventory] hard-stretch preview failed: ${e.message}`); }

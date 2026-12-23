@@ -217,11 +217,13 @@ const PM_HEAD = (expr) => `var PMx = new PixelMath; PMx.expression = '${expr}'; 
  */
 export function maskStatsSnippet(varName) {
   return `
+    var MSTATS = (function () {   // loops outside a function are some 200x slower
     var _mi = ${varName}.mainView.image;
     var _step = Math.max(1, Math.floor(Math.sqrt(_mi.width * _mi.height / 1000000)));
     var _n = 0, _on = 0;
     for (var _y = 0; _y < _mi.height; _y += _step) for (var _x = 0; _x < _mi.width; _x += _step) { _n++; if (_mi.sample(_x, _y, 0) > 0.5) _on++; }
-    var MSTATS = { mean: _mi.mean(), coverage: _n ? _on / _n : 0, min: _mi.minimum(), max: _mi.maximum() };
+    return { mean: _mi.mean(), coverage: _n ? _on / _n : 0, min: _mi.minimum(), max: _mi.maximum() };
+    })();
   `;
 }
 
