@@ -377,8 +377,7 @@ Not solved by the rehearsal: whether an agent can beat B at all. That needed one
   the same; C keeps more of the outer arms (0.096 above the sky against 0.073) and has a darker sky (0.062 against 0.074).
 - Stars are 2.26 px wide in all of them.
 
-So on M33 most of the visible step comes from a curve that needs no agent. One run on one target; nebulae are not tested with the
-new instructions.
+So on M33 most of the visible step comes from a curve that needs no agent. One run on one target.
 
 **`--no-ai` has the bolder picture too** (the user: "Add it", 2026-12-23). It is always the last one, and only targets with fixed steps
 get it. Unlike C it is made without the stars: the curve goes on A's starless picture, then the star steps run again. Trial with the real
@@ -392,6 +391,21 @@ command: all other pictures are bit for bit those of the day before.
 
 It is not replaced by a gentler one when it clips, as in a run with an agent: nobody ranks these pictures and the label says what was
 measured.
+
+**The paid Rosette run in colour (2026-12-23, `run_2026-12-23_c6b03385`, 9 minutes, 375,000 new tokens):** the critic ranks A > C > B,
+every pair with medium confidence and the same answer in both orders. Nothing was sent back. B is bit for bit the A of a free run.
+
+- **The agent did the five fixed steps a second time**, on B, which has them already: sky, contrast curve, shell detail, saturation, noise
+  reduction. The instructions say that they are done and that there is never a second noise reduction. After that it reduced green and
+  compressed the highlights.
+- The likely reason: the finished steps are listed like orders, the first with how to measure the sky and what to do about it. The agent
+  measured 0.058, which is right after the contrast curve, read "Below: midtones = ...", and went down the list. Nothing stops it: the
+  refusal of a second noise reduction (`galaxy-finish.mjs`) is only for galaxies.
+- What it looks like: far stronger red and more structure, but the inner shell is coral pink and blotchy at 1:1. The critic named the
+  blotches and called the red crimson. On M33 the agent did not repeat any step.
+- C is a **gentler** A here, because the bolder curve clipped. On both December Rosettes the user picked the picture halfway between.
+
+Open: the repeated steps; whether nebulae get `bracket: "between"` back, which waits for the user's pick.
 
 ## The agent's new instructions: where every old rule went (2026-12-22)
 
