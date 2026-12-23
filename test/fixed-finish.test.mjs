@@ -56,6 +56,14 @@ test('a step that refuses or breaks is named, and the next one still runs', asyn
   assert.deepEqual(out.failed, ['masked_galaxy_finish', 'run_nxt']); assert.equal(out.starsBlended, true); assert.equal(b.calls.at(-1)[0], 'star_protected_blend');
 });
 
+test('the picture without its stars is handed out once: before the first star step, or at the end where there is none', async () => {
+  for (const [kind, more, after] of [['galaxy', {}, 'run_curves'], ['hoo', {}, 'chroma_smooth'], ['emission', { starsFile: null }, 'run_nxt']]) {
+    const b = bench(); await go(b, kind, { ...more, onStarless: async () => { b.calls.push(['HANDED OUT']); } });
+    const at = b.calls.findIndex(c => c[0] === 'HANDED OUT'); assert.equal(b.calls.filter(c => c[0] === 'HANDED OUT').length, 1, kind); assert.equal(b.calls[at - 1][0], after, kind);
+    assert.ok(!b.calls.slice(0, at).some(c => /star/.test(c[0])), kind); if (kind === 'galaxy') assert.equal(b.calls[at + 1][0], 'stretch_stars');
+  }
+});
+
 test('without a star layer no star step runs; a refused star layer is closed and the picture has no stars', async () => {
   for (const f of [null, path.join(dir, 'gone.xisf')]) { const b = bench(), out = await go(b, 'emission', { starsFile: f }); assert.equal(out.starsBlended, false); assert.deepEqual(out.failed, []); assert.ok(!b.calls.some(c => /star/.test(c[0]))); assert.deepEqual(b.opened, []); }
   const b = bench({ stretch_stars: 'REFUSED: already non-linear' }), out = await go(b, 'emission'); assert.equal(out.starsBlended, false); assert.deepEqual(out.failed, ['stretch_stars']); assert.equal(b.closed.length, 1); assert.ok(!b.calls.some(c => c[0] === 'star_protected_blend'));

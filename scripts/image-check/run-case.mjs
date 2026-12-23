@@ -84,7 +84,7 @@ const steps = async (kit, { replay: r }, make, out) => {
 const finalists = async (kit, { replay: r }, make) => {
   const { run } = recordOf(r), config = configOf(kit, r), brief = fromRun(kit, r.id, 'brief.json'), dir = config.files.outputDir, prefs = path.join(kit.work, 'prefs'); fs.mkdirSync(prefs, { recursive: true }); fs.mkdirSync(dir, { recursive: true });
   const rec = json(path.join(kit.inputs, r.id, 'finalists', 'finalists.json')), sel = fromRun(kit, r.id, 'final-selection.json'), store = storeAt(kit.work, run);
-  await kit.io.closeAll();
+  await kit.io.closeAll(); if (brief._tournament) brief._tournament.pictureB = await kit.stack.pictureB(kit.ctx, { store, brief });
   const f = await kit.stack.finalists(kit.ctx, { store, brief, finalSelection: sel, outputDir: dir, targetName: r.target, prefsDir: prefs, log: () => {}, compare: recordedJudge([rec]), addStars: kit.stack.finalistStars(config, brief),
     evaluateDefects: async (_c, id) => [...new Set(((await kit.stack.gates(kit.ctx, store, brief, id)).failedGates || []).map(g => g.gate))] });
   for (const x of xisfs(dir)) { const name = nameOf(x).replace(/^.*?_finalist_/, ''); make.image(name, path.join(dir, x), path.join(kit.inputs, r.id, 'finalists', `${name}.xisf`)); }

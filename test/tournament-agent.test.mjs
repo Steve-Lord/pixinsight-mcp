@@ -10,7 +10,7 @@ process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'tournament-agent-'));
 process.env.PIXINSIGHT_MCP_NO_AUTO_REFERENCE = '1';
 
 const { tournamentFinishCheck, tournamentCompareWith } = await import('../agents/llm/tools.mjs');
-const { TOURNAMENT_DEFAULTS, centreCropRect, applyDecisionMode } = await import('../agents/llm/tournament.mjs');
+const { TOURNAMENT_DEFAULTS, centreCropRect, applyDecisionMode, finishBar } = await import('../agents/llm/tournament.mjs');
 const { buildTournamentPrompt } = await import('../agents/llm/prompts/tournament-agent.mjs');
 const { generateBrief } = await import('../agents/classifier.mjs');
 
@@ -101,10 +101,63 @@ test('compare_with outside tournament mode errors; over the cap refuses; a varia
   r = await tournamentCompareWith({}, store, brief, { view_id: 'M33', compare_with: 'variant_9' }, 'giga_orchestrator', { compare: verdict('M33', 'high'), render });
   assert.match(r.text, /variant_9 not found/);
   r = await tournamentCompareWith({}, store, brief, { view_id: 'M33', compare_with: 'baseline' }, 'giga_orchestrator', { compare: verdict('M33', 'high'), render });
-  assert.match(r.text, /^SIDE BY SIDE: M33 \(high\)/);
+  assert.match(r.text, /^SIDE BY SIDE with prep's quick finish \(ghs3\): M33 \(high\)/);
   r = await tournamentCompareWith({}, store, brief, { view_id: 'M33', compare_with: 'baseline' }, 'giga_orchestrator', { compare: verdict('M33', 'high'), render });
   assert.equal(r.text, 'REFUSED: 2 comparisons used');
   assert.equal(brief._tournamentComparisons, 2);
+});
+
+// ---- picture B is the bar (2026-12-23) ----
+const jpegs = (name, text) => Object.fromEntries(['overview', 'crop'].map(k => { const f = path.join(baseDir, `${name}_${k}.jpg`); fs.writeFileSync(f, `${text} ${k}`); return [k, f]; }));
+const AT = { x0: 600, y0: 1100, size: 800 };
+function withB(extra = {}, more = {}) {
+  const b = freshBrief(more); b._tournament.pictureB = { how: 'fixed finish (ghs-fixed)', xisf: '/runs/prep/picture_b/picture.xisf', noStars: false, failed: [], rect: AT, ...jpegs('b', 'picture B'), ...extra }; return b;
+}
+/** Shows the agent's view as the given JPEGs; `text` 'picture B' makes it the same picture as B. */
+const showing = text => { const f = fakeRender(); return { ...f, view: async (...a) => ({ ...(await f.view(...a)), ...jpegs('agent', text) }) }; };
+const check = (brief, compare, { text = 'agent', finishCall = true, render = showing(text) } = {}) => tournamentFinishCheck({}, store, brief, 'M33', { finishCall, compare, render });
+
+test('with picture B the agent is compared with B', async () => {
+  let seen; const brief = withB(); await check(brief, async (X, Y) => { seen = Y; return verdict('M33', 'high')(); });
+  assert.equal(seen.id, 'baseline'); assert.equal(seen.overview, brief._tournament.pictureB.overview);
+  const moved = withB({ rect: { x0: 0, y0: 0, size: 800 } }), render = showing('agent'); await check(moved, verdict('M33', 'high'), { render });
+  assert.deepEqual(render.calls.filter(c => c[0] === 'xisf'), [['xisf', '/runs/prep/picture_b/picture.xisf']], 'another part of the picture is cut from the file of B');
+});
+
+test('only a picture the critic prefers to B gets through; a tie and a hesitant vote for B do not', async () => {
+  for (const [winner, confidence, block] of [['M33', 'high', false], ['M33', 'low', false], ['tie', 'low', true], ['baseline', 'low', true], ['baseline', 'high', true]]) {
+    const r = await check(withB(), verdict(winner, confidence)); assert.equal(r.block, block, `${winner} ${confidence}`);
+    if (block) { assert.match(r.message, /^TOURNAMENT: the critic does not prefer this picture to picture B/); assert.match(r.message, /disc crunchy/); assert.match(r.message, /grainy sky/); assert.match(r.message, /1 of 2/); }
+    else assert.match(r.message, /this image preferred/);
+  }
+});
+
+test('B itself is sent back whatever the critic says, with the flaws the critic sees', async () => {
+  for (const compare of [verdict('M33', 'high'), verdict('tie', 'low'), verdict('tie', 'low', { error: 'claude exited' }), async () => { throw new Error('boom'); }]) {
+    const r = await check(withB(), compare, { text: 'picture B' }); assert.equal(r.block, true); assert.match(r.message, /^TOURNAMENT: this is picture B itself/);
+  }
+  assert.match((await check(withB(), verdict('tie', 'low'), { text: 'picture B' })).message, /grainy sky/);
+});
+
+test('at most twice, never in a rehearsal of the gates, never against a B without its stars', async () => {
+  const brief = withB(), blocks = []; for (let i = 0; i < 3; i++) blocks.push((await check(brief, verdict('tie', 'low'))).block);
+  assert.deepEqual(blocks, [true, true, false]); assert.equal(brief._tournamentRejections, 2);
+  const dry = withB(); assert.equal((await check(dry, verdict('tie', 'low'), { finishCall: false })).block, false); assert.equal(dry._tournamentRejections, undefined);
+  const r = await check(withB({ noStars: true }), verdict('baseline', 'high')); assert.equal(r.block, false); assert.match(r.message, /no stars/);
+});
+
+test("the agent's own comparison names B, and says when the picture is B itself", async () => {
+  const ask = (text) => tournamentCompareWith({}, store, withB(), { view_id: 'M33', compare_with: 'baseline' }, 'giga_orchestrator', { compare: verdict('tie', 'low'), render: showing(text) });
+  assert.match((await ask('agent')).text, /^SIDE BY SIDE with picture B: tie \(low\)/); assert.doesNotMatch((await ask('agent')).text, /B itself/);
+  const same = (await ask('picture B')).text; assert.match(same, /this is picture B itself/i); assert.match(same, /grainy sky/);
+});
+
+test('what a finish is compared with, whether it is checked and whether it can be refused', () => {
+  const of = b => { const { name, checked, refuses } = finishBar(b); return [name, checked, refuses]; }, nb = { dataDescription: { narrowband: true, starless: true } };
+  assert.deepEqual(of(withB()), ['picture B', true, true]); assert.deepEqual(of(withB({}, nb)), ['picture B', true, true], 'an HOO picture too: both are without stars');
+  assert.deepEqual(of(withB({ noStars: true })), ['picture B', true, false]);
+  assert.deepEqual(of(freshBrief()), ["prep's quick finish (ghs3)", true, true]); assert.deepEqual(of(freshBrief(nb)), ["prep's quick finish (ghs3)", false, false], 'as before');
+  assert.equal(finishBar(freshBrief({ _tournament: null })), null);
 });
 
 // ---- prompt ----
@@ -117,7 +170,7 @@ const M33 = {
 function m33Brief() {
   const brief = generateBrief(M33, {});
   applyDecisionMode(brief, M33, {});
-  brief._tournament = { ...freshBrief()._tournament, starsFile: '/runs/prep/stars_linear.xisf', verdicts: [
+  brief._tournament = { ...freshBrief()._tournament, starsFile: '/runs/prep/stars_linear.xisf', pictureB: { how: 'fixed finish (ghs-fixed)', xisf: '/runs/prep/picture_b/picture.xisf', noStars: false, failed: [] }, verdicts: [
     { a: 'seti', b: 'ghs3', winner: 'ghs3', confidence: 'high', reasons: ['brighter disc with stronger arms'] },
     { a: 'seti', b: 'mas', winner: 'seti', confidence: 'medium', reasons: ['cleaner sky'] },
     { a: 'ghs3', b: 'mas', winner: 'tie', confidence: 'low', reasons: [] }] };

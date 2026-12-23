@@ -38,6 +38,7 @@ import { planRgbStars } from './rgb-stars-step.mjs';
 import { loadBaseRunAsPrep } from './warmstart.mjs';
 import { aiIsOff, checkNoAi, switchAiOff, withoutAiCompare } from './no-ai.mjs';
 import { firstStretch } from './fixed-finish.mjs';
+import { startFromPictureB } from './picture-b.mjs';
 import { preferencesDir } from './preferences.mjs';
 import { parseRunOptions } from './run/options.mjs';
 import { checkDiskSpace, cleanUp, settleDecisions, settleBrightness, traceStart, agentRecorder } from './run/start.mjs';
@@ -248,6 +249,11 @@ async function main() {
     await finishWithoutAi({ ctx, store, brief, prepResult, outputDir: outputFolder({ config, store, home }), targetName, prefsDir: preferencesDir(), opts, configPath, first, starsPlan, startWindowIds, startedAt });
     return;
   }
+  if (prepResult.tournament && !opts.prepOnly) {
+    console.log('\n--- Picture B: the winning stretch with the fixed steps (no AI). The agent starts from it and has to beat it ---');
+    await startFromPictureB(ctx, { store, brief, prepResult, log: console.log });
+    if (!brief._tournament.pictureB) console.log('  No picture B for this target: the agent starts from the stretch.');
+  }
   const diagPaths = await generateDiagnosticViews(ctx, prepResult.views.rgb, diagDir);
   let lDiagPaths = [];
   if (prepResult.views.l) {
@@ -280,8 +286,9 @@ async function main() {
   // WI-05: warm start has no branch phase - the MCP-side state machine begins in compose.
   if (opts.baseRun) brief.warmStart = { baseRun: opts.baseRun, intent: opts.intent || null };
 
+  const { overview, crop } = brief._tournament?.pictureB || {}, bPaths = [overview, crop].filter(Boolean);   // the finished picture to beat
   const invPaths = (prepResult.inventory?.preview || []).slice(0, 2);   // hard-stretched deepest channel: overview + centre crop
-  ({ result, elapsed } = await runMainAgent({ store, brief, opts, models: AGENT_MODELS, recordAgent, systemPrompt, message, images: [...diagPaths, ...lDiagPaths, ...invPaths] }));
+  ({ result, elapsed } = await runMainAgent({ store, brief, opts, models: AGENT_MODELS, recordAgent, systemPrompt, message, images: [...bPaths, ...diagPaths, ...lDiagPaths, ...invPaths] }));
   }
 
   console.log(`\n--- GIGA Agent completed in ${Math.round(elapsed / 1000)}s ---`);

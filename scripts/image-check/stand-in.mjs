@@ -12,7 +12,7 @@ const reply = o => ({ code: 0, text: JSON.stringify({ type: 'result', subtype: '
 /** Which candidate a picture shows, from its file name. */
 function candidate(file) {
   const n = path.basename(file).replace(/\.jpe?g$/i, ''), f = n.match(/_finalist_([A-Z]+)_full$/);
-  return f ? f[1] : /^baseline(_|$)/.test(n) ? 'baseline' : n.replace(/^cand_/, '');
+  return f ? f[1] : /^(baseline|picture_b)(_|$)/.test(n) ? 'baseline' : n.replace(/^cand_/, '');
 }
 
 /** The two candidates a judge is shown (overview and crop of each), or null when it is asked something else. */

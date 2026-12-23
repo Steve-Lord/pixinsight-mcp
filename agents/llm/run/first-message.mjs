@@ -10,7 +10,7 @@ const num = (v, digits) => (typeof v !== 'number' || !Number.isFinite(v) ? null 
 
 const VIEWS = {
   rgb: 'your picture, stretched, without stars', l: 'L, stretched, without stars', ha: 'Ha, stretched, without stars', s: 'SII, stretched, without stars', o: 'OIII, stretched, without stars',
-  stars: 'the star layer, still linear: `stretch_stars` comes first',
+  stars: 'the star layer, still linear: `stretch_stars` comes first', stretch: 'the untouched stretch, before the fixed steps: copy it to do one of them differently',
 };
 
 /** In a tournament the instructions say what to do; this message only says what is there and what was measured. */
@@ -20,11 +20,11 @@ async function tournamentMessage({ ctx, brief, prepResult, measure }) {
   const sky = num((await get(() => measure.sky(ctx, views.rgb)))?.bgLevel, 4), flat = num((await get(() => measure.uniformity(ctx, views.rgb)))?.score, 4);
   const line = (name, text) => (text ? `- ${name}: ${text}` : null), join = parts => parts.filter(Boolean).join(', ');
   const section = (title, lines) => { const l = lines.filter(Boolean); return l.length ? `## ${title}\n\n${l.join('\n')}` : null; };
-  const won = t?.candidates[t.winner], variant = won?.applied?.variant;
+  const won = t?.candidates[t.winner], B = t?.pictureB, variant = won?.applied?.variant;
   const nxt = nb?.prepParams?.nxtPost, gains = nb ? join(['s', 'o'].map(k => num(nb.gains?.[k], 2) && `${k === 's' ? 'SII' : 'OIII'} x${num(nb.gains[k], 2)}`)) : '';
   return [
     'Preparation is done.',
-    section('Open in PixInsight', Object.entries(views).filter(([, id]) => id).map(([k, id]) => `- \`${id}\`: ${VIEWS[k] || k}${num(stats?.[k]?.median, 4) ? ` (median ${num(stats[k].median, 4)})` : ''}`)),
+    section('Open in PixInsight', Object.entries(views).filter(([, id]) => id).map(([k, id]) => `- \`${id}\`: ${k === 'rgb' && B ? 'your picture: B without its stars, stretched' : VIEWS[k] || k}${num(stats?.[k]?.median, 4) ? ` (median ${num(stats[k].median, 4)})` : ''}`)),
     section('Measured on your picture', [
       line('Sky level', sky), line('Brightest value', num(stats?.rgb?.max, 3)), line('Unevenness of the background', flat),
       line('Detail', detail && join([num(detail.rgb?.credible, 4) && `${num(detail.rgb.credible, 4)} in colour`, num(detail.l?.credible, 4) && `${num(detail.l.credible, 4)} in L`])),
@@ -32,8 +32,9 @@ async function tournamentMessage({ ctx, brief, prepResult, measure }) {
       line('Zones, in px from the centre of the object', inv?.zones && ['core', 'disc', 'outer', 'sky'].filter(z => inv.zones[z]).map(z => `${z} ${inv.zones[z][0]}-${inv.zones[z][1]}`).join(', ')),
     ]),
     t && section('The contest of stretches', [
-      line('Order', t.ranking.join(' > ')), line('Your picture holds', `${t.winner}${variant ? ` (${variant})` : ''}, with a first noise reduction`), line('Did not run', (t.failed || []).map(f => `${f.recipe} (${f.error})`).join('; ')),
-      line('Quick finish of this stretch, what `compare_with: "baseline"` means', join([won.quickXisf && `\`${won.quickXisf}\``, won.overview && `picture ${won.overview}`])),
+      line('Order', t.ranking.join(' > ')), line('Your picture holds', `${t.winner}${variant ? ` (${variant})` : ''}, with a first noise reduction${B ? ' and the fixed steps' : ''}`), line('Did not run', (t.failed || []).map(f => `${f.recipe} (${f.error})`).join('; ')),
+      B && line('Picture B, what `compare_with: "baseline"` means', join([B.how, `the whole \`${B.overview}\``, `its centre at 1:1 \`${B.crop}\``, `file \`${B.xisf}\``])),
+      !B && line('Quick finish of this stretch, what `compare_with: "baseline"` means', join([won.quickXisf && `\`${won.quickXisf}\``, won.overview && `picture ${won.overview}`])),
     ]),
     nb && section(`${nb.workflow} channels`, [
       line('Palette your picture was made with', join([nb.palette, gains && `gains ${gains}`])), line('Its colours', nb.initialBalance),
@@ -41,7 +42,7 @@ async function tournamentMessage({ ctx, brief, prepResult, measure }) {
       line('A channel that looks too grainy or too smooth', '`reload_narrowband_channel` makes it again from its linear master'),
     ]),
     section('Already done, not to be repeated', (prepResult.applied || []).filter(a => a.step !== 'Recipe tournament').map(a => `- ${a.step} on \`${a.view}\`: ${JSON.stringify(a.params)}`)),
-    'Pictures of this state are listed at the end of this message: the whole field, the centre, a corner, and the background stretched hard. Look at the first two before you begin.',
+    `${t?.pictureB ? 'Listed at the end of this message: finished B (the whole and its centre at 1:1), then pictures of your view' : 'Pictures of this state are listed at the end of this message'}: the whole field, the centre, a corner, and the background stretched hard. Look at the first two before you begin.`,
   ].filter(Boolean).join('\n\n');
 }
 

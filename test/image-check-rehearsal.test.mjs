@@ -27,6 +27,7 @@ test('the state of the Mac is no part of what a run said: memory, free disk spac
 
 test('the pair a judge is shown is read from the names of the images', () => {
   assert.deepEqual(pairFromPrompt(shown(...recipe('seti'), ...recipe('ghs-faint'))), { a: 'seti', b: 'ghs-faint' });
+  assert.deepEqual(pairFromPrompt(shown('/c/cand_M33.jpg', '/c/cand_M33_crop.jpg', '/p/picture_b.jpg', '/p/picture_b_crop.jpg')), { a: 'M33', b: 'baseline' });
   assert.deepEqual(pairFromPrompt(shown(...fin('A'), ...fin('C'), '/Users/me/example.jpg')), { a: 'A', b: 'C' });
   assert.deepEqual(pairFromPrompt(shown('/c/cand_r8b4_push.jpg', '/c/cand_r8b4_push_crop.jpg', '/c/baseline_812_1532.jpg', '/c/baseline_812_1532_crop.jpg')), { a: 'r8b4_push', b: 'baseline' });
   assert.equal(pairFromPrompt('Judge this one image: - /x/a.jpg'), null);

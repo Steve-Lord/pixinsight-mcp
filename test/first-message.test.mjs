@@ -37,6 +37,13 @@ test('tournament: facts only, with the sky level the first step needs', async ()
   assert.doesNotMatch(text, /Recipe tournament|verdicts/, 'the contest has its own section');
 });
 
+test('tournament with picture B: what the views are, where B is, nothing about a quick finish', async () => {
+  const B = { how: 'fixed finish (ghs-fixed), failed: run_nxt', xisf: '/r/picture_b/picture.xisf', starless: '/r/picture_b/starless.xisf', overview: '/r/picture_b/picture_b.jpg', crop: '/r/picture_b/picture_b_crop.jpg', noStars: false, failed: ['run_nxt'] };
+  const { brief } = make({ RGB: '/m.xisf' }, { t: { ...T, pictureB: B } }), text = await message(brief, { ...RGB, views: { ...RGB.views, stretch: 'M33_stretch' }, stats: { ...RGB.stats, stretch: { median: 0.21 } } });
+  for (const part of ['`M33`: your picture: B without its stars', '`M33_stretch`: ', '0.2100', B.xisf, B.overview, B.crop, B.how]) assert.ok(text.includes(part), part);
+  assert.doesNotMatch(text, /quick finish/i); assert.doesNotMatch(text, OLD_WAY); assert.doesNotMatch(text, /undefined|null|NaN|\[object/); assert.deepEqual(named(text).filter(t => !has(brief).has(t)), []);
+});
+
 test('tournament on narrowband data: the mono channels, their gains, no star layer that is not there', async () => {
   const { brief } = make({ Ha: '/h.xisf', O: '/o.xisf', starless: true }, { cls: 'emission_nebula' }), text = await message(brief, HOO);
   assert.deepEqual(named(text).filter(t => !has(brief).has(t)), []);

@@ -3,7 +3,8 @@
 // from the brief. The older instructions (giga-orchestrator.mjs) are still used for decisionMode "gates", steers and warm starts.
 // Where each of their rules went: docs/superpowers/specs/2026-12-22-giga-run-design.md, Results.
 import { buildGateTable } from '../gate-contract.mjs';
-import { finishFor, pictureBFinish } from '../fixed-finish.mjs';
+import { finishFor } from '../fixed-finish.mjs';
+import { TOURNAMENT_DEFAULTS, finishBar } from '../tournament.mjs';
 import { buildToolSet } from '../tools.mjs';
 import { MASKED_NXT_MAX, maskedGalaxyEnabled } from '../../ops/galaxy-finish.mjs';
 
@@ -20,7 +21,7 @@ function facts(brief, config) {
   const dd = brief.dataDescription || {}, ch = dd.channels || {}, cls = String(brief.target?.classification || ''), own = new Set(buildToolSet('giga_orchestrator', [], { brief }).definitions.map(d => d.name));
   return {
     cls, ch, narrowband: !!dd.narrowband, starless: !!dd.starless, workflow: dd.workflow, starsLater: !!dd.starless && !!config?.files?.stars,
-    clusters: cls.startsWith('star_cluster'), has: tool => own.has(tool), t: brief._tournament?.winner ? brief._tournament : null, profile: brief.processingProfile || {},
+    clusters: cls.startsWith('star_cluster'), has: tool => own.has(tool), t: brief._tournament?.winner ? brief._tournament : null, B: brief._tournament?.winner ? brief._tournament.pictureB || null : null, bar: finishBar(brief), profile: brief.processingProfile || {},
   };
 }
 
@@ -39,8 +40,11 @@ function task(brief, f, maxTurns) {
     lines.push(t.ranking?.length > 1
       ? `Preparation stretched the picture ${t.ranking.length} ways and a critic compared them side by side. **${won}** won${said.length ? ` (${said.join(' / ')})` : ''}. Your picture holds that stretch.`
       : `Preparation could use one stretch only, **${won}**. Your picture holds it.`);
-    const b = pictureBFinish(brief) ? 'the same stretch, finished with the fixed steps below and nothing else' : `${t.runnerUp ? `the runner-up stretch (${stretchName(t, t.runnerUp)})` : 'the same stretch'}, with nothing done to it`;
-    lines.push(`The user chooses between three pictures. **A** is yours. **B** is ${b}: it costs the user nothing. **C** ${THIRD[brief.tournament?.bracket] || THIRD.between}. So A is worth your work only where it is better than B: look at the picture, decide what it needs, and do that.`);
+    const C = `**C** ${THIRD[brief.tournament?.bracket] || THIRD[TOURNAMENT_DEFAULTS.bracket]}.`;
+    lines.push(f.B
+      ? `The user chooses between three pictures. **B** exists already: this stretch, finished with the fixed steps below. It costs the user nothing. **A** is yours. ${C} Your picture begins as B without its stars, so what you do has to make it better than B; \`finish\` sends it back when it is not.`
+      : `The user chooses between three pictures. **A** is yours. **B** is ${t.runnerUp ? `the runner-up stretch (${stretchName(t, t.runnerUp)})` : 'the same stretch'}, with nothing done to it: it costs the user nothing. ${C} So A is worth your work only where it is better than B: look at the picture, decide what it needs, and do that.`);
+    if (f.B) lines.push(`Begin with a look at finished B (the first message says where it is), the whole and at 1:1. Name the two or three things that hold it back most, against the user's taste and what this target can show, and mend those. Leave alone what is good in B.`);
   } else lines.push('There was no contest of stretches in this run (preparation had to fall back to one stretch), so yours is the only picture and nothing is compared with it at the end.');
   lines.push('There are two ways to fail: a picture that looks processed (crunchy, haloed, garish, plastic), and a timid one that hides what these data hold.');
   lines.push(`You have ${maxTurns} turns. Earlier agents needed 25 to 65.`);
@@ -68,16 +72,21 @@ const skyText = target => `Sky to ${target}: measure it with \`check_background_
 function stepText(s, config) {
   if ('sky' in s) return skyText(s.sky);
   if ('redIntoGreen' in s) return `Put Ha into the green, which turns the reds from pink to orange: ${call('sho_combine', { palette: 'hoo', hoo_o_weight: round((config?.files?.narrowband?.hooOWeight ?? 0.65) * (1 - s.redIntoGreen), 2) })}, a new picture from the mono channels.`;
-  const args = Object.fromEntries(Object.entries(s.args || {}).filter(([, v]) => !OWN_VIEWS.has(v))), onStars = Object.values(s.args || {}).includes('STARS') && s.tool !== 'star_protected_blend';
-  return `${call(s.tool, args)}${onStars ? ' on the star layer' : ''}`;
+  const args = Object.fromEntries(Object.entries(s.args || {}).filter(([, v]) => !OWN_VIEWS.has(v)));
+  return `${call(s.tool, args)}${onStars(s) && s.tool !== 'star_protected_blend' ? ' on the star layer' : ''}`;
 }
 
 /** The fixed steps for this target as the agent can do them, or null when there is no list for its kind. */
-export function describeSteps(brief, config = {}) {
+export function describeSteps(brief, config = {}) { const parts = stepParts(brief, config); return parts && [...parts.object, ...parts.stars]; }
+
+const onStars = s => Object.values(s.args || {}).includes('STARS');
+/** The same in two parts: what is done to the object, and what is done with the stars after it. */
+function stepParts(brief, config) {
   const finish = finishFor(brief); if (!finish) return null;
-  const f = facts(brief, config), own = finish.steps.some(s => Object.values(s.args || {}).includes('STARS'));
+  const f = facts(brief, config), own = finish.steps.some(onStars);
   const todo = [...finish.steps, ...(own || f.starless ? [] : STAR_STEPS)].filter(s => !s.tool || f.has(s.tool)), firstSky = todo.find(s => 'sky' in s);
-  return todo.map(s => ('sky' in s && s !== firstSky ? `The sky to ${s.sky} again.` : stepText(s, config)));
+  const say = s => ('sky' in s && s !== firstSky ? `The sky to ${s.sky} again.` : stepText(s, config));
+  return { object: todo.filter(s => !onStars(s)).map(say), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).map(s => s.tool) };
 }
 
 /** Where no list was tested: the order that works, with settings that did well on single targets. */
@@ -100,10 +109,23 @@ function order(f) {
   ].filter(Boolean);
 }
 
+const TWO_VERSIONS = 'Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.';
+
+/** With picture B: what is in the picture already, what is left, and how to change something. */
+function stepsAfterB(brief, config, f) {
+  const { object, stars, tools } = stepParts(brief, config), failed = f.B.failed.filter(t => tools.includes(t)), numbered = (lines, from) => lines.map((l, i) => `${from + i}. ${l}`).join('\n');
+  return [
+    `These steps come from the pictures of this kind that the user picked. They are done in your picture${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}:`, numbered(object, 1),
+    ...(stars.length ? ['The stars are left. They come last; in B they were done like this:', numbered(stars, object.length + 1)] : []),
+    `A small correction goes on top of your picture. To do one of the steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them again in this order, with your change. ${TWO_VERSIONS} The noise reduction is in your picture: never a second one on top. On a copy of the untouched stretch it comes once, with that strength${f.starless ? '' : ', before the stars'}.`,
+  ].join('\n\n');
+}
+
 function steps(brief, config, f) {
+  if (f.B) return stepsAfterB(brief, config, f);
   const own = describeSteps(brief, config), lines = (own || order(f)).map((l, i) => `${i + 1}. ${l}`).join('\n');
   return `${own ? 'These steps come from the pictures of this kind that the user picked:' : 'There is no tested list for this kind of target and data. This order works, with settings from single targets:'}\n\n${lines}\n\n`
-    + `They are your starting point, not your task: follow them, look, and change what this picture needs. Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one. The noise reduction comes once, with that strength${f.starless ? '' : ', before the stars'}.`;
+    + `They are your starting point, not your task: follow them, look, and change what this picture needs. ${TWO_VERSIONS} The noise reduction comes once, with that strength${f.starless ? '' : ', before the stars'}.`;
 }
 
 // ---- 4. Limits ----
@@ -163,7 +185,7 @@ function target(brief, config, f) {
   return list([
     KIND[f.cls] || KIND.mixed_field,
     wish && `The run's config asks for ${wish} colours.`,
-    galaxy && !f.narrowband && f.has('masked_galaxy_finish') && `\`masked_galaxy_finish\` does lanes, disc and colour in one call. To change them, run it again on a fresh copy with other settings instead of adding tools on top${maskedGalaxyEnabled(brief) ? `; more saturation, curves through a mask and a second \`run_nxt\` (or one above ${MASKED_NXT_MAX}) are refused here` : ''}. A disc that turns lilac: \`trim_disc_hue\`.`,
+    galaxy && !f.narrowband && f.has('masked_galaxy_finish') && `\`masked_galaxy_finish\` does lanes, disc and colour in one call. To change them, run it again ${f.B ? 'on a copy of the untouched stretch' : 'on a fresh copy'} with other settings instead of adding tools on top${maskedGalaxyEnabled(brief) ? `; more saturation, curves through a mask and a second \`run_nxt\` (or one above ${MASKED_NXT_MAX}) are refused here` : ''}. A disc that turns lilac: \`trim_disc_hue\`.`,
     f.has('run_hdrmt') && (galaxy || f.cls === 'planetary_nebula') && 'More structure in a bright core: `run_hdrmt` only through a ring mask (`create_luminance_mask`, then `mask_ops` with donut), followed by `check_ringing`. Rings are its typical damage: undo it when they show.',
     f.narrowband && `False colours: \`FILTER_Ha\`${f.ch.S ? ', `FILTER_S`' : ''} and \`FILTER_O\` are open as stretched mono pictures without stars. Colour is a choice, not a measurement, but the sky is neutral. \`suggest_narrowband_balance\` proposes how much to raise the weaker channels. OIII makes the blue parts and is the weakest: its grain shows as colour blotches at 1:1.${f.has('lrgb_combine') ? ' If the palette softens the structure: `lrgb_combine` with `FILTER_Ha` as L, lightness 0.5 at most.' : ''}`,
     f.narrowband && (p.faint_halo?.lift === false ? 'The faint haze around the object: `compress_outer_haze` instead of lifting it.' : 'If the faint outer nebula got lost in the curve, `lift_faint_halo` and then `body_edge_contrast` bring it back as a soft cloud. Check at 1:1 that it is cloud and not grain.'),
@@ -182,14 +204,15 @@ function target(brief, config, f) {
 
 // ---- 7. The end ----
 function ending(brief, f) {
-  const { t } = f, max = brief.tournament?.maxFinishRejections ?? 2, comparisons = brief.tournament?.maxAgentComparisons ?? 6, blocks = max > 0 && t?.candidates?.[t.winner]?.applied?.starsBlended !== false;
+  const { t } = f, max = brief.tournament?.maxFinishRejections ?? 2, comparisons = brief.tournament?.maxAgentComparisons ?? 6, bar = f.B ? 'B' : 'the quick finish of the same stretch', refuses = max > 0 && f.bar?.refuses;
   const parts = ['`run_quality_gates` on your picture, and one more look at 1:1.'];
   if (t) {
-    if (comparisons > 0) parts.push(`${call('vision_aesthetic_critic', { phase: 'composition_critic', compare_with: 'baseline' })}: a critic who has not seen you work compares your picture side by side with the quick finish of the same stretch and names the flaws of both. With the id of a saved version instead of "baseline" it compares two of yours. You have ${comparisons} comparisons in all.`);
-    parts.push(`Save, then \`finish\` with that version's id and the view. It checks the limits and makes the same comparison. ${blocks ? `When the critic clearly prefers the quick finish it refuses, at most ${max} times, and says why: mend that, save, finish again.` : 'The result of the comparison is only reported.'}`);
+    if (comparisons > 0) parts.push(`${call('vision_aesthetic_critic', { phase: 'composition_critic', compare_with: 'baseline' })}: a critic who has not seen you work compares your picture side by side with ${bar} and names the flaws of both. With the id of a saved version instead of "baseline" it compares two of yours. You have ${comparisons} comparisons in all.`);
+    const when = f.B ? 'When your picture is the same as B, or when the critic does not prefer it to B,' : 'When the critic clearly prefers the quick finish';
+    parts.push(`Save, then \`finish\` with that version's id and the view. It checks the limits${f.bar?.checked ? ' and makes the same comparison' : ''}. ${refuses ? `${when} it refuses, at most ${max} times, and says why: mend that, save, finish again.` : 'What the critic says is only reported.'}`);
   } else parts.push("Save, then `finish` with that version's id and the view. It checks the limits.");
   parts.push('In `rationale` begin with the flaws you see in the picture, the critic\'s included, then say what you decided and what it cost, in measurements and not in praise. Put the flaws into `remaining_flaws` as well.');
-  return `${parts.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n\nStop when another step would only make the picture different, not better.`;
+  return `${parts.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n\nStop when another step would only make the picture different, not better${f.B ? ', but not before it is better than B' : ''}.`;
 }
 
 /**

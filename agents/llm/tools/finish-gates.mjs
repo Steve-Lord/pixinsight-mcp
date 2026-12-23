@@ -23,6 +23,7 @@ import { measurePaletteBalance } from '../../ops/sho-palette.mjs';
 import { skyLevelVerdict } from '../../ops/brightness.mjs';
 import { maskedGalaxyEnabled } from '../../ops/galaxy-finish.mjs';
 import { evaluateLUsage } from './l-usage.mjs';
+import { finishBar } from '../tournament.mjs';
 import { tournamentFinishCheck } from '../tournament-agent.mjs';
 import { critiqueAesthetic } from '../aesthetic-critic.mjs';
 
@@ -752,10 +753,9 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
   // rubric. ADVISORY (warning) unless the profile sets aesthetic_gate:{blocking:true,min_score}
   // (only after >=8 user-rated pairs for that class). Never blocks starless/narrowband.
   // Infra failures (no verdict/render error) are advisory only.
-  if ((opts.aesthetic ?? (mode === 'run')) && isTournament(brief) && brief?._tournament?.winner && !isStarless && !brief?.dataDescription?.narrowband) {
-    // decisionMode "tournament" (2026-12-10): the critic compares this image with prep's quick finish of the winning
-    // recipe side by side; a medium/high preference for the quick finish blocks a real finish, at most
-    // tournament.maxFinishRejections times. Dry runs (run_quality_gates) only report. Errors are advisory.
+  if ((opts.aesthetic ?? (mode === 'run')) && isTournament(brief) && finishBar(brief)?.checked) {
+    // decisionMode "tournament": the critic compares this image side by side with picture B, or with prep's quick finish where
+    // the run made no B; the rule and its limit are in tournament-agent.mjs. Dry runs (run_quality_gates) only report.
     const tc = await tournamentFinishCheck(ctx, store, brief, viewId, { finishCall: !!opts.finishCall && !isEmergency });
     report.tournament = tc.verdict ? { winner: tc.verdict.winner, confidence: tc.verdict.confidence, reasons: tc.verdict.reasons || [], flaws: tc.verdict.flaws || {}, block: tc.block } : null;
     if (tc.block) fail('aesthetic', tc.message); else warnings.push(tc.message);

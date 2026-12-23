@@ -9,7 +9,7 @@ const BRACKETS = Object.freeze(['between', 'bolder', 'gentler']);
 export const TOURNAMENT_DEFAULTS = Object.freeze({
   recipes: RECIPE_NAMES,
   finalists: 3,
-  bracket: 'between',   // 2026-12-11 (IC1396): a bolder C only pushed further; the user wanted a less extreme one
+  bracket: 'bolder',    // "between" from 2026-12-11 (IC1396: nothing calmer than A was offered) to 2026-12-23: now B is the calmer picture
   maxFinishRejections: 2,
   maxAgentComparisons: 6,
   ghsAdaptive: true,    // 2026-12-15: ghs3 is a round of ghs-fixed / ghs-faint / ghs-body (agents/llm/ghs-adaptive.mjs)
@@ -100,7 +100,19 @@ export function rankRoundRobin(ids, verdicts, tieBreakId) {
   return { ranking, wins, winner: ranking[0] };
 }
 
-/** The agent's finish is rejected only when the critic prefers the baseline with medium or high confidence. */
+/**
+ * What the agent's finish is compared with ("baseline"): picture B when the run made it before the agent started, else prep's quick finish of
+ * the winning stretch. Null without a contest. `checked`: finish makes the comparison; `refuses`: it may send the agent back (not against a
+ * picture that lost its stars); `mustWin`: already when the critic does not prefer the agent's picture (B has the fixed steps, a quick finish has nothing).
+ */
+export function finishBar(brief) {
+  const t = brief?._tournament, won = t?.candidates?.[t?.winner], B = t?.pictureB, { starless, narrowband } = brief?.dataDescription || {}; if (!won) return null;
+  if (B) return { name: 'picture B', mustWin: true, checked: true, refuses: !B.noStars, xisf: B.xisf, overview: B.overview, crop: B.crop, rect: B.rect };
+  const checked = !starless && !narrowband;
+  return { name: `prep's quick finish (${t.winner})`, mustWin: false, checked, refuses: checked && won.applied?.starsBlended !== false, xisf: won.quickXisf, overview: won.overview, crop: won.crop, rect: t.cropRect };
+}
+
+/** Against a quick finish the agent's picture is rejected only when the critic prefers the baseline with medium or high confidence. */
 export function finishBlocked(verdict, baselineId) {
   if (!verdict || verdict.error) return false;
   return verdict.winner === baselineId && (verdict.confidence === 'medium' || verdict.confidence === 'high');

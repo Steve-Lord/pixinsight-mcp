@@ -15,7 +15,7 @@ const { generateBrief } = await import('../agents/classifier.mjs');
 const { buildToolSet, TOOL_CATALOG } = await import('../agents/llm/tools.mjs');
 const { buildGateTable } = await import('../agents/llm/gate-contract.mjs');
 const { StateMachine } = await import('../agents/llm/state-machine.mjs');
-const { FIXED_FINISHES, SKY } = await import('../agents/llm/fixed-finish.mjs');
+const { FIXED_FINISHES, SKY, pictureBFinish } = await import('../agents/llm/fixed-finish.mjs');
 
 const CLASSES = Object.keys(JSON.parse(fs.readFileSync(new URL('../agents/target-taxonomy.json', import.meta.url), 'utf8')).categories);
 
@@ -38,6 +38,7 @@ function briefFor(cls, files, result = RESULT['ghs3 won'], extra = {}) {
     const names = [result.winner, result.runnerUp].filter(Boolean);
     brief._tournament = { ...result, ranking: names, baselineId: 'baseline', starsFile: brief.dataDescription.narrowband ? null : '/r/stars_linear.xisf', verdicts: names[1] ? [{ a: names[0], b: names[1], winner: names[0], confidence: 'high', reasons: ['brighter disc with stronger arms'] }] : [],
       candidates: Object.fromEntries(names.map(n => [n, { quickXisf: `/r/${n}/quick.xisf`, applied: n === result.winner && result.variant ? { variant: result.variant } : {} }])) };
+    if (pictureBFinish(brief)) brief._tournament.pictureB = { how: 'fixed finish (ghs-faint)', xisf: '/r/picture_b/picture.xisf', starless: '/r/picture_b/starless.xisf', noStars: false, failed: [] };   // as giga-run makes it
   }
   return { brief: Object.assign(brief, extra.brief), config };
 }
@@ -129,24 +130,39 @@ test('the contest: what won, what the finish is compared with; without a winner 
   assert.match(promptFor('galaxy_spiral', 'colour', RESULT['one stretch only']).text, /compare_with/);
 });
 
-test('picture B is described as this run makes it', () => {
-  const B = (cls, data, starsFile) => { const { brief, config } = briefFor(cls, DATA[data]); if (starsFile !== undefined) brief._tournament.starsFile = starsFile; return /\*\*B\*\* is ([^.]*)\./.exec(buildTournamentPrompt(brief, config, { maxTurns: 300 }))[1]; };
-  for (const [cls, data] of [['galaxy_spiral', 'colour'], ['emission_nebula', 'HOO, RGB stars']]) assert.match(B(cls, data), /^the same stretch, finished with the fixed steps below/);
-  for (const [cls, data, file] of [['reflection_nebula', 'colour'], ['emission_nebula', 'HOO, its own stars'], ['galaxy_spiral', 'colour', null]]) assert.match(B(cls, data, file), /^the runner-up stretch \(seti\), with nothing done to it/);
+const withoutB = (cls, data, starsFile) => { const { brief, config } = briefFor(cls, DATA[data]); delete brief._tournament.pictureB; if (starsFile !== undefined) brief._tournament.starsFile = starsFile; return buildTournamentPrompt(brief, config, { maxTurns: 300 }); };
+
+test('with picture B: the agent begins where the fixed steps end, and has to beat it', () => {
+  for (const [cls, data] of [['galaxy_spiral', 'colour'], ['emission_nebula', 'colour'], ['emission_nebula', 'HOO, RGB stars']]) {
+    const { text } = promptFor(cls, data), part = text.slice(text.indexOf('## The fixed steps'), text.indexOf('## Limits'));
+    assert.match(text, /\*\*B\*\* exists already/); assert.match(text, /begins as B without its stars/); assert.match(text, /two or three things/); assert.doesNotMatch(text, /quick finish/);
+    assert.match(part, /done in your picture/); assert.match(part, /ends in `_stretch`/); assert.match(part, /never a second one on top/); assert.doesNotMatch(part, /starting point, not your task/);
+    assert.match(text, /same as B, or when the critic does not prefer it/); assert.match(text, /at most 2 times/); assert.match(text, /not before it is better than B/);
+  }
+  const { brief, text } = promptFor('galaxy_spiral', 'colour'), left = text.indexOf('The stars are left');
+  assert.ok(left > text.indexOf('`masked_galaxy_finish` {') && left < text.indexOf('`stretch_stars` {'), 'done and left are told apart'); assert.match(text, /on a copy of the untouched stretch/);
+  assert.doesNotMatch(promptFor('emission_nebula', 'HOO, RGB stars').text, /The stars are left/);
+  brief._tournament.pictureB.failed = ['run_nxt', 'star_protected_blend']; assert.match(buildTournamentPrompt(brief, { files: RGB }, { maxTurns: 300 }), /done in your picture, except `run_nxt`, which failed:/);
 });
 
-test('a quick finish without stars never refuses a finish, so the text does not say it does', () => {
-  const { brief, config } = briefFor('emission_nebula', DATA['HOO, RGB stars'], RESULT['seti won']);
-  brief._tournament.candidates.seti.applied.starsBlended = false;
-  const text = buildTournamentPrompt(brief, config, { maxTurns: 300 });
-  assert.match(text, /only reported/); assert.doesNotMatch(text, /at most 2 times/);
+test('without picture B: what B is instead, and the steps are still to be done', () => {
+  for (const text of [withoutB('reflection_nebula', 'colour'), withoutB('emission_nebula', 'HOO, its own stars'), withoutB('galaxy_spiral', 'colour', null), withoutB('galaxy_spiral', 'colour')]) {
+    assert.match(text, /\*\*B\*\* is the runner-up stretch \(seti\), with nothing done to it/); assert.doesNotMatch(text, /_stretch`|better than B\.$/m); assert.match(text, /starting point, not your task/);
+  }
+  assert.match(withoutB('galaxy_spiral', 'colour'), /clearly prefers the quick finish/);
+});
+
+test('a comparison that never refuses a finish is not described as one that does', () => {
+  const of = (cls, data, change) => { const { brief, config } = briefFor(cls, DATA[data]); change(brief._tournament); return buildTournamentPrompt(brief, config, { maxTurns: 300 }); };
+  for (const text of [of('galaxy_spiral', 'colour', t => { delete t.pictureB; t.candidates.ghs3.applied.starsBlended = false; }), of('galaxy_spiral', 'colour', t => { t.pictureB.noStars = true; })]) { assert.match(text, /only reported/); assert.doesNotMatch(text, /at most 2 times/); }
+  const sho = promptFor('emission_nebula', 'SHO, starless').text; assert.doesNotMatch(sho, /at most 2 times|makes the same comparison/); assert.match(sho, /compare_with/);
 });
 
 test('what the critic said is quoted in whole words, and picture C is described as this run makes it', () => {
   const { brief, config } = briefFor('galaxy_spiral', RGB); brief._tournament.verdicts[0].reasons = [`${'long '.repeat(60)}end`, 'second'];
   assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /long …\)/);
-  assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* lies halfway/);
-  brief.tournament.bracket = 'bolder'; assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* is a bolder version of A\./);
+  assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* is a bolder version of A\./);
+  brief.tournament.bracket = 'between'; assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* lies halfway/);
 });
 
 test('stars: blended last, or the way to the end phase without them', () => {

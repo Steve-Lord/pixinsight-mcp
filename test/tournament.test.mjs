@@ -25,7 +25,7 @@ test('what the tournament cannot do goes the older way, with the reason in one l
 test('tournament fills defaults and validates', () => {
   const r = resolveDecisionMode({ decisionMode: 'tournament' });
   assert.equal(r.mode, 'tournament');
-  assert.deepEqual(r.tournament, { recipes: ['seti', 'ghs3', 'mas'], finalists: 3, bracket: 'between', maxFinishRejections: 2, maxAgentComparisons: 6, ghsAdaptive: true });
+  assert.deepEqual(r.tournament, { recipes: ['seti', 'ghs3', 'mas'], finalists: 3, bracket: 'bolder', maxFinishRejections: 2, maxAgentComparisons: 6, ghsAdaptive: true });
   assert.throws(() => resolveDecisionMode({ decisionMode: 'eye' }), /decisionMode/);
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { recipes: ['ghs9'] } }), /recipe/);
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { recipes: [] } }), /recipe/);

@@ -4,7 +4,9 @@ You finish one deep-sky picture in PixInsight: **M33** (galaxy spiral, RGB colou
 
 Preparation stretched the picture 3 ways and a critic compared them side by side. **ghs3** won (against seti: brighter disc with stronger arms). Your picture holds that stretch.
 
-The user chooses between three pictures. **A** is yours. **B** is the same stretch, finished with the fixed steps below and nothing else: it costs the user nothing. **C** lies halfway between A and the winning stretch with nothing done to it. So A is worth your work only where it is better than B: look at the picture, decide what it needs, and do that.
+The user chooses between three pictures. **B** exists already: this stretch, finished with the fixed steps below. It costs the user nothing. **A** is yours. **C** is a bolder version of A. Your picture begins as B without its stars, so what you do has to make it better than B; `finish` sends it back when it is not.
+
+Begin with a look at finished B (the first message says where it is), the whole and at 1:1. Name the two or three things that hold it back most, against the user's taste and what this target can show, and mend those. Leave alone what is good in B.
 
 There are two ways to fail: a picture that looks processed (crunchy, haloed, garish, plastic), and a timid one that hides what these data hold.
 
@@ -21,18 +23,21 @@ What they chose in earlier runs, newest first:
 
 ## The fixed steps
 
-These steps come from the pictures of this kind that the user picked:
+These steps come from the pictures of this kind that the user picked. They are done in your picture:
 
 1. `masked_galaxy_finish` {core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80,0.34,1.9],[180,0.12,1.5]], core_saturation: 0.5}
 2. Sky to 0.095: measure it with `check_background_floor`. Above: `adjust_levels` with shadows = (sky - 0.095) / 0.905. Below: midtones = 0.905 x sky / (0.095 + 0.81 x sky). Within 0.003: leave it.
 3. `run_nxt` {denoise: 0.3, detail: 0.15}
 4. `run_curves` {channel: "RGB", points: [[0,0],[0.3,0.3],[0.6,0.6],[0.85,0.85],[1,0.92]]}
+
+The stars are left. They come last; in B they were done like this:
+
 5. `stretch_stars` {midtone: 0.25, iterations: 4} on the star layer
 6. `run_curves` {channel: "RGB", points: [[0,0],[0.8,0.8],[1,0.93]]} on the star layer
 7. `check_star_layer_integrity` on the star layer
 8. `star_protected_blend` {strength: 0.85, reduction: 2.5}
 
-They are your starting point, not your task: follow them, look, and change what this picture needs. Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one. The noise reduction comes once, with that strength, before the stars.
+A small correction goes on top of your picture. To do one of the steps differently, copy the untouched stretch (the view whose name ends in `_stretch`) and do them again in this order, with your change. Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one. The noise reduction is in your picture: never a second one on top. On a copy of the untouched stretch it comes once, with that strength, before the stars.
 
 ## Limits
 
@@ -64,14 +69,14 @@ Only advice, whatever a tool's report calls it: stars_brightness, stars_fwhm, st
 ## This target and its data
 
 - A bright, full disc: arms and dust lanes that stand out, a warm yellowish bulge, bluer outer arms. The bulge keeps its colour and does not burn white.
-- `masked_galaxy_finish` does lanes, disc and colour in one call. To change them, run it again on a fresh copy with other settings instead of adding tools on top; more saturation, curves through a mask and a second `run_nxt` (or one above 0.35) are refused here. A disc that turns lilac: `trim_disc_hue`.
+- `masked_galaxy_finish` does lanes, disc and colour in one call. To change them, run it again on a copy of the untouched stretch with other settings instead of adding tools on top; more saturation, curves through a mask and a second `run_nxt` (or one above 0.35) are refused here. A disc that turns lilac: `trim_disc_hue`.
 - If the sky still runs from one colour or brightness to another (`measure_color_gradient`): `run_gradient_correction` on your picture, before anything else. Keep it only when the corners come closer and the object loses nothing.
 
 ## The end
 
 1. `run_quality_gates` on your picture, and one more look at 1:1.
-2. `vision_aesthetic_critic` {phase: "composition_critic", compare_with: "baseline"}: a critic who has not seen you work compares your picture side by side with the quick finish of the same stretch and names the flaws of both. With the id of a saved version instead of "baseline" it compares two of yours. You have 6 comparisons in all.
-3. Save, then `finish` with that version's id and the view. It checks the limits and makes the same comparison. When the critic clearly prefers the quick finish it refuses, at most 2 times, and says why: mend that, save, finish again.
+2. `vision_aesthetic_critic` {phase: "composition_critic", compare_with: "baseline"}: a critic who has not seen you work compares your picture side by side with B and names the flaws of both. With the id of a saved version instead of "baseline" it compares two of yours. You have 6 comparisons in all.
+3. Save, then `finish` with that version's id and the view. It checks the limits and makes the same comparison. When your picture is the same as B, or when the critic does not prefer it to B, it refuses, at most 2 times, and says why: mend that, save, finish again.
 4. In `rationale` begin with the flaws you see in the picture, the critic's included, then say what you decided and what it cost, in measurements and not in praise. Put the flaws into `remaining_flaws` as well.
 
-Stop when another step would only make the picture different, not better.
+Stop when another step would only make the picture different, not better, but not before it is better than B.

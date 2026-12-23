@@ -18,6 +18,14 @@ test('tournament brief: defects policy, no score-based critic, aesthetic row is 
   assert.equal(isTournament(b), true); assert.equal(isTournament(brief()), false); assert.equal(isTournament(null), false);
 });
 
+test('the gate table says what the finish is compared with, also for an HOO picture that has a picture B', () => {
+  const candidates = { ghs3: { quickXisf: '/q.xisf', applied: {} } }, t = extra => ({ decisionMode: 'tournament', gatePolicy: 'defects', tournament: { ...TOURNAMENT_DEFAULTS }, _tournament: { winner: 'ghs3', candidates, ...extra } });
+  const row = b => buildGateTable(b).find(r => r.gate === 'aesthetic'), hoo = { dataDescription: { narrowband: true, starless: true } }, B = { pictureB: { xisf: '/b.xisf', noStars: false } };
+  assert.match(row(brief(t(B))).predicateText, /picture B/); assert.match(row(brief(t({}))).predicateText, /quick finish/);
+  assert.equal(row(brief({ ...t(B), ...hoo })).status, 'BLOCKING'); assert.match(row(brief({ ...t(B), ...hoo })).predicateText, /picture B/); assert.doesNotMatch(row(brief({ ...t({}), ...hoo })).predicateText, /side by side/);
+  assert.equal(row(brief(t({ pictureB: { xisf: '/b.xisf', noStars: true } }))).status, 'WARNING');
+});
+
 test('applyDecisionMode: tournament sets the brief fields and implies defects', () => {
   const b = brief({ gatePolicy: 'strict' });
   const r = applyDecisionMode(b, { decisionMode: 'tournament', tournament: { maxFinishRejections: 1 } });

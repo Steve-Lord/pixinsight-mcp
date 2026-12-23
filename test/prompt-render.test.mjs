@@ -272,7 +272,7 @@ test('giga-run wrap-up: critical summary first, no celebratory banner, diagnosti
   assert.ok(!src.includes('GIGA Processing complete!'));
   assert.ok(src.includes('Run finished — review the flaws above; final judgment is yours.'));
   assert.ok(src.indexOf('console.log(criticalBlock)') < src.indexOf('Run finished'));
-  assert.ok(src.includes('images: [...diagPaths, ...lDiagPaths, ...invPaths]') && src.includes('agent.run(message, images)'));
+  assert.ok(src.includes('images: [...bPaths, ...diagPaths, ...lDiagPaths, ...invPaths]') && src.includes('agent.run(message, images)'));
   assert.ok(!/buildImageMessage/.test(src));
   assert.ok(src.includes('Read the overview and corner crop before branching'));
   assert.ok(src.includes('Finish Gate 3e will reject greyed/crushed dust'));
