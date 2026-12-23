@@ -462,5 +462,10 @@ that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md a
   Chart: `e.window = w; e.SetDefaults(); e.CopyFromImage(w, {...}); e.Render()`; it writes `svgPath` / `pdfPath`.
 - Finished pictures have no plate solution. `picture.copyAstrometricSolution(master)` works while both have the same size in pixels: on
   M33, 83 Gaia stars to G 11.5 land on the picture's stars with a median offset of 0.13 px.
+- Drawing on a `Bitmap`: the class is `Graphics` (there is no `VectorGraphics`), and the multiply code is `ImageOp.Mul`.
+- A chart needs no picture: set `centerRA`, `centerDec`, `rotation`, `mirrored`, `fieldWidth`, `fieldOutline` ({ra, dec} points) by number after
+  `new SkyChartEngine; SetDefaults()`. `autoDSOLimit = false` with `dsoLimitMagnitude` keeps faint objects (IC 133) on it.
+- Beside an open PixInsight the chart script has no Gaia stars (own settings). It can borrow the files: `g.command = 'configure'` with the
+  `databaseFilePaths` that `get-info` returned in the open one, and an empty list at the end (`chartsCode` in agents/ops/star-chart.mjs).
 - **Read `Gaia.sources` once.** `g.sources[i]` in a loop over some 30 000 stars had not ended after 7 minutes; with
   `var S = g.sources;` before the loop, search and pixel positions of a whole field (77 000 stars) take 1.5 s.

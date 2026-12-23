@@ -106,7 +106,7 @@ export function drawPjsr(file, plan, out) {
     var image = w.mainView.image, W = image.width, H = image.height, u = Math.min(W, H) / 1000;
     if (W !== ${plan.width} || H !== ${plan.height}) throw new Error('the picture is ' + W + 'x' + H + ', the names are for ${plan.width}x${plan.height}');
     ${FONT}
-    var ink = new Bitmap(W, H); ink.fill(0x00000000); var g = new VectorGraphics(ink); g.antialiasing = true; g.textAntialiasing = true;
+    var ink = new Bitmap(W, H); ink.fill(0x00000000); var g = new Graphics(ink); g.antialiasing = true; g.textAntialiasing = true;
     labels.forEach(function (l) {
       if (l.line) { g.pen = new Pen(0xaae1ebfa, Math.max(1, 1.2 * u)); g.drawLine(l.line[0], l.line[1], l.line[2], l.line[3]); }
       if (l.ring) { g.pen = new Pen(0xbee1ebfa, Math.max(1, 1.3 * u)); g.brush = new Brush(0x00000000); g.drawCircle(l.ring.x + 0.5, l.ring.y + 0.5, l.ring.r); }
@@ -115,8 +115,8 @@ export function drawPjsr(file, plan, out) {
     });
     g.end();
     var s = ink.toImage(true); s.firstSelectedChannel = 0; s.lastSelectedChannel = 2; s.fill(0); s.resetSelections();   // the soft shadow: the same shapes, black and blurred
-    s.selectedChannel = 3; var G = Matrix.gaussianFilter(Math.max(1, ${SHADOW} * u)), v = G.rowVector(G.rows >> 1); s.convolveSeparable(v, v); s.apply(1.6, ImageOp_Mul); s.truncate(0, 1); s.resetSelections();
-    var picture = image.render(), P = new VectorGraphics(picture); P.drawBitmap(0, 0, s.render(1, true)); P.drawBitmap(0, 0, ink); P.end(); s.free();
+    s.selectedChannel = 3; var G = Matrix.gaussianFilter(Math.max(1, ${SHADOW} * u)), v = G.rowVector(G.rows >> 1); s.convolveSeparable(v, v); s.apply(1.6, ImageOp.Mul); s.truncate(0, 1); s.resetSelections();
+    var picture = image.render(), P = new Graphics(picture); P.drawBitmap(0, 0, s.render(1, true)); P.drawBitmap(0, 0, ink); P.end(); s.free();
     if (File.exists(out)) File.remove(out); picture.save(out, ${QUALITY}); if (!File.exists(out)) throw new Error('could not write ' + out);
     return JSON.stringify({ ok: true });
   } finally { w.forceClose(); } })();`;

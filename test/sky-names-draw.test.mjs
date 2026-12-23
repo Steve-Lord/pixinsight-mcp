@@ -77,3 +77,7 @@ test('exportNames: copies what the picture has, removes an older labelled copy, 
   put('M33_giga_names.jpg', false); const r = exportNames(base, { names, charts: null }); assert.ok(!isOurs(`${base}_names.jpg`)); assert.deepEqual(r.kept, [`${base}_names.jpg`]);
   exportNames(base, { names: path.join(d, 'gone.jpg') });
 });
+
+test('the drawing uses the names PixInsight has on V8', () => {   // a stand-in cannot tell: VectorGraphics and ImageOp_Mul stopped the first real try
+  const code = drawPjsr('/a.xisf', { width: 1, height: 1, labels: [] }, '/o.jpg'); assert.match(code, /new Graphics\(/); assert.match(code, /ImageOp\.Mul/); assert.doesNotMatch(code, /VectorGraphics|ImageOp_|UndoFlag_/);
+});
