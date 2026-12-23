@@ -72,9 +72,8 @@ async function main() {
   if (opts.decisionMode) config.decisionMode = opts.decisionMode;
   if (opts.noAi) try { checkNoAi(opts); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   try { parseBrightnessNudge(config.brightness ?? config.files?.brightness); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
-  try {
-    if (resolveDecisionMode(config).mode === 'tournament' && opts.postPassOnly) throw new Error('decisionMode "tournament" does not support --post-pass-only in this version');
-  } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
+  try { resolveDecisionMode(config, { coreSpecialist: !!opts.postPassOnly }); }
+  catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
 
   console.log('='.repeat(60));
   console.log(opts.noAi ? '  GIGA Pipeline — without AI' : '  GIGA Pipeline — Single Mega-Agent via Claude Max');

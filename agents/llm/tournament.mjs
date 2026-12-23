@@ -21,11 +21,12 @@ const nonNegInt = (v, name) => {
 };
 
 /**
- * Resolve config.decisionMode / config.tournament. Throws on an invalid config; falls back to "gates" (with a
- * warning) for the cases v1 does not cover: narrowband, starless deliverables and warm starts.
+ * Resolve config.decisionMode / config.tournament. The tournament is the default (2026-12-22). Throws on an invalid
+ * config; what the tournament does not cover runs in "gates" mode and says so: a warm start, a starless picture from colour
+ * data, and the core specialist, which is an error when the config asks for the tournament by name.
  */
-export function resolveDecisionMode(config, { narrowband = false, starless = false, warmStart = false } = {}) {
-  const mode = config?.decisionMode ?? 'gates';
+export function resolveDecisionMode(config, { narrowband = false, starless = false, warmStart = false, coreSpecialist = false } = {}) {
+  const mode = config?.decisionMode ?? 'tournament';
   if (!DECISION_MODES.includes(mode)) throw new Error(`config.decisionMode must be one of ${DECISION_MODES.join(', ')} (got ${JSON.stringify(mode)})`);
   if (mode === 'gates') return { mode: 'gates', tournament: null, warning: null };
 
@@ -49,21 +50,21 @@ export function resolveDecisionMode(config, { narrowband = false, starless = fal
   };
 
   // narrowband runs (starless deliverables with RGB stars included) are covered since 2026-12-17 (agents/llm/nb-recipes.mjs)
-  const why = warmStart ? 'a warm start (--base-run)' : (starless && !narrowband) ? 'a starless deliverable' : null;
-  if (why) return { mode: 'gates', tournament: null, warning: `decisionMode "tournament" does not cover ${why} yet: running in "gates" mode` };
+  const why = warmStart ? 'a warm start (--base-run)' : (starless && !narrowband) ? 'a starless deliverable' : (coreSpecialist && config?.decisionMode == null) ? '--core-specialist / --post-pass-only' : null;
+  if (why) return { mode: 'gates', tournament: null, warning: `the tournament does not cover ${why}: this run decides by "gates"` };
+  if (coreSpecialist) throw new Error('decisionMode "tournament" does not support --core-specialist / --post-pass-only in this version');
   return { mode: 'tournament', tournament, warning: null };
 }
 
 /**
  * Resolve the mode for a run and write it into the brief. Tournament mode sets brief.decisionMode, brief.tournament
  * and brief.gatePolicy = "defects"; gates mode (and every fallback) leaves the brief untouched.
- * Throws on an invalid config and on --core-specialist in tournament mode (not covered in v1).
+ * Throws where resolveDecisionMode does.
  */
 export function applyDecisionMode(brief, config, { warmStart = false, coreSpecialist = false } = {}) {
   const dd = brief?.dataDescription || {};
-  const r = resolveDecisionMode(config, { narrowband: !!dd.narrowband, starless: !!dd.starless, warmStart });
+  const r = resolveDecisionMode(config, { narrowband: !!dd.narrowband, starless: !!dd.starless, warmStart, coreSpecialist });
   if (r.mode !== 'tournament') return { mode: 'gates', warning: r.warning, summary: null };
-  if (coreSpecialist) throw new Error('decisionMode "tournament" does not support --core-specialist / --post-pass-only in this version');
   const t = r.tournament;
   brief.decisionMode = 'tournament';
   brief.tournament = t;

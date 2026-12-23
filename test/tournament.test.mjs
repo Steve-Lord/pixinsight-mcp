@@ -8,9 +8,18 @@ test('recipe names and frozen defaults', () => {
   assert.ok(Object.isFrozen(TOURNAMENT_DEFAULTS));
 });
 
-test('absent or "gates" decisionMode keeps today', () => {
-  assert.deepEqual(resolveDecisionMode({}), { mode: 'gates', tournament: null, warning: null });
-  assert.equal(resolveDecisionMode({ decisionMode: 'gates' }).mode, 'gates');
+test('the tournament is the default; "gates" is chosen by name', () => {
+  assert.deepEqual(resolveDecisionMode({}), resolveDecisionMode({ decisionMode: 'tournament' })); assert.equal(resolveDecisionMode({}).mode, 'tournament');
+  assert.equal(resolveDecisionMode({ tournament: { bracket: 'bolder' } }).tournament.bracket, 'bolder', 'its settings count without the mode too');
+  assert.deepEqual(resolveDecisionMode({ decisionMode: 'gates' }), { mode: 'gates', tournament: null, warning: null });
+});
+
+test('what the tournament cannot do goes the older way, with the reason in one line', () => {
+  for (const [f, why] of [[{ warmStart: true }, /warm start/], [{ starless: true }, /starless/], [{ coreSpecialist: true }, /core-specialist/]]) {
+    const r = resolveDecisionMode({}, f); assert.equal(r.mode, 'gates'); assert.match(r.warning, why); assert.doesNotMatch(r.warning, /\n/);
+  }
+  assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament' }, { coreSpecialist: true }), /does not support --core-specialist/);
+  assert.equal(resolveDecisionMode({ decisionMode: 'gates' }, { coreSpecialist: true }).warning, null);
 });
 
 test('tournament fills defaults and validates', () => {
