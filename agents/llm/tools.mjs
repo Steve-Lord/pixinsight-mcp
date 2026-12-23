@@ -4867,32 +4867,9 @@ export const TOOL_CATALOG = {
         return { type: 'text', text: `Warning: Expected ${expectedName} not found. Using ${files[0]} instead. Aligned file: ${fallbackPath}` };
       }
 
-      // Close old target, open aligned, rename
+      // The aligned file takes the target's place and name, whatever name PixInsight opens it under
       await pjsrOrThrow(ctx, `var w = ImageWindow.windowById('${input.target_id}'); if (!w.isNull) w.forceClose();`, 'align_to_reference');
-      await ctx.send('open_image', '__internal__', { filePath: alignedPath });
-
-      // Close crop masks
-      const imgs = await ctx.listImages();
-      for (const cm of imgs.filter(i => i.id.includes('crop_mask'))) {
-        await pjsrOrThrow(ctx, `var w=ImageWindow.windowById('${cm.id}');if(!w.isNull)w.forceClose();`, 'align_to_reference');
-      }
-
-      // Find and rename the new view — look for the aligned file name specifically
-      const newImgs = await ctx.listImages();
-      const alignedBaseName = path.basename(alignedPath, '.xisf').replace(/[^a-zA-Z0-9_]/g, '_');
-      const aligned = newImgs.find(i => i.id.includes('aligned') || i.id.includes(alignedBaseName));
-      if (aligned && aligned.id !== input.target_id) {
-        await pjsrOrThrow(ctx, `var w = ImageWindow.windowById('${aligned.id}'); if (!w.isNull) w.mainView.id = '${input.target_id}';`, 'align_to_reference');
-      }
-      // Fallback: if target_id still doesn't exist, find any new mono view that wasn't there before
-      const targetExists = newImgs.some(i => i.id === input.target_id);
-      if (!targetExists) {
-        const beforeSet = new Set([input.reference_id, 'FILTER_L', 'FILTER_Ha', 'FILTER_G']);
-        const candidate = newImgs.find(i => !i.isColor && !beforeSet.has(i.id));
-        if (candidate) {
-          await pjsrOrThrow(ctx, `var w = ImageWindow.windowById('${candidate.id}'); if (!w.isNull) w.mainView.id = '${input.target_id}';`, 'align_to_reference');
-        }
-      }
+      await openXisfAs(ctx, alignedPath, input.target_id);
 
       // Verify
       const dimR = await ctx.pjsr(`
