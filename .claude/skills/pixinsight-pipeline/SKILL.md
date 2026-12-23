@@ -205,9 +205,10 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   sensor-clipped core bbox is excluded), and `stretch_stars` gives every extended-halo star's footprint a monotone log curve
   that compresses halo levels (`halo_aware: false` to opt out).
   Before blaming the pipeline for a blown star, measure the clipped plateau on the linear master.
-- **Nebulae back from the star layer** (`agents/ops/star-nebula.mjs`, 2026-12-23, M33): SXT takes compact nebulae such as NGC 604 for
-  stars. Right after SXT (RGB, L, linear Ha) prep moves them back while both layers are linear. A find is at least 4x as large as a star of
-  the same peak, evenly bright, and below 0.3 of the bright stars' level. Stars, clusters and saturated stars stay. Opt out with
+- **Nebulae back from the star layer** (`agents/ops/star-nebula.mjs`, 2026-12-23, M33): SXT takes compact nebulae such as NGC 604, NGC 592
+  and IC 133 for stars. Right after SXT (RGB, L, linear Ha) prep moves them back while both layers are linear. A find has far more light on
+  more ground than a star of the same peak, stands out from its surroundings, and is below 0.2 of the bright stars' level. A real star
+  in front of a nebula stays in the star layer. Stars, clusters, crowded Milky Way fields and saturated stars are left alone. Opt out with
   `config.prep.starNebulae = false`, limits in `config.prep.starNebulaeOptions`. Narrowband preparation does not do it.
 - **Per-target tool scoping** (`agents/llm/tool-scope.mjs`, 2026-11-23): the giga agent only gets tools that can apply to the
   brief (no L -> no lrgb/L-injection/IFN-from-L tools; no Ha -> no Ha injection; non-galaxy -> no masked_galaxy_finish;

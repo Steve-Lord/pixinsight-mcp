@@ -1325,14 +1325,35 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   abruptly. The numbers come from M33 and do not suit a frame that is mostly galaxy.
 
 ## Compact nebulae in the star layer (2026-12-23, M33; `agents/ops/star-nebula.mjs`)
-- Measured on ten linear star layers, prepared alike (gradient and colour steps left out): M33 x3 (Seestar and two Canon stacks), M31 x2,
-  Double Cluster, M45, Horsehead, Rosette, Bubble. NGC 604 covers 14-24x the area of a star with the same peak.
-- **Size for its peak is not enough.** The camera cuts bright stars flat, so they and blends of them look too wide and evenly bright too
-  (12 false finds in the Bubble field, 1 in the Horsehead). Those peak at 0.79-1.24 of the bright stars' level, real finds at 0.14 or less;
-  the limit is 0.3.
-- Finds: M33 11, 5 and 6 (NGC 604 first, then smaller H II regions and star clouds), M31 1 (part of M32's core), all others none.
-- "Evenly bright" (mean / peak at least 0.09) leaves out nebulae with a real star on them, which would put that star into the starless image.
-- How spread out the light is (half-light radius) told nothing more, so it is not used.
+- Measured on 30 linear star layers: 12 saved from the real preparation right before this step (M33, Rosette, M31, M42, IC 1396, Bubble,
+  Crescent, M17, M8/M20, NGC 281, NGC 7000, Veil) and 18 made with fewer steps. Only the real ones showed the last two mistakes.
+- **More light than a star of the same peak, on more ground**: score = light / that star's light x sqrt(area), at least 30. Finds in the
+  real layers have 34-361; with the other conditions met nothing else passes 29. NGC 592 has 37, and 31 with the noise taken 25 % too high.
+- **A star in front of a nebula is cut out, not a reason to skip the nebula.** NGC 592 has one (Gaia G 14.4, 10 mas a year). The rest is
+  judged alone, the star stays in the star layer, and the nebula goes on under it at the level around it, so there is no hole.
+  - A bright point at least 1.3x as wide as a star's is the nebula's own centre and is not cut out (IC 135 1.4x; stars 0.7-1.2x).
+  - What is left needs 4x a star's light or 6 knots. Else it is a few stars close together (a group of four in the Rosette).
+- **Look at several limits** (4, 5.6 and 8 x the noise). At 8 IC 133 is three pieces, each too small. At 3-4 a nebula can grow together with
+  a bright star beside it.
+- **Crowded Milky Way fields need a comparison with the surroundings.** Chains of ordinary stars look just like a group of knots (NGC 7000:
+  8 false finds without it, scoring up to 74). The ground around them is as full of stars, though: covered 1.7-3.9x as densely inside as
+  around, against 5.2x and more for real finds. The limit is 5. It costs two star clouds in M33's arms.
+- **Bright stars look too wide and even** because the camera cuts them flat. They peak at 0.79-1.24 of the bright stars' level, stars beside
+  M42's burnt-out core at 0.24-0.29, real finds at 0.18 or less; the limit is 0.2. Around a burnt-out core nothing is looked for.
+- Finds in the real layers: M33 13 (among them two small background galaxies), M42 1 (a wisp), all ten others none.
+- The first version (the same morning: at least 4x a star's area, evenly bright) missed NGC 592 and IC 133, and would have moved ordinary
+  stars into the starless image: M17 11 finds, Veil 5, NGC 7000 2, M8/M20 1. Trying a rule only on the fields it was set on hides this.
+- **Better than any shape limit: ask Gaia** (idea of the user, measured the same day, not built yet). The layer's own single stars say how
+  much light a star of a given G has: scatter 9 % in M33, 11-28 % in ten other fields.
+  - A spot of 60+ px with more than 2x the light its Gaia stars should give, and at least 4x that of the faintest catalogue star on top:
+    25 in M33, 1 in NGC 281 (a small galaxy), 0 in M31, Rosette, NGC 7000, IC 1396, Crescent, Veil, M17, M8/M20 and Bubble.
+  - SXT takes small galaxies for stars too: six in the M33 field, of which the shape rule brings two back. With the catalogue stars cut out at
+    their positions, all six show (40+ px, light of the faintest catalogue star). But then the halos of bright stars (G 9 and brighter)
+    are left over in every field; that has to be solved first.
+  - The installed Gaia file (gdr3 01) ends near G 17. In the deepest fields (NGC 7000, Veil) 1 % of the spots are fainter than G 18.
+  - The shape rule stays necessary without a plate solution or catalogue. Compact clusters (M31, 13-33 px) are no Gaia stars either.
+- To save both layers right before this step from a real preparation, wrap `ctx.pjsr` and stop at the call that contains
+  `star-layer nebulae: view not found` (1-3 minutes a field, no tokens).
 - Real runs (`--no-ai`): M33 puts five objects back. The finished picture A changes only there (0.03 % of its pixels by more than 10/255);
   NGC 604 is a pink nebula with saturation 0.31 (median). Rosette RGB: nothing found, pictures A and B identical.
 - The core protection of the Seti stretch measures contrast over all bright parts of the galaxy, so NGC 604 now counts there (0.111 ->

@@ -1345,10 +1345,12 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // SXT takes compact nebulae for stars (M33: NGC 604 ended as a small white blob). Put them back into the starless
   // image while both layers are linear (agents/ops/star-nebula.mjs). Opt out with config.prep.starNebulae = false;
   // override STAR_NEBULA_DEFAULTS with config.prep.starNebulaeOptions.
+  // The surroundings of a sensor-clipped nebula core (M42 Trapezium) are left alone here and by the bright-star fill below.
+  const coreBox = clippedCore?.clipped && clippedCore.bbox ? [[clippedCore.bbox[0] - 100, clippedCore.bbox[1] - 100, clippedCore.bbox[2] + 100, clippedCore.bbox[3] + 100]] : [];
   const restoreNebulae = async (viewId, starsId) => {
     if (config.prep?.starNebulae === false) return;
     try {
-      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, config.prep?.starNebulaeOptions || {});
+      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, { exclude: coreBox, ...config.prep?.starNebulaeOptions });
       log(restoreNebulaeReport(viewId, r));
       if (r.applied) noteApplied('Nebulae back from the star layer', viewId, { count: r.parts.length, at: r.parts.slice(0, 5).map(p => [p.x, p.y]) });
     } catch (e) { log(`  Nebulae in the star layer ${viewId}: skipped (${e.message})`); }
@@ -1377,8 +1379,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     // (fillDilate, fillSoften, ...) with config.prep.brightStarFillOptions (Horsehead 2026-12-01: Alnitak ring at r ~70).
     if (config.prep?.brightStarFill !== false) {
       try {
-        const bb = clippedCore?.clipped && clippedCore.bbox ? [[clippedCore.bbox[0] - 100, clippedCore.bbox[1] - 100, clippedCore.bbox[2] + 100, clippedCore.bbox[3] + 100]] : [];
-        const bf = await fillBrightStarResiduals(ctx, targetName, starView.id, config.prep?.brightStarFillOptions || {}, bb);
+        const bf = await fillBrightStarResiduals(ctx, targetName, starView.id, config.prep?.brightStarFillOptions || {}, coreBox);
         log(brightStarFillReport(targetName, bf));
         if (bf.applied) noteApplied('Bright-star residual fill', targetName, { footprintPx: bf.footprintPx, weightMax: +bf.weightMax.toFixed(3), excluded: bf.excluded });
       } catch (e) { log(`  Bright-star residual fill ${targetName}: skipped (${e.message})`); }
