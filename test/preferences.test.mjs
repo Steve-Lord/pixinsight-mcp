@@ -82,25 +82,37 @@ test('examples: same class first, newest first, only approved entries with a thu
   const ex = selectExamples({ dir, picks, approvedEntries, classification: 'galaxy_spiral' });
   assert.deepEqual(ex.images.map(i => i.path), [path.join(dir, 'thumbs', 'M33_eeee5555.jpg'), path.join(dir, 'thumbs', 'M51_aaaa1111.jpg')]);
   assert.ok(ex.images.every(i => i.classification === 'galaxy_spiral'));
-  // a re-pick replaces the run's earlier pick: r1@100 is dropped, leaving 2 + 2 + 1 notes
-  assert.equal(ex.notes.length, 5);
-  assert.equal(ex.notes[0], 'M33 (galaxy_spiral): chose B (3-pass GHS) over A (gentler): too soft');
-  assert.match(ex.notes[2], /^M31 \(galaxy_spiral\): chose C/);
-  assert.match(ex.notes[4], /^IC1805 \(emission_nebula\)/);
-  assert.equal(selectExamples({ dir, picks, approvedEntries, classification: 'galaxy_spiral', maxImages: 1, maxNotes: 2 }).notes.length, 2);
+  // one choice is one note, however many pictures it beat; a re-pick replaces the run's earlier pick (r1@100 is dropped)
+  assert.deepEqual(ex.notes, [
+    'M33 (galaxy_spiral): chose B (3-pass GHS) over A (gentler) and C (bolder version of A): too soft',
+    'M31 (galaxy_spiral): chose C (bolder version of A) over A (agent finish (ghs3)) and B (quick finish (seti))',
+    'IC1805 (emission_nebula): chose A (agent finish (seti)) over B (quick finish (mas))']);
+  const few = selectExamples({ dir, picks, approvedEntries, classification: 'galaxy_spiral', maxImages: 1, maxNotes: 2 });
+  assert.equal(few.images.length, 1); assert.equal(few.notes.length, 2);
 });
 
 test('examples fall back to other classes when the class has none', () => {
   const { dir, approvedEntries, picks } = fixture();
   const ex = selectExamples({ dir, picks, approvedEntries, classification: 'planetary_nebula' });
   assert.equal(ex.images.length, 2);
-  assert.equal(ex.notes.length, 5);
+  assert.equal(ex.notes.length, 3);
   assert.match(ex.notes[0], /^IC1805/);   // no same-class notes: newest first across classes
   assert.deepEqual(selectExamples({ dir, picks: [], approvedEntries: [], classification: 'x' }), { images: [], notes: [] });
 });
 
-test('one run gives the critic at most two notes, so a choice among five does not crowd out the others', () => {
-  const pick = (runId, ts, over) => ({ runId, ts, target: runId, classification: 'g', chosen: { label: 'A', how: 'x' }, over: { label: over, how: 'y' } });
-  const picks = [...['B', 'C', 'D', 'E'].map(l => pick('new', 2, l)), ...['B', 'C'].map(l => pick('old', 1, l))], { notes } = selectExamples({ dir: tmp(), picks, classification: 'g' });
-  assert.deepEqual(notes.map(n => `${n.split(' ')[0]} ${n.match(/over (\w)/)[1]}`), ['new B', 'new C', 'old B', 'old C']);
+// 2026-12-22: a discard or a settled steer is a record without `chosen` and `over`. It read "chose undefined (undefined) over
+// undefined (undefined)", and being the run's newest record it also hid the run's pick with the user's words.
+test('discards and settled steers are notes of their own and leave the pick of the run alone', () => {
+  const run = { runId: 'r9', target: 'IC1396', classification: 'emission_nebula' }, how = l => ({ label: l, how: `picture ${l}` });
+  const picks = [
+    { ...run, ts: '2026-12-11T03:25:00Z', chosen: how('A'), over: how('B'), note: 'colour now right, but too dim' }, { ...run, ts: '2026-12-11T03:25:00Z', chosen: how('A'), over: how('C'), note: 'colour now right, but too dim' },
+    { ...run, ts: '2026-12-11T12:47:00Z', kind: 'discard', label: 'E', how: 'steer of A', reason: 'too pink' },
+    { ...run, ts: '2026-12-11T12:48:00Z', kind: 'discard', label: 'F', how: 'steer of A', reason: 'too grainy' },
+    { ...run, ts: '2026-12-11T12:52:00Z', kind: 'steer-final', label: 'I', how: 'steer of G', words: 'right, but stretch it more' },
+    { ...run, ts: '2026-12-11T12:53:00Z', kind: 'something new', label: 'Z' },
+  ];
+  assert.deepEqual(selectExamples({ dir: tmp(), picks, classification: 'emission_nebula' }).notes, [   // newest first; at most two besides the pick
+    'IC1396 (emission_nebula): kept I (steer of G), made because the user asked: right, but stretch it more',
+    'IC1396 (emission_nebula): rejected F (steer of A): too grainy',
+    'IC1396 (emission_nebula): chose A (picture A) over B (picture B) and C (picture C): colour now right, but too dim']);
 });
