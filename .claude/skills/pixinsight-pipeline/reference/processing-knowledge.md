@@ -1323,3 +1323,19 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   around the galaxy. M31, which fills the frame, keeps its glow with GraXpert too.
 - **M31 (Canon master) with the galaxy's fixed steps:** the disc is good, but the sky ends almost black and the outer glow stops
   abruptly. The numbers come from M33 and do not suit a frame that is mostly galaxy.
+
+## Seestar at 2x: do not stack at 2x (2026-12-23, Rosette)
+- 425 x 30 s of one night, one WBPP run, drizzled several ways from its files, BXT with the preparation's settings. The subs' offsets
+  cover all quarter-pixel positions evenly, so a 2x drizzle had its chance.
+- Star width (FWHM, green, 1x pixels) before -> after BXT: 1x 2.63 -> 1.60; 1x with half-size drops 2.55 -> 1.61; 2x with 0.7 drops
+  2.48 -> 1.41; **the 1x master enlarged 2x before BXT 2.62 -> 1.25**; the sharper half of the subs at 2x 2.38 -> 1.33.
+- Two independent halves of the subs agree equally well at 1x and 2x on every scale of the nebula. The blur in the subs (6-7") is the
+  limit, not the 2.25" pixels. The 2x data adds nothing.
+- Enlarging before BXT gained on this one sharp night only. In the real preparation it did not make the stars smaller: see
+  "BXT on a 2x enlarged copy" in xterminator-tools.md. It stays an option (`prep.bxtEnlarged`).
+- **M33 loses NGC 604 to the star removal** (found 2026-12-23, in all 13 Seestar M33 pictures compared): SXT puts much of the nebula into
+  the star layer, and a small white blob is left of it in the finished picture. Not repaired yet.
+- **WBPP's "Drizzle Integration (1x) Fast"** is only the look-up table for the drop overlaps (`useLUT`), not fast integration (which
+  skips local normalisation and drizzle). Against the exact way: 1-2 % of the noise, at most 0.2 % of a pixel. `seestar-stack` now
+  sets it off (`g.setDrizzleFast( false )`), which costs 5-8 s.
+

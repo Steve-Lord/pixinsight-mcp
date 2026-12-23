@@ -19,7 +19,7 @@
 // Returns the same shape as runDeterministicPrep:
 //   { targetName, views: { rgb, s, ha, o, stars? }, stats, previews, narrowband }
 // ============================================================================
-import { rcExec, nxtSettings, bxtSettings } from '../ops/rc-astro.mjs';
+import { rcExec, nxtSettings, bxtPjsr } from '../ops/rc-astro.mjs';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -38,7 +38,7 @@ const __filename = fileURLToPath(import.meta.url);
 const SHO_PALETTE_PATH = path.join(path.dirname(__filename), '..', 'ops', 'sho-palette.mjs');
 
 /** Channel-affecting nb options: ONLY these enter the cache key (palette/hGain/hueShift/scnr only drive the cheap composite). */
-export const NB_CHANNEL_OPTION_KEYS = ['nxtLinear', 'nxtPost', 'bxtNonstellar', 'gradientEdgeSigma', 'repairStarResiduals', 'forceAlign', 'stretchTarget'];
+export const NB_CHANNEL_OPTION_KEYS = ['nxtLinear', 'nxtPost', 'bxtNonstellar', 'gradientEdgeSigma', 'repairStarResiduals', 'forceAlign', 'stretchTarget', 'bxtEnlarged'];
 
 /**
  * Cache key of the narrowband channel chain (pure; no PixInsight).
@@ -98,7 +98,7 @@ export async function backgroundGrid(ctx, viewId) {
 }
 
 /** Resolve the effective nb options + stretch target/headroom (profile-driven; F.narrowband overrides). */
-export function resolveNbOptions(F, brief, workflow) {
+export function resolveNbOptions(F, brief, workflow, prep = {}) {
   const profNxt = brief?.processingProfile?.tools?.NXT || {};
   const nb = Object.assign({
     // Initial palette. Classic SHO + hue shift + partial SCNR won on PACMAN
@@ -118,6 +118,7 @@ export function resolveNbOptions(F, brief, workflow) {
     nxtPost: nxtMap(profNxt.denoise_post_stretch, profNxt.denoise_post_stretch_per_channel, { H: 0.30, S: 0.60, O: 0.45 }),
     repairStarResiduals: true,  // flatten SXT wing residuals outside the nebula envelope
     bxtNonstellar: 0.60,
+    bxtEnlarged: prep?.bxtEnlarged === true,   // config.prep.bxtEnlarged: every BXT pass on a 2x enlarged copy
   }, F.narrowband || {});
 
   const pStretch = brief?.processingProfile?.stretch || {};
@@ -209,7 +210,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
   const outputDir = opts.outputDir || '/tmp/prep';
   fs.mkdirSync(outputDir, { recursive: true });
   const starless = F.starless !== false;   // narrowband default: deliver starless
-  const { nb, target, headroom } = resolveNbOptions(F, opts.brief, workflow);
+  const { nb, target, headroom } = resolveNbOptions(F, opts.brief, workflow, config.prep);
   log(`[NB-PREP] Workflow ${workflow}, palette=${nb.palette}, starless=${starless}, stretch target=${target}, headroom=${headroom}`);
 
   async function pjsrOrDie(script, stepName) {
@@ -311,12 +312,12 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
 
     // WI-26 D: PSF field map of the LINEAR Ha master before/after the BXT correct-only pass (advisory)
     if (m.key === 'H') await recordPsfField(ctx, m.id, opts.brief, 'before_bxt_correct', log);
-    await pjsrOrDie(`var P=new BlurXTerminator;${bxtSettings('P', { correctOnly: true })}${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `BXT on ${m.id}`)}`, `BXT correct ${m.key}`);
+    await pjsrOrDie(bxtPjsr(m.id, { correctOnly: true }, { enlarged: nb.bxtEnlarged }), `BXT correct ${m.key}`);
     if (m.key === 'H') await recordPsfField(ctx, m.id, opts.brief, 'after_bxt_correct', log);
-    await pjsrOrDie(`var P=new BlurXTerminator;${bxtSettings('P', { sharpenStars: 0.25, sharpenNonstellar: nb.bxtNonstellar })}${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `BXT on ${m.id}`)}`, `BXT sharpen ${m.key}`);
+    await pjsrOrDie(bxtPjsr(m.id, { sharpenStars: 0.25, sharpenNonstellar: nb.bxtNonstellar }, { enlarged: nb.bxtEnlarged }), `BXT sharpen ${m.key}`);
     const dn = nb.nxtLinear?.[m.key] ?? 0.30;
     await pjsrOrDie(`var P=new NoiseXTerminator;${nxtSettings('P', { denoise: dn })}${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `NXT on ${m.id}`)}`, `NXT linear ${m.key}`);
-    log(`  BXT correct + sharpen(${nb.bxtNonstellar}) + NXT(${dn}) done`);
+    log(`  BXT correct + sharpen(${nb.bxtNonstellar})${nb.bxtEnlarged ? ' on a 2x enlarged copy' : ''} + NXT(${dn}) done`);
 
     const before = (await ctx.listImages()).map(i => i.id);
     await pjsrOrDie(`var P=new StarXTerminator;P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `SXT on ${m.id}`)}`, `SXT ${m.key}`);

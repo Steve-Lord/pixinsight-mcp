@@ -23,15 +23,15 @@ test('params carry the fixed settings', () => {
 function runBuilder(opts) {
   const calls = [], group = { imageType: 'light', fileItems: [1, 2], exposureTimes: [30, 60], drizzleData: { scale: 1 },
     enableFastIntegration: (on, manual) => calls.push(['fast', on, manual]), enableDrizzle: () => calls.push(['drizzle', true]),
-    disableDrizzle: () => calls.push(['drizzle', false]), isDrizzleEnabled: () => true };
+    disableDrizzle: () => calls.push(['drizzle', false]), setDrizzleFast: on => calls.push(['drizzle table', on]), isDrizzleEnabled: () => true };
   const flat = { ...group, imageType: 'flat', enableDrizzle: () => calls.push(['flat touched']) }, lines = [];
   vm.runInNewContext(`{ ${builderScript(opts)} }`, { BPP: { GroupingMode: { POST: 1 } }, ImageType: { Light: 'light' }, console: { noteln: s => lines.push(s) },
     engine: { groupsManager: { groupsForMode: () => [group, flat] }, pipelineManager: { buildPipelineForLight: () => calls.push(['build']) } } });
   return { calls, lines };
 }
-test('builder script turns drizzle on and fast integration off, then builds the standard pipeline', () => {
+test('builder script turns drizzle on, its look-up table and fast integration off, then builds the standard pipeline', () => {
   const { calls, lines } = runBuilder({ drizzle: true });
-  assert.deepEqual(calls, [['fast', false, true], ['drizzle', true], ['build']]);
+  assert.deepEqual(calls, [['fast', false, true], ['drizzle', true], ['drizzle table', false], ['build']]);
   assert.match(lines[0], /^seestar-stack settings:/);
 });
 test('builder script without drizzle', () => { assert.deepEqual(runBuilder({ drizzle: false }).calls, [['fast', false, true], ['drizzle', false], ['build']]); });

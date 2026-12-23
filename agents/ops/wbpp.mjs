@@ -2,7 +2,8 @@
 // Runs PixInsight's own WeightedBatchPreprocessing (WBPP) on a folder of Seestar subs without its window, and judges
 // the result. Validated with WBPP 3.2.2 on 2026-12-22 (20 Rosette subs, 30 s + 60 s).
 //   - Drizzle and fast integration are per-group settings with no command-line name, so a "pipeline builder" script
-//     sets them and then queues WBPP's standard pipeline.
+//     sets them and then queues WBPP's standard pipeline. WBPP's "fast" drizzle (overlaps from a look-up table) is off:
+//     it differs by only 1-2 % of the noise, but the exact way takes just 5-8 s more (Rosette, 425 subs, 2026-12-23).
 //   - The verdict comes from WBPP's log and the masters it wrote. Its exit code is 0 even when steps failed.
 // ============================================================================
 import fs from 'fs';
@@ -30,7 +31,7 @@ export function builderScript({ drizzle }) {
 for ( let g of __groups )
 {
    g.enableFastIntegration( false, true );
-   g.${drizzle ? 'enableDrizzle' : 'disableDrizzle'}();
+   g.${drizzle ? 'enableDrizzle();\n   g.setDrizzleFast( false )' : 'disableDrizzle()'};
    console.noteln( "${MARK} files=" + g.fileItems.length + " drizzle=" + g.isDrizzleEnabled() );
 }
 engine.pipelineManager.buildPipelineForLight();

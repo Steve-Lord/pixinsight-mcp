@@ -190,7 +190,7 @@ async function loadNarrowbandForWarmStart(ctx, baseRunId, baseDir, baseBrief, pr
     const F = opts.config?.files;
     const workflow = F && detectNarrowbandWorkflow(F);
     if (workflow) {
-      const { nb, target, headroom } = resolveNbOptions(F, baseBrief, workflow);
+      const { nb, target, headroom } = resolveNbOptions(F, baseBrief, workflow, opts.config?.prep);
       const dir = path.join(CACHE_DIR, `${computeNbCacheKey(F, nb, target, headroom)}_nb`);
       const mp = path.join(dir, 'meta.json');
       if (fs.existsSync(mp) && want.every(([, id]) => fs.existsSync(path.join(dir, `${id}.xisf`)))) {

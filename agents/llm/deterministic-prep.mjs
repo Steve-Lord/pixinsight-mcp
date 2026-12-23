@@ -7,7 +7,7 @@
 // CACHE SYSTEM: hashes (script content + input file fingerprints) to skip
 // redundant processing. Same inputs + same code = same outputs.
 // ============================================================================
-import { rcExec, checkRcAstro, nxtSettings, bxtSettings } from '../ops/rc-astro.mjs';
+import { rcExec, checkRcAstro, nxtSettings, bxtPjsr } from '../ops/rc-astro.mjs';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -464,7 +464,7 @@ async function centerCropViews(ctx, { targetName, hasL, crop, log }) {
  * correct_only === false; strength falls back to 0.70 (the baseline all approved
  * images were produced with).
  */
-export function resolveBxtOptions(brief) {
+export function resolveBxtOptions(brief, prep = {}) {
   const b = brief?.processingProfile?.tools?.BXT || {};
   const s = b.sharpen_nonstellar;
   return {
@@ -472,6 +472,7 @@ export function resolveBxtOptions(brief) {
     sharpen_nonstellar: (typeof s === 'number' && isFinite(s)) ? s : 0.70,
     // BXT inherits the last run's settings, so the star sharpening is always set (2026-12-05). 0.25 = pass-2 default.
     sharpen_stars: (typeof b.sharpen_stars === 'number' && isFinite(b.sharpen_stars)) ? b.sharpen_stars : 0.25,
+    enlarged: prep?.bxtEnlarged === true,   // config.prep.bxtEnlarged: every BXT pass on a 2x enlarged copy
   };
 }
 
@@ -485,11 +486,7 @@ function fmtNum(x) {
 /** PJSR for the BXT sharpen step on a view, or null when the profile says correct-only. */
 export function bxtSharpenPjsr(viewId, bxt) {
   if (!bxt || bxt.correct_only !== false) return null;
-  return `
-    var P=new BlurXTerminator;
-    ${bxtSettings('P', { sharpenStars: fmtNum(bxt.sharpen_stars ?? 0.25), sharpenNonstellar: fmtNum(bxt.sharpen_nonstellar) })}
-    ${rcExec(`ImageWindow.windowById('${viewId}').mainView`, `BXT on ${viewId}`)}
-  `;
+  return bxtPjsr(viewId, { sharpenStars: fmtNum(bxt.sharpen_stars ?? 0.25), sharpenNonstellar: fmtNum(bxt.sharpen_nonstellar) }, { enlarged: bxt.enlarged });
 }
 
 
@@ -705,9 +702,9 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   const nxtLinear = (typeof profileNxt.denoise_linear === 'number') ? profileNxt.denoise_linear : 0.30;
   const nxtPost = (typeof profileNxt.denoise_post_stretch === 'number') ? profileNxt.denoise_post_stretch : 0.25;
   log(`[PREP] NXT from profile: linear=${nxtLinear}, post-stretch=${nxtPost}`);
-  const bxt = resolveBxtOptions(brief);
+  const bxt = resolveBxtOptions(brief, config.prep);
   const hdrOpts = resolveHdrOptions(brief);
-  log(`[PREP] BXT from profile: ${bxt.correct_only === false ? 'sharpen_nonstellar=' + bxt.sharpen_nonstellar : 'correct-only (no sharpen)'}; Seti HDR amount=${hdrOpts.hdrAmount} knee=${hdrOpts.hdrKnee}`);
+  log(`[PREP] BXT from profile: ${bxt.correct_only === false ? 'sharpen_nonstellar=' + bxt.sharpen_nonstellar : 'correct-only (no sharpen)'}${bxt.enlarged ? ', on a 2x enlarged copy' : ''}; Seti HDR amount=${hdrOpts.hdrAmount} knee=${hdrOpts.hdrKnee}`);
 
   // ========================================================================
   // DISK SPACE CHECK — refuse to start if < 20 GB free
@@ -1111,12 +1108,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
 
   // BXT correct
   log('  BXT correct...');
-  await pjsrOrDie(`
-    var P=new BlurXTerminator;
-    ${bxtSettings('P', { correctOnly: true })}
-    ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `BXT on ${targetName}`)}
-  `, 'BXT correct on RGB');
-  noteApplied('BXT correct', targetName, { correct_only: true });
+  await pjsrOrDie(bxtPjsr(targetName, { correctOnly: true }, { enlarged: bxt.enlarged }), 'BXT correct on RGB');
+  noteApplied('BXT correct', targetName, { correct_only: true, ...(bxt.enlarged && { enlarged: true }) });
   await recordPsfField(ctx, targetName, brief, 'after_bxt_correct', log);
 
   // Ensure WCS astrometric solution for SPCC.
@@ -1343,7 +1336,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   if (bxtRgbPjsr) {
     log(`  BXT sharpen (nonstellar=${bxt.sharpen_nonstellar})...`);
     await pjsrOrDie(bxtRgbPjsr, 'BXT sharpen on RGB');
-    noteApplied('BXT sharpen', targetName, { correct_only: false, sharpen_nonstellar: bxt.sharpen_nonstellar, adjust_star_halos: 0 });
+    noteApplied('BXT sharpen', targetName, { correct_only: false, sharpen_nonstellar: bxt.sharpen_nonstellar, adjust_star_halos: 0, ...(bxt.enlarged && { enlarged: true }) });
   } else {
     log('  BXT sharpen skipped (profile correct_only)');
   }
@@ -1514,11 +1507,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
 
     // BXT correct
     log('  BXT correct on L...');
-    await pjsrOrDie(`
-      var P=new BlurXTerminator;
-      ${bxtSettings('P', { correctOnly: true })}
-      ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'BXT on FILTER_L')}
-    `, 'BXT correct on L');
+    await pjsrOrDie(bxtPjsr('FILTER_L', { correctOnly: true }, { enlarged: bxt.enlarged }), 'BXT correct on L');
 
     // NXT linear on L (from profile — gentle to preserve the faint L IFN, which is
     // this target's main dust signal; the final NXT cleans amplified grain later)
@@ -1535,7 +1524,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     if (bxtLPjsr) {
       log(`  BXT sharpen on L (nonstellar=${bxt.sharpen_nonstellar})...`);
       await pjsrOrDie(bxtLPjsr, 'BXT sharpen on L');
-      noteApplied('BXT sharpen', 'FILTER_L', { correct_only: false, sharpen_nonstellar: bxt.sharpen_nonstellar, adjust_star_halos: 0 });
+      noteApplied('BXT sharpen', 'FILTER_L', { correct_only: false, sharpen_nonstellar: bxt.sharpen_nonstellar, adjust_star_halos: 0, ...(bxt.enlarged && { enlarged: true }) });
     } else {
       log('  BXT sharpen on L skipped (profile correct_only)');
     }
@@ -1666,12 +1655,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       // Background neutralization skipped for mono Ha — only meaningful on color images
 
       log('  BXT correct on Ha...');
-      await pjsrOrDie(`
-        var P=new BlurXTerminator;
-        ${bxtSettings('P', { correctOnly: true })}
-        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'BXT on FILTER_Ha')}
-      `, 'BXT correct on Ha');
-      noteApplied('BXT correct', 'FILTER_Ha', { correct_only: true });
+      await pjsrOrDie(bxtPjsr('FILTER_Ha', { correctOnly: true }, { enlarged: bxt.enlarged }), 'BXT correct on Ha');
+      noteApplied('BXT correct', 'FILTER_Ha', { correct_only: true, ...(bxt.enlarged && { enlarged: true }) });
 
       log('  NXT linear on Ha (0.20)...');
       await pjsrOrDie(`
@@ -1685,7 +1670,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       if (bxtHaPjsr) {
         log(`  BXT sharpen on Ha (nonstellar=${bxt.sharpen_nonstellar})...`);
         await pjsrOrDie(bxtHaPjsr, 'BXT sharpen on Ha');
-        noteApplied('BXT sharpen', 'FILTER_Ha', { correct_only: false, sharpen_nonstellar: bxt.sharpen_nonstellar, adjust_star_halos: 0 });
+        noteApplied('BXT sharpen', 'FILTER_Ha', { correct_only: false, sharpen_nonstellar: bxt.sharpen_nonstellar, adjust_star_halos: 0, ...(bxt.enlarged && { enlarged: true }) });
       } else {
         log('  BXT sharpen on Ha skipped (profile correct_only)');
       }
