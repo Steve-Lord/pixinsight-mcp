@@ -16,7 +16,7 @@ async function ask(ctx, code) {
 }
 const openPjsr = file => `var ws = ImageWindow.open(${Q(file)}); if (!ws || ws.length < 1) throw new Error('cannot open ' + ${Q(file)}); for (var n = 1; n < ws.length; n++) ws[n].forceClose(); var w = ws[0];`;
 
-/** Writes `out`: { width, height, scale (arcsec per pixel), lists: { name: { header, rows: [[line, x, y]] } } }. `from`: { view } or { path }. */
+/** Writes `out`: { width, height, scale (arcsec per pixel), field (centre, orientation and outline in the sky, in degrees), lists: { name: { header, rows: [[line, x, y]] } } }. `from`: { view } or { path }. */
 export function skyObjectsPjsr(from, out) {
   const work = `
     if (!w.hasAstrometricSolution) return JSON.stringify({ reason: 'no plate solution' });
@@ -24,6 +24,12 @@ export function skyObjectsPjsr(from, out) {
     var sep = function (a, b) { return Math.acos(Math.max(-1, Math.min(1, Math.sin(a.y * rd) * Math.sin(b.y * rd) + Math.cos(a.y * rd) * Math.cos(b.y * rd) * Math.cos((a.x - b.x) * rd)))) / rd; };
     var c = w.imageToCelestial(new Point(W / 2, H / 2)), R = 0, count = 0, o = { width: W, height: H, scale: sep(w.imageToCelestial(new Point(W / 2 - 50, H / 2)), w.imageToCelestial(new Point(W / 2 + 50, H / 2))) * 36, lists: {} };
     [[0, 0], [W, 0], [0, H], [W, H], [W / 2, 0], [W / 2, H], [0, H / 2], [W, H / 2]].forEach(function (p) { var e = w.imageToCelestial(new Point(p[0], p[1])); if (e) R = Math.max(R, sep(c, e)); });
+    var step = function (a, b) { var d = ((a.x - b.x + 540) % 360) - 180; return [d * Math.cos(c.y * rd), a.y - b.y]; };
+    var sx = step(w.imageToCelestial(new Point(W / 2 + 50, H / 2)), w.imageToCelestial(new Point(W / 2 - 50, H / 2))), sy = step(w.imageToCelestial(new Point(W / 2, H / 2 + 50)), w.imageToCelestial(new Point(W / 2, H / 2 - 50)));
+    var flipped = sx[0] * sy[1] - sy[0] * sx[1] < 0, turn = Math.atan2(sx[0] + sy[0], sx[1] + sy[1]) / rd + 135, ring = [], N = 16;   // as AstrometricMetadata.GetRotation, for the charts
+    if (flipped) turn = -90 - turn; turn = ((turn + 540) % 360) - 180;
+    for (var k = 0; k < 4 * N; k++) { var t = k % N, side = Math.floor(k / N), q = w.imageToCelestial(side === 0 ? new Point(t * W / N, 0) : side === 1 ? new Point(W, t * H / N) : side === 2 ? new Point(W - t * W / N, H) : new Point(0, H - t * H / N)); if (q) ring.push({ ra: (q.x + 360) % 360, dec: q.y }); }
+    o.field = { ra: (c.x + 360) % 360, dec: c.y, rotation: turn, mirrored: flipped, width: o.scale * W / 3600, height: o.scale * H / 3600, outline: ring };
     var put = function (rows, line, ra, dec) {   // the far side of the sky can land in the picture too: the distance decides first
       if (!isFinite(ra) || !isFinite(dec) || sep(c, new Point(ra, dec)) > R * 1.01) return;
       var p = w.celestialToImage(new Point(ra, dec)); if (p && p.x >= 0 && p.y >= 0 && p.x < W && p.y < H) { rows.push([line, +(p.x - 0.5).toFixed(1), +(p.y - 0.5).toFixed(1)]); count++; }
