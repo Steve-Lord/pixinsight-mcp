@@ -1,9 +1,52 @@
 // The main agent's first message: what preparation made, what was measured, what to do first.
 import { measureUniformity } from '../../ops/stats.mjs';
+import { measureBackgroundFloor } from '../../ops/index.mjs';
 import { getChampions, extractLedgerGuidance, ledgerKey } from '../../ledger.mjs';
+import { isTournament } from '../gate-contract.mjs';
 import { steerRules } from '../steer-agent.mjs';
 
-export async function firstMessage({ ctx, brief, opts, prepResult, baseSelection }) {
+const MEASURE = { uniformity: measureUniformity, sky: measureBackgroundFloor };
+const num = (v, digits) => (typeof v !== 'number' || !Number.isFinite(v) ? null : v !== 0 && Math.abs(v) < 1e-3 ? v.toExponential(2) : v.toFixed(digits));
+
+const VIEWS = {
+  rgb: 'your picture, stretched, without stars', l: 'L, stretched, without stars', ha: 'Ha, stretched, without stars', s: 'SII, stretched, without stars', o: 'OIII, stretched, without stars',
+  stars: 'the star layer, still linear: `stretch_stars` comes first',
+};
+
+/** In a tournament the instructions say what to do; this message only says what is there and what was measured. */
+async function tournamentMessage({ ctx, brief, prepResult, measure }) {
+  const { views, stats, inventory: inv, baselineDetail: detail, narrowband: nb } = prepResult, t = brief._tournament?.winner ? brief._tournament : null;
+  const get = async f => { try { return await f(); } catch { return null; } };   // a missing number is left out, the run goes on
+  const sky = num((await get(() => measure.sky(ctx, views.rgb)))?.bgLevel, 4), flat = num((await get(() => measure.uniformity(ctx, views.rgb)))?.score, 4);
+  const line = (name, text) => (text ? `- ${name}: ${text}` : null), join = parts => parts.filter(Boolean).join(', ');
+  const section = (title, lines) => { const l = lines.filter(Boolean); return l.length ? `## ${title}\n\n${l.join('\n')}` : null; };
+  const won = t?.candidates[t.winner], variant = won?.applied?.variant;
+  const nxt = nb?.prepParams?.nxtPost, gains = nb ? join(['s', 'o'].map(k => num(nb.gains?.[k], 2) && `${k === 's' ? 'SII' : 'OIII'} x${num(nb.gains[k], 2)}`)) : '';
+  return [
+    'Preparation is done.',
+    section('Open in PixInsight', Object.entries(views).filter(([, id]) => id).map(([k, id]) => `- \`${id}\`: ${VIEWS[k] || k}${num(stats?.[k]?.median, 4) ? ` (median ${num(stats[k].median, 4)})` : ''}`)),
+    section('Measured on your picture', [
+      line('Sky level', sky), line('Brightest value', num(stats?.rgb?.max, 3)), line('Unevenness of the background', flat),
+      line('Detail', detail && join([num(detail.rgb?.credible, 4) && `${num(detail.rgb.credible, 4)} in colour`, num(detail.l?.credible, 4) && `${num(detail.l.credible, 4)} in L`])),
+      line('What the data hold', inv?.text),
+      line('Zones, in px from the centre of the object', inv?.zones && ['core', 'disc', 'outer', 'sky'].filter(z => inv.zones[z]).map(z => `${z} ${inv.zones[z][0]}-${inv.zones[z][1]}`).join(', ')),
+    ]),
+    t && section('The contest of stretches', [
+      line('Order', t.ranking.join(' > ')), line('Your picture holds', `${t.winner}${variant ? ` (${variant})` : ''}, with a first noise reduction`), line('Did not run', (t.failed || []).map(f => `${f.recipe} (${f.error})`).join('; ')),
+      line('Quick finish of this stretch, what `compare_with: "baseline"` means', join([won.quickXisf && `\`${won.quickXisf}\``, won.overview && `picture ${won.overview}`])),
+    ]),
+    nb && section(`${nb.workflow} channels`, [
+      line('Palette your picture was made with', join([nb.palette, gains && `gains ${gains}`])), line('Its colours', nb.initialBalance),
+      line('Noise reduction already in the channels', nxt && JSON.stringify(nxt)),
+      line('A channel that looks too grainy or too smooth', '`reload_narrowband_channel` makes it again from its linear master'),
+    ]),
+    section('Already done, not to be repeated', (prepResult.applied || []).map(a => `- ${a.step} on \`${a.view}\`: ${JSON.stringify(a.params)}`)),
+    'Pictures of this state are listed at the end of this message: the whole field, the centre, a corner, and the background stretched hard. Look at the first two before you begin.',
+  ].filter(Boolean).join('\n\n');
+}
+
+export async function firstMessage({ ctx, brief, opts, prepResult, baseSelection, measure = MEASURE }) {
+  if (isTournament(brief) && !opts.baseRun) return tournamentMessage({ ctx, brief, prepResult, measure });
   const inventoryText = (() => {
     const v = prepResult.inventory; if (!v) return '';
     const z = v.zones;
@@ -28,7 +71,7 @@ export async function firstMessage({ ctx, brief, opts, prepResult, baseSelection
   // WI-09: L uniformity (route 5 of the L incorporation decision) and the applied prep recipe from the profile.
   let lUniformityLine = '';
   if (prepResult.views.l) {
-    try { lUniformityLine = `- Background uniformity (L): ${(await measureUniformity(ctx, prepResult.views.l)).score.toFixed(6)} (> 0.02 means inject_luminance at a low weight, never RGB-only)\n`; } catch (e) { /* non-fatal */ }
+    try { lUniformityLine = `- Background uniformity (L): ${(await measure.uniformity(ctx, prepResult.views.l)).score.toFixed(6)} (> 0.02 means inject_luminance at a low weight, never RGB-only)\n`; } catch (e) { /* non-fatal */ }
   }
   const appliedBlock = (() => {
     const ap = Array.isArray(prepResult.applied) ? prepResult.applied : [];
@@ -64,7 +107,7 @@ ${viewsList}
 ### Current RGB stats:
 - Median: ${prepResult.stats.rgb?.median?.toFixed(6) || 'N/A'}
 - Max: ${(prepResult.stats.rgb?.max || 0).toFixed(4)}
-- Background uniformity: ${(await measureUniformity(ctx, prepResult.views.rgb)).score.toFixed(6)}
+- Background uniformity: ${(await measure.uniformity(ctx, prepResult.views.rgb)).score.toFixed(6)}
 
 ${baselineDetailText}${inventoryText}
 ${prepResult.views.l ? `### Current L stats:

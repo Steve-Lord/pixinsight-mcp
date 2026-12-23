@@ -1,5 +1,5 @@
 // Tournament agent stage: the finish check against prep's quick finish, vision_aesthetic_critic compare_with,
-// and the prompt section. Renders and the critic are stubbed; no PixInsight, no claude.
+// and the instructions of M33's agent. Renders and the critic are stubbed; no PixInsight, no claude.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,7 +11,7 @@ process.env.PIXINSIGHT_MCP_NO_AUTO_REFERENCE = '1';
 
 const { tournamentFinishCheck, tournamentCompareWith } = await import('../agents/llm/tools.mjs');
 const { TOURNAMENT_DEFAULTS, centreCropRect, applyDecisionMode } = await import('../agents/llm/tournament.mjs');
-const { buildGigaOrchestratorPrompt, tournamentSection } = await import('../agents/llm/prompts/giga-orchestrator.mjs');
+const { buildTournamentPrompt } = await import('../agents/llm/prompts/tournament-agent.mjs');
 const { generateBrief } = await import('../agents/classifier.mjs');
 
 const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tournament-run-'));
@@ -124,26 +124,9 @@ function m33Brief() {
   return brief;
 }
 
-test('tournament prompt section replaces the defects block; gates prompts unchanged', () => {
-  const sp = buildGigaOrchestratorPrompt(m33Brief(), M33);
-  assert.match(sp, /### DECISION MODE: TOURNAMENT \(this run\)/);
-  assert.doesNotMatch(sp, /GATE POLICY: DEFECTS ONLY/);
-  assert.match(sp, /Prep stretched this image 3 ways \(seti, ghs3, mas\) and an independent critic compared them side by side: ghs3 won \(seti vs ghs3: ghs3 won \(high, brighter disc with stronger arms\); seti vs mas: seti won \(medium, cleaner sky\); ghs3 vs mas: tie\)\. You start from the ghs3 stretch\./);
-  assert.match(sp, /at most 2 times/); assert.match(sp, /you have 6 comparisons/);
-  assert.match(sp, /with the runner-up recipe \(seti\) and a version halfway between your image and that quick finish/);
-  const gates = { ...M33 }; delete gates.decisionMode;
-  assert.doesNotMatch(buildGigaOrchestratorPrompt(generateBrief(gates, {}), gates), /DECISION MODE: TOURNAMENT/);
-});
-
-test('tournament section without a recipe-stage result says the check is advisory', () => {
-  const b = m33Brief(); b._tournament = null;
-  const s = tournamentSection(b);
-  assert.match(s, /DECISION MODE: TOURNAMENT/); assert.match(s, /advisory/i); assert.doesNotMatch(s, /won \(/);
-});
-
 test('M33 tournament render equals its golden snapshot (regenerate deliberately with UPDATE_GOLDEN=1)', () => {
   const g = path.resolve('test/golden/prompt-M33-tournament.txt');
-  const sp = buildGigaOrchestratorPrompt(m33Brief(), M33);
+  const sp = buildTournamentPrompt(m33Brief(), M33, { taste: '- Vivid.', notes: ['M33 (galaxy_spiral): chose C'], maxTurns: 300 });
   if (process.env.UPDATE_GOLDEN || !fs.existsSync(g)) fs.writeFileSync(g, sp);
   assert.equal(sp, fs.readFileSync(g, 'utf-8'));
 });

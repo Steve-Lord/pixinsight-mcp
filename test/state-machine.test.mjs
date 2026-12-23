@@ -140,3 +140,10 @@ test('a steer (warm start, compose) and the finalize state may neutralise the sk
   assert.equal(m.checkToolAccess('run_background_neutralization').allowed, true);
   assert.ok(STATE_TOOLS.finalize.has('run_background_neutralization'));
 });
+
+test('a tournament agent starts working: no opening phase that refuses the first step', () => {
+  const m = createStateMachine(300, { working: true });
+  assert.equal(m.state, 'generate_candidates'); assert.equal(m.checkToolAccess('run_curves').allowed, true); assert.equal(m.checkToolAccess('finish').allowed, false);
+  assert.equal(createStateMachine(300, { working: true, warmStart: true }).state, 'compose', 'a touch-up starts at the end phase, whatever else is set');
+  assert.equal(createStateMachine(300).state, 'assess');
+});

@@ -28,11 +28,11 @@ import { markStarsBlended } from './tools.mjs';
 import { resolveDecisionMode } from './tournament.mjs';
 import { resolveAgentModels, parseModelFlags, formatModelTable } from './agent-models.mjs';
 import { generateDiagnosticViews } from './vision.mjs';
-import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
 import { parseBrightnessNudge } from '../ops/brightness.mjs';
 import { runDeterministicPrep } from './deterministic-prep.mjs';
 import { cleanOrphanSwap } from './disk-hygiene.mjs';
 import { writeRunArtifacts, mergeRunSummary } from './run-artifacts.mjs';
+import { isTournament } from './gate-contract.mjs';
 import { loadResumeInfo } from './resume-agent.mjs';
 import { planRgbStars } from './rgb-stars-step.mjs';
 import { loadBaseRunAsPrep } from './warmstart.mjs';
@@ -43,7 +43,7 @@ import { parseRunOptions } from './run/options.mjs';
 import { checkDiskSpace, cleanUp, settleDecisions, settleBrightness, traceStart, agentRecorder } from './run/start.mjs';
 import { correctGradient } from './run/gradient.mjs';
 import { firstMessage } from './run/first-message.mjs';
-import { resumeMainAgent, runMainAgent } from './run/agent.mjs';
+import { mainAgentPrompt, resumeMainAgent, runMainAgent } from './run/agent.mjs';
 import { postPassOnly, runCorePostPass } from './run/core-pass.mjs';
 import { outputFolder, chooseFinal, makeFinalists, writeSteerResult, exportFinal } from './run/final-picture.mjs';
 import { finishWithoutAi } from './run/without-ai.mjs';
@@ -131,11 +131,12 @@ async function main() {
 
   if (opts.dryRun) {
     console.log('\n--- DRY RUN ---');
+    settleDecisions({ brief, config, opts });
     console.log(JSON.stringify(brief, null, 2));
     try {
-      const sp = buildGigaOrchestratorPrompt(brief, config);
+      const sp = mainAgentPrompt(brief, config, { models: AGENT_MODELS, opts });
       const tmpl = ['overview', 'center_crop', 'corner_crop', 'bg_stretch'].map((n, i) => `${i + 1}. <run dir>/diagnostics/prep/${n}.jpg`);
-      console.log(`\n--- System prompt: ${sp.length} chars ---`);
+      console.log(`\n--- System prompt: ${sp.length} chars${isTournament(brief) ? ' (the contest of stretches is filled in at run time)' : ''} ---`);
       console.log(`--- Initial message ends with the diagnostics path list (appended by the agent engine; paths filled in at run time) ---\n### Preview images saved to disk\nUse the Read tool to view any of these images:\n${tmpl.join('\n')}${config.files?.L ? '\n(+ L diagnostics under <run dir>/diagnostics/prep_l/)' : ''}`);
     } catch (e) { console.log(`  system prompt render failed: ${e.message}`); }
     return;
@@ -191,7 +192,7 @@ async function main() {
       console.error('PixInsight/watcher not responding (ping failed). Restart PixInsight + the watcher first, then re-run this command.');
       process.exit(1);
     }
-    const info = loadResumeInfo(store, brief, config, buildGigaOrchestratorPrompt);
+    const info = loadResumeInfo(store, brief, config, (b, c) => mainAgentPrompt(b, c, { models: AGENT_MODELS, opts: { maxTurns: AGENT_MODELS.giga_orchestrator.maxTurns } }));
     console.log(`  session=${info.sessionId} state=${info.state} cwd=${info.cwd} systemPrompt=${info.promptSource}`);
     ({ result, elapsed } = await resumeMainAgent({ store, brief, info, models: AGENT_MODELS, recordAgent }));
   } else {
@@ -272,7 +273,7 @@ async function main() {
   console.log('\n--- Phase 2+: Creative Agent via Claude Max ---');
 
   // Build system prompt
-  const systemPrompt = buildGigaOrchestratorPrompt(brief, config);
+  const systemPrompt = mainAgentPrompt(brief, config, { models: AGENT_MODELS, opts });
 
   // What preparation made and measured, with the diagnostic views
   const message = await firstMessage({ ctx, brief, opts, prepResult, baseSelection });

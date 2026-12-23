@@ -22,6 +22,7 @@ import { getStats, measureUniformity } from '../ops/index.mjs';
 import { createStateMachine, createCounterBudget, checkBudgetExhausted, checkBranchCompleteness } from './state-machine.mjs';
 import { checkRepairToolAccess, createRepairTracker } from './repair-policies.mjs';
 import { withheldTools } from './tool-scope.mjs';
+import { isTournament } from './gate-contract.mjs';
 import { FATAL_TEXT, writeCrashFile, isCrashed, countTraceLines, saveAgentState, restoreAgentState } from './agent-state.mjs';
 
 // Parse arguments
@@ -105,7 +106,7 @@ let traceSeq = countTraceLines(traceFile);
 // stub so every stateMachine.* call site keeps working without per-site guards.
 const maxTurns = parseInt(process.argv[5], 10) || 250;
 const stateMachine = (agentName === 'giga_orchestrator')
-  ? createStateMachine(maxTurns, { warmStart: !!brief?.warmStart })
+  ? createStateMachine(maxTurns, { warmStart: !!brief?.warmStart, working: isTournament(brief) })
   : createCounterBudget(maxTurns);
 
 // Provenance + repair engine state (WI-06): lastModifier per view (history of 5, lastComposition kept),

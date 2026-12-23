@@ -10,6 +10,7 @@
  * forward progress; auto-transitions fire on sentinel tool calls or budget
  * exhaustion.
  */
+import { isTournament } from './gate-contract.mjs';
 
 // ---------------------------------------------------------------------------
 // Budget caps per state (max turns the agent may spend in each state)
@@ -171,6 +172,7 @@ class StateMachine {
     // WI-05: warm start (--base-run) has no branch phase: begin directly in compose.
     this.warmStart = !!opts.warmStart;
     if (this.warmStart) this.state = 'compose';
+    else if (opts.working) this.state = 'generate_candidates';   // a tournament agent: the preparation did the intake, its first call may already change a picture
   }
 
   /** WI-05: serialisable snapshot (used by WI-07b). */
@@ -485,6 +487,7 @@ class StateMachine {
  * @returns {{ complete: boolean, warnings: string[] }}
  */
 export function checkBranchCompleteness(variants, brief) {
+  if (isTournament(brief)) return { complete: true, warnings: [] };   // its agent follows steps; it has no branches to cover
   const warnings = [];
   if (!variants || variants.length === 0) {
     return { complete: false, warnings: ['No variants saved — branches may not have been explored.'] };
@@ -547,7 +550,7 @@ export function checkBranchCompleteness(variants, brief) {
 /**
  * Create a new state machine instance for a GIGA run.
  * @param {number} maxTurns - Total turn budget (default 200).
- * @param {{warmStart?: boolean}} opts - warmStart: begin in compose (no branch phase).
+ * @param {{warmStart?: boolean, working?: boolean}} opts - warmStart: begin in compose (no branch phase); working: begin in generate_candidates.
  * @returns {StateMachine}
  */
 export function createStateMachine(maxTurns = 200, opts = {}) {

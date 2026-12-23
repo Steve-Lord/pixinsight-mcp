@@ -302,3 +302,56 @@ leaves a third of them. The user approved GraXpert for galaxies:
 
 M31, which fills the frame, keeps its glow and loses a violet corner. The older faint-signal check could not serve as the guard: it
 lets a correction pass that digs a dark ring around the galaxy.
+
+## The agent's new instructions: where every old rule went (2026-12-22)
+
+The tournament's instructions are now their own text (`agents/llm/prompts/tournament-agent.mjs`), built from the target, the data, the
+contest's result, the user's taste and the fixed steps. The older text stays as it was for `decisionMode: "gates"`, steers and warm starts.
+
+| Characters | Old | New |
+|---|---|---|
+| Spiral galaxy, colour | 40,257 | 6,885 |
+| Spiral galaxy, colour + L + Hα | 45,729 | 7,560 |
+| Emission nebula, colour | 37,745 | 6,460 |
+| Emission nebula, HOO / SHO | 34,339 / 37,545 | 6,259 / 7,065 |
+| Planetary nebula, colour + L + Hα | 43,547 | 7,145 |
+| Reflection nebula, colour + L + Hα | 39,978 | 7,011 |
+
+Not counting the user's own words (about 1,300 more today). A test builds the text for every kind of target with eight kinds of data and
+five results of the contest, and checks the length, that each tool named is one the agent has and may call, and that no limit appears twice.
+
+| Old rule | Now |
+|---|---|
+| **Kept, shorter** | |
+| Stars and object apart; stretch the star layer first, check it, blend once, last | "How you work" and the fixed steps |
+| Star brightness and reduction; a burn after the blend is mended by blending again | "How you work" |
+| Save before finishing; look at 1:1; keep few windows open; nobody answers questions | "How you work" |
+| Rationale: flaws first, measurements, no praise | "The end" |
+| Hα through a mask, with its strengths | "This target", with Hα in colour data |
+| L: `lrgb_combine` or `inject_luminance`; mend saturation where it arose | "This target", with L |
+| Faint dust: green out, lift through an outer mask, noise reduction after | "This target", for classes with dust |
+| Planetary nebulae: the outer halo first, teal kept, pseudo-OIII with Hα | "This target" |
+| HDRMT only through a ring mask, `check_ringing` after it | "This target", where the tool is offered |
+| SHO: green folded to gold; HOO weight; gains; hue saturation; blotches; neutral sky last; Hα as L | the steps, "This target" |
+| Faint halo lifted, or pressed down where the class says so; `masked_ha_lift` last | "This target" |
+| A leftover gradient corrected on the picture, or on the channel before the palette | "This target" |
+| Saturated core and merged short exposures: no turns on their detail | "This target" |
+| **Enforced by a tool, so no longer explained** | |
+| The limits themselves | `finish` checks them; the text names each once, with its number |
+| Phases of the run, repair rules and their order | the tool server refuses and says how to go on |
+| Caps: raising S curves, HDRMT layers, contrast amounts, noise reduction in the masked galaxy recipe, SCNR, Hα output | the tools refuse or lower the value |
+| No detail tool that brightens shells for emission nebulae; no star tools without stars | those tools are not offered |
+| Integrity check before a star blend; no noise reduction on a picture with stars | the tools refuse |
+| Measuring saturation, grain and burns after each step | the tools report them with their result |
+| **Dropped** | |
+| Four branches with two candidates each, one of them too strong; a critic pass per branch; three compositions; rejection of "timid" sets | what cost the turns: 250 to 295 per run. Now at most two versions of a step that matters |
+| Calls to be dramatic, vivid, bold, "push until synthetic" | the user's own taste and choices are in the text instead |
+| Look limits as goals (brightness, contrast, separation, detail gain) | advice only; the comparison side by side judges the look |
+| Champions of earlier runs, the ledger of what wins, the staged order with checkpoints | they came from the older way; the tools are still there |
+| Reading the memory first, writing it at the end | its notes hold limits and recipes of the older way; the user's choices take their place |
+| Soft glow as a last touch | never tested against a picture without it; an M33 trial with a glow step was set aside in December (note in its config). `soft_glow` is still there |
+| Free naming with run label, stage and approach of each saved version | only the ledger reads it, at the end of a run, for agents of the older way; without it the ledger goes by the saved version's notes |
+
+**Contradictions this removed:** four values for the last noise reduction (now one), "look gates are advice" beside "you cannot complete
+until the blocking rows pass", "make the dust dramatic" beside "natural, believable colour", and a star step for narrowband that told the
+agent to use `open_image`, which is always refused. The tool server also kept reminding a tournament agent of missing branches; it no longer does.

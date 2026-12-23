@@ -123,6 +123,7 @@ test('checkBranchCompleteness prefers params.stage', () => {
   ];
   assert.equal(checkBranchCompleteness(vs, brief).complete, true);
   assert.equal(checkBranchCompleteness(vs.slice(2), brief).complete, false);
+  assert.deepEqual(checkBranchCompleteness([], { ...brief, decisionMode: 'tournament' }), { complete: true, warnings: [] }, 'a tournament has no branches to cover');
 });
 
 test('save_variant stage defaults from state machine and stores approach', async () => {

@@ -6,6 +6,7 @@ import { markStarsBlended, starsBlendedIn, isWorkingImage, measureTonalState } f
 import { measureStage } from './tools/gate-measures.mjs';
 import { nativeBatch } from '../ops/native-metrics.mjs';
 import { measureCoreAmp, measureNucleus } from '../ops/index.mjs';
+import { isTournament } from './gate-contract.mjs';
 import { maskedGalaxyEnabled, MASKED_MODE_WITHHELD, maskedCurvesRefusal, maskedNxtGuard } from '../ops/galaxy-finish.mjs';
 import { dataToolExcludes, scopedToolExcludes } from './tool-scope.mjs';
 import { starGuardsEnabled, starCurveRefusal, starBlendInput } from '../ops/star-guards.mjs';
@@ -316,6 +317,7 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
     ...(AGENT_TOOL_CATEGORIES[agentName] || allCategories),
     ...extraCategories
   ]);
+  if (agentName === 'giga_orchestrator' && isTournament(brief)) categories.add('quality');   // check_background_floor: the first fixed step brings the sky to a level
 
   const definitions = [];
   const handlers = new Map();
