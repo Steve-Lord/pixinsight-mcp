@@ -14,6 +14,7 @@ import { applyAdjustments, xisfDims } from './steer-adjust.mjs';
 import { starSplit } from '../ops/finish-tools.mjs';
 import { centreCropRect } from './tournament.mjs';
 import { renderCropJpeg } from './vision.mjs';
+import { nameSteered } from './run-names.mjs';
 import { renderOverviewJpeg } from './aesthetic-critic.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
@@ -81,7 +82,7 @@ export async function measureChange(ctx, oldXisf, newXisf) {
 }
 
 function defaultDeps(ctx) {
-  return { ctx, ping: () => ctx.ping(), starSplit, readSteer, applyAdjustments, render: renderCandidate, agentSteer: null, visibleChange: measureChange };
+  return { ctx, ping: () => ctx.ping(), starSplit, readSteer, applyAdjustments, render: renderCandidate, agentSteer: null, visibleChange: measureChange, names: nameSteered };
 }
 
 /** Labels whose starless/stars split the reading needs (the first starting image plus any detail/colour labels). */
@@ -136,6 +137,7 @@ export async function runSteerJob({ prefsDir, runId, jobId, runsDir = DEFAULT_RU
       res = await deps.applyAdjustments(deps.ctx, { from: { label: from.label, starless: from.starless, stars: from.stars }, others, adjustments: reading.adjustments, outDir });
     }
     const jpg = await deps.render(deps.ctx, res.xisf, outDir, { centre: set.centre || null });
+    const names = await deps.names?.({ ctx: deps.ctx, runDir: set.runDir, xisf: res.xisf, jpg: path.join(outDir, 'names.jpg'), log }); if (names) jpg.names = names;
     mutateJob((j, s) => {
       s.candidates.push({ label, kind: 'steer', how: res.summary || reading.summary, xisf: res.xisf, starless: res.starless, stars: res.stars, jpg,
         parents: [...job.from], words: job.words, reading: { route: reading.route, adjustments: reading.adjustments, dropped: reading.dropped, reason: reading.reason }, status: 'live' });

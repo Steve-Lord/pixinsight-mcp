@@ -40,6 +40,7 @@ import { aiIsOff, checkNoAi, switchAiOff, withoutAiCompare } from './no-ai.mjs';
 import { firstStretch } from './fixed-finish.mjs';
 import { startFromPictureB } from './picture-b.mjs';
 import { preferencesDir } from './preferences.mjs';
+import { nameRun } from './run-names.mjs';
 import { parseRunOptions } from './run/options.mjs';
 import { checkDiskSpace, cleanUp, settleDecisions, settleBrightness, traceStart, agentRecorder } from './run/start.mjs';
 import { correctGradient } from './run/gradient.mjs';
@@ -246,7 +247,7 @@ async function main() {
   if (prepResult.narrowband) brief._nbPrep = { linearStarless: prepResult.narrowband.linearStarless || {}, prepParams: prepResult.narrowband.prepParams || {}, prepDir: prepResult.narrowbandPrepDir || path.join(store.baseDir, 'prep') };
   if (opts.noAi && !opts.prepOnly) {
     const targetName = config.files?.targetName || 'Target';
-    await finishWithoutAi({ ctx, store, brief, prepResult, outputDir: outputFolder({ config, store, home }), targetName, prefsDir: preferencesDir(), opts, configPath, first, starsPlan, startWindowIds, startedAt });
+    await finishWithoutAi({ ctx, config, store, brief, prepResult, outputDir: outputFolder({ config, store, home }), targetName, prefsDir: preferencesDir(), opts, configPath, first, starsPlan, startWindowIds, startedAt });
     return;
   }
   if (prepResult.tournament && !opts.prepOnly) {
@@ -345,6 +346,8 @@ async function main() {
   let starredPath = null, starsError = null;
   if (opts.steerOut) writeSteerResult({ store, opts, finalSelection, starsPlan, outputDir, targetName });
   else ({ starredPath, starsError } = await exportFinal({ ctx, store, brief, opts, finalSelection, exportSource, fin, starsPlan, outputDir, targetName, xisfPath, pngPath }));
+  if (!opts.steerOut && finalSelection && fs.existsSync(finalSelection.variant_path)) await nameRun({ ctx, config, targetName, outputDir, finalistsJson: fin?.finalistsJson, exported: { xisf: starredPath ? path.join(outputDir, `${targetName}_giga_RGBstars.xisf`) : xisfPath },
+    runDir: store.baseDir, baseRunDir: opts.baseRun ? path.join(path.dirname(store.baseDir), opts.baseRun) : null });
 
   await closeRun({ ctx, store, brief, opts, result, elapsed, runStatus, finalSelection, exportSource, agentRuns, starsPlan, starredPath, starsError, pngPath, startWindowIds });
 }
