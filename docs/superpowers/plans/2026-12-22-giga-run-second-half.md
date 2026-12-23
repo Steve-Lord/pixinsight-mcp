@@ -172,7 +172,8 @@ The user: "fix it first, I lean towards B over A. A is too saturated to look rea
 - [x] `fixedStepRefusal` (`tools.mjs`), the mark `_holdsPictureB` and its way through copies, restores, new names, saved versions and a restarted tool server
 - [x] instructions: the finished steps as a record; how saturated the kept colour nebulae were
 - [x] C for nebulae halfway between A and B (`bracketOf`, `mixesWithB`); narrowband stays with the untouched stretch, a mix with B was hardly calmer than A
-- [ ] rehearsal with an agent that tries three of B's steps again; finalists and settings of the image check
+- [x] rehearsal with an agent that tries three of B's steps again: refused on B and on a copy, open on the untouched stretch; all pictures of the rehearsal
+  and of both Rosettes' finalists the same; seven texts and settings changed as intended, accepted
 
 ## Decisions made while building
 
