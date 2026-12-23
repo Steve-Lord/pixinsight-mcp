@@ -130,8 +130,9 @@ const mosaic = async (kit, c, make) => {
   for (const f of xisfs(path.join(dir, 'panels'))) make.image(`panel-${nameOf(f)}`, path.join(dir, 'panels', f)); for (const n of ['linear', 'filled', 'coverage']) make.image(n, files[n]); if (files.config) make.result('config', json(files.config)); make.result('report', rounded(r));
 };
 
-/** What is new in every run although nothing changed: its name, times, random ids, free disk space. */
-const unnamed = runId => t => t.split(runId).join('<run>').split(runId.slice(-8)).join('<tag>').replace(/\b1[789]\d{11}\b/g, '<ms>').replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<uuid>');
+/** What is new in every run although nothing changed: its name, times, random ids, the Mac's memory and disk space. */
+export const unnamed = runId => t => t.replace(/^.*(\[MEMORY\]|\[swap-guard\]|WARNING: window pressure).*\n?/gm, '').replace(/RSS \d+ MB/g, 'RSS <mb> MB').replace(/\d+(\.\d+)? GB free/g, '<gb> GB free').replace(/(Gradient solution cached: )[0-9a-f]{12}/g, '$1<hash>')
+  .split(runId).join('<run>').split(runId.slice(-8)).join('<tag>').replace(/\b1[789]\d{11}\b/g, '<ms>').replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<uuid>');
 
 /** What the models were asked: each agent's instructions, first message and tools; each pair of pictures. A text that comes again is not repeated. */
 function askedText(notes) {

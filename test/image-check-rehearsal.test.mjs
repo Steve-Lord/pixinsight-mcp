@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { pairFromPrompt, standInAnswer } from '../scripts/image-check/stand-in.mjs';
-import { runCase } from '../scripts/image-check/run-case.mjs';
+import { runCase, unnamed } from '../scripts/image-check/run-case.mjs';
 import { runCheck } from '../scripts/image-check/check.mjs';
 import { allCases, selectCases, about } from '../scripts/image-check/cases.mjs';
 import { emptyRefs } from '../scripts/image-check/references.mjs';
@@ -17,6 +17,13 @@ const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), STAN
 const shown = (...files) => ['Compare the two versions per your rubric.', '', ...files.map(f => `- ${f}`), '', 'The first two files are version A.'].join('\n');
 const recipe = n => [`/r/prep/recipes/${n}/${n}.jpg`, `/r/prep/recipes/${n}/${n}_crop.jpg`], fin = l => [`/o/M33_1a2b3c4d_finalist_${l}_full.jpg`, `/o/M33_1a2b3c4d_finalist_${l}_core.jpg`];
 const judge = text => ['-p', text, '--output-format', 'json', '--append-system-prompt', 'the rubric', '--tools', 'Read'];
+
+test('the state of the Mac is no part of what a run said: memory, free disk space, a hash with the run folder in it', () => {
+  const t = (rss, gb, hash) => ['Total: 2 windows (excl. masks), ~182 MB est., PixInsight RSS ' + rss + ' MB', ...(rss > 5000 ? [`WARNING: window pressure high (total ~182 MB est., PixInsight RSS ${rss} MB). Close views you no longer need.`] : []), `  / (data): ${gb} GB free`,
+    ...(rss > 5000 ? [`  [giga][max] [mcp]   [MEMORY] WARNING: PixInsight using ${rss}MB`] : []), `  [mcp][swap-guard] freeGB=${gb}.7 (periodic) -> purged 8`, `  Gradient solution cached: ${hash}`, 'score 0.0180 in run_2026-12-22_1a2b3c4d'].join('\n');
+  const hide = unnamed('run_2026-12-22_1a2b3c4d'), a = hide(t(4823, 251, '69a6a45bc3b5')); assert.equal(a, hide(t(5036, 247, '57089e75ffb8')));
+  assert.equal(a, 'Total: 2 windows (excl. masks), ~182 MB est., PixInsight RSS <mb> MB\n  / (data): <gb> GB free\n  Gradient solution cached: <hash>\nscore 0.0180 in <run>');
+});
 
 test('the pair a judge is shown is read from the names of the images', () => {
   assert.deepEqual(pairFromPrompt(shown(...recipe('seti'), ...recipe('ghs-faint'))), { a: 'seti', b: 'ghs-faint' });
