@@ -56,9 +56,10 @@ const prep = async (kit, { replay: r }, make) => {
   await prepare(kit, config, kit.stack.settings(config), make, { gradient: recordOf(r).gradient, judge: recordedJudge(fs.existsSync(t) ? [json(t)] : []), runDir: inRun(kit, r) });
 };
 
+/** Preparation from single channels, the older way with one stretch: the saved runs' cases cover the contest. */
 const mono = async (kit, { mono: m }, make) => {
   const files = Object.fromEntries(Object.entries(m.files).map(([k, f]) => [k, kit.fixture(f)]));
-  const config = { version: 2, name: 'made-up channels', classification: m.classification, files: { ...files, targetName: 'Mono', outputDir: path.join(kit.work, 'out'), pixelScale: 2.37, ...m.more }, spcc: {} };
+  const config = { version: 2, name: 'made-up channels', decisionMode: 'gates', classification: m.classification, files: { ...files, targetName: 'Mono', outputDir: path.join(kit.work, 'out'), pixelScale: 2.37, ...m.more }, spcc: {} };
   await prepare(kit, config, kit.stack.settings(config), make);
 };
 
