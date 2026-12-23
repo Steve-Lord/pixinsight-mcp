@@ -219,6 +219,19 @@ export async function shoHueSaturation(ctx, viewId, boosts = {}) {
   return { curve: pts };
 }
 
+/** Puts a share of red (Ha) into the green of a finished HOO picture: its reds turn orange, as with a smaller `hoo_o_weight` in shoCombine. */
+export async function mixRedIntoGreen(ctx, viewId, share) {
+  const r = await ctx.pjsr(`
+    var P = new PixelMath;
+    P.useSingleExpression = false;
+    P.expression = '$T[0]'; P.expression1 = '${+(1 - share).toFixed(4)}*$T[1] + ${share}*$T[0]'; P.expression2 = '$T[2]';
+    P.createNewImage = false; P.rescale = false; P.truncate = true;
+    if (!P.executeOn(ImageWindow.windowById('${viewId}').mainView)) throw new Error('PixelMath refused');
+    'ok';
+  `);
+  if (r.status === 'error') throw new Error('colour mix: ' + (r.error?.message || 'unknown'));
+}
+
 /**
  * PJSR helper: per-channel background level = median over the darkest 20% of a
  * 12×8 cell grid (cell medians by luminance). Unlike "pixels below the

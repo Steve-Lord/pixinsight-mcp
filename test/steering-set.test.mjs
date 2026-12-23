@@ -225,3 +225,18 @@ test('settling on a steer of a starless deliverable moves the starred export too
   assert.equal(fs.readFileSync(path.join(f.outputDir, 'M_giga_RGBstars.xisf'), 'utf8'), 'steered');
   assert.equal(fs.readFileSync(path.join(f.outputDir, 'M_giga_RGBstars.jpg'), 'utf8'), 'steered-jpg');
 });
+
+test('a run without AI: its own config, no copy of a picture that is only stretched, the star layer goes when it is settled', () => {
+  const f = fixture(), rec = JSON.parse(fs.readFileSync(f.finalistsJson, 'utf8')), stars = touch(path.join(f.runDir, 'prep/stars_linear.xisf')), config = touch(path.join(f.root, 'c.json'), '{}');
+  Object.assign(rec, { noAi: true, criticPick: null, ranking: [], configPath: config }); rec.finalists[0] = { ...rec.finalists[0], stretch: 'mas', finished: false }; rec.finalists[1] = { ...rec.finalists[1], stretch: 'ghs-faint', finished: true }; fs.writeFileSync(f.finalistsJson, JSON.stringify(rec));
+  touch(path.join(f.runDir, 'prep/recipes/tournament.json'), JSON.stringify({ ranking: ['ghs3', 'mas'], candidates: { ghs3: { applied: { variant: 'ghs-faint' } } } }));
+  const set = loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }); assert.deepEqual(set.candidates.map(c => c.label), ['A', 'B', 'C', 'R-ghs3']); assert.equal(set.configPath, config);
+  const r = settleRun(set, 'A', { prefsDir: f.prefsDir, applyPick: () => ({ exported: 'x' }) }); assert.ok(r.deleted.includes(stars)); assert.equal(fs.existsSync(stars), false);
+});
+
+test('in a run without AI no stretch lost to another', () => {
+  const f = fixture(), rec = JSON.parse(fs.readFileSync(f.finalistsJson, 'utf8')); fs.writeFileSync(f.finalistsJson, JSON.stringify({ ...rec, noAi: true }));
+  for (const v of ['ghs-faint', 'ghs-body']) touch(path.join(f.runDir, `prep/recipes/${v}/quick.xisf`));
+  touch(path.join(f.runDir, 'prep/recipes/tournament.json'), JSON.stringify({ ranking: ['mas'], subRounds: { ghs3: { winner: 'ghs-faint', ranking: ['ghs-faint', 'ghs-body'] } } }));
+  assert.equal(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }).candidates.find(c => c.label === 'R-ghs-body').how, "prep's quick finish (ghs-body)");
+});

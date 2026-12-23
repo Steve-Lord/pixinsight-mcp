@@ -7,7 +7,7 @@ const CASES = [
   [['--config', 'c.json'], { configPath: 'c.json' }], [['--intent', 'soft'], { intent: 'soft' }], [['--base-run', 'r1'], { baseRun: 'r1' }], [['--keep-runs', '7'], { keepRuns: 7 }],
   [['--base-image', 'b.xisf'], { baseImage: 'b.xisf' }], [['--max-turns', '40'], { maxTurns: 40 }], [['--base-starless', 's.xisf'], { baseStarless: 's.xisf' }], [['--base-stars', 't.xisf'], { baseStars: 't.xisf' }],
   [['--steer-out', '/o'], { steerOut: '/o' }], [['--core-specialist'], { coreSpecialist: true }], [['--post-pass-only', 'r2'], { postPassOnly: 'r2', coreSpecialist: true }], [['--decision-mode', 'gates'], { decisionMode: 'gates' }],
-  [['--dry-run'], { dryRun: true }], [['--keep-windows'], { keepWindows: true }], [['--prep-only'], { prepOnly: true }], [['--resume-agent', 'r3'], { resumeAgent: 'r3' }],
+  [['--no-ai'], { noAi: true }], [['--dry-run'], { dryRun: true }], [['--keep-windows'], { keepWindows: true }], [['--prep-only'], { prepOnly: true }], [['--resume-agent', 'r3'], { resumeAgent: 'r3' }],
   [['--approve'], { approve: true }], [['--approve', 'r4'], { approve: true, approveRunId: 'r4' }], [['--approve', '--dry-run'], { approve: true, dryRun: true }],
 ];
 

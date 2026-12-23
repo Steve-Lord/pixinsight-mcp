@@ -19,7 +19,7 @@ import { fileURLToPath } from 'url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), SCRIPT = path.join(HERE, '..', '..', 'scripts', 'add-rgb-stars.mjs');
 
 /** Arguments for Node that prepare the RGB star layer. Never a contest of stretches: only the linear stars are used. */
-export const starPrepArgs = ({ configPath }) => [path.join(HERE, 'giga-run.mjs'), '--config', configPath, '--prep-only', '--decision-mode', 'gates'];
+export const starPrepArgs = ({ configPath, noAi = false }) => [path.join(HERE, 'giga-run.mjs'), '--config', configPath, '--prep-only', '--decision-mode', 'gates', ...(noAi ? ['--no-ai'] : [])];
 
 /** null = no stars step (run delivers stars itself); { optOut } or { stars } otherwise; throws when misconfigured. */
 export function planRgbStars(config, brief) {
@@ -39,12 +39,12 @@ export function planRgbStars(config, brief) {
 }
 
 /** Runs add-rgb-stars on the exported starless XISF. Returns { xisf, jpg }; throws on failure. */
-export function addRgbStars(plan, starlessXisf, outBase, log = console.log) {
+export function addRgbStars(plan, starlessXisf, outBase, log = console.log, start = execFileSync) {
   const s = plan.stars;
   const args = [SCRIPT, '--rgb-config', s.rgbConfig, '--starless', starlessXisf, '--ref', s.ref, '--out', outBase,
-    '--peak', String(s.peak), '--sat-passes', String(s.satPasses), ...(s.reuseReg ? ['--reuse-reg', s.reuseReg] : [])];
+    '--peak', String(s.peak), '--sat-passes', String(s.satPasses), ...(s.reuseReg ? ['--reuse-reg', s.reuseReg] : []), ...(s.noAi ? ['--no-ai'] : [])];
   log(`  [stars] add-rgb-stars → ${outBase}.xisf${s.reuseReg ? ' (reusing registered star layer)' : ' (RGB prep + registration)'}`);
-  execFileSync(process.execPath, args, { stdio: 'inherit', timeout: 3 * 3600 * 1000 });
+  start(process.execPath, args, { stdio: 'inherit', timeout: 3 * 3600 * 1000 });
   const out = { xisf: `${outBase}.xisf`, jpg: `${outBase}.jpg` };
   if (!fs.existsSync(out.xisf)) throw new Error(`add-rgb-stars produced no ${out.xisf}`);
   return out;

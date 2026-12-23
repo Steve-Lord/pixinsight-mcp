@@ -78,10 +78,12 @@ export function selectExamples({ dir, picks = [], approvedEntries = [], classifi
 
   const lastPickTs = new Map();
   for (const r of picks) lastPickTs.set(r.runId, Math.max(lastPickTs.get(r.runId) ?? -Infinity, tsOf(r)));
+  const perRun = new Map();
   const notes = picks
     .map((r, i) => ({ r, i }))
     .filter(({ r }) => tsOf(r) === lastPickTs.get(r.runId))
     .sort((x, y) => sameFirst(x.r, y.r) || tsOf(y.r) - tsOf(x.r) || x.i - y.i)
+    .filter(({ r }) => { const n = (perRun.get(r.runId) || 0) + 1; perRun.set(r.runId, n); return n <= 2; })   // one choice among five teaches no more than one among three
     .slice(0, maxNotes)
     .map(({ r }) => pickNote(r));
 

@@ -17,6 +17,15 @@ export function updateStarredExport(base, xisf, jpg) {
   if (jpg && fs.existsSync(jpg)) fs.copyFileSync(jpg, `${base}_RGBstars.jpg`);
 }
 
+/** Renames the files exported as `base` to <base>_previous (with the time when that is taken). Returns the new names, or null when there were none. */
+export function setAsidePrevious(base) {
+  if (!fs.existsSync(`${base}.xisf`) && !fs.existsSync(`${base}.png`)) return null;
+  let prev = `${base}_previous`; const previous = {};
+  if (fs.existsSync(`${prev}.xisf`) || fs.existsSync(`${prev}.png`)) prev = `${base}_previous_${new Date().toISOString().replace(/[:.]/g, '-')}`;
+  for (const ext of ['xisf', 'png', 'jpg']) if (fs.existsSync(`${base}.${ext}`)) { fs.renameSync(`${base}.${ext}`, `${prev}.${ext}`); previous[ext] = `${prev}.${ext}`; }
+  return previous;
+}
+
 export const DEFAULT_RUNS_DIR = path.join(os.homedir(), '.pixinsight-mcp', 'runs');
 const FILE = 'steering.json';
 
@@ -49,22 +58,24 @@ function buildSet(prefsDir, runId, runDir) {
     return { label: `R-${r}`, kind: 'recipe', how, xisf,
       jpg: { full: c?.overview || path.join(recDir, r, `${r}.jpg`), core: c?.crop || path.join(recDir, r, `${r}_crop.jpg`) }, parents: [], status: 'live' };
   };
+  const shown = new Set(fin.finalists.filter(f => f.finished === false).map(f => f.stretch));   // a picture that is only stretched is prep's quick finish already
   for (const r of t.ranking || []) {
     const c = t.candidates?.[r], v = c?.applied?.variant;
+    if (shown.has(v || r)) continue;
     const card = recipeCard(r, c, v ? `prep's quick finish (${r}: ${v})` : `prep's quick finish (${r})`);
     if (card) candidates.push(card);
   }
-  for (const [r, sub] of Object.entries(t.subRounds || {})) {
+  for (const sub of Object.values(t.subRounds || {})) {
     for (const v of sub.ranking || []) {
-      if (v === sub.winner) continue;
-      const card = recipeCard(v, sub.candidates?.[v], `prep's quick finish (${v}, lost the GHS round to ${sub.winner})`);
+      if (v === sub.winner || shown.has(v)) continue;
+      const card = recipeCard(v, sub.candidates?.[v], `prep's quick finish (${v}${fin.noAi ? '' : `, lost the GHS round to ${sub.winner}`})`);
       if (card) candidates.push(card);
     }
   }
   let centre = null;   // the finalists' 1:1 core crop is centred on the target, from the run's brief
   try { centre = readJson(path.join(runDir, 'brief.json'))._inventory?.centre || null; } catch { /* image centre */ }
   const set = { version: 1, runId, target: fin.target, classification: fin.classification, state: 'open', centre,
-    outputDir: path.dirname(entry.finalistsJson), finalistsJson: entry.finalistsJson, finalLabel: null, candidates, jobs: [], runDir };
+    outputDir: path.dirname(entry.finalistsJson), finalistsJson: entry.finalistsJson, ...(fin.configPath ? { configPath: fin.configPath } : {}), finalLabel: null, candidates, jobs: [], runDir };
   saveSteeringSet(set);
   return set;
 }
@@ -182,13 +193,7 @@ export function settleRun(set0, label, { prefsDir, applyPick, unlink = fs.unlink
   } else {
     const base = path.join(set.outputDir, `${set.target}_giga`);
     // the earlier export (perhaps another run's: the output folder is shared) is kept, never overwritten (review I5)
-    let previous = null;
-    if (fs.existsSync(`${base}.xisf`) || fs.existsSync(`${base}.png`)) {
-      let prev = `${base}_previous`;
-      if (fs.existsSync(`${prev}.xisf`) || fs.existsSync(`${prev}.png`)) prev = `${base}_previous_${new Date().toISOString().replace(/[:.]/g, '-')}`;
-      previous = {};
-      for (const ext of ['xisf', 'png', 'jpg']) if (fs.existsSync(`${base}.${ext}`)) { fs.renameSync(`${base}.${ext}`, `${prev}.${ext}`); previous[ext] = `${prev}.${ext}`; }
-    }
+    const previous = setAsidePrevious(base);
     fs.copyFileSync(c.xisf, `${base}.xisf`);
     let jpg = null;   // a viewable copy next to the export: the run folder's JPEGs go when the run is cleaned up
     if (c.jpg?.full && fs.existsSync(c.jpg.full)) { jpg = `${base}.jpg`; fs.copyFileSync(c.jpg.full, jpg); }
@@ -206,6 +211,7 @@ export function settleRun(set0, label, { prefsDir, applyPick, unlink = fs.unlink
   if (fs.existsSync(gd)) for (const v of fs.readdirSync(gd)) files.push(path.join(gd, v, 'image.xisf'));
   const rd = path.join(set.runDir, 'prep', 'recipes');
   if (fs.existsSync(rd)) for (const r of fs.readdirSync(rd)) files.push(path.join(rd, r, 'stretched.xisf'), path.join(rd, r, 'quick.xisf'));
+  files.push(path.join(set.runDir, 'prep', 'stars_linear.xisf'));
   const keep = path.resolve(c.xisf);
   const r = removeFiles(set, files.filter(f => f && path.resolve(f) !== keep), unlink);
   for (const o of set.candidates) if (o !== c && o.status === 'live') o.status = 'settled-away';

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // ============================================================================
 // giga-run: from linear masters to a finished picture. Preparation without AI (except the gradient agent and the
-// tournament's critic), then the main agent (claude -p), then the export. main() is the sequence; the parts are in run/.
+// tournament's critic), then the main agent (claude -p), then the export. With --no-ai nothing starts a model: every
+// stretch gets the fixed finishing steps and the user chooses. main() is the sequence; the parts are in run/.
 // ============================================================================
 import fs from 'fs';
 import path from 'path';
@@ -35,6 +36,9 @@ import { writeRunArtifacts, mergeRunSummary } from './run-artifacts.mjs';
 import { loadResumeInfo } from './resume-agent.mjs';
 import { planRgbStars } from './rgb-stars-step.mjs';
 import { loadBaseRunAsPrep } from './warmstart.mjs';
+import { aiIsOff, checkNoAi, switchAiOff, withoutAiCompare } from './no-ai.mjs';
+import { firstStretch } from './fixed-finish.mjs';
+import { preferencesDir } from './preferences.mjs';
 import { parseRunOptions } from './run/options.mjs';
 import { checkDiskSpace, cleanUp, settleDecisions, settleBrightness, traceStart, agentRecorder } from './run/start.mjs';
 import { correctGradient } from './run/gradient.mjs';
@@ -42,6 +46,7 @@ import { firstMessage } from './run/first-message.mjs';
 import { resumeMainAgent, runMainAgent } from './run/agent.mjs';
 import { postPassOnly, runCorePostPass } from './run/core-pass.mjs';
 import { outputFolder, chooseFinal, makeFinalists, writeSteerResult, exportFinal } from './run/final-picture.mjs';
+import { finishWithoutAi } from './run/without-ai.mjs';
 import { closeRun } from './run/closing.mjs';
 
 const home = os.homedir();
@@ -51,7 +56,7 @@ let _currentStore = null;  // WI-25: for the FATAL handler
 
 const args = process.argv.slice(2), opts = parseRunOptions(args);
 if (!opts.configPath) {
-  console.error('Usage: node agents/llm/giga-run.mjs --config /path/to/config.json [--intent "..."] [--base-run <runId>] [--resume-agent <runId>]');
+  console.error('Usage: node agents/llm/giga-run.mjs --config /path/to/config.json [--intent "..."] [--no-ai] [--base-run <runId>] [--resume-agent <runId>]');
   process.exit(1);
 }
 
@@ -61,14 +66,17 @@ if (!opts.configPath) {
 async function main() {
   const configPath = path.resolve(opts.configPath);
   const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+  const startedAt = Date.now();
+  if (opts.noAi || aiIsOff()) { opts.noAi = true; switchAiOff(); config.decisionMode = 'tournament'; }   // all stretches; nobody ranks them
   if (opts.decisionMode) config.decisionMode = opts.decisionMode;
+  if (opts.noAi) try { checkNoAi(opts); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   try { parseBrightnessNudge(config.brightness ?? config.files?.brightness); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   try {
     if (resolveDecisionMode(config).mode === 'tournament' && opts.postPassOnly) throw new Error('decisionMode "tournament" does not support --post-pass-only in this version');
   } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
 
   console.log('='.repeat(60));
-  console.log('  GIGA Pipeline — Single Mega-Agent via Claude Max');
+  console.log(opts.noAi ? '  GIGA Pipeline — without AI' : '  GIGA Pipeline — Single Mega-Agent via Claude Max');
   console.log('  Target:', config.files?.targetName || config.name);
   console.log('  Config:', configPath);
   console.log('='.repeat(60));
@@ -95,14 +103,17 @@ async function main() {
   const savedBrief = opts.resumeAgent ? new ArtifactStore(opts.resumeAgent).loadBrief() : null;
   if (opts.resumeAgent && !savedBrief) { console.error(`Cannot resume: no brief.json in run ${opts.resumeAgent}`); process.exit(1); }
   const brief = savedBrief || generateBrief(config, { intent: opts.intent });
+  if (opts.noAi) {
+    try { checkNoAi(opts, brief); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
+    brief.noAi = true;
+  }
   if (opts.steerOut) brief.steer = true;   // a steer sees the edge tools (crop_edges, region_mask; tool-scope steer_only)
   // level_coverage finds the stack's coverage map beside the RGB master (or files.coverage)
   if (opts.steerOut) brief.coverageSource = { rgbPath: config.files?.RGB || config.files?.R || null, explicit: config.files?.coverage || null };
   // WI-08: explicit per-agent model table (CLI > config.models > defaults)
   const AGENT_MODELS = resolveAgentModels(parseModelFlags(args), config);
   brief.models = { ...(brief.models || {}), critic: AGENT_MODELS.aesthetic_critic.model };
-  console.log('\n--- Agent models ---');
-  console.log(formatModelTable(AGENT_MODELS));
+  if (!opts.noAi) console.log(`\n--- Agent models ---\n${formatModelTable(AGENT_MODELS)}`);
   console.log(`  Target: ${brief.target.name} (${brief.target.classification})`);
   console.log(`  Workflow: ${brief.dataDescription.workflow}`);
   console.log(`  Style: ${brief.aestheticIntent.style}`);
@@ -113,6 +124,7 @@ async function main() {
     if (opts.prepOnly || opts.dryRun) console.warn(`  (stars) ${e.message}`);
     else { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   }
+  if (starsPlan?.stars) starsPlan.stars.noAi = !!opts.noAi;
   if (starsPlan?.stars) console.log(`  Stars: RGB stars added after export (${path.basename(starsPlan.stars.rgbConfig)})`);
   if (starsPlan?.optOut) console.log('  Stars: STARLESS deliverable by explicit opt-out (files.deliverStarless)');
 
@@ -166,6 +178,7 @@ async function main() {
   console.log(`  Run label: ${brief.runLabel}`);
   console.log(`  Artifacts: ${store.baseDir}`);
 
+  const first = opts.noAi ? firstStretch(brief) : null;   // before the preparation notes the winner's stretch in the profile
   let result, elapsed;
   if (opts.resumeAgent) {
     // ------------------------------------------------------------------
@@ -204,6 +217,7 @@ async function main() {
     runDir: store.baseDir,
     log: console.log,
     brief: brief,
+    compare: opts.noAi ? withoutAiCompare(first) : undefined,
     // Phase 1.5, on the combined linear image
     onAfterCombine: views => correctGradient({ ctx, config, brief, store, models: AGENT_MODELS, recordAgent }, views),
   });
@@ -228,6 +242,11 @@ async function main() {
   // Prep's sensor-clipped-core flag edits brief.processingProfile.core_burn: persist it so --resume-agent keeps it.
   if (brief.sensorClippedCore || brief.hdrMergedCore) { try { store.saveBrief(brief); } catch { /* */ } }
   if (prepResult.narrowband) brief._nbPrep = { linearStarless: prepResult.narrowband.linearStarless || {}, prepParams: prepResult.narrowband.prepParams || {}, prepDir: prepResult.narrowbandPrepDir || path.join(store.baseDir, 'prep') };
+  if (opts.noAi && !opts.prepOnly) {
+    const targetName = config.files?.targetName || 'Target';
+    await finishWithoutAi({ ctx, store, brief, prepResult, outputDir: outputFolder({ config, store, home }), targetName, prefsDir: preferencesDir(), opts, configPath, first, starsPlan, startWindowIds, startedAt });
+    return;
+  }
   const diagPaths = await generateDiagnosticViews(ctx, prepResult.views.rgb, diagDir);
   let lDiagPaths = [];
   if (prepResult.views.l) {
@@ -247,7 +266,7 @@ async function main() {
       for (const [n, c] of Object.entries(t.candidates)) console.log(`    ${n}: ${c.overview}`);
     }
     try { console.log('  Views: ' + (await ctx.listImages()).map(i => `${i.id} ${i.width}x${i.height}`).join(', ')); } catch { /* */ }
-    process.exit(0);
+    process.exit(process.exitCode || 0);
   }
   console.log('\n--- Phase 2+: Creative Agent via Claude Max ---');
 

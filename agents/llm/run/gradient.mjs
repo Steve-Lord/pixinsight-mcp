@@ -1,16 +1,21 @@
 // Phase 1.5: the background gradient of the linear images, before colour calibration: from the cache, else edge bands by
-// GraXpert and the gradient agent.
+// GraXpert and the gradient agent (without AI: a plain correction).
 import fs from 'fs';
 import path from 'path';
 import { getStats, measureLumTilt } from '../../ops/stats.mjs';
 import { graxpertAvailable, runGraxpertBge } from '../../ops/graxpert.mjs';
 import { autoEdgeGraxpert, EDGE_BAND_PCT } from '../../ops/edge-bands.mjs';
 import { cloneImage, restoreFromClone, closeImage } from '../../ops/image-mgmt.mjs';
+import { runGC } from '../../ops/gradient.mjs';
 import { MaxAgent } from '../engine-max.mjs';
+import { aiIsOff } from '../no-ai.mjs';
 import { buildGradientAgentPrompt } from '../prompts/gradient-agent.mjs';
 import { gradientHash, hasGradientSolution, saveGradientSolution, replayGradientSolution } from '../warmstart.mjs';
 
-export async function correctGradient({ ctx, config, brief, store, models, recordAgent }, { targetName, hasL }) {
+const PARTS = { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC };
+
+export async function correctGradient({ ctx, config, brief, store, models, recordAgent }, { targetName, hasL }, parts = PARTS) {
+  const { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC } = parts;
   let gHash = null;
   try {
     const rgbStats0 = await getStats(ctx, targetName);
@@ -46,6 +51,12 @@ export async function correctGradient({ ctx, config, brief, store, models, recor
   const autoGxNote = autoGx.filter(r => r.before && r.before.pct >= EDGE_BAND_PCT).map(r => r.applied
     ? `- \`${r.viewId}\`: an edge glow band (${r.before.edge} edge, +${r.before.pct.toFixed(1)} % of sky) was found and **GraXpert background extraction has ALREADY been applied** (band now ${r.after.pct.toFixed(1)} %, extended signal kept). Continue from this result: measure first; GC/ABE only if a broad residual remains. Do not undo it.`
     : `- \`${r.viewId}\`: an edge glow band (${r.before.edge} edge, +${r.before.pct.toFixed(1)} % of sky) was found; automatic GraXpert was tried and UNDONE (${r.reason}). GC/ABE cannot follow an edge band: report it in your GRADIENT RESULT.`).join('\n');
+
+  if (aiIsOff()) {
+    console.log('\n--- Phase 1.5: plain gradient correction (without AI) ---');
+    for (const v of [targetName, ...(hasL ? ['FILTER_L'] : [])]) await runGC(ctx, v);
+    return;   // not stored as a solution: a later run with AI would skip its gradient agent
+  }
 
   console.log('\n--- Phase 1.5: Gradient Agent via Claude Max ---');
   const gradInitial = `## LINEAR DATA READY — your turn (gradient correction).

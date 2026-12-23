@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { applyPick, findFinalists } from '../agents/llm/pick.mjs';
 import { approveImage } from '../agents/llm/approve.mjs';
 import { readPicks, thumbPathFor, appendRunIndex } from '../agents/llm/preferences.mjs';
@@ -184,4 +185,13 @@ test('a run with its own stars gets no starred export from a pick', () => {
   const { out, finalistsJson, prefsDir, registryPath, approvedDir } = setup();
   applyPick({ finalistsJson, pick: 'A', prefsDir, registryPath, approvedDir });
   assert.equal(fs.existsSync(`${out}/M33_giga_RGBstars.xisf`), false);
+});
+
+test('a run without AI: any of its pictures can be picked, an earlier critic copy stays, and the listing shows its own labels', () => {
+  const { root, out, finalistsJson, prefsDir, registryPath, approvedDir } = setup(), rec = JSON.parse(read(finalistsJson)), d = path.join(out, 'M33_finalist_D.xisf'); fs.writeFileSync(d, 'd');
+  fs.writeFileSync(finalistsJson, JSON.stringify({ ...rec, noAi: true, criticPick: null, finalists: [...rec.finalists, { label: 'D', how: 'fixed finish (mas)', xisf: d, jpg: {}, defects: [] }] })); fs.writeFileSync(`${out}/M33_giga_critic.xisf`, 'an earlier run');
+  appendRunIndex(prefsDir, { runId: rec.runId, target: 'M33', classification: 'galaxy_spiral', finalistsJson, ts: 1 });
+  const shown = execFileSync(process.execPath, [fileURLToPath(new URL('../agents/llm/pick.mjs', import.meta.url)), '--run', rec.runId], { encoding: 'utf8', env: { ...process.env, PIXINSIGHT_PREFS_DIR: prefsDir, HOME: root } });
+  assert.match(shown, /made without AI/); assert.doesNotMatch(shown, /critic/); assert.match(shown, /--pick A\|B\|C\|D /);
+  applyPick({ finalistsJson, pick: 'D', prefsDir, registryPath, approvedDir }); assert.equal(read(`${out}/M33_giga.xisf`), 'd'); assert.equal(read(`${out}/M33_giga_critic.xisf`), 'an earlier run');
 });

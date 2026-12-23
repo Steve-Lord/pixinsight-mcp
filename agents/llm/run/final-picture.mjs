@@ -111,6 +111,12 @@ export function chooseFinal(store) {
   return { finalSelection, exportSource };
 }
 
+/** Names the measured checks an open picture fails. */
+export const finishDefects = ({ ctx, store, brief }) => async (_c, id) => {
+  const g = await evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false });
+  return [...new Set((g.failedGates || []).map(x => x.gate))];
+};
+
 // decisionMode "tournament": three finalists (agent finish, runner-up quick finish, a bracket of the finish); the
 // critic's round-robin pick is exported, the user picks later (scripts/pick.mjs or the editor's picker page).
 export async function makeFinalists({ ctx, store, brief, opts, finalSelection, outputDir, targetName, starsPlan }) {
@@ -120,10 +126,7 @@ export async function makeFinalists({ ctx, store, brief, opts, finalSelection, o
     return await buildFinalists(ctx, {
       store, brief, finalSelection, outputDir, targetName, prefsDir: preferencesDir(), log: console.log,
       compare: createRunComparator(brief, { baseDir: store.baseDir, log: console.log }),
-      evaluateDefects: async (_c, id) => {
-        const g = await evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false });
-        return [...new Set((g.failedGates || []).map(x => x.gate))];
-      },
+      evaluateDefects: finishDefects({ ctx, store, brief }),
       // starless deliverable (narrowband with RGB stars): every finalist gets the stars; one registration, reused
       addStars: starsPlan?.stars ? makeFinalistStars(starsPlan) : null,
     });

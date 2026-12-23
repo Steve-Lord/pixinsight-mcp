@@ -4,7 +4,9 @@
 import fs from 'node:fs';
 import { TOOL_CATALOG } from './tools.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
+import { defaultRecipeFor } from './tournament.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
+import { mixRedIntoGreen } from '../ops/sho-palette.mjs';
 import { measureBackgroundFloor } from '../ops/subject-metrics.mjs';
 
 /** The sky level of a finished picture. */
@@ -47,11 +49,23 @@ export const FIXED_FINISHES = {
   ] },
 };
 
+/** For a stretch the preparation gave no stars yet. */
+export const STARS_ONLY = { kind: 'stars', steps: [
+  { tool: 'stretch_stars', args: { view_id: STARS } },
+  { tool: 'check_star_layer_integrity', args: { view_id: STARS } },
+  { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS } },
+] };
+
 /** The list for a target, or null: such a picture is only stretched. */
 export function finishFor(brief) {
   const cls = String(brief?.target?.classification || ''), { narrowband, workflow } = brief?.dataDescription || {};
   if (narrowband) return cls === 'emission_nebula' && workflow === 'HOO' ? FIXED_FINISHES.hoo : null;
   return cls.startsWith('galaxy') ? FIXED_FINISHES.galaxy : cls === 'emission_nebula' ? FIXED_FINISHES.emission : null;
+}
+
+/** The stretch to show first: the list's own, else the one the target's profile names. */
+export function firstStretch(brief) {
+  const r = defaultRecipeFor(brief?.processingProfile?.stretch); return finishFor(brief)?.first ?? (r === 'ghs3' ? 'ghs-fixed' : r);
 }
 
 /** Levels that move the sky from `sky` to `target`; null when it is there already, or was not measured. */
@@ -65,7 +79,7 @@ const ORDER = ['ghs-fixed', 'ghs-faint', 'seti', 'mas', 'ghs-body', 'ghs3'];
 /** The stretches in the order they are shown: the one that suits the target, then a fixed order. */
 export const orderStretches = (names, first) => [first, ...ORDER.filter(n => n !== first)].filter(n => names.includes(n));
 
-const DEFAULT_OPS = { open: openXisfAs, close: closeImage, sky: async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel };
+const DEFAULT_OPS = { open: openXisfAs, close: closeImage, mix: mixRedIntoGreen, sky: async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel };
 const refused = text => /REFUSED|refused|BLOCKED|FAILED|^ERROR/.test(String(text || '').slice(0, 80));
 
 /**
@@ -83,6 +97,7 @@ export async function runFixedFinish(ctx, { finish, brief, store, view, starsFil
   try {
     for (const s of finish.steps) {
       if ('sky' in s) { const lv = skyStep(await ops.sky(ctx, view), s.sky); if (lv) await step('adjust_levels', { view_id: view, ...lv }); continue; }
+      if ('redIntoGreen' in s) { try { await ops.mix(ctx, view, s.redIntoGreen); } catch (e) { log(`  [fixed finish] ${e.message}`); failed.push('colour mix'); } continue; }
       if (isStarStep(s) && !starsOk) continue;
       const ok = await step(s.tool, Object.fromEntries(Object.entries(s.args).map(([k, v]) => [k, names[v] ?? v])));
       if (isStarStep(s)) { starsOk = ok; if (ok && s.tool === 'star_protected_blend') starsBlended = true; }

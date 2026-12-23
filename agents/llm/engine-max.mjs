@@ -16,6 +16,7 @@ import os from 'os';
 import { fileURLToPath } from 'url';
 import crypto from 'crypto';
 import { buildToolSet } from './tools.mjs';
+import { refuseAi } from './no-ai.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MCP_SERVER_PATH = path.join(__dirname, 'mcp-agent-tools.mjs');
@@ -85,6 +86,7 @@ export class MaxAgent {
    * @returns {{ finishResult: object|null, transcript: Array, turnCount: number, elapsedMs: number, crashError?: object }}
    */
   async run(prompt, imagePaths = []) {
+    refuseAi(this.agentName || 'an agent');
     this.startTime = Date.now();
     this._log(`Starting (maxTurns=${this.maxTurns})`);
 

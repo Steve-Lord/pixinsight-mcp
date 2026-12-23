@@ -56,8 +56,44 @@ export const DEFAULT_OPS = {
 };
 
 /** The finalists.json content (pure). */
-export function finalistsRecord({ runId, target, classification, finalists, verdicts, ranking, criticPick = ranking[0] }) {
+export function finalistsRecord({ runId, target, classification, finalists, verdicts, ranking, criticPick = ranking[0] ?? null }) {
   return { version: 1, runId, target, classification, criticPick, ranking, verdicts, finalists };
+}
+
+/**
+ * Saves the open view `id` as picture `label` (XISF, PNG, JPEGs, thumb) under `base` and returns its record. With `addStars` the view is
+ * starless: the RGB stars go on it first. openAs / closeView keep the caller's list of open views.
+ */
+export async function saveFinalist(ctx, { label: L, how, id, defects, base, centre, prefsDir, addStars, ops = DEFAULT_OPS, log = () => {}, openAs, closeView }) {
+  const xisf = `${base}.xisf`, png = `${base}.png`;
+  let starlessXisf = null, starred = false;
+  if (addStars) {
+    // defects were measured on the starless image (as the agent's gates are); stars go on, the view becomes the result
+    starlessXisf = `${base}_starless.xisf`;
+    await ops.save(ctx, id, starlessXisf);
+    try {
+      await addStars(starlessXisf, base);
+      await closeView(id);
+      await openAs(xisf, id);
+      starred = true;
+    } catch (e) {
+      log(`  [finalists] ${L}: RGB stars failed (${e.message}): kept starless`);
+      defects.push('no stars');
+      how = `${how}, no stars`;
+    }
+  }
+  const { w, h } = await ops.dims(ctx, id);
+  if (!starred) await ops.save(ctx, id, xisf);
+  await ops.save(ctx, id, png);
+  const jpg = { full: `${base}_full.jpg`, core: `${base}_core.jpg`, edge: `${base}_edge.jpg` };
+  const coreRect = centreCropRect(w, h, { centre }), edgeRect = centreCropRect(w, h, { centre: [w / 4, h / 4] });
+  await ops.overview(ctx, id, jpg.full, 1500);
+  await ops.crop(ctx, id, jpg.core, coreRect);
+  await ops.crop(ctx, id, jpg.edge, edgeRect);
+  const thumb = thumbPathFor(prefsDir, xisf);
+  await ops.overview(ctx, id, thumb, 800);
+  log(`  [finalists] ${L}: ${how}${defects.length ? ` (defects: ${defects.join(', ')})` : ''}`);
+  return { label: L, how, xisf, png, jpg, thumb, defects, coreRect, ...(starlessXisf ? { starlessXisf } : {}) };
 }
 
 /**
@@ -84,38 +120,7 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
   const closeView = async (id) => { if (open.delete(id)) await ops.close(ctx, id); };
   const defectsOf = async (id) => { try { return await evaluateDefects(ctx, id); } catch (e) { log(`  [finalists] defect check on ${id} failed: ${e.message}`); return [`defect check failed: ${e.message}`]; } };
 
-  // Save the open view as finalist L (XISF, PNG, JPEGs, thumb) and record its defects.
-  async function finish(L, how, id, defects) {
-    const xisf = `${base(L)}.xisf`, png = `${base(L)}.png`;
-    let starlessXisf = null, starred = false;
-    if (addStars) {
-      // defects were measured on the starless image (as the agent's gates are); stars go on, the view becomes the result
-      starlessXisf = `${base(L)}_starless.xisf`;
-      await ops.save(ctx, id, starlessXisf);
-      try {
-        await addStars(starlessXisf, base(L));
-        await closeView(id);
-        await openAs(xisf, id);
-        starred = true;
-      } catch (e) {
-        log(`  [finalists] ${L}: RGB stars failed (${e.message}): kept starless`);
-        defects.push('no stars');
-        how = `${how}, no stars`;
-      }
-    }
-    const { w, h } = await ops.dims(ctx, id);
-    if (!starred) await ops.save(ctx, id, xisf);
-    await ops.save(ctx, id, png);
-    const jpg = { full: `${base(L)}_full.jpg`, core: `${base(L)}_core.jpg`, edge: `${base(L)}_edge.jpg` };
-    const coreRect = centreCropRect(w, h, { centre }), edgeRect = centreCropRect(w, h, { centre: [w / 4, h / 4] });
-    await ops.overview(ctx, id, jpg.full, 1500);
-    await ops.crop(ctx, id, jpg.core, coreRect);
-    await ops.crop(ctx, id, jpg.edge, edgeRect);
-    const thumb = thumbPathFor(prefsDir, xisf);
-    await ops.overview(ctx, id, thumb, 800);
-    log(`  [finalists] ${L}: ${how}${defects.length ? ` (defects: ${defects.join(', ')})` : ''}`);
-    return { label: L, how, xisf, png, jpg, thumb, defects, coreRect, ...(starlessXisf ? { starlessXisf } : {}) };
-  }
+  const finish = (L, how, id, defects) => saveFinalist(ctx, { label: L, how, id, defects, base: base(L), centre, prefsDir, addStars, ops, log, openAs, closeView });
 
   const finalists = [];
   try {

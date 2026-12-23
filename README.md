@@ -375,6 +375,9 @@ node scripts/ping-watcher.mjs
 # 5. Create a config JSON (see Config Format below) and run the GIGA pipeline
 node agents/llm/giga-run.mjs --config /path/to/config.json
 
+# 5b. The same without AI: fixed steps finish one picture per stretch, you choose at /finalists (no tokens)
+node agents/llm/giga-run.mjs --config /path/to/config.json --no-ai
+
 # 6. Optional: add a processing intent to guide aesthetic decisions
 node agents/llm/giga-run.mjs --config /path/to/config.json --intent "push IFN hard, vivid galaxy colors"
 
@@ -451,7 +454,8 @@ The scripted process without an LLM: `node scripts/run-pipeline.mjs --config /pa
 agents/
   llm/
     giga-run.mjs               -- Main entry point (GIGA pipeline runner, --resume-agent, --approve)
-    run/                       -- Its parts: options, start, gradient, first message, agent, core pass, final picture, closing
+    run/                       -- Its parts: options, start, gradient, first message, agent, core pass, final picture, without AI, closing
+    fixed-finish.mjs, no-ai.mjs -- Fixed finishing steps per kind of target; the switch that refuses every model call
     deterministic-prep.mjs      -- Phase 1: scripted linear processing with caching (broadband)
     narrowband-prep.mjs         -- Phase 1 for mono S/H/O masters (unlinked stretch, NB cache)
     prep-cache-util.mjs         -- Shared cache key / fingerprint helpers

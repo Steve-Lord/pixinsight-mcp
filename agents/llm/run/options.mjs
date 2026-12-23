@@ -15,6 +15,7 @@ export function parseRunOptions(args) {
     else if (args[i] === '--core-specialist') opts.coreSpecialist = true;   // C-tier phase 1
     else if (args[i] === '--post-pass-only' && args[i + 1]) { opts.postPassOnly = args[++i]; opts.coreSpecialist = true; }   // WI-27: run ONLY the core-specialist post-pass on an existing run
     else if (args[i] === '--decision-mode' && args[i + 1]) opts.decisionMode = args[++i];   // gates|tournament, instead of the config's decisionMode
+    else if (args[i] === '--no-ai') opts.noAi = true;   // fixed finishing steps instead of agents; the user chooses
     else if (args[i] === '--dry-run') opts.dryRun = true;
     else if (args[i] === '--keep-windows') opts.keepWindows = true;
     else if (args[i] === '--prep-only') opts.prepOnly = true;   // run prep (align/gradient/solve/SPCC/stretch), report, exit before the agents

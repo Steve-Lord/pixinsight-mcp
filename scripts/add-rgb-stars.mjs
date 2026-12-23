@@ -39,7 +39,7 @@ const q = s => JSON.stringify(s);
 
 if (!reuseReg && !args.includes('--skip-prep')) {
   log('RGB prep-only (align, gradient, solve, SPCC, BXT, SXT)...');
-  const res = execFileSync(process.execPath, starPrepArgs({ configPath: cfgPath }), { encoding: 'utf8', maxBuffer: 64 << 20 });
+  const res = execFileSync(process.execPath, starPrepArgs({ configPath: cfgPath, noAi: args.includes('--no-ai') }), { encoding: 'utf8', maxBuffer: 64 << 20 });
   if (!/SPCC_OK/.test(res)) log('WARNING: SPCC did not report SPCC_OK — star colours may be uncalibrated');
   if (!new RegExp(`${target}_stars`).test(res)) throw new Error('prep did not leave a star layer open:\n' + res.slice(-1500));
 }

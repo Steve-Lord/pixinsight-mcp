@@ -52,8 +52,9 @@
   <span id="runInfo" class="muted"></span>
 </header>
 <main id="main">
-  <p id="empty" class="muted" hidden>No tournament runs yet. They appear here after a run with decisionMode "tournament".</p>
+  <p id="empty" class="muted" hidden>No tournament runs yet. They appear here after a run with decisionMode "tournament" or with --no-ai.</p>
   <section id="content" hidden>
+    <p id="aiNote" class="muted" hidden>Fixed steps finished these pictures and nobody has judged them: A is the stretch that usually suits this kind of target. Steering in words uses AI.</p>
     <ul id="verdicts" class="verdicts" aria-label="The critic's verdicts"></ul>
     <div id="groups"></div>
     <div class="bar" style="margin-top:12px">
@@ -112,15 +113,24 @@
         '<button type="button" data-discard="' + esc(c.label) + '" aria-label="Discard ' + esc(c.label) + '">Discard…</button>' +
         '<button type="button" data-settle="' + esc(c.label) + '" aria-label="Pick ' + esc(c.label) + ' as final">Pick as final</button></div>' : '') + '</div>';
   }
+  function runLine() {
+    return view.target + ' (' + view.classification + ') · ' + (view.noAi ? 'made without AI' : 'critic picked ' + view.criticPick) + (view.finalLabel ? ' · settled on ' + view.finalLabel : (view.userPick ? ' · you picked ' + view.userPick : ''));
+  }
+  // the first finalist and the critic's pick, or the next picture when there is no other pick
+  function flickPair() {
+    var cards = all(), finalists = cards.filter(function (c) { return c.kind === 'finalist'; }), a = (finalists[0] || cards[0]).label;
+    var rest = finalists.concat(cards).map(function (c) { return c.label; }).filter(function (l) { return l !== a; });
+    return [a, rest.indexOf(view.criticPick) >= 0 ? view.criticPick : rest[0] || a];
+  }
   function render(keepCurrent) {
     var open = view.state === 'open';
-    $('runInfo').textContent = view.target + ' (' + view.classification + ') · critic picked ' + view.criticPick + (view.finalLabel ? ' · settled on ' + view.finalLabel : (view.userPick ? ' · you picked ' + view.userPick : ''));
+    $('runInfo').textContent = runLine(); $('aiNote').hidden = !view.noAi;
     $('verdicts').innerHTML = view.reasons.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
     $('groups').innerHTML = view.groups.map(function (g) { return '<div class="group"><h3>' + esc(g.name) + '</h3><div class="cards">' + g.candidates.map(function (c) { return card(c, open); }).join('') + '</div></div>'; }).join('');
     var opts = all().map(function (c) { return '<option>' + esc(c.label) + '</option>'; }).join('');
     var fa = $('flickA').value, fb = $('flickB').value;
     $('flickA').innerHTML = opts; $('flickB').innerHTML = opts;
-    $('flickA').value = keepCurrent && find(fa) ? fa : 'A'; $('flickB').value = keepCurrent && find(fb) ? fb : (view.criticPick !== 'A' ? view.criticPick : 'B');
+    var pair = flickPair(); $('flickA').value = keepCurrent && find(fa) ? fa : pair[0]; $('flickB').value = keepCurrent && find(fb) ? fb : pair[1];
     var busy = view.jobs.filter(function (j) { return j.state === 'queued' || j.state === 'working'; }).length;
     $('queueNote').textContent = busy ? '(' + busy + ' running or queued; this page refreshes itself)' : '';
     $('jobs').innerHTML = view.jobs.map(function (j) {
@@ -128,7 +138,7 @@
     }).join('') || '<li>None yet. Type how to carry on under any image.</li>';
     $('goneBox').hidden = !view.discarded.length;
     $('gone').innerHTML = view.discarded.map(function (d) { return '<li>' + esc(d.label) + ' (' + esc(d.how) + '): ' + esc(d.reason) + '</li>'; }).join('');
-    if (!keepCurrent || !find(current)) current = 'A';
+    if (!keepCurrent || !find(current)) current = pair[0];
     showViewer();
     clearTimeout(timer); if (busy) timer = setTimeout(function () { load(view.runId, true); }, 10000);
   }

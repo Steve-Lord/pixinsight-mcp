@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// The user's pick among a tournament run's three finalists (spec section 5).
+// The user's pick among a run's finalists: three in a tournament run (spec section 5), one per stretch in a run without AI.
 //   node agents/llm/pick.mjs                              list recent tournament runs
 //   node agents/llm/pick.mjs --run <runId>                show that run's finalists and the critic's pick
-//   node agents/llm/pick.mjs --run <runId> --pick <A|B|C> [--note "..."] [--approve]
+//   node agents/llm/pick.mjs --run <runId> --pick <label> [--note "..."] [--approve]
 //   node agents/llm/pick.mjs --run <runId> --discard <label> --reason "..."   steering: a dead end, files freed
 //   node agents/llm/pick.mjs --run <runId> --settle <label>                    steering: final; working files freed
 //   (steer from an image with agents/llm/steer.mjs --run <runId> --from <label> --words "...")
@@ -39,7 +39,7 @@ export function applyPick({ finalistsJson, pick, note = '', approve = false, pre
   if (rec.starsReg || chosen.starlessXisf) updateStarredExport(base, chosen.xisf, chosen.xisf.replace(/\.xisf$/, '.jpg'));
   let criticCopy = null;
   if (critic && critic.label !== pick && fs.existsSync(critic.xisf)) { copyPair(critic, criticBase); criticCopy = `${criticBase}.xisf`; }
-  else for (const ext of ['xisf', 'png']) fs.rmSync(`${criticBase}.${ext}`, { force: true });
+  else if (!rec.noAi) for (const ext of ['xisf', 'png']) fs.rmSync(`${criticBase}.${ext}`, { force: true });
 
   const side = (f) => ({ label: f.label, how: f.how, path: f.xisf });
   // the same pick again (a second submit, or settling on the picked finalist) teaches nothing new: no records,
@@ -102,9 +102,9 @@ function main(argv) {
   const pick = arg('--pick');
   if (!pick) {
     const rec = JSON.parse(fs.readFileSync(finalistsJson, 'utf8'));
-    console.log(`${rec.target} (${rec.classification}), ${rec.runId}: the critic picked ${rec.criticPick}${rec.userPick ? `, you picked ${rec.userPick.label}` : ''}`);
+    console.log(`${rec.target} (${rec.classification}), ${rec.runId}: ${rec.noAi ? 'made without AI' : `the critic picked ${rec.criticPick}`}${rec.userPick ? `, you picked ${rec.userPick.label}` : ''}`);
     for (const f of rec.finalists) console.log(`  ${f.label}: ${f.how}${f.defects?.length ? ` [defects: ${f.defects.join(', ')}]` : ''}\n     ${f.jpg?.full || f.png}`);
-    console.log('Pick with: --pick A|B|C [--note "why"] [--approve]');
+    console.log(`Pick with: --pick ${rec.finalists.map(f => f.label).join('|')} [--note "why"] [--approve]`);
     return;
   }
   const r = applyPick({ finalistsJson, pick: String(pick).toUpperCase(), note: arg('--note') || '', approve: argv.includes('--approve'), prefsDir });

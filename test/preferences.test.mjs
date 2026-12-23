@@ -98,3 +98,9 @@ test('examples fall back to other classes when the class has none', () => {
   assert.match(ex.notes[0], /^IC1805/);   // no same-class notes: newest first across classes
   assert.deepEqual(selectExamples({ dir, picks: [], approvedEntries: [], classification: 'x' }), { images: [], notes: [] });
 });
+
+test('one run gives the critic at most two notes, so a choice among five does not crowd out the others', () => {
+  const pick = (runId, ts, over) => ({ runId, ts, target: runId, classification: 'g', chosen: { label: 'A', how: 'x' }, over: { label: over, how: 'y' } });
+  const picks = [...['B', 'C', 'D', 'E'].map(l => pick('new', 2, l)), ...['B', 'C'].map(l => pick('old', 1, l))], { notes } = selectExamples({ dir: tmp(), picks, classification: 'g' });
+  assert.deepEqual(notes.map(n => `${n.split(' ')[0]} ${n.match(/over (\w)/)[1]}`), ['new B', 'new C', 'old B', 'old C']);
+});

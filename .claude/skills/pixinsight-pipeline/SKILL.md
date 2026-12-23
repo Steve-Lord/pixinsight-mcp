@@ -18,10 +18,11 @@ Linear masters go in, a finished picture comes out. Two commands do the work:
 2. `giga-run` prepares the masters, then an agent finishes the picture. It costs tokens. `--prep-only` stops after the
    preparation, but costs tokens too: on colour data a small agent removes the gradient (unless its result is cached), and
    in tournament mode the critic compares the recipes.
+   With **`--no-ai`** nothing costs tokens: fixed steps finish a picture for every stretch, and the user picks (see "Without AI").
 
 Node sends PJSR commands to PixInsight through files in `~/.pixinsight-mcp/bridge/`.
 
-There is also an older process without any AI, `scripts/run-pipeline.mjs`: [Scripted process](reference/scripted-pipeline.md).
+There is also an older scripted process, `scripts/run-pipeline.mjs`: [Scripted process](reference/scripted-pipeline.md).
 That file also lists abilities of the old code that today's tools do not have. What was archived: `docs/old-code.md`.
 
 ## Quick Start — New Target
@@ -34,7 +35,7 @@ That file also lists abilities of the old code that today's tools do not have. W
      The agentic pipeline detects the workflow and runs `narrowband-prep.mjs`: no SPCC, unlinked per-channel stretch, star-residual repair, and classic SHO + hue shift + SCNR.
      See [Narrowband SHO](reference/narrowband-sho.md).
 3. **Open PixInsight** — Start PixInsight, then run `pjsr/pixinsight-mcp-watcher.js` from Script > Script Editor. The watcher runs on PJSR's V8 runtime (`#engine v8`, PI >= 1.9.5): the console banner must print `Engine: V8 ...` (and `~/.pixinsight-mcp/bridge/watcher-state.json` reports `engine: "v8"`). Never add `#engine sm`: the legacy SpiderMonkey runtime's GC aborts PI 1.9.5 on arm64. ES2025 is allowed inside the watcher file; the command snippets sent from Node still use ES5 style by convention (V8 runs them fine; `Process.prototype.CONST` is rewritten to `Process.CONST` by the watcher).
-4. **Run** — `node agents/llm/giga-run.mjs --config path/to/config.json`. In tournament mode, pick a finalist afterwards (see "Recipe tournament").
+4. **Run** — `node agents/llm/giga-run.mjs --config path/to/config.json` (with an agent; ask the user first), or the same with `--no-ai` (free). After a tournament run or a `--no-ai` run, the user picks a picture on `/finalists`.
 
 ## Target class
 
@@ -66,7 +67,33 @@ The class is keyed into the prep cache.
 > Edge glow bands (2026-11-30, `agents/ops/edge-bands.mjs`): amp glow / stray light along one edge (M45 Canon 10D: right edge R +10 %) is invisible to the colour-gradient score and its column/row band fit (they read the same on the unfixed and the hand-fixed master) and GC/ABE cannot follow it. `measureEdgeBands` compares the outer 64 px (4 px strips, 25th percentile, per third of each edge) with a strip ~420 px in, per channel in % of sky; a POSITIVE excess >= 4 % is a glow band (M45 unfixed +9.9; hand-fixed +1.0, GraXpert +1.6, Bubble +1.8; a darker edge never triggers). Phase 1.5a in giga-run (before the gradient agent, when GraXpert is available): on a band, apply GraXpert BGE automatically and keep it only if the band drops below 4 % (and halves) and no channel's extended signal (`measureExtendedSignal`: 32 px block medians over the 25th-percentile block, outer 15 % ignored) falls below 0.8x; otherwise undo. The agent is told what was done; `measure_color_gradient` (linear) prints the edge reading and the prompt has a hard EDGE GLOW BAND rule. Not a blanket default: on the Bubble (no band) GraXpert thinned the faint cloud (signal ratio G/B 0.61/0.68) while GC + per-channel ABE kept it.
 > GraXpert AI background extraction (2026-11-30): `run_graxpert_bge` (agents/ops/graxpert.mjs) is offered to the gradient agent only when GraXpert and a cached BGE model are installed (`/Applications/GraXpert.app` or `$GRAXPERT_PATH`; models in `~/Library/Application Support/GraXpert/bge-ai-models`). It calls the GraXpert CLI on CPU (`-gpu false`; CoreML gave identical output, slower) with the newest LOCAL model pinned (never downloads), then copies the pixels back into the original window: GraXpert's output keeps the keywords but drops the astrometric solution. Linear only; also neutralises background colour. Prompt: try it from a clone of the GC result when GC + per-channel ABE leave an uneven residual. GraXpert DENOISE is deliberately not wrapped (its CoreML path fails on macOS without an unreleased fix; NXT covers it). Per-target override `config.gradient.maxPolyDegree` (1-4) lifts the faint-field degree-2 cap and is keyed into the cache hash: the Widefield_2 17 mm frame (72x45 deg) had a smooth yellow light dome 2.5x the sky in R that degree 2 left at ~10% of sky in one corner. A least-squares grid fit predicted ~3% at degree 3, but per-channel ABE at degree 3 only reached colour 0.028 (degree 2: 0.029): ABE most likely rejects the glowing corner's samples as signal, so a higher degree alone does not remove a light dome much brighter than the sky (unconfirmed; image abandoned).
 
+## Without AI (`giga-run --no-ai`, 2026-12-22)
+
+```bash
+node agents/llm/giga-run.mjs --config <config.json> --no-ai
+```
+
+1. **Preparation** as always. The gradient: the result an agent stored for these same masters, else the edge-band check and plain GradientCorrection (not stored, so a later paid run still uses its gradient agent).
+2. **All stretches**, four or five. Nobody ranks them.
+3. **Fixed steps** on each (`agents/llm/fixed-finish.mjs`), the agent's own tools with fixed numbers. `run/without-ai.mjs` does the rest.
+4. **Choice**: A, B, C, ... on `/finalists` or with `pick.mjs`. A is the stretch that suits the target; it is exported as `<target>_giga` at once, and what was there becomes `_giga_previous`.
+
+| Kind (from class and data) | A | Steps | Numbers come from |
+|---|---|---|---|
+| galaxy, colour | `ghs-fixed` | masked_galaxy_finish, sky, NXT, highlight curve, stars small (blend 0.85, reduction 2.5) | M33 run 8b431dc9 |
+| emission nebula, colour | `ghs-faint` | sky, contrast curve, shell detail, saturation curve, NXT, stars (0.9, reduction 1.5) | Rosette run fac3fa8a |
+| emission nebula, HOO | `seti` | see the file; RGB stars added at the end | Rosette run 04bd553a |
+| anything else | the profile's stretch | **stretched only**: stars, no finish. The label says so | none yet: add a list after the user's first pick |
+
+- The sky step is the only measured one: levels bring the sky to 0.095, whatever stretch came before.
+- L and Ha masters are not used by the fixed steps; the label says `L not used`, `Ha not used`. Other labels: `failed: <step>`, `no stars`, `sky very dark` (< 0.03), `sky very bright` (> 0.16).
+- `PIX_NO_AI=1` in the environment is the switch, so child programs have it too. Whatever starts a model calls `refuseAi()` (`agents/llm/no-ai.mjs`) first; a forgotten path ends the run with exit code 5. **New code that starts a model must call it too.**
+- Not possible together with `--resume-agent`, `--base-run`, `--steer-out`, `--core-specialist`, `--post-pass-only`, or for a starless picture from colour data. `--prep-only --no-ai` works.
+- Steering such a picture afterwards works as usual, but steering uses AI.
+
 ## Recipe tournament (`decisionMode: "tournament"`, 2026-12-10)
+
+`--decision-mode tournament` (or `gates`) sets it for one run without touching the config.
 
 **Narrowband runs (2026-12-17, agents/llm/nb-recipes.mjs):** the narrowband prep runs the same recipe round after its classic chain. Each recipe opens every linear starless channel snapshot (`FILTER_<k>_linear_starless.xisf`), stretches each channel on its own to the same sky level (seti with the prep's settings; ghs3 with one adaptive GHS instance per channel, a variant that does not fit one channel is skipped for all; mas), runs the prep's per-channel post-stretch NXT and star-residual repair, saves the channels in `prep/recipes/<recipe>/FILTER_<k>.xisf`, and builds the palette composite exactly as prep does; the only postStretch is the empty-sky neutralisation. Never a linked stretch of the composite: it buries OIII under Ha. The winner's channels replace FILTER_Ha / FILTER_O / FILTER_S for the agent. A missing linear snapshot or a failing round keeps the classic seti composite. On a starless deliverable with `files.stars.rgbConfig` every finalist gets the RGB stars before it is rendered and judged (`<base>_starless.xisf` kept; first finalist registers the star layer, the rest and the main export reuse it; finalists.json `starsReg`); a finalist whose stars step fails is marked `no stars` and never exported. Steers of such a run work on `starless` only (`steerRules({ starlessDeliverable: true })`) and get the RGB stars at export (`image_starless.xisf` + `image.xisf`), reusing `starsReg`. A pick (`pick.mjs`) or a settled steer on such a run copies the chosen starred image to both `<target>_giga.*` and `<target>_giga_RGBstars.{xisf,jpg}`; the starless versions stay as the finalists' `_starless.xisf`. First live run and numbers: reference/narrowband-sho.md.
 

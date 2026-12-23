@@ -6,6 +6,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { FIXED_FINISHES, SKY, finishFor, orderStretches, runFixedFinish, skyStep } from '../agents/llm/fixed-finish.mjs';
 import { TOOL_CATALOG } from '../agents/llm/tools.mjs';
 import { mtf } from '../agents/ops/stats.mjs';
+import { mixRedIntoGreen } from '../agents/ops/sho-palette.mjs';
 
 const brief = (classification, dataDescription = { workflow: 'RGB' }) => ({ target: { classification }, dataDescription, processingProfile: {} }), HOO = { workflow: 'HOO', narrowband: true, starless: true };
 
@@ -22,7 +23,7 @@ test('the sky goes to one level, from above by the black point, from below by th
 
 test('every step is a tool that exists, with arguments the tool knows', () => {
   for (const [kind, { steps }] of Object.entries(FIXED_FINISHES)) for (const s of steps) {
-    if ('sky' in s) { assert.equal(s.sky, SKY); continue; }
+    if ('sky' in s) { assert.equal(s.sky, SKY); continue; } if ('redIntoGreen' in s) { assert.ok(kind === 'hoo' && s.redIntoGreen > 0 && s.redIntoGreen < 0.5); continue; }
     const def = TOOL_CATALOG[s.tool]?.definition.input_schema; assert.ok(def, `${kind}: ${s.tool}`);
     for (const a of Object.keys(s.args)) assert.ok(def.properties[a], `${kind}: ${s.tool} has no ${a}`); for (const r of def.required || []) assert.ok(r in s.args, `${kind}: ${s.tool} needs ${r}`);
   }
@@ -38,7 +39,7 @@ const starsFile = path.join(dir, 'stars.xisf'); fs.writeFileSync(starsFile, 'x')
 /** Tools that only note their calls; `answers` gives a tool's text, or an Error it throws. */
 function bench(answers = {}, sky = [0.169, 0.095]) {
   const calls = [], opened = [], closed = [], one = name => ({ handler: async (_c, _s, b, args) => { calls.push([name, args]); b._touched = true; const a = answers[name]; if (a instanceof Error) throw a; return { type: 'text', text: a || 'done' }; } });
-  return { calls, opened, closed, tools: new Proxy({}, { get: (_t, n) => one(n) }), ops: { open: async (_c, f, id) => { opened.push([f, id]); }, close: async (_c, id) => { closed.push(id); }, sky: async () => sky.length > 1 ? sky.shift() : sky[0] } };
+  return { calls, opened, closed, tools: new Proxy({}, { get: (_t, n) => one(n) }), ops: { open: async (_c, f, id) => { opened.push([f, id]); }, close: async (_c, id) => { closed.push(id); }, sky: async () => sky.length > 1 ? sky.shift() : sky[0], mix: async (_c, id, share) => { calls.push(['mix', { id, share }]); } } };
 }
 const go = (b, kind, more = {}) => runFixedFinish({}, { finish: FIXED_FINISHES[kind], brief: brief('galaxy_spiral'), store: null, view: 'V', starsFile, tools: b.tools, ops: b.ops, ...more });
 
@@ -62,6 +63,14 @@ test('without a star layer no star step runs; a refused star layer is closed and
 
 test('the narrowband list has no star step: the RGB stars come later', async () => {
   const b = bench(), out = await go(b, 'hoo', { starsFile: null }); assert.ok(!b.calls.some(c => /^stretch_stars|blend/.test(c[0]))); assert.equal(out.starsBlended, false); assert.deepEqual(out.failed, []);
+});
+
+test('HOO turns orange by a share of the red in the green; when that fails the picture says so', async () => {
+  const steps = [{ redIntoGreen: 0.35 }, { tool: 'run_nxt', args: { view_id: 'IMG' } }], b = bench(); await go(b, 'hoo', { finish: { steps }, starsFile: null }); assert.deepEqual(b.calls[0], ['mix', { id: 'V', share: 0.35 }]);
+  const c = bench(); c.ops.mix = async () => { throw new Error('gone'); }; const out = await go(c, 'hoo', { finish: { steps }, starsFile: null }); assert.deepEqual(out.failed, ['colour mix']); assert.equal(c.calls[0][0], 'run_nxt');
+  const sent = [], ctx = { pjsr: async code => { sent.push(code); return { status: 'ok' }; } }; await mixRedIntoGreen(ctx, 'V', 0.35);
+  assert.match(sent[0], /useSingleExpression = false/); assert.match(sent[0], /expression = '\$T\[0\]'/); assert.match(sent[0], /expression1 = '0\.65\*\$T\[1\] \+ 0\.35\*\$T\[0\]'/); assert.match(sent[0], /expression2 = '\$T\[2\]'/);
+  await assert.rejects(mixRedIntoGreen({ pjsr: async () => ({ status: 'error', error: { message: 'no view' } }) }, 'V', 0.35), /colour mix: no view/);
 });
 
 test('preparation leaves the untouched star layer in the run, before anything stretches it', async () => {

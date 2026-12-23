@@ -119,3 +119,8 @@ test('destructive routes accept JSON bodies only (review M2: no cross-site form 
   assert.equal(isJsonRequest('application/json; charset=utf-8'), true);
   for (const t of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x', undefined, '']) assert.equal(isJsonRequest(t), false, String(t));
 });
+
+test('the view of a run without AI says so and names no critic', () => {
+  const f = fixture(), file = path.join(f.outputDir, 'fin.json'); assert.equal(steeringView(f.prefsDir, RUN, f.opts).noAi, false);
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), noAi: true, criticPick: null })); const v = steeringView(f.prefsDir, RUN, f.opts); assert.equal(v.noAi, true); assert.equal(v.criticPick, null);
+});
