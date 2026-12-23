@@ -351,6 +351,8 @@ This replaces the sentence in Part 4 that the bar for the agent does not move.
   which flaws the critic sees. At most `tournament.maxFinishRejections` times (2), then the picture is accepted and the user decides.
 - **C is a bolder version of A again** (`tournament.bracket` "bolder"). "between" became the default on 2026-12-11, because on IC1396
   A and a bolder C were both too much and nothing calmer was offered. B is the calmer picture now. "between" and "gentler" stay.
+  To watch: on both December Rosettes the user picked the in-between C, on M33 the bolder one. If the next Rosette shows A and C both
+  too strong, emission nebulae get "between" back.
 - **HOO pictures get the check too.** Until now narrowband pictures had none against the quick finish. B and the agent's picture are
   both without stars there, so they can be compared.
 - **Where no B can be made** (no fixed list for the target, no star layer, or the steps broke) everything is as before: the agent

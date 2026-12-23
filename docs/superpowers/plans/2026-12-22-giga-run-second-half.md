@@ -149,13 +149,13 @@ finishWith = runFixedFinish })`; B's `how` is `fixed finish (<stretch>)`, with `
 Design: "Raising the bar: picture B first". Files: new `agents/llm/picture-b.mjs`; `fixed-finish.mjs`, `finalists.mjs`, `tournament.mjs`,
 `tournament-agent.mjs`, `gate-contract.mjs`, `tools/finish-gates.mjs`, `giga-run.mjs`, `run/first-message.mjs`, `prompts/tournament-agent.mjs`.
 
-- [ ] `runFixedFinish(…, { onStarless })`: called once, when only the star steps are left
-- [ ] `makePictureB(ctx, { store, brief })` -> `{ how, xisf, starless, noStars, failed, sky, overview, crop, rect }` or null; `startFromPictureB(ctx, { store, brief, prepResult })`
+- [x] `runFixedFinish(…, { onStarless })`: called once, when only the star steps are left
+- [x] `makePictureB(ctx, { store, brief })` -> `{ how, xisf, starless, noStars, failed, sky, overview, crop, rect }` or null; `startFromPictureB(ctx, { store, brief, prepResult })`
       puts it into the agent's view, opens the stretch as `<view>_stretch`, writes `brief._tournament.pictureB`; `buildFinalists` uses that file
-- [ ] `finishBar(brief)`: what a finish is compared with, whether it is checked, whether it can refuse; used by the check, the gate table and the instructions
-- [ ] `tournamentFinishCheck`: the same picture, a tie or B preferred is sent back, at most twice
-- [ ] `TOURNAMENT_DEFAULTS.bracket` "bolder"
-- [ ] instructions and first message around beating B; golden text renewed; 12,000 characters as before
+- [x] `finishBar(brief)`: what a finish is compared with, whether it is checked, whether it can refuse; used by the check, the gate table and the instructions
+- [x] `tournamentFinishCheck`: the same picture, a tie or B preferred is sent back, at most twice
+- [x] `TOURNAMENT_DEFAULTS.bracket` "bolder"
+- [x] instructions and first message around beating B; golden text renewed; 12,000 characters as before
 - [ ] rehearsal: the stand-in first finishes with B itself and is sent back, then with its own picture; image check; notes
 
 ## Decisions made while building
@@ -172,3 +172,10 @@ Design: "Raising the bar: picture B first". Files: new `agents/llm/picture-b.mjs
 - **B falls back to the runner-up's quick finish** (Task 4) for a kind of target without fixed steps, for colour data without a saved star layer (runs from
   before this change), and when the fixed steps break. The name on the page always says which one it is, and the agent's instructions say the same.
 - **The runner-up is not lost** (Task 4): it stays on the page as one of the preparation's cards.
+- Raise the bar: B is saved with and without its stars, so the agent's start needs no second star removal. Its view keeps its name; the
+  untouched stretch is a copy named `<view>_stretch`. The masks the fixed steps leave open are closed again (12 windows are the limit).
+- "The same picture" is decided from the two JPEGs the critic gets, byte for byte. It holds even when the critic does not answer.
+- The critic is still asked about B itself: its flaws are what the agent needs to go on.
+- Narrowband without a B keeps its old end (no comparison). The instructions said otherwise and are corrected.
+- C's curve runs on A with its stars in it, as it did for the C the user picked in December. That is the one place left where a curve touches
+  stars; its effect on them is measured below or in the design.

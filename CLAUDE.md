@@ -18,7 +18,7 @@ npm run build
 
 # Masters -> finished picture (costs tokens: ask the user before every run. --prep-only skips the main agent,
 # but the gradient agent and the tournament's critic still run in the preparation, so it costs tokens too).
-# The user picks on /finalists: A = the agent's, B = the same stretch with the fixed steps alone, C = between
+# The user picks on /finalists: B = the fixed steps alone (made first, no tokens), A = the agent's, which has to beat B, C = a bolder A
 node agents/llm/giga-run.mjs --config /path/to/config.json
 
 # The same without AI and without tokens: fixed steps finish every stretch, the user picks on /finalists
