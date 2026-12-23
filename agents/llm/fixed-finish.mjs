@@ -52,6 +52,10 @@ export const FIXED_FINISHES = {
   ] },
 };
 
+const isStarStep = s => Object.values(s.args || {}).includes(STARS);
+/** Only the star steps of a list, for a picture that has its other steps already. */
+export const starSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(isStarStep) });
+
 /** For a stretch the preparation gave no stars yet. */
 export const STARS_ONLY = { kind: 'stars', steps: [
   { tool: 'stretch_stars', args: { view_id: STARS } },
@@ -69,9 +73,9 @@ export function finishFor(brief) {
 /** The list for picture B of a run with an agent, or null. A colour picture needs the run's linear star layer; an HOO picture gets its stars afterwards. */
 export function pictureBFinish(brief) { return brief?.dataDescription?.starless || brief?._tournament?.starsFile ? finishFor(brief) : null; }
 
-/** What such a picture is called: its stretch, and what is missing in it. `result` is runFixedFinish's. */
-export function finishName(stretch, { finished = true, unused = [], starless = false, result }) {
-  return `${finished ? 'fixed finish' : 'stretched only'} (${stretch})${unused.map(c => `, ${c} not used`).join('')}${!starless && !result.starsBlended ? ', no stars' : ''}${result.failed.length ? `, failed: ${result.failed.join(', ')}` : ''}`;
+/** What such a picture is called: its stretch (or `as`), and what is missing in it. `result` is runFixedFinish's. */
+export function finishName(stretch, { finished = true, as = null, unused = [], starless = false, result }) {
+  return `${as ?? `${finished ? 'fixed finish' : 'stretched only'} (${stretch})`}${unused.map(c => `, ${c} not used`).join('')}${!starless && !result.starsBlended ? ', no stars' : ''}${result.failed.length ? `, failed: ${result.failed.join(', ')}` : ''}`;
 }
 
 /** The stretch to show first: the list's own, else the one the target's profile names. */
@@ -99,7 +103,7 @@ const refused = text => /REFUSED|refused|BLOCKED|FAILED|^ERROR/.test(String(text
  */
 export async function runFixedFinish(ctx, { finish, brief, store, view, starsFile = null, onStarless = async () => {}, tools = TOOL_CATALOG, ops = DEFAULT_OPS, log = () => {} }) {
   const own = { ...brief, _starIntegrity: {}, _starsBlended: {} }, starView = `${view}_stars`, names = { [IMG]: view, [STARS]: starView }, failed = [];
-  const isStarStep = s => Object.values(s.args || {}).includes(STARS), hasStars = !!starsFile && fs.existsSync(starsFile) && finish.steps.some(isStarStep); let starsOk = hasStars, starsBlended = false, handedOut = false;
+  const hasStars = !!starsFile && fs.existsSync(starsFile) && finish.steps.some(isStarStep); let starsOk = hasStars, starsBlended = false, handedOut = false;
   const step = async (tool, args) => {
     let text; try { text = (await tools[tool].handler(ctx, store, own, args, 'giga_orchestrator'))?.text; } catch (e) { text = `ERROR: ${e.message}`; }
     log(`  [fixed finish] ${tool}: ${String(text || '').replace(/\s+/g, ' ').slice(0, 160)}`); if (refused(text)) failed.push(tool); return !refused(text);

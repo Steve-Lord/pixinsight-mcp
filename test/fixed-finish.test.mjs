@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { FIXED_FINISHES, SKY, finishFor, orderStretches, runFixedFinish, skyStep } from '../agents/llm/fixed-finish.mjs';
+import { FIXED_FINISHES, SKY, finishFor, orderStretches, runFixedFinish, skyStep, starSteps } from '../agents/llm/fixed-finish.mjs';
 import { TOOL_CATALOG } from '../agents/llm/tools.mjs';
 import { mtf } from '../agents/ops/stats.mjs';
 import { mixRedIntoGreen } from '../agents/ops/sho-palette.mjs';
@@ -62,6 +62,13 @@ test('the picture without its stars is handed out once: before the first star st
     const at = b.calls.findIndex(c => c[0] === 'HANDED OUT'); assert.equal(b.calls.filter(c => c[0] === 'HANDED OUT').length, 1, kind); assert.equal(b.calls[at - 1][0], after, kind);
     assert.ok(!b.calls.slice(0, at).some(c => /star/.test(c[0])), kind); if (kind === 'galaxy') assert.equal(b.calls[at + 1][0], 'stretch_stars');
   }
+});
+
+test('the star steps alone put the stars on a picture that has the other steps already; what it is handed out for comes first', async () => {
+  const b = bench(), out = await go(b, 'galaxy', { finish: starSteps(FIXED_FINISHES.galaxy), onStarless: async () => { b.calls.push(['HANDED OUT']); } });
+  assert.deepEqual(b.calls.map(c => c[0]), ['HANDED OUT', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.deepEqual([out.starsBlended, out.failed], [true, []]);
+  assert.deepEqual(b.calls.at(-1)[1], { target_id: 'V', stars_id: b.opened[0][1], strength: 0.85, reduction: 2.5 });
+  const h = bench(); await go(h, 'hoo', { finish: starSteps(FIXED_FINISHES.hoo), starsFile: null, onStarless: async () => { h.calls.push(['HANDED OUT']); } }); assert.deepEqual(h.calls, [['HANDED OUT']]);
 });
 
 test('without a star layer no star step runs; a refused star layer is closed and the picture has no stars', async () => {
