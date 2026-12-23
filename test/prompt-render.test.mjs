@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runSource } from './tool-source.mjs';
 
 // Isolate from the user's real ledger (champions change the prompt).
 process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-render-'));
@@ -267,11 +268,11 @@ test('finish: remaining_flaws in the schema, Critical summary lists flaws first'
 });
 
 test('giga-run wrap-up: critical summary first, no celebratory banner, diagnostics passed to the agent', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'agents/llm/giga-run.mjs'), 'utf-8');
+  const src = runSource();
   assert.ok(!src.includes('GIGA Processing complete!'));
   assert.ok(src.includes('Run finished — review the flaws above; final judgment is yours.'));
   assert.ok(src.indexOf('console.log(criticalBlock)') < src.indexOf('Run finished'));
-  assert.ok(src.includes('agent.run(initialText, [...diagPaths, ...lDiagPaths, ...invPaths])'));
+  assert.ok(src.includes('images: [...diagPaths, ...lDiagPaths, ...invPaths]') && src.includes('agent.run(message, images)'));
   assert.ok(!/buildImageMessage/.test(src));
   assert.ok(src.includes('Read the overview and corner crop before branching'));
   assert.ok(src.includes('Finish Gate 3e will reject greyed/crushed dust'));

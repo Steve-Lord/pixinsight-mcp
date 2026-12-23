@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runSource } from './tool-source.mjs';
 
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-test-'));
 process.env.HOME = HOME;
@@ -141,6 +142,6 @@ test('galaxy_spiral prompt no longer injects Winning Parameters from Previous Ru
     aestheticIntent: { style: 'enhanced_natural', colorSaturation: 'moderate', starProminence: 'balanced' }, processingProfile: profileFor('galaxy_spiral', false, 'LRGB'), runLabel: 'r' };
   const p = buildGigaOrchestratorPrompt(brief, { files: { L: 'l', R: 'r', G: 'g', B: 'b', targetName: 'T' } });
   assert.ok(!p.includes('Winning Parameters from Previous Runs'));
-  const src = fs.readFileSync(path.join(ROOT, 'agents/llm/giga-run.mjs'), 'utf-8');
+  const src = runSource();
   assert.ok(!/updateProcessingProfile|extractWinningParams/.test(src));
 });

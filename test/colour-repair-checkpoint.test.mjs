@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { toolSource } from './tool-source.mjs';
+import { runSource, toolSource } from './tool-source.mjs';
 
 process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'colour-repair-'));
 process.env.PIXINSIGHT_MCP_NATIVE = '0';
@@ -176,6 +176,6 @@ test('unattended nudge names the newest checkpoint so the agent does not reload 
 });
 
 test('giga-run builds the nudge from the saved variants', () => {
-  const src = fs.readFileSync(new URL('../agents/llm/giga-run.mjs', import.meta.url), 'utf-8');
+  const src = runSource();
   assert.ok(src.includes("again.run(unattendedNudgeText(left, variants))"));
 });

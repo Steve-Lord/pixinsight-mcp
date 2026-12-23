@@ -451,6 +451,7 @@ The scripted process without an LLM: `node scripts/run-pipeline.mjs --config /pa
 agents/
   llm/
     giga-run.mjs               -- Main entry point (GIGA pipeline runner, --resume-agent, --approve)
+    run/                       -- Its parts: options, start, gradient, first message, agent, core pass, final picture, closing
     deterministic-prep.mjs      -- Phase 1: scripted linear processing with caching (broadband)
     narrowband-prep.mjs         -- Phase 1 for mono S/H/O masters (unlinked stretch, NB cache)
     prep-cache-util.mjs         -- Shared cache key / fingerprint helpers
