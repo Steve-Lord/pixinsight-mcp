@@ -1324,6 +1324,20 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **M31 (Canon master) with the galaxy's fixed steps:** the disc is good, but the sky ends almost black and the outer glow stops
   abruptly. The numbers come from M33 and do not suit a frame that is mostly galaxy.
 
+## Compact nebulae in the star layer (2026-12-23, M33; `agents/ops/star-nebula.mjs`)
+- Measured on ten linear star layers, prepared alike (gradient and colour steps left out): M33 x3 (Seestar and two Canon stacks), M31 x2,
+  Double Cluster, M45, Horsehead, Rosette, Bubble. NGC 604 covers 14-24x the area of a star with the same peak.
+- **Size for its peak is not enough.** The camera cuts bright stars flat, so they and blends of them look too wide and evenly bright too
+  (12 false finds in the Bubble field, 1 in the Horsehead). Those peak at 0.79-1.24 of the bright stars' level, real finds at 0.14 or less;
+  the limit is 0.3.
+- Finds: M33 11, 5 and 6 (NGC 604 first, then smaller H II regions and star clouds), M31 1 (part of M32's core), all others none.
+- "Evenly bright" (mean / peak at least 0.09) leaves out nebulae with a real star on them, which would put that star into the starless image.
+- How spread out the light is (half-light radius) told nothing more, so it is not used.
+- Real runs (`--no-ai`): M33 puts five objects back. The finished picture A changes only there (0.03 % of its pixels by more than 10/255);
+  NGC 604 is a pink nebula with saturation 0.31 (median). Rosette RGB: nothing found, pictures A and B identical.
+- The core protection of the Seti stretch measures contrast over all bright parts of the galaxy, so NGC 604 now counts there (0.111 ->
+  0.119). For M33 its candidates are near ties, and plain Seti won instead of `seti+hdr knee0.8`. The finished core did not change.
+
 ## Seestar at 2x: do not stack at 2x (2026-12-23, Rosette)
 - 425 x 30 s of one night, one WBPP run, drizzled several ways from its files, BXT with the preparation's settings. The subs' offsets
   cover all quarter-pixel positions evenly, so a 2x drizzle had its chance.
@@ -1333,8 +1347,8 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   limit, not the 2.25" pixels. The 2x data adds nothing.
 - Enlarging before BXT gained on this one sharp night only. In the real preparation it did not make the stars smaller: see
   "BXT on a 2x enlarged copy" in xterminator-tools.md. It stays an option (`prep.bxtEnlarged`).
-- **M33 loses NGC 604 to the star removal** (found 2026-12-23, in all 13 Seestar M33 pictures compared): SXT puts much of the nebula into
-  the star layer, and a small white blob is left of it in the finished picture. Not repaired yet.
+- **M33 lost NGC 604 to the star removal** (found and repaired 2026-12-23): in all 13 Seestar M33 pictures compared, a small white blob was
+  left of it. SXT puts nearly all of its light into the star layer, and the star finish shrinks it. See "Compact nebulae in the star layer".
 - **WBPP's "Drizzle Integration (1x) Fast"** is only the look-up table for the drop overlaps (`useLUT`), not fast integration (which
   skips local normalisation and drizzle). Against the exact way: 1-2 % of the noise, at most 0.2 % of a pixel. `seestar-stack` now
   sets it off (`g.setDrizzleFast( false )`), which costs 5-8 s.

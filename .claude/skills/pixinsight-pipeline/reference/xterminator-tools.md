@@ -135,7 +135,8 @@ Half of a star's light lies within (px, green), BXT correct + NXT 0.30 + BXT sha
 - **No gain for the stars in finished pictures** (giga-run `--no-ai`, M33, Rosette HOO and RGB): their width stays the same or grows a little.
 - Fine grain is about halved, partly only from the resizing. Dust and globules look equally sharp.
 - HOO: more OIII light is left around some bright stars after SXT, seen as a blue glow (cluster stars of the Rosette).
-- M33: NGC 604 survives the star removal. At 1x SXT takes much of it for a star, in all 13 Seestar M33 pictures compared.
+- M33: NGC 604 survives the star removal. At 1x SXT takes it for a star; prep now puts it back (`agents/ops/star-nebula.mjs`), so this is
+  no longer a reason to enlarge.
 - HOO stars do not change: they come from the RGB config through `run-pipeline`, which does not know the option.
 - **How to reduce matters.** `Resample` lines up pixel centres: enlarging with Lanczos3 keeps every old pixel, and reducing with
   Mitchell-Netravali puts the stars back within 0.002 px. `IntegerResample` averages 2 x 2 and moves the image 0.22 px each time.

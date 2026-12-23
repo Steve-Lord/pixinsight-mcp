@@ -32,6 +32,7 @@ import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflection
 import { resolveSpccProfile, loadSpccCurves, spccCurvesFile } from '../ops/spcc-profile.mjs';
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
+import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
@@ -1341,6 +1342,18 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log('  BXT sharpen skipped (profile correct_only)');
   }
 
+  // SXT takes compact nebulae for stars (M33: NGC 604 ended as a small white blob). Put them back into the starless
+  // image while both layers are linear (agents/ops/star-nebula.mjs). Opt out with config.prep.starNebulae = false;
+  // override STAR_NEBULA_DEFAULTS with config.prep.starNebulaeOptions.
+  const restoreNebulae = async (viewId, starsId) => {
+    if (config.prep?.starNebulae === false) return;
+    try {
+      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, config.prep?.starNebulaeOptions || {});
+      log(restoreNebulaeReport(viewId, r));
+      if (r.applied) noteApplied('Nebulae back from the star layer', viewId, { count: r.parts.length, at: r.parts.slice(0, 5).map(p => [p.x, p.y]) });
+    } catch (e) { log(`  Nebulae in the star layer ${viewId}: skipped (${e.message})`); }
+  };
+
   // SXT — extract stars from linear RGB
   log('  SXT (linear)...');
   await pjsrOrDie(`
@@ -1356,6 +1369,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   if (starView) {
     result.views.stars = starView.id;
     log(`  Stars extracted: ${starView.id}`);
+    await restoreNebulae(targetName, starView.id);
     // SXT leaves a ring in the starless layer around a star with an extended halo (NGC2024 Alnitak: bright annulus
     // r 45-60 that later lifts turned into a flat grey disc). Fill those footprints from their surroundings while
     // still linear (agents/ops/bright-star-halo.mjs). A sensor-clipped nebula core (M42 Trapezium) is excluded so its
@@ -1541,6 +1555,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     const postLSxt = await ctx.listImages();
     const lStars = postLSxt.find(i => i.id.includes('FILTER_L') && i.id.includes('stars'));
     if (lStars) {
+      await restoreNebulae('FILTER_L', lStars.id);
       await ctx.pjsr(`var w=ImageWindow.windowById('${lStars.id}');if(!w.isNull)w.forceClose();`);
     }
 
@@ -1685,6 +1700,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       const postHaSxt = await ctx.listImages();
       const haStars = postHaSxt.find(i => i.id.includes('FILTER_Ha') && i.id.includes('stars'));
       if (haStars) {
+        await restoreNebulae('FILTER_Ha', haStars.id);
         await ctx.pjsr(`var w=ImageWindow.windowById('${haStars.id}');if(!w.isNull)w.forceClose();`);
       }
 
