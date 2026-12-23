@@ -10,11 +10,14 @@ export { openPixInsight, startedAt, isWatcher, startPixInsight, stopPixInsight }
 
 const MODELS = 'Library/Application Support/GraXpert/bge-ai-models';
 
+/** Links in `dir` what a home folder needs for PixInsight work: the bridge and GraXpert's models, nothing else. */
+export function linkHome(realHome, dir) {
+  for (const rel of ['.pixinsight-mcp/bridge', MODELS]) { const from = path.join(realHome, rel); if (!fs.existsSync(from)) continue; fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.symlinkSync(from, path.join(dir, rel)); }
+}
+
 /** A home folder that holds only links to the bridge and GraXpert's models. `env` is for this process and its children. */
 export function throwawayHome(realHome, env = process.env) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'image-check-')), bin = path.join(dir, 'bin'), mark = path.join(dir, 'agent-was-called');
-  const link = (rel) => { const from = path.join(realHome, rel); if (!fs.existsSync(from)) return; fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.symlinkSync(from, path.join(dir, rel)); };
-  link('.pixinsight-mcp/bridge'); link(MODELS);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'image-check-')), bin = path.join(dir, 'bin'), mark = path.join(dir, 'agent-was-called'); linkHome(realHome, dir);
   fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\n[ "$1" = "--help" ] || echo called >> '${mark}'\nexit 1\n`, { mode: 0o755 });
   const kept = Object.fromEntries(Object.entries(env).filter(([k]) => !/API_KEY|AUTH_TOKEN|OAUTH/.test(k)));
   return { dir, env: { ...kept, HOME: dir, PATH: `${bin}:${env.PATH || ''}`, PIX_CLAUDE_BIN: path.join(bin, 'claude'), PIXINSIGHT_MCP_NO_AUTO_REFERENCE: '1' }, agentWasCalled: ({ forget = false } = {}) => { const was = fs.existsSync(mark); if (forget) fs.rmSync(mark, { force: true }); return was; }, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };

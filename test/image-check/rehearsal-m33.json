@@ -1,0 +1,47 @@
+{
+ "run": "run_2026-12-11_8b431dc9",
+ "_note": "The gradient came from the cache in that run, so the gradient agent makes one plain correction here.",
+ "says": {"gradient_agent": "GRADIENT RESULT: tool=GC views=M33"},
+ "agents": {
+  "gradient_agent": [
+   {"tool": "measure_color_gradient", "args": {"view_id": "M33", "linear": true}},
+   {"tool": "run_gradient_correction", "args": {"view_id": "M33"}},
+   {"tool": "measure_color_gradient", "args": {"view_id": "M33", "linear": true}}
+  ],
+  "giga_orchestrator": [
+   {"tool": "recall_memory", "args": {}},
+   {"tool": "list_open_images", "args": {}},
+   {"tool": "save_variant", "args": {"view_id": "M33", "stage": "base", "approach": ["prep", "ghs3"]}, "was": "variant_01"},
+   {"tool": "clone_image", "args": {"source_id": "M33", "clone_id": "r8b4_target"}},
+   {"tool": "masked_galaxy_finish", "args": {"view_id": "r8b4_target"}},
+   {"tool": "save_variant", "args": {"view_id": "r8b4_target", "stage": "branch_detail", "approach": ["masked_default"]}, "was": "variant_02"},
+   {"tool": "clone_image", "args": {"source_id": "M33", "clone_id": "r8b4_push"}},
+   {"tool": "masked_galaxy_finish", "args": {"view_id": "r8b4_push", "core_lo": 0.5, "disc_lo": 0.24, "disc_hi": 0.36, "lhe": [[80, 0.34, 1.9], [180, 0.12, 1.5]], "core_saturation": 0.5}},
+   {"tool": "adjust_levels", "args": {"view_id": "r8b4_push", "shadows": 0.13}},
+   {"tool": "run_nxt", "args": {"view_id": "r8b4_push", "denoise": 0.3, "detail": 0.15}},
+   {"tool": "scan_burnt_regions", "args": {"view_id": "r8b4_push"}},
+   {"tool": "run_curves", "args": {"view_id": "r8b4_push", "channel": "RGB", "points": [[0, 0], [0.3, 0.3], [0.6, 0.6], [0.85, 0.85], [1, 0.92]]}},
+   {"tool": "scan_burnt_regions", "args": {"view_id": "r8b4_push"}},
+   {"tool": "save_variant", "args": {"view_id": "r8b4_push", "stage": "branch_detail", "approach": ["masked_galaxy_finish", "levels:0.13", "nxt:0.30", "rolloff"]}, "was": "variant_04"},
+   {"tool": "save_and_show_preview", "args": {"view_id": "r8b4_push", "label": "8b431dc9_push"}},
+   {"tool": "stretch_stars", "args": {"view_id": "M33_stars", "midtone": 0.25, "iterations": 4}},
+   {"tool": "run_curves", "args": {"view_id": "M33_stars", "channel": "RGB", "points": [[0, 0], [0.8, 0.8], [1, 0.93]]}},
+   {"tool": "check_star_layer_integrity", "args": {"view_id": "M33_stars"}},
+   {"tool": "star_protected_blend", "args": {"target_id": "r8b4_push", "stars_id": "M33_stars", "strength": 0.85, "reduction": 2.5}},
+   {"tool": "save_variant", "args": {"view_id": "r8b4_push", "stage": "composition", "approach": ["masked_galaxy_finish", "levels:0.13", "nxt:0.30", "rolloff", "stretch_stars", "star_protected_blend:0.85"]}, "was": "variant_05"},
+   {"tool": "run_quality_gates", "args": {"view_id": "r8b4_push"}},
+   {"tool": "vision_aesthetic_critic", "args": {"view_id": "r8b4_push", "phase": "composition_critic", "compare_with": "baseline", "label": "8b431dc9_COMP"}},
+   {"tool": "save_variant", "args": {"view_id": "r8b4_push", "stage": "final", "approach": ["masked_galaxy_finish", "core_lo:0.5", "levels:0.13", "nxt:0.30", "rolloff", "stretch_stars", "star_protected_blend:0.85"]}, "was": "variant_06"},
+   {"tool": "finish", "args": {"variant_id": "variant_06", "view_id": "r8b4_push", "rationale": "KNOWN FLAWS: critic lists sparse/suppressed field stars, slightly orange blotchy dust lanes at 1:1, ...[truncated]", "remaining_flaws": ["outer_arms net 0.024 < 0.04", "outer_zone excess -0.019", "core_structure 0.038 < 0.06", "fine/blob 1.75 < prep 2.03", "arm saturation 0.065 < 0.1", "tonal presence 2.85x", "edge_softness x2.52 (limit 2.5)", "sky 0.116 above class band", "stars sparse/suppressed per critic", "dust lanes slightly orange/blotchy per critic", "no two-candidate bracket; no 1:1 crop inspected"]}}
+  ]
+ },
+ "verdicts": [
+   {"a": "seti", "b": "ghs3", "winner": "ghs3", "confidence": "medium"},
+   {"a": "seti", "b": "mas", "winner": "mas", "confidence": "medium"},
+   {"a": "ghs3", "b": "mas", "winner": "ghs3", "confidence": "medium"},
+   {"a": "r8b4_push", "b": "baseline", "winner": "r8b4_push", "confidence": "high"},
+   {"a": "A", "b": "B", "winner": "A", "confidence": "high"},
+   {"a": "A", "b": "C", "winner": "C", "confidence": "medium"},
+   {"a": "B", "b": "C", "winner": "C", "confidence": "medium"}
+  ]
+}
