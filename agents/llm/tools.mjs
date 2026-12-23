@@ -40,6 +40,7 @@ import { measureEdgeBands, edgeBandsText, hasEdgeBand, measureExtendedSignal, fa
 import { skyLevelVerdict } from '../ops/brightness.mjs';
 import { maskedLiftView, LIFT_DEFAULTS } from '../ops/finish-tools.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
+import { curvesOfRun } from '../ops/spcc-profile.mjs';
 import { scopedToolExcludes, dataToolExcludes, withheldTools } from './tool-scope.mjs';
 import { regionMaskSpec, regionMaskPixelMath, cropEdgesBox } from '../ops/region-tools.mjs';
 import { neutralizeSky, findCoverageMap, stretchedSkyPass } from '../ops/sky-coverage.mjs';
@@ -2230,24 +2231,23 @@ export const TOOL_CATALOG = {
         required: ['view_id']
       }
     },
-    handler: async (ctx, _store, _brief, input) => {
+    handler: async (ctx, store, brief, input) => {
       const narrowband = input.narrowband_mode ? 'true' : 'false';
       // IMPORTANT: *TrCurve / *Spectrum fields take raw spectral data (wavelength,value pairs), never
       // names ('Average Spiral Galaxy' there causes a parse error). Deterministic prep writes the run's
-      // resolved curves (PI database data + names, e.g. Canon Full Spectrum for a colour master) to
-      // SPCC_PREP_CURVES; reuse them so a re-run matches the camera. Without it, SPCC defaults apply.
-      const SPCC_PREP_CURVES = '/tmp/spcc-curves-prep.json';
-      try {
-        if (fs.existsSync(SPCC_PREP_CURVES) && JSON.parse(fs.readFileSync(SPCC_PREP_CURVES, 'utf-8')).precalibrated)
-          return { type: 'text', text: 'run_spcc refused: this master is already colour-calibrated (config spcc.precalibrated, e.g. a mosaic with per-camera SPCC per tile). A whole-image SPCC would re-balance it with one camera\'s curves. Do not calibrate colour again.' };
-      } catch (e) {}
-      const useCurves = !input.narrowband_mode && fs.existsSync(SPCC_PREP_CURVES);
-      let curveNote = 'SPCC default curves';
-      if (useCurves) { try { const n = JSON.parse(fs.readFileSync(SPCC_PREP_CURVES, 'utf-8')).names; if (n) curveNote = `${n.red}/${n.green}/${n.blue}, QE ${n.qe}`; } catch (e) {} }
+      // resolved curves (PI database data + names, e.g. Canon Full Spectrum for a colour master) into the
+      // run's folder; reuse them so a re-run matches the camera. Without them, SPCC defaults apply.
+      const curvesFile = curvesOfRun(store?.baseDir, brief?.warmStart?.baseRun);
+      let prepared = null; if (curvesFile) { try { prepared = JSON.parse(fs.readFileSync(curvesFile, 'utf-8')); } catch (e) { /* unreadable: SPCC defaults */ } }
+      if (prepared?.precalibrated)
+        return { type: 'text', text: 'run_spcc refused: this master is already colour-calibrated (config spcc.precalibrated, e.g. a mosaic with per-camera SPCC per tile). A whole-image SPCC would re-balance it with one camera\'s curves. Do not calibrate colour again.' };
+      const useCurves = !input.narrowband_mode && !!prepared;
+      let curveNote = prepared ? 'SPCC default curves' : 'SPCC default curves: no camera curves in this run';
+      if (useCurves && prepared.names) { const n = prepared.names; curveNote = `${n.red}/${n.green}/${n.blue}, QE ${n.qe}`; }
       const esc = v => String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const r = await ctx.pjsr(`
         var P = new SpectrophotometricColorCalibration;
-        ${useCurves ? `var c = JSON.parse(File.readLines('${esc(SPCC_PREP_CURVES)}').join(''));
+        ${useCurves ? `var c = JSON.parse(File.readLines('${esc(curvesFile)}').join(''));
         P.redFilterTrCurve = c.red; P.greenFilterTrCurve = c.green; P.blueFilterTrCurve = c.blue; P.deviceQECurve = c.qe;
         if (c.names) { P.redFilterName = c.names.red; P.greenFilterName = c.names.green; P.blueFilterName = c.names.blue; P.deviceQECurveName = c.names.qe; }
         ${input.white_reference ? '' : 'P.whiteReferenceSpectrum = c.whiteRef; if (c.names) P.whiteReferenceName = c.names.whiteRef;'}` : ''}

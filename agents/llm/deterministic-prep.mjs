@@ -29,7 +29,7 @@ import { findCoverageMap, levelCoverage, neutralizeSky, stretchedSkyPass } from 
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
 import { removeColumnPattern, columnPatternReport } from '../ops/column-pattern.mjs';
 import { correctReflectionBlue, reflectionBlueReport, liftReflection, reflectionLiftReport } from '../ops/reflection-blue.mjs';
-import { resolveSpccProfile, loadSpccCurves } from '../ops/spcc-profile.mjs';
+import { resolveSpccProfile, loadSpccCurves, spccCurvesFile } from '../ops/spcc-profile.mjs';
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
@@ -1227,7 +1227,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   }
 
   // SPCC curves: resolved at the start of prep (prepareSpccCurves).
-  const spccDataPath = '/tmp/spcc-curves-prep.json';
+  const spccDataPath = opts.runDir ? spccCurvesFile(opts.runDir) : path.join(outputDir, 'spcc-curves.json');   // the run's own: run_spcc reads it there
+  fs.mkdirSync(path.dirname(spccDataPath), { recursive: true });
   let spccOk;
   if (spcc.precalibrated) {
     // Marker for the agent's run_spcc tool (it reads this file), so it refuses instead of using stale curves.
@@ -1245,7 +1246,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   fs.writeFileSync(spccDataPath, JSON.stringify({ ...spcc.curves, names: spccProfile }));
 
   const spccR = await ctx.pjsr(`
-    var json=File.readLines('${spccDataPath}').join('');
+    var json=File.readLines('${spccDataPath.replace(/'/g, "\\'")}').join('');
     var c=JSON.parse(json);
     var P=new SpectrophotometricColorCalibration;
     P.applyCalibration=true;

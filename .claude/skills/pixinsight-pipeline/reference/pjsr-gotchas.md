@@ -29,11 +29,12 @@
 
 **Status of the older crash sections below** ("PixInsight 1.9.5 crash signature", "CAUGHT: explicit gc()", "Bisect result", memory rules about warm-up and stride): HISTORICAL. They describe the legacy-engine behaviour. Under V8 automatic GC is no longer dangerous and `gc()` is a no-op. Still keep JS pixel loops light (stride/bin, PI processes for heavy work) for SPEED, not for survival, and keep `w.purge()` + `processEvents()` + aggressive window closing for memory.
 
-### run_spcc uses the last prepared run's curves (found 2026-12-22, NOT fixed)
-The agent tool `run_spcc` reads its camera curves from `/tmp/spcc-curves-prep.json`, one file for the whole Mac that every
-colour preparation overwrites. `giga-run --resume-agent` skips preparation, so after another target was prepared in between it
-calibrates with the other camera's curves (measured on a Rosette crop: all pixels change, by up to 0.028, with M33's curves). A
-normal run is not affected: its own preparation writes the file first. The answer names the curves it used: check them. To be fixed with the `giga-run` cleanup by keeping the curves in the run's own folder.
+### run_spcc used the last prepared run's curves (found and fixed 2026-12-22)
+The agent tool `run_spcc` read its camera curves from one file for the whole Mac (`/tmp/spcc-curves-prep.json`), which every
+colour preparation overwrote. With `--resume-agent` it could so calibrate with another camera's curves (a Rosette crop with
+M33's curves: all pixels change, by up to 0.028). Now preparation writes them to `<run>/prep/spcc-curves.json`, and the tool
+reads those of its own run, or for a warm start those of the run it began from. A run from before that date has none: the tool
+then uses SPCC's default curves and says "no camera curves in this run".
 
 ### SPCC "no valid astrometric solution" after the live gradient phase (2026-10-29, fixed)
 On PI 1.9.5 the combined RGB keeps `hasAstrometricSolution=true` after the gradient agent's tools (GradientCorrection / per-channel ABE / clone-restore), yet SPCC fails with `*** Error: The image has no valid astrometric solution`. Runs that replayed a cached gradient snapshot (views reloaded from XISF) were fine; live gradient phases failed every time (NGC7023 run2, NGC4490, NGC3628). Fix in `deterministic-prep.mjs`: after `copyAstrometricSolution()` call `updateAstrometryMetadata()` + `regenerateAstrometricSolution()`, and if SPCC still returns false, regenerate on the target and retry once. Validated on M97 (f543876a): first attempt failed, retry succeeded. The PI console of the SPCC step is captured to `/tmp/spcc-prep-console.log` (last 25 lines are logged on failure).

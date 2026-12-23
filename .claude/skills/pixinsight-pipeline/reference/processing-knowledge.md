@@ -755,7 +755,7 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 ## SPCC curves for colour masters (2026-11-20)
 - Deterministic prep loads SPCC filter / QE / white-reference curves BY NAME from PixInsight's databases (`library/filters.xspd`, `library/white-references.xspd`) via `agents/ops/spcc-profile.mjs`. The old bundled `scripts/spcc-curves.mjs` (Astronomik Deep Sky + IMX571) is only a fallback for that default mono profile when the database can't be read.
 - Mono: equipment.json `spcc` (config `spcc` overrides). Colour master (`files.RGB`): config `spcc` is required. Use `Canon Full Spectrum` for IR-modified (full-spectrum) Canons and `Canon EOS <model>` for stock ones. QE is `Ideal QE curve` because DSLR/OSC curves already include the sensor.
-- Prep writes the resolved curves + names to `/tmp/spcc-curves-prep.json`; the agent's `run_spcc` tool reuses them, so a manual re-run matches the camera.
+- Prep writes the resolved curves + names to `<run>/prep/spcc-curves.json`; the agent's `run_spcc` tool reuses them, so a manual re-run matches the camera.
 
 ## Core guard for nebulae (2026-11-20)
 - The prep RGB stretch runs `stretchWithCoreGuard` for EVERY broadband class (it used to be galaxies only). Non-galaxy classes (`coreGuardSettings`) skip the galaxy-nucleus colour candidates and use `core_burn.rel_contrast_hard`, defaulting to 0.22 (the finish core-contrast gate's default). The plain Seti stretch is kept when it passes; otherwise seti+hdr, seti+hdr strong, MAS drc 0.6/0.85 are tried, ranked by white-clip <= 5 %, then relContrast.

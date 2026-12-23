@@ -17,7 +17,8 @@ export async function loadStack() {
     connect: () => bridge.createBridgeContext({ log: () => {} }),
     settings: (config) => { const b = classifier.generateBrief(config); tournament.applyDecisionMode(b, config, {}); return JSON.parse(JSON.stringify(b)); },
     prepare: prep.runDeterministicPrep,
-    /** The camera's curves as preparation leaves them for run_spcc. */
+    /** The camera's curves as preparation leaves them for run_spcc, and where. */
+    curvesFile: spcc.spccCurvesFile,
     curves: (config) => { const names = spcc.resolveSpccProfile(config, equipment); return { ...spcc.loadSpccCurves(names), names }; },
     tool: (ctx, name, args, brief, store, agent = 'giga_orchestrator') => tools.TOOL_CATALOG[name].handler(ctx, store, brief, args, agent),
     gates: (ctx, store, brief, id) => tools.evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false }),

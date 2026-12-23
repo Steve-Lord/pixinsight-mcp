@@ -16,6 +16,14 @@ import path from 'path';
 
 export const PI_LIBRARY_DIR = process.env.PIXINSIGHT_LIBRARY || '/Applications/PixInsight/library';
 
+/** Where a run keeps the camera curves its preparation resolved, for the run's own run_spcc. */
+export const spccCurvesFile = runDir => path.join(runDir, 'prep', 'spcc-curves.json');
+/** The curves file a run's tools use: its own, else that of the run a warm start began from; null when neither has one. */
+export function curvesOfRun(runDir, baseRun = null) {
+  if (!runDir) return null;
+  return [spccCurvesFile(runDir), ...(baseRun ? [spccCurvesFile(path.join(path.dirname(runDir), baseRun))] : [])].find(f => fs.existsSync(f)) || null;
+}
+
 const unescapeXml = s => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /** Map name -> comma-separated "wavelength,value,..." data for every <tag name=.. data=..> element. */

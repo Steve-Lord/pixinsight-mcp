@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process';
-import { startPixInsight, setAside, readLock, throwawayHome, limited, openSession, StepTimeout } from '../scripts/image-check/session.mjs';
+import { startPixInsight, readLock, throwawayHome, limited, openSession, StepTimeout } from '../scripts/image-check/session.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const never = () => new Promise(() => {}), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -106,13 +106,6 @@ test('preparation lets a stand-in judge decide between the recipes, on both path
   const src = f => fs.readFileSync(path.join(REPO, 'agents/llm', f), 'utf8');
   assert.match(src('deterministic-prep.mjs'), /compare: opts\.compare \|\| createRunComparator\(brief, \{ baseDir: runDir, log \}\)/);
   assert.match(src('narrowband-prep.mjs'), /runNbTournament\(ctx, \{[^\n]*deps: \{ compare: opts\.compare \}/);
-});
-
-test('a file the check has to use is put back as it was, also by the next check after an interrupted one', () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'aside-')), f = path.join(d, 'curves.json'), keep = path.join(d, 'kept.json'), read = () => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
-  fs.writeFileSync(f, 'mine'); let back = setAside(f, keep); fs.writeFileSync(f, 'of the check'); back(); assert.equal(read(), 'mine'); assert.ok(!fs.existsSync(keep));
-  setAside(f, keep); fs.writeFileSync(f, 'left by a killed check'); back = setAside(f, keep); fs.writeFileSync(f, 'x'); back(); assert.equal(read(), 'mine');
-  fs.rmSync(f); back = setAside(f, keep); fs.writeFileSync(f, 'of the check'); back(); assert.equal(read(), null, 'there was none'); back(); fs.rmSync(d, { recursive: true });
 });
 
 test('an image approved since then does not change the settings of a replay', () => {
