@@ -56,6 +56,9 @@ const isStarStep = s => Object.values(s.args || {}).includes(STARS);
 /** Only the star steps of a list, for a picture that has its other steps already. */
 export const starSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(isStarStep) });
 
+/** What a picture has behind it once the list ran, for the tools that refuse a second time: tool and settings of each step, without the star steps and what failed. */
+export const doneSteps = (finish, failed = []) => finish.steps.filter(s => s.tool && !isStarStep(s) && !failed.includes(s.tool)).map(({ tool, args: { view_id, ...args } }) => ({ tool, args }));
+
 /** For a stretch the preparation gave no stars yet. */
 export const STARS_ONLY = { kind: 'stars', steps: [
   { tool: 'stretch_stars', args: { view_id: STARS } },

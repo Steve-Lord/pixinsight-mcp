@@ -63,13 +63,14 @@ test('the agent starts from B without its stars; the stretch before the steps st
   assert.deepEqual(b.prepResult.views, { rgb: 'M33', stars: 'M33_stars', stretch: 'M33_stretch' });
   assert.equal(b.prepResult.stats.rgb.median, 'stretch+steps'.length, 'measured again'); assert.equal(b.prepResult.stats.stretch.median, 'stretch'.length); assert.equal(b.prepResult.stats.stars.median, 2);
   const kept = b.saved.at(-1); assert.equal(kept._tournament.pictureB.how, 'fixed finish (ghs-fixed)', 'the tool server and a resumed run read it from the saved brief');
-  assert.deepEqual(kept._maskedNxt, { M33: 0.3 }, 'its noise reduction is done: a second one on it is refused');
+  assert.deepEqual(kept._holdsPictureB, { M33: true }, 'its steps are done: the tools refuse them a second time'); assert.deepEqual(kept._tournament.pictureB.steps.map(s => s.tool), ['masked_galaxy_finish', 'run_nxt', 'run_curves']);
+  assert.equal(kept._maskedNxt, undefined, 'the stretch put back into this view may have its one noise reduction');
 });
 
 test('without B, or when it cannot be put in place, the agent starts from the stretch as before', async () => {
   for (const o of [{ cls: 'reflection_nebula' }, { copyFails: true }]) {
     const b = bench(o); await startFromPictureB({}, { ...b.args, prepResult: b.prepResult });
     assert.deepEqual([...b.win.entries()], [['M33', 'stretch'], ['M33_stars', 'linear stars'], ['FILTER_Ha', 'ha']]); assert.deepEqual(b.prepResult.views, { rgb: 'M33', stars: 'M33_stars' });
-    assert.ok(!b.brief._tournament.pictureB); assert.equal(b.brief._maskedNxt, undefined);
+    assert.ok(!b.brief._tournament.pictureB); assert.equal(b.brief._holdsPictureB, undefined);
   }
 });

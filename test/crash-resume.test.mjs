@@ -45,9 +45,9 @@ test('agent-state round-trip', () => {
 });
 
 test('refusals and comparisons are counted per run: a restarted tool server goes on counting', () => {
-  const d = tmp(), used = { _tournamentRejections: 1, _tournamentComparisons: 4 };
+  const d = tmp(), used = { _tournamentRejections: 1, _tournamentComparisons: 4, _holdsPictureB: { COPY: true } };
   saveAgentState(d, 'giga_orchestrator', { stateMachine: createStateMachine(250), provenance: new Map(), brief: { ...used, _other: 9 } });
-  const brief = { name: 'M33' }; restoreCounts(d, 'giga_orchestrator', brief); assert.deepEqual(brief, { name: 'M33', ...used });
+  const brief = { name: 'M33', _holdsPictureB: { M33: true } }; restoreCounts(d, 'giga_orchestrator', brief); assert.deepEqual(brief, { name: 'M33', ...used });
   for (const text of [null, '{bad', '{}']) { const e = tmp(), b = {}; if (text) fs.writeFileSync(path.join(e, 'agent-state-giga_orchestrator.json'), text); restoreCounts(e, 'giga_orchestrator', b); assert.deepEqual(b, {}); }
   restoreCounts(d, 'gradient_agent', brief); restoreCounts(null, 'giga_orchestrator', brief); restoreCounts(d, 'giga_orchestrator', null);
 });

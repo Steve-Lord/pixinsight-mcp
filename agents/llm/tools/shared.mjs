@@ -92,6 +92,14 @@ export function markStarsBlended(brief, viewId, on) {
   if (!brief._starsBlended) brief._starsBlended = {};
   if (on) brief._starsBlended[viewId] = true; else delete brief._starsBlended[viewId];
 }
+
+// Views that hold picture B, the winning stretch with the fixed steps done (agents/llm/picture-b.mjs). The mark goes where the
+// picture goes, like the one above; fixedStepRefusal (tools.mjs) reads it.
+export function holdsPictureB(brief, viewId) { return !!(viewId && brief?._holdsPictureB?.[viewId]); }
+export function markPictureB(brief, viewId, on) {
+  if (!brief || !viewId || (!on && !brief._holdsPictureB)) return;
+  brief._holdsPictureB ||= {}; if (on) brief._holdsPictureB[viewId] = true; else delete brief._holdsPictureB[viewId];
+}
 export async function isWorkingImage(ctx, brief, viewId) {
   if (!viewId || /mask|star|_M$|__/i.test(viewId) || !brief?._inventory?.zones) return false;
   const r = await ctx.pjsr(`var w = ImageWindow.windowById('${viewId}'); if (w.isNull) 'null'; else { var i = w.mainView.image; JSON.stringify({ c: i.isColor, w: i.width, h: i.height, m: i.median() }); }`);

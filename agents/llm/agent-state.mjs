@@ -50,9 +50,9 @@ export function saveAgentState(baseDir, agentName, { stateMachine, provenance, s
   return snap;
 }
 
-/** What a run may use up in all: finishes sent back, the agent's own comparisons. */
-const COUNTS = ['_tournamentRejections', '_tournamentComparisons'];
-/** Puts the counts of the run so far into the brief, for every start of the tool server: an agent that is told to go on gets a new one. */
+/** What a run may use up in all (finishes sent back, the agent's own comparisons), and which windows hold picture B. */
+const COUNTS = ['_tournamentRejections', '_tournamentComparisons', '_holdsPictureB'];
+/** Puts these of the run so far into the brief, for every start of the tool server: an agent that is told to go on gets a new one. */
 export function restoreCounts(baseDir, agentName, brief) {
   const f = agentStatePath(baseDir, agentName); if (!brief || !f || !fs.existsSync(f)) return;
   try { const { counts = {} } = JSON.parse(fs.readFileSync(f, 'utf-8')); for (const k of COUNTS) if (counts[k]) brief[k] = counts[k]; } catch { /* unreadable: start at 0 */ }

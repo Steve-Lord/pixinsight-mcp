@@ -1,7 +1,8 @@
 // Picture B of a run with an agent: the winning stretch with the fixed steps, as a run without AI makes it. It is made before the
 // agent starts. The agent begins with B without its stars and has to end with a picture the critic prefers to B (tournament-agent.mjs).
 import path from 'node:path';
-import { runFixedFinish, pictureBFinish, finishName } from './fixed-finish.mjs';
+import { runFixedFinish, pictureBFinish, finishName, doneSteps } from './fixed-finish.mjs';
+import { markPictureB } from './tools.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
 import { saveView } from './recipe-stage.mjs';
 import { renderFromView } from './candidate-render.mjs';
@@ -17,7 +18,7 @@ const DEFAULT_OPS = {
 async function closeNew(ctx, ops, before) { for (const id of await ops.list(ctx)) if (!before.includes(id)) await ops.close(ctx, id); }
 
 /**
- * Makes the files of B in <run>/prep/picture_b. Returns { how, xisf, starless, noStars, failed, sky, overview, crop, rect }, or null when the
+ * Makes the files of B in <run>/prep/picture_b. Returns { how, xisf, starless, noStars, failed, steps, sky, overview, crop, rect }, or null when the
  * target has no fixed steps, the run has no star layer, or the steps break. An HOO picture gets its stars later: xisf is starless.
  */
 export async function makePictureB(ctx, { store, brief, finishWith = runFixedFinish, ops = DEFAULT_OPS, log = () => {} }) {
@@ -29,7 +30,7 @@ export async function makePictureB(ctx, { store, brief, finishWith = runFixedFin
     if (result.starsBlended) await ops.save(ctx, view, xisf);
     const { overview, crop, rect } = await ops.render(ctx, view, dir, 'picture_b', { centre: brief._inventory?.centre || null });
     const how = finishName(won.applied?.variant || t.winner, { unused: narrowband ? [] : ['L', 'Ha'].filter(c => channels[c]), starless: starsLater, result });
-    return { how, xisf, starless, noStars: !starsLater && !result.starsBlended, failed: result.failed, sky: result.sky, overview, crop, rect };
+    return { how, xisf, starless, noStars: !starsLater && !result.starsBlended, failed: result.failed, steps: doneSteps(steps, result.failed), sky: result.sky, overview, crop, rect };
   } catch (e) { log(`  [picture B] not made (${e.message})`); return null; }
   finally { await closeNew(ctx, ops, before); }
 }
@@ -42,7 +43,6 @@ export async function startFromPictureB(ctx, { store, brief, prepResult, ops = D
     await ops.clone(ctx, view, stretch); await ops.open(ctx, pictureB.starless, tmp); await ops.copy(ctx, view, tmp); await ops.close(ctx, tmp);
     prepResult.stats = { ...prepResult.stats, rgb: await ops.stats(ctx, view), stretch: await ops.stats(ctx, stretch) }; prepResult.views = { ...prepResult.views, stretch };
   } catch (e) { log(`  [picture B] not put into ${view} (${e.message}): the agent starts from the stretch`); await closeNew(ctx, ops, before); return; }
-  const nxt = pictureBFinish(brief).steps.find(s => s.tool === 'run_nxt')?.args.denoise;
-  brief._tournament.pictureB = pictureB; if (nxt) brief._maskedNxt = { ...brief._maskedNxt, [view]: nxt };
+  brief._tournament.pictureB = pictureB; markPictureB(brief, view, true);   // from here on the tools refuse its steps on this picture (fixedStepRefusal)
   store.saveBrief(brief); log(`  [picture B] ${pictureB.how}: ${pictureB.xisf}`);
 }

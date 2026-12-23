@@ -2,7 +2,7 @@
 // The tools the agents can use: put together from agents/llm/tools/ (one file per subject), with the rules that hold for
 // several of them, and who is offered what (buildToolSet).
 // ============================================================================
-import { markStarsBlended, starsBlendedIn, isWorkingImage, measureTonalState } from './tools/shared.mjs';
+import { markStarsBlended, starsBlendedIn, markPictureB, holdsPictureB, isWorkingImage, measureTonalState } from './tools/shared.mjs';
 import { measureStage } from './tools/gate-measures.mjs';
 import { nativeBatch } from '../ops/native-metrics.mjs';
 import { measureCoreAmp, measureNucleus } from '../ops/index.mjs';
@@ -25,7 +25,7 @@ export { dataToolExcludes } from './tool-scope.mjs';
 export { tournamentFinishCheck, tournamentCompareWith } from './tournament-agent.mjs';
 export { resolveStarStretch, resolveStarReduction, starReductionExprs } from './tools/stars.mjs';
 export {
-  summarizeWindows, nbWorkflow, nbPaletteOf, starsBlendedIn, markStarsBlended, discHueOpts, discHueFix, discHueFixExpressions,
+  summarizeWindows, nbWorkflow, nbPaletteOf, starsBlendedIn, markStarsBlended, holdsPictureB, markPictureB, discHueOpts, discHueFix, discHueFixExpressions,
 } from './tools/shared.mjs';
 export {
   saturationThresholds, evaluateSaturationGate, METRIC_STAGES, STAGE_OF_GATE, coreStructureFloor, measureStage, envelopeClip,
@@ -75,20 +75,25 @@ function wrapHandler(name, after) {
   };
 }
 wrapHandler('star_protected_blend', (b, i) => markStarsBlended(b, i.target_id, true));
-wrapHandler('clone_image', (b, i) => markStarsBlended(b, i.clone_id, starsBlendedIn(b, i.source_id)));
-wrapHandler('restore_from_clone', (b, i) => markStarsBlended(b, i.target_id, starsBlendedIn(b, i.clone_id)));
-wrapHandler('close_image', (b, i) => markStarsBlended(b, i.view_id, false));
+/** What is known about a picture and goes where the picture goes: [is it so, note it, its name in a saved version]. */
+const MARKS = [[starsBlendedIn, markStarsBlended, 'starsBlended'], [holdsPictureB, markPictureB, 'holdsPictureB']];
+const copyMarks = (b, from, to) => { for (const [is, mark] of MARKS) mark(b, to, is(b, from)); }, dropMarks = (b, id) => { for (const [, mark] of MARKS) mark(b, id, false); };
+wrapHandler('clone_image', (b, i) => copyMarks(b, i.source_id, i.clone_id));
+wrapHandler('restore_from_clone', (b, i) => copyMarks(b, i.clone_id, i.target_id));
+wrapHandler('rename_view', (b, i) => { if (i.old_id !== i.new_id) { copyMarks(b, i.old_id, i.new_id); dropMarks(b, i.old_id); } });
+wrapHandler('close_image', (b, i) => dropMarks(b, i.view_id));
+wrapHandler('sho_combine', (b, i) => markPictureB(b, i.output_id, false));   // made again from the channels
 {
   const save = TOOL_CATALOG.save_variant.handler;
   TOOL_CATALOG.save_variant.handler = (ctx, store, brief, input, agentName) =>
-    save(ctx, store, brief, starsBlendedIn(brief, input?.view_id) ? { ...input, params: { ...(input.params || {}), starsBlended: true } } : input, agentName);
+    { const has = MARKS.filter(([is]) => is(brief, input?.view_id)).map(([, , name]) => [name, true]); return save(ctx, store, brief, has.length ? { ...input, params: { ...(input.params || {}), ...Object.fromEntries(has) } } : input, agentName); };
   const load = TOOL_CATALOG.load_variant.handler;
   TOOL_CATALOG.load_variant.handler = async (ctx, store, brief, input, agentName) => {
     let meta = null;
     let wrapped = store;
     if (store) { wrapped = Object.create(store); wrapped.loadVariant = async (...a) => (meta = await store.loadVariant(...a)); }
     const r = await load(ctx, wrapped, brief, input, agentName);
-    if (meta) markStarsBlended(brief, meta.loadedViewId || meta.viewId, !!meta.params?.starsBlended);
+    if (meta) for (const [, mark, name] of MARKS) mark(brief, meta.loadedViewId || meta.viewId, !!meta.params?.[name]);
     return r;
   };
   const nxt = TOOL_CATALOG.run_nxt.handler;
@@ -134,6 +139,29 @@ for (const name of [...STAR_STRETCH_TOOLS, 'run_curves', 'adjust_levels']) {
   };
 }
 wrapHandler('run_sxt', (b, i) => markStarsBlended(b, i.view_id, false));   // SXT leaves the view starless
+
+// ============================================================================
+// The steps of picture B are done once. Rosette run c6b03385 (2026-12-23): the agent began with B and did all five fixed steps again on top
+// of it, detail, saturation and noise reduction included; the inner shell came out coral and blotchy, and the user turned the picture down
+// as too saturated to look realistic. On a picture that holds B the detail tools and the noise reduction of the list are refused, whatever
+// their settings, and so is each of its curves; another curve is a correction and allowed. On a copy of the untouched stretch all are open.
+// ============================================================================
+/** The tools of the lists in fixed-finish.mjs that do harm twice; neutralize_palette_background changes nothing the second time. */
+export const ONCE_ON_B = ['masked_galaxy_finish', 'shell_detail_enhance', 'run_nxt', 'chroma_smooth', 'run_curves'];
+const SAME_CURVE = 0.005;
+const curveAt = (points, x) => { const p = points.slice().sort((a, b) => a[0] - b[0]), i = p.findIndex(([px]) => px >= x); if (i <= 0) return p.at(i)[1]; const [x0, y0] = p[i - 1], [x1, y1] = p[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); };
+const sameCurve = (a, b) => a?.length > 1 && b?.length > 1 && [...a, ...b].every(([x]) => Math.abs(curveAt(a, x) - curveAt(b, x)) <= SAME_CURVE);
+export function fixedStepRefusal(name, input = {}, brief) {
+  const v = input?.view_id; if (!ONCE_ON_B.includes(name) || !holdsPictureB(brief, v)) return null;
+  const done = (brief._tournament?.pictureB?.steps || []).find(s => s.tool === name && (name !== 'run_curves' || (s.args.channel === input.channel && sameCurve(s.args.points, input.points))));
+  if (!done) return null;
+  return `REFUSED: "${v}" holds picture B, and ${name === 'run_curves' ? `this ${input.channel} curve` : name} is one of the steps already done in it (${JSON.stringify(done.args)}). A second pass on top gives crunchy detail, blotches and colours too strong to look real. `
+    + 'Leave it out. To do this step differently, clone_image the untouched stretch (the view whose name ends in _stretch) and do all the fixed steps there, each once, with your change.';
+}
+for (const name of ONCE_ON_B) {
+  const h = TOOL_CATALOG[name].handler;
+  TOOL_CATALOG[name].handler = (ctx, store, brief, input, agentName) => { const refused = fixedStepRefusal(name, input, brief); return refused ? { type: 'text', text: refused } : h(ctx, store, brief, input, agentName); };
+}
 
 // ============================================================================
 // Tool set builder — agents get different subsets
