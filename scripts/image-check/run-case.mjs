@@ -133,7 +133,7 @@ const mosaic = async (kit, c, make) => {
 
 const names = async (kit, c, make) => {
   await kit.io.closeAll(); const { jpg, ...r } = await kit.stack.names(kit.ctx, { master: kit.fixture(c.files.master), picture: kit.fixture(c.files.picture), runName: c.runName, options: c.options, dir: kit.work });
-  await kit.io.open(jpg, 'labelled'); await make.view('picture', 'labelled'); make.result('names', rounded(r));
+  await kit.io.open(jpg, 'labelled'); await kit.io.toFloat('labelled'); await make.view('picture', 'labelled'); make.result('names', rounded(r));
 };
 
 /** What is new in every run although nothing changed: its name, times, random ids, the Mac's memory and disk space, the cache key (it holds the code itself). */
