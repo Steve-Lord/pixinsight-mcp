@@ -1314,3 +1314,9 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   contrast curve 35 % turned yellow and 25 % stayed too red. All four stretches work with it.
 - **One sky level (0.095) before the contrast curve** makes the same curve fit every stretch. HOO needs it a second time at the end:
   the neutral-sky step and NXT darken the sky to about 0.07.
+- **Blotchy sky (M33, the user's remark):** the patches are in the Seestar master. GradientCorrection takes them from ±7.5 to ±2.5
+  (1e-5, linear), and the darkening from 0.23 to 0.095 triples their contrast: 11.7 % of the sky in the finished picture. GraXpert
+  (smoothing 0.1) on the untouched master brings that to 3.0 %, with the arms kept; 0.5 gives the same. ABE degree 4 digs a dark ring
+  around the galaxy. M31, which fills the frame, keeps its glow with GraXpert too.
+- **M31 (Canon master) with the galaxy's fixed steps:** the disc is good, but the sky ends almost black and the outer glow stops
+  abruptly. The numbers come from M33 and do not suit a frame that is mostly galaxy.

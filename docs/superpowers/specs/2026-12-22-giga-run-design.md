@@ -283,3 +283,22 @@ stretches has. One new fixed step mixes 30 % of it in. That took two of the six 
 divided `giga-run.mjs` in all 25 items of the rehearsal. The intended changes are in texts, names and one new file (the star layer in
 the run folder); each is accepted with its reason in `test/image-check/references.json`. The whole check on the
 final code: 412 items the same, none different; 10 star items of IC1805 have no reference, as before.
+
+## Added after the first look: a level sky for galaxies (2026-12-22)
+
+The user prefers M33's A, but its sky is blotchy, as is December's. The patches are in the stacked master; GradientCorrection
+leaves a third of them. The user approved GraXpert for galaxies:
+
+- **Without AI:** GradientCorrection, then GraXpert from the untouched image. GraXpert stays only if the sky gets more even and the
+  light in rings around everything bright keeps 75 %. Otherwise, or without GraXpert, GradientCorrection stays.
+- **With AI:** the gradient agent of a galaxy is told to do the same and gets the verdict from `measure_faint_signal`. Solutions
+  stored for galaxies before are not used again, so the next paid run of a galaxy starts its gradient agent once more.
+- **Nebulae** stay as they were.
+
+| Finished picture A, blotches as a share of the sky | before | now |
+|---|---|---|
+| M33 brightness | 11.7 % | 3.0 % |
+| M33 colour (R-G / B-G) | 2.9 / 3.8 % | 1.9 / 2.5 % |
+
+M31, which fills the frame, keeps its glow and loses a violet corner. The older faint-signal check could not serve as the guard: it
+lets a correction pass that digs a dark ring around the galaxy.

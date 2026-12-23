@@ -6,6 +6,7 @@ import {
   measureChromaNoise, measureBackgroundFloor, measureBackgroundNoise, measureDustCoverage,
 } from '../../ops/index.mjs';
 import { measureEdgeBands, edgeBandsText, hasEdgeBand, measureExtendedSignal, faintSignalVerdict, SIGNAL_KEEP_RATIO } from '../../ops/edge-bands.mjs';
+import { measureSkyBlocks, compareGalaxySky, galaxySkyText } from '../../ops/galaxy-sky.mjs';
 import { checkHardConstraints, statsToScores, computeAggregate } from '../../scoring.mjs';
 import { backgroundGrid } from '../narrowband-prep.mjs';
 import { gateThreshold } from '../gate-contract.mjs';
@@ -216,13 +217,18 @@ export const TOOLS = {
         reference_view_id: { type: 'string', description: 'Clone checkpoint from before the correction (optional; gives the HELD/DROPPED verdict)' },
       }, required: ['view_id'] }
     },
-    handler: async (ctx, _store, _brief, input) => {
+    handler: async (ctx, _store, brief, input) => {
       const s1 = await measureExtendedSignal(ctx, input.view_id);
       const fmt = a => a.map(v => v.toExponential(2)).join('/');
       if (!input.reference_view_id) return { type: 'text', text: `[FAINT SIGNAL] ${input.view_id}: ${fmt(s1)} (per channel, absolute). Re-run with reference_view_id = your pre-correction clone for a HELD/DROPPED verdict.` };
       const s0 = await measureExtendedSignal(ctx, input.reference_view_id);
       const v = faintSignalVerdict(s0, s1);
-      return { type: 'text', text: `[FAINT SIGNAL: ${v.verdict}] ${input.view_id} vs ${input.reference_view_id}: ratio ${v.ratio.map(r => r.toFixed(2)).join('/')} (R/G/B; DROPPED below ${SIGNAL_KEEP_RATIO}). ${v.verdict === 'DROPPED' ? 'The correction removed faint signal: restore_from_clone and use a gentler tool or scale.' : 'Faint signal kept.'} Values ${fmt(s0)} -> ${fmt(s1)}.` };
+      let sky = '';
+      if (brief?.target?.classification?.startsWith('galaxy')) {
+        const c = compareGalaxySky(await measureSkyBlocks(ctx, input.reference_view_id), await measureSkyBlocks(ctx, input.view_id));
+        sky = `\n[GALAXY SKY: ${c.better ? 'BETTER' : 'NOT BETTER'}] ${galaxySkyText(c)}`;
+      }
+      return { type: 'text', text: `[FAINT SIGNAL: ${v.verdict}] ${input.view_id} vs ${input.reference_view_id}: ratio ${v.ratio.map(r => r.toFixed(2)).join('/')} (R/G/B; DROPPED below ${SIGNAL_KEEP_RATIO}). ${v.verdict === 'DROPPED' ? 'The correction removed faint signal: restore_from_clone and use a gentler tool or scale.' : 'Faint signal kept.'} Values ${fmt(s0)} -> ${fmt(s1)}.${sky}` };
     }
   },
 
