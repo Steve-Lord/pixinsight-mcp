@@ -180,7 +180,7 @@ test('what the critic said is quoted in whole words, and picture C is described 
   assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /long …\)/);
   assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* is a bolder version of A\./);
   brief.tournament.bracket = 'between'; assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* lies halfway between A and B\./);
-  assert.match(promptFor('emission_nebula', 'colour').text, /\*\*C\*\* lies halfway between A and B\./); assert.match(withoutB('reflection_nebula', 'colour'), /\*\*C\*\* lies halfway between A and the winning stretch with nothing done to it\./);
+  assert.match(promptFor('emission_nebula', 'colour').text, /\*\*C\*\* lies halfway between A and B\./); for (const text of [withoutB('reflection_nebula', 'colour'), promptFor('emission_nebula', 'HOO, RGB stars').text]) assert.match(text, /\*\*C\*\* lies halfway between A and the winning stretch with nothing done to it\./);
 });
 
 test('stars: blended last, or the way to the end phase without them', () => {

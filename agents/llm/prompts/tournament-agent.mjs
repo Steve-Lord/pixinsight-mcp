@@ -4,7 +4,7 @@
 // Where each of their rules went: docs/superpowers/specs/2026-12-22-giga-run-design.md, Results.
 import { buildGateTable } from '../gate-contract.mjs';
 import { finishFor, SKY } from '../fixed-finish.mjs';
-import { bracketOf, finishBar } from '../tournament.mjs';
+import { bracketOf, mixesWithB, finishBar } from '../tournament.mjs';
 import { buildToolSet, ONCE_ON_B } from '../tools.mjs';
 import { MASKED_NXT_MAX, maskedGalaxyEnabled } from '../../ops/galaxy-finish.mjs';
 
@@ -40,7 +40,7 @@ function task(brief, f, maxTurns) {
     lines.push(t.ranking?.length > 1
       ? `Preparation stretched the picture ${t.ranking.length} ways and a critic compared them side by side. **${won}** won${said.length ? ` (${said.join(' / ')})` : ''}. Your picture holds that stretch.`
       : `Preparation could use one stretch only, **${won}**. Your picture holds it.`);
-    const which = bracketOf(brief), C = `**C** ${which === 'between' && f.B ? 'lies halfway between A and B' : THIRD[which]}.`;
+    const which = bracketOf(brief), C = `**C** ${which === 'between' && mixesWithB(brief) ? 'lies halfway between A and B' : THIRD[which]}.`;
     lines.push(f.B
       ? `The user chooses between three pictures. **B** exists already: this stretch, finished with the fixed steps below. It costs the user nothing. **A** is yours. ${C} Your picture begins as B without its stars, so what you do has to make it better than B; \`finish\` sends it back when it is not.`
       : `The user chooses between three pictures. **A** is yours. **B** is ${t.runnerUp ? `the runner-up stretch (${stretchName(t, t.runnerUp)})` : 'the same stretch'}, with nothing done to it: it costs the user nothing. ${C} So A is worth your work only where it is better than B: look at the picture, decide what it needs, and do that.`);

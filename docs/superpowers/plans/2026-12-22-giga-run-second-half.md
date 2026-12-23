@@ -165,6 +165,15 @@ Design: "Raising the bar: picture B first". Files: new `agents/llm/picture-b.mjs
 - [x] `buildFixedPictures`: the last picture is a bolder version of A, from A's starless picture; `starSteps(finish)` puts the stars back after the curve
 - [x] trial with the real command on M33 and both Rosettes; rehearsal and finalists of the image check; notes
 
+### Task 10: B's steps only once, and a calmer C for nebulae (added 2026-12-23, after the paid Rosette run)
+
+The user: "fix it first, I lean towards B over A. A is too saturated to look realistic.", then picked B on the page. Design: end of "Raising the bar".
+
+- [x] `fixedStepRefusal` (`tools.mjs`), the mark `_holdsPictureB` and its way through copies, restores, new names, saved versions and a restarted tool server
+- [x] instructions: the finished steps as a record; how saturated the kept colour nebulae were
+- [x] C for nebulae halfway between A and B (`bracketOf`, `mixesWithB`); narrowband stays with the untouched stretch, a mix with B was hardly calmer than A
+- [ ] rehearsal with an agent that tries three of B's steps again; finalists and settings of the image check
+
 ## Decisions made while building
 
 - **The critic also hears what the user discarded and what they kept after a steer** (Task 1): these records were read before, but came out as

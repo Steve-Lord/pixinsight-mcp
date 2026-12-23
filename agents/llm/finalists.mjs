@@ -8,7 +8,7 @@
 // result is recorded, nothing is removed. All PixInsight work goes through `ops`, so tests run without PixInsight.
 import fs from 'node:fs';
 import path from 'node:path';
-import { bracketOf, centreCropRect, rankRoundRobin } from './tournament.mjs';
+import { bracketOf, mixesWithB, centreCropRect, rankRoundRobin } from './tournament.mjs';
 import { thumbPathFor } from './preferences.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
 import { renderOverviewJpeg } from './aesthetic-critic.mjs';
@@ -140,11 +140,11 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
     finalists.push(await finish('B', made ? made.how : `quick finish (${quick.recipe})${noStars ? ', no stars' : ''}`, viewId('B'), defB));
     const same = sameJpegs(finalists[0].jpg, finalists[1].jpg); if (same) finalists[1].how += ', the same picture as A';
     await closeView(viewId('B'));
-    // C: "between" = halfway between A and B, or where the run made no picture B, prep's quick finish of the winning recipe (same
+    // C: "between" = halfway between A and B, or without a picture B and in narrowband, prep's quick finish of the winning recipe (same
     // stretch, less of the agent's push; gentler when the two cannot be blended, e.g. a cropped finish, bolder when A is B);
     // "bolder"/"gentler" = a global curve on A, bolder falling back to gentler when it adds clipping or oversaturation A did not have
-    const other = made ? { xisf: made.xisf, name: 'B', bare: noStars } : { xisf: t.candidates[t.winner].quickXisf, name: `the quick finish (${t.winner})`, bare: starless(t.winner) };
-    let which = bracket === 'between' && made && same ? 'bolder' : bracket, defC;
+    const withB = mixesWithB(brief), other = withB ? { xisf: made.xisf, name: 'B', bare: noStars } : { xisf: t.candidates[t.winner].quickXisf, name: `the quick finish (${t.winner})`, bare: starless(t.winner) };
+    let which = bracket === 'between' && withB && same ? 'bolder' : bracket, defC;
     if (which === 'between' && other.bare) { log(`  [finalists] ${other.name} has no stars: gentler instead of between`); which = 'gentler'; }
     for (;;) {
       await openAs(finalists[0].starlessXisf || finalists[0].xisf, viewId('C'));   // C is built starless like A was

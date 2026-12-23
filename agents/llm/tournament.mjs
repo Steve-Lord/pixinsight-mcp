@@ -20,6 +20,8 @@ export const TOURNAMENT_DEFAULTS = Object.freeze({
  * calmer picture: C "halfway" on both Rosettes of 2026-12-18, B on c6b03385 (A "too saturated to look realistic"); for M33 the bolder A.
  */
 const defaultBracket = classification => (/nebula|remnant/.test(classification || '') ? 'between' : TOURNAMENT_DEFAULTS.bracket);
+/** "between" mixes A with picture B, in narrowband with the untouched stretch: B's steps are nearly as strong as A there, and the C the user kept was made so. */
+export const mixesWithB = brief => !!brief?._tournament?.pictureB && !brief.dataDescription?.narrowband;
 export const bracketOf = brief => brief?.tournament?.bracket ?? defaultBracket(brief?.target?.classification);
 
 const nonNegInt = (v, name) => {

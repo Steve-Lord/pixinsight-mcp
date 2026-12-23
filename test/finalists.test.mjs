@@ -221,9 +221,11 @@ test('between: C is halfway between A and B, made from the file of B', async () 
   assert.equal(C.how, 'halfway between A and B'); assert.equal(fs.readFileSync(C.xisf, 'utf8'), 'agent+between(fixed steps,0.5)'); assert.deepEqual(ops.openIds(), []);
 });
 
-test('between with an HOO picture: both without stars, then the RGB stars', async () => {
-  const s = withPictureB({ bracket: 'between' }), st = starsDouble(), C = (await build(s, fakeOps(), { addStars: st.addStars })).finalists[2];
-  assert.equal(C.how, 'halfway between A and B'); assert.equal(fs.readFileSync(C.xisf, 'utf8'), 'starred(agent+between(fixed steps,0.5))');
+// Seen on the December HOO Rosette: B's steps are nearly as strong there as A, so a mix with B is no calmer picture (saturation 0.85, A 0.88).
+// The one the user kept (0.74) was mixed with the stretch.
+test('between with a narrowband picture: mixed with the untouched stretch, then the RGB stars', async () => {
+  const s = withPictureB({ bracket: 'between' }), st = starsDouble(); s.args.brief.dataDescription = { narrowband: true, starless: true }; const C = (await build(s, fakeOps(), { addStars: st.addStars })).finalists[2];
+  assert.equal(C.how, 'halfway between A and the quick finish (ghs3)'); assert.equal(fs.readFileSync(C.xisf, 'utf8'), 'starred(agent+between(quick-ghs3,0.5))');
 });
 
 test('between is not possible with a B without stars, and pointless when A is B', async () => {

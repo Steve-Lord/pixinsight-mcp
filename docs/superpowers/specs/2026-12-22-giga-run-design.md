@@ -353,7 +353,7 @@ This replaces the sentence in Part 4 that the bar for the agent does not move.
 - **C is a bolder version of A again** (`tournament.bracket` "bolder"). "between" became the default on 2026-12-11, because on IC1396
   A and a bolder C were both too much and nothing calmer was offered. B is the calmer picture now. "between" and "gentler" stay.
   To watch: on both December Rosettes the user picked the in-between C, on M33 the bolder one. If the next Rosette shows A and C both
-  too strong, emission nebulae get "between" back.
+  too strong, emission nebulae get "between" back. (It did, see the end of this section.)
 - **HOO pictures get the check too.** Until now narrowband pictures had none against the quick finish. B and the agent's picture are
   both without stars there, so they can be compared.
 - **Where no B can be made** (no fixed list for the target, no star layer, or the steps broke) everything is as before: the agent
@@ -405,7 +405,21 @@ every pair with medium confidence and the same answer in both orders. Nothing wa
   blotches and called the red crimson. On M33 the agent did not repeat any step.
 - C is a **gentler** A here, because the bolder curve clipped. On both December Rosettes the user picked the picture halfway between.
 
-Open: the repeated steps; whether nebulae get `bracket: "between"` back, which waits for the user's pick.
+The user picked B: "A is too saturated to look realistic." Mended the same day, before any merge:
+
+- **The tools refuse B's steps on B.** A picture that holds B is marked, and the mark goes where the picture goes. Refused there: the detail
+  tools, the noise reduction and the chroma smoothing of the list with any settings, and its curves when they are the same. Another curve is
+  a correction and allowed. On a copy of the untouched stretch everything is open. This replaces the entry for the galaxies' noise reduction,
+  which did not follow copies and stayed when the stretch was put back into the same window.
+- **The instructions tell the finished steps as a record**, not as numbered orders, and say why the sky stands at 0.058. How to set the sky
+  is told only where a copy of the stretch is worked on.
+- **They name the red the user kept**: saturation 0.53 to 0.64 (90th percentile) in the colour nebulae they kept, 0.74 in this A. The hard
+  limit stays at 0.85: one rejected picture is too little to move it.
+- **C is halfway between A and B for nebulae** (`tournament.bracket` still wins). The old "between" mixed A with the untouched stretch;
+  now it takes picture B. Not in narrowband: on the December HOO Rosette the mix with B looked almost like A (saturation 0.85 against
+  0.88), because B's steps are nearly as strong there; the C the user kept (0.74) was mixed with the stretch, and that stays.
+
+Not shown by this: how a real agent works with the new text. That takes a paid run.
 
 ## The agent's new instructions: where every old rule went (2026-12-22)
 
