@@ -16,7 +16,10 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
-const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'add-rgb-stars.mjs');
+const HERE = path.dirname(fileURLToPath(import.meta.url)), SCRIPT = path.join(HERE, '..', '..', 'scripts', 'add-rgb-stars.mjs');
+
+/** Arguments for Node that prepare the RGB star layer. Never a contest of stretches: only the linear stars are used. */
+export const starPrepArgs = ({ configPath }) => [path.join(HERE, 'giga-run.mjs'), '--config', configPath, '--prep-only', '--decision-mode', 'gates'];
 
 /** null = no stars step (run delivers stars itself); { optOut } or { stars } otherwise; throws when misconfigured. */
 export function planRgbStars(config, brief) {

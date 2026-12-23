@@ -116,6 +116,7 @@ for (let i = 0; i < args.length; i++) {
   else if (args[i] === '--steer-out' && args[i + 1]) opts.steerOut = args[++i];   // steer: write the finish here; no finalists, no export
   else if (args[i] === '--core-specialist') opts.coreSpecialist = true;   // C-tier phase 1
   else if (args[i] === '--post-pass-only' && args[i + 1]) { opts.postPassOnly = args[++i]; opts.coreSpecialist = true; }   // WI-27: run ONLY the core-specialist post-pass on an existing run
+  else if (args[i] === '--decision-mode' && args[i + 1]) opts.decisionMode = args[++i];   // gates|tournament, instead of the config's decisionMode
   else if (args[i] === '--dry-run') opts.dryRun = true;
   else if (args[i] === '--keep-windows') opts.keepWindows = true;
   else if (args[i] === '--prep-only') opts.prepOnly = true;   // run prep (align/gradient/solve/SPCC/stretch), report, exit before the agents
@@ -137,6 +138,7 @@ if (!opts.configPath) {
 async function main() {
   const configPath = path.resolve(opts.configPath);
   const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+  if (opts.decisionMode) config.decisionMode = opts.decisionMode;
   try { parseBrightnessNudge(config.brightness ?? config.files?.brightness); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   try {
     if (resolveDecisionMode(config).mode === 'tournament' && opts.postPassOnly) throw new Error('decisionMode "tournament" does not support --post-pass-only in this version');
