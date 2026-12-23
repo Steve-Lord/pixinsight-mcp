@@ -34,8 +34,8 @@ import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief,
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
 import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
-import { followCrop, saveSkyObjects } from '../ops/sky-names-draw.mjs';
-import { SKY_FILE } from './run-names.mjs';
+import { followCrop } from '../ops/sky-names-draw.mjs';
+import { noteObjects } from './run-names.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
@@ -681,7 +681,10 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   await checkRcAstro(ctx, log);
   // Mono narrowband masters (SHO / HOO) have their own prep: no SPCC, unlinked
   // per-channel stretch, palette composite. See narrowband-prep.mjs.
-  if (detectNarrowbandWorkflow(F)) return runNarrowbandPrep(ctx, config, opts);
+  if (detectNarrowbandWorkflow(F)) {
+    await noteObjects({ ctx, config, from: { path: F.Ha || F.H }, dir: opts.runDir || opts.outputDir || '/tmp/prep', log: opts.log });   // nothing is cropped there
+    return runNarrowbandPrep(ctx, config, opts);
+  }
   const targetName = F.targetName || 'Target';
   const hasL = !!(F.L?.trim());
   const hasHa = !!(F.Ha?.trim());
@@ -1301,8 +1304,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // coordinates, which the crops below drop. Their origin is followed in x0, y0.
   let catalogueStars = null;
   // The objects of the field, for the names on the finished pictures (run-names.mjs), follow the crops the same way.
-  const sky = config.names === false ? { reason: 'names are off' } : await saveSkyObjects(ctx, { view: targetName }, path.join(opts.runDir || outputDir, SKY_FILE));
-  log(`  Known objects in the field: ${sky.reason ? `none (${sky.reason})` : sky.objects}`);
+  const sky = await noteObjects({ ctx, config, from: { view: targetName }, dir: opts.runDir || outputDir, log });
   const cropped = async (box) => {
     if (box && catalogueStars?.file) { catalogueStars.x0 += box.x0; catalogueStars.y0 += box.y0; }
     if (box && sky.file) try { await followCrop(ctx, targetName, sky.file, box); } catch (e) { fs.rmSync(sky.file, { force: true }); log(`  Known objects: lost with the crop (${e.message})`); }

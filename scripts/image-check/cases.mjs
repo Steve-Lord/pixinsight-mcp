@@ -113,6 +113,9 @@ export const WIDEFIELD_CASES = [
   step('lift', layers, { target: 0.2 }), step('lift', layers, { midtone: 0.387, withStars: true }, 'lift-with-stars'), step('outline', { in: 'NEB', coverage: 'MSK' }),
 ];
 
+// The labelled copy of a finished picture (agents/ops/sky-names*.mjs); the charts are PDF files and are not compared.
+export const NAMES_CASES = [{ id: 'names:rosette', kind: 'names', files: { master: 'FULL_LIN', picture: 'FULL_FIN' }, runName: 'Rosette', options: { add: ['NGC 2244', 'NGC 2252'] } }];
+
 const records = 'keeps records, changes no image', asks = 'asks a model';
 export const NOT_REPLAYED = {
   vision_aesthetic_critic: asks, submit_scores: records, save_variant: 'each save is a comparison point of the replays', load_variant: 'reloads a saved file', load_prior_winner: 'reloads a saved file',
@@ -129,13 +132,13 @@ export function allCases() {
   return [
     ...REPLAYS.flatMap(r => r.parts.map(part => ({ id: `${r.id}:${part}`, kind: part, replay: r }))),
     ...MONO.map(x => ({ id: `mono:${x.id}`, kind: 'mono', mono: x })),
-    ...TOOL_CASES.map(c => ({ ...c, kind: 'tool' })), ...MEASURE_CASES.map(c => ({ ...c, kind: 'measure' })), ...WIDEFIELD_CASES, ...REHEARSALS,
+    ...TOOL_CASES.map(c => ({ ...c, kind: 'tool' })), ...MEASURE_CASES.map(c => ({ ...c, kind: 'measure' })), ...WIDEFIELD_CASES, ...NAMES_CASES, ...REHEARSALS,
   ];
 }
 
 const PARTS = { settings: 'settings derived from the run\'s config', prep: 'preparation from the masters: channels, stars, recipes', steps: 'the agent\'s recorded steps, stage by stage', stars: 'the RGB star layer: stretched, registered, blended on a finalist', finalists: 'finalists A, B, C, their defects and the pick' };
 /** What a case covers, in a few words. */
-export const about = c => (c.kind === 'rehearsal' ? 'a whole giga-run from the master to the export, a stand-in replaying the agents and the judge' : c.kind === 'mosaic' ? `three panels prepared, joined, solved and filled, ${c.plan.projection}` : c.kind === 'finish' ? `${[c.step, ...Object.entries(c.args).map(([k, v]) => (v === true ? k : `${k} ${v}`))].join(', ')} on ${Object.values(c.files).map(f => FIXTURES[f]).join(', ')}` : c.replay ? `${c.replay.target}: ${PARTS[c.kind]}` : c.mono ? `preparation of made-up ${Object.keys(c.mono.files).join('/')} channels, one stretch` : `${c.tool} on ${Object.values(c.views).map(v => FIXTURES[v]).join(', ') || 'no image'}`);
+export const about = c => (c.kind === 'rehearsal' ? 'a whole giga-run from the master to the export, a stand-in replaying the agents and the judge' : c.kind === 'names' ? `names chosen, placed and drawn on a copy of ${FIXTURES[c.files.picture]}` : c.kind === 'mosaic' ? `three panels prepared, joined, solved and filled, ${c.plan.projection}` : c.kind === 'finish' ? `${[c.step, ...Object.entries(c.args).map(([k, v]) => (v === true ? k : `${k} ${v}`))].join(', ')} on ${Object.values(c.files).map(f => FIXTURES[f]).join(', ')}` : c.replay ? `${c.replay.target}: ${PARTS[c.kind]}` : c.mono ? `preparation of made-up ${Object.keys(c.mono.files).join('/')} channels, one stretch` : `${c.tool} on ${Object.values(c.views).map(v => FIXTURES[v]).join(', ') || 'no image'}`);
 
 /** Cases by comma-separated group (`m33`) or name (`tools:run_abe`); null = all. */
 export function selectCases(only) {

@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 const at = rel => fileURLToPath(new URL(rel, import.meta.url)), ADD_STARS = at('../add-rgb-stars.mjs'), GIGA = at('../../agents/llm/giga-run.mjs'), STAND_IN = at('./stand-in.mjs');
 
 export async function loadStack() {
-  const [bridge, tools, prep, finalists, pictureB, classifier, tournament, stars, spcc, field, widefield, commands] = await Promise.all([
+  const [bridge, tools, prep, finalists, pictureB, classifier, tournament, stars, spcc, field, widefield, commands, names] = await Promise.all([
     import('../../agents/ops/bridge.mjs'), import('../../agents/llm/tools.mjs'), import('../../agents/llm/deterministic-prep.mjs'), import('../../agents/llm/finalists.mjs'), import('../../agents/llm/picture-b.mjs'),
     import('../../agents/classifier.mjs'), import('../../agents/llm/tournament.mjs'), import('../../agents/llm/rgb-stars-step.mjs'), import('../../agents/ops/spcc-profile.mjs'),
-    import('../../agents/ops/finish-field.mjs'), import('../../agents/ops/widefield-run.mjs'), import('../astro-tools.mjs')]);
+    import('../../agents/ops/finish-field.mjs'), import('../../agents/ops/widefield-run.mjs'), import('../astro-tools.mjs'), import('../../agents/ops/sky-names-draw.mjs')]);
   const equipment = JSON.parse(fs.readFileSync(new URL('../../equipment.json', import.meta.url), 'utf8')).spcc || {};
   return {
     connect: () => bridge.createBridgeContext({ log: () => {} }),
@@ -27,6 +27,12 @@ export async function loadStack() {
     /** A finishing step and a widefield mosaic as the commands run them, in the check's own PixInsight. */
     finish: (ctx, cmd, args) => field.finishStep(cmd, commands.finishOptions(cmd, args), { session: fn => fn(ctx) }),
     mosaic: (ctx, plan) => widefield.buildWidefield(plan, { session: fn => fn(ctx) }),
+    /** The names of the objects in a finished picture: chosen, placed and drawn on a copy. */
+    names: async (ctx, { master, picture, runName, options, dir }) => {
+      const file = path.join(dir, 'sky-objects.json'), sky = await names.saveSkyObjects(ctx, { path: master }, file); if (sky.reason) throw new Error(sky.reason);
+      const plan = await names.makePlan(ctx, { xisf: picture, file, runName, options }); if (plan.reason) throw new Error(plan.reason);
+      return { objects: sky.objects, field: JSON.parse(fs.readFileSync(file, 'utf8')).field, plan, jpg: await names.drawNames(ctx, { xisf: picture, plan, jpg: path.join(dir, 'names.jpg') }) };
+    },
     /** Stretches, registers and blends the star layer that is open in PixInsight. */
     starLayer: ({ rgbConfig, starless, ref, out }) => new Promise((yes, no) => {
       const c = spawn(process.execPath, [ADD_STARS, '--skip-prep', '--rgb-config', rgbConfig, '--starless', starless, '--ref', ref, '--out', out], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = '';

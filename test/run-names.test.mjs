@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { nameRun, nameSteered } from '../agents/llm/run-names.mjs';
+import { nameRun, nameSteered, noteObjects } from '../agents/llm/run-names.mjs';
 import { applyPick } from '../agents/llm/pick.mjs';
 import { loadSteeringSet, saveSteeringSet, setAsidePrevious, settleRun } from '../agents/llm/steering-set.mjs';
 import { appendRunIndex, thumbPathFor } from '../agents/llm/preferences.mjs';
@@ -83,11 +83,19 @@ test('setAsidePrevious: the labelled copy goes with its picture', () => {
 
 test('the preparation asks for the objects while the picture has its coordinates, and both crops move them', () => {
   const src = fs.readFileSync(new URL('../agents/llm/deterministic-prep.mjs', import.meta.url), 'utf8'), at = s => { const i = src.indexOf(s); assert.ok(i >= 0, s); return i; };
-  const ask = at('await saveSkyObjects('), auto = at('await cropped(await autoCropViews('), wedge = at('await cropped(await cornerWedgeCrop('); assert.ok(at('SPCC (${spccProfile.red}') < ask && ask < auto && auto < wedge); assert.match(src, /config\.names === false \?/);
+  const ask = at('{ view: targetName }, dir: opts.runDir || outputDir'), auto = at('await cropped(await autoCropViews('), wedge = at('await cropped(await cornerWedgeCrop('); assert.ok(at('SPCC (${spccProfile.red}') < ask && ask < auto && auto < wedge);
+  assert.ok(at('if (detectNarrowbandWorkflow(F)) {') < at('from: { path: F.Ha || F.H }') && at('from: { path: F.Ha || F.H }') < at('return runNarrowbandPrep(ctx'), 'narrowband pictures keep the size of the Ha master');
 });
 
 test('both kinds of run name their pictures after writing them; a steer by the agent does not touch the export', () => {
   const src = f => fs.readFileSync(new URL(`../agents/llm/${f}`, import.meta.url), 'utf8'), g = src('giga-run.mjs'), n = src('run/without-ai.mjs');
   assert.ok(g.indexOf('await exportFinal(') < g.indexOf('await nameRun(')); assert.match(g, /if \(!opts\.steerOut && finalSelection [^\n]*await nameRun\(/); assert.ok(n.indexOf('exportFirst({ outputDir, targetName, first: a })') < n.indexOf('await nameRun('));
   assert.match(g, /finishWithoutAi\(\{ ctx, config,/);
+});
+
+test('noteObjects: into the folder of the run, said in one line; nothing is asked when names are off', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'note-')), lines = [], asked = [], log = m => lines.push(m), save = r => async (_c, from, file) => { asked.push([from, file]); return r; }, file = path.join(dir, 'sky-objects.json');
+  assert.deepEqual(await noteObjects({ ctx: {}, config: {}, from: { view: 'M33' }, dir, log, save: save({ file, objects: 73 }) }), { file, objects: 73 }); assert.deepEqual(asked, [[{ view: 'M33' }, file]]);
+  assert.equal((await noteObjects({ ctx: {}, config: {}, from: { view: 'M33' }, dir, log, save: save({ reason: 'no plate solution' }) })).file, undefined); assert.equal((await noteObjects({ ctx: {}, config: { names: false }, from: {}, dir, log, save: save({}) })).file, undefined); assert.equal(asked.length, 2);
+  assert.deepEqual(lines.map(l => l.trim()), ['Known objects in the field: 73', 'Known objects in the field: none (no plate solution)']);
 });

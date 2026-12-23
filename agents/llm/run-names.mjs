@@ -2,11 +2,17 @@
 // labelled copy, never a picture. The names are chosen and placed once, on the first picture, and drawn on all of them.
 import fs from 'node:fs';
 import path from 'node:path';
-import { makePlan, drawNames, exportNames } from '../ops/sky-names-draw.mjs';
+import { makePlan, drawNames, exportNames, saveSkyObjects } from '../ops/sky-names-draw.mjs';
 import { makeCharts } from '../ops/star-chart.mjs';
 
 export const SKY_FILE = 'sky-objects.json', PLAN_FILE = 'names.json';   // in the run's folder
 const PARTS = { plan: makePlan, draw: drawNames, charts: makeCharts };
+
+/** Before the pictures: the objects of the field, while something with the picture's coordinates is at hand. `from`: { view } or { path }. */
+export async function noteObjects({ ctx, config, from, dir, log = console.log, save = saveSkyObjects }) {
+  if (config.names === false) return { reason: 'names are off' };
+  const r = await save(ctx, from, path.join(dir, SKY_FILE)); log(`  Known objects in the field: ${r.reason ? `none (${r.reason})` : r.objects}`); return r;
+}
 
 /**
  * `exported`: what <target>_giga is: { sameAs: label } of a finalist, or { xisf } when it was exported on its own.

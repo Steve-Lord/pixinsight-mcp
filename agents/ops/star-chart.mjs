@@ -10,9 +10,9 @@ import { PI_BIN, runPixInsight } from './pi-launch.mjs';
 import { withPixInsight } from './pi-own.mjs';
 import { saveSkyObjects, makePlan, drawNames, isOurs, markOurs } from './sky-names-draw.mjs';
 
-export function chartJob({ field, plan, title }) {
+export function chartJob({ field, plan, title, gaia = [] }) {
   const m = plan.main, size = Math.max(field.width, field.height);
-  return { title: m ? `${m.no} ${m.name}`.trim() : String(title).replace(/_+/g, ' ').trim(), field, faintest: plan.faintest ?? null, wide: size > 30, whereWidth: Math.min(180, Math.max(40, 1.6 * size)) };
+  return { title: m ? `${m.no} ${m.name}`.trim() : String(title).replace(/_+/g, ' ').trim(), field, faintest: plan.faintest ?? null, gaia, wide: size > 30, whereWidth: Math.min(180, Math.max(40, 1.6 * size)) };
 }
 
 /** The script: `#include` works only in a script file, and the library is silent without a settings name of its own. */
@@ -32,7 +32,11 @@ function chart(file, title, landscape, width, name) {
   e.Render(); if (!File.exists(file)) throw new Error('nothing written: ' + JSON.stringify(e.layerErrors));
   return e.layerErrors;
 }
-var o; try { o = { ok: true, errors: [chart(job.chart, job.title, job.field.width > job.field.height, 0, ''), chart(job.where, 'Where ' + job.title + ' is', true, job.whereWidth, job.title)] }; } catch (x) { o = { ok: false, error: String(x && x.message || x) }; }
+// Beside an open PixInsight this one has settings of its own, without the Gaia files: it borrows them while it runs.
+function gaia(command, paths) { var g = new Gaia; g.command = command; g.dataRelease = Gaia.DataRelease_3; g.verbosity = 0; if (paths) g.databaseFilePaths = paths; g.executeGlobal(); return g; }
+var o, borrowed = false; try { if (job.gaia.length > 0 && !gaia('get-info').isValid) { borrowed = true; gaia('configure', job.gaia); }
+  o = { ok: true, errors: [chart(job.chart, job.title, job.field.width > job.field.height, 0, ''), chart(job.where, 'Where ' + job.title + ' is', true, job.whereWidth, job.title)] }; } catch (x) { o = { ok: false, error: String(x && x.message || x) }; }
+if (borrowed) try { gaia('configure', []); } catch (x) {}
 File.writeTextFile(job.result, JSON.stringify(o));
 `;
 }
@@ -49,9 +53,9 @@ export async function makeCharts({ file, plan, title, base, workDir, force = fal
   if (!library) return { reason: 'no chart tool in this PixInsight' };
   if (theirs && !force) return { reason: `${theirs} was not made here` };
   try {
-    const { field } = JSON.parse(fs.readFileSync(file, 'utf8')); if (!field) return { reason: 'no coordinates for the field' };
+    const { field, gaia } = JSON.parse(fs.readFileSync(file, 'utf8')); if (!field) return { reason: 'no coordinates for the field' };
     fs.mkdirSync(workDir, { recursive: true });
-    const at = n => path.join(workDir, n), job = { ...chartJob({ field, plan, title }), chart: at('chart.pdf'), where: at('where.pdf'), result: at('result.json') }; fs.writeFileSync(at('charts.js'), chartsCode(job, library));
+    const at = n => path.join(workDir, n), job = { ...chartJob({ field, plan, title, gaia }), chart: at('chart.pdf'), where: at('where.pdf'), result: at('result.json') }; fs.writeFileSync(at('charts.js'), chartsCode(job, library));
     const run = await launch({ script: at('charts.js'), cwd: workDir, limitMin: 3, bin });
     if (!fs.existsSync(job.result)) return { reason: `no answer from PixInsight${run.timedOut ? ' in 3 min' : ''}` };
     const r = JSON.parse(fs.readFileSync(job.result, 'utf8')); if (!r.ok) return { reason: r.error };

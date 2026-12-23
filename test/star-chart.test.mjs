@@ -21,8 +21,17 @@ test('chartsCode: own settings, no window, a faint limit that keeps every named 
   new Function(code.replace(/^#.*$/gm, ''));
 });
 
+test('chartsCode: beside an open PixInsight the script borrows the Gaia files for as long as it runs', () => {
+  const code = chartsCode({ ...chartJob({ field, plan, title: 'M33', gaia: [['/g/dr3-01.xpsd', true]] }), chart: '/c.pdf', where: '/w.pdf', result: '/r.json' }, '/PI/x.js').replace(/^#.*$/gm, '');
+  const run = own => { const seen = []; let have = own;
+    class Gaia { static DataRelease_3 = 3; executeGlobal() { if (this.command === 'configure') { seen.push(this.databaseFilePaths); have = this.databaseFilePaths; } this.isValid = have.length > 0; if (this.command === 'get-info') this.databaseFilePaths = have; return true; } }
+    class SkyChartEngine { frame = { width: 2, height: 1 }; SetDefaults() { seen.push(`stars: ${have.length > 0}`); } UpdateGeometry() {} DSOLimit() { return 18.1; } Render() { seen.push(this.dsoLimitMagnitude ?? 'auto'); } }
+    let text; new Function('Gaia', 'SkyChartEngine', 'File', code)(Gaia, SkyChartEngine, { exists: () => true, writeTextFile: (_f, t) => { text = JSON.parse(t); } }); assert.equal(text.ok, true, text.error); return seen; };
+  assert.deepEqual(run([]), [[['/g/dr3-01.xpsd', true]], 'stars: true', 18.55, 'stars: true', 'auto', []], 'named, used, taken away again'); assert.deepEqual(run([['/own.xpsd', true]]), ['stars: true', 18.55, 'stars: true', 'auto']);
+});
+
 test('makeCharts: both files, marked as ours; without the tool, without an answer or with an error a reason', async () => {
-  const d = dir(), sky = path.join(d, 'sky.json'), at = { file: sky, plan, title: 'M33', base: path.join(d, 'M33_abcd'), workDir: path.join(d, 'work'), bin }; fs.writeFileSync(sky, JSON.stringify({ field }));
+  const d = dir(), sky = path.join(d, 'sky.json'), at = { file: sky, plan, title: 'M33', base: path.join(d, 'M33_abcd'), workDir: path.join(d, 'work'), bin }; fs.writeFileSync(sky, JSON.stringify({ field, gaia: [['/g', true]] }));
   const r = await makeCharts({ ...at, launch: launch() }); assert.deepEqual(r, { chart: path.join(d, 'M33_abcd_chart.pdf'), where: path.join(d, 'M33_abcd_where.pdf') }); assert.ok(isOurs(r.chart) && isOurs(r.where)); assert.ok(!fs.existsSync(at.workDir), 'its scratch files go');
   assert.match((await makeCharts({ ...at, launch: launch({ silent: true }) })).reason, /no answer/); assert.match((await makeCharts({ ...at, launch: launch({ result: { ok: false, error: 'no stars' } }) })).reason, /no stars/); assert.match((await makeCharts({ ...at, bin: '/nowhere/PixInsight', launch: launch() })).reason, /no chart tool/);
   fs.writeFileSync(sky, JSON.stringify({})); assert.match((await makeCharts({ ...at, launch: launch() })).reason, /coordinates/);

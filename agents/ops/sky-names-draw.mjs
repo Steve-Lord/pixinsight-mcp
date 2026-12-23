@@ -30,6 +30,7 @@ export function skyObjectsPjsr(from, out) {
     if (flipped) turn = -90 - turn; turn = ((turn + 540) % 360) - 180;
     for (var k = 0; k < 4 * N; k++) { var t = k % N, side = Math.floor(k / N), q = w.imageToCelestial(side === 0 ? new Point(t * W / N, 0) : side === 1 ? new Point(W, t * H / N) : side === 2 ? new Point(W - t * W / N, H) : new Point(0, H - t * H / N)); if (q) ring.push({ ra: (q.x + 360) % 360, dec: q.y }); }
     o.field = { ra: (c.x + 360) % 360, dec: c.y, rotation: turn, mirrored: flipped, width: o.scale * W / 3600, height: o.scale * H / 3600, outline: ring };
+    if (typeof Gaia !== 'undefined') { var G = new Gaia; G.command = 'get-info'; G.dataRelease = Gaia.DataRelease_3; G.verbosity = 0; G.executeGlobal(); if (G.isValid) o.gaia = G.databaseFilePaths; }   // for the charts' stars
     var put = function (rows, line, ra, dec) {   // the far side of the sky can land in the picture too: the distance decides first
       if (!isFinite(ra) || !isFinite(dec) || sep(c, new Point(ra, dec)) > R * 1.01) return;
       var p = w.celestialToImage(new Point(ra, dec)); if (p && p.x >= 0 && p.y >= 0 && p.x < W && p.y < H) { rows.push([line, +(p.x - 0.5).toFixed(1), +(p.y - 0.5).toFixed(1)]); count++; }
