@@ -87,7 +87,7 @@ node agents/llm/giga-run.mjs --config <config.json> --no-ai
 
 - The sky step is the only measured one: levels bring the sky to 0.095, whatever stretch came before.
 - L and Ha masters are not used by the fixed steps; the label says `L not used`, `Ha not used`. Other labels: `failed: <step>`, `no stars`, `sky very dark` (< 0.03), `sky very bright` (> 0.16).
-- `PIX_NO_AI=1` in the environment is the switch, so child programs have it too. Whatever starts a model calls `refuseAi()` (`agents/llm/no-ai.mjs`) first; a forgotten path ends the run with exit code 5. **New code that starts a model must call it too.**
+- `PIX_NO_AI=1` in the environment is the switch, so child programs have it too. Whatever starts a model calls `refuseAi()` (`agents/llm/no-ai.mjs`) first; a forgotten path ends the run with exit code 5. A stretch that gave no picture, or missing RGB stars, is named in the closing lines (`INCOMPLETE`, exit code 3; `leftOut` in the finalists file). **New code that starts a model must call it too.**
 - Not possible together with `--resume-agent`, `--base-run`, `--steer-out`, `--core-specialist`, `--post-pass-only`, or for a starless picture from colour data. `--prep-only --no-ai` works.
 - Steering such a picture afterwards works as usual, but steering uses AI.
 

@@ -23,7 +23,7 @@ export function allStretches(tournament) {
 
 const measuredSky = async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel;
 
-/** Writes the pictures and <target>_<run>_finalists.json. Returns { finalistsJson, finalists }; throws when no picture could be made. */
+/** Writes the pictures and <target>_<run>_finalists.json. Returns { finalistsJson, finalists, leftOut }; throws when no picture could be made. */
 export async function buildFixedPictures(ctx, { store, brief, prepResult, outputDir, targetName, prefsDir, first, configPath = null, addStars = null, evaluateDefects, log = () => {}, ops = DEFAULT_OPS, sky = measuredSky, finishWith = runFixedFinish }) {
   const data = brief.dataDescription || {}, finish = finishFor(brief), stretches = allStretches(prepResult.tournament), made = [], problems = [], views = prepResult.views || {};
   const names = orderStretches(Object.keys(stretches), first), unused = data.narrowband ? '' : `${views.l ? ', L not used' : ''}${views.ha ? ', Ha not used' : ''}`, starsFile = data.starless ? null : prepResult.starsFile || null;
@@ -45,9 +45,9 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
   }
   if (!made.length) throw new Error(`no picture could be made (${problems.join('; ')})`);
   const finalists = made.map(({ coreRect, ...f }) => f), starsReg = addStars?.registration?.();
-  const rec = { ...finalistsRecord({ runId: store.runId, target: targetName, classification: brief.target?.classification || null, finalists, verdicts: [], ranking: [], criticPick: null }), noAi: true, configPath, ...(starsReg ? { starsReg } : {}) };
+  const rec = { ...finalistsRecord({ runId: store.runId, target: targetName, classification: brief.target?.classification || null, finalists, verdicts: [], ranking: [], criticPick: null }), noAi: true, configPath, ...(problems.length ? { leftOut: problems } : {}), ...(starsReg ? { starsReg } : {}) };
   const finalistsJson = `${pictureBase({ outputDir, targetName, store })}s.json`; fs.writeFileSync(finalistsJson, JSON.stringify(rec, null, 2));
-  return { finalistsJson, finalists };
+  return { finalistsJson, finalists, leftOut: problems };
 }
 /** <folder>/<target>_<short run id>_finalist[_<label>], as in a run with an agent. */
 const pictureBase = ({ outputDir, targetName, store }, label) => path.join(outputDir, `${targetName}_${String(store.runId).split('_').pop()}_finalist${label ? `_${label}` : ''}`);
@@ -63,7 +63,7 @@ export function exportFirst({ outputDir, targetName, first }) {
 /** The whole end of the run: pictures, export, page, summary, windows. `parts` replaces PixInsight in tests. */
 export async function finishWithoutAi({ ctx, store, brief, prepResult, outputDir, targetName, prefsDir, opts, configPath, first, starsPlan, startWindowIds, startedAt, log = console.log, parts = {} }) {
   log('\n--- Fixed finish: one picture per stretch, no AI ---');
-  const addStars = starsPlan?.stars ? makeFinalistStars(starsPlan) : null, { finalistsJson, finalists } = await buildFixedPictures(ctx, { store, brief, prepResult, outputDir, targetName, prefsDir, first, configPath, addStars, log, evaluateDefects: finishDefects({ ctx, store, brief }), ...parts });
+  const addStars = starsPlan?.stars ? makeFinalistStars(starsPlan) : null, { finalistsJson, finalists, leftOut } = await buildFixedPictures(ctx, { store, brief, prepResult, outputDir, targetName, prefsDir, first, configPath, addStars, log, evaluateDefects: finishDefects({ ctx, store, brief }), ...parts });
   const a = finalists[0], exported = exportFirst({ outputDir, targetName, first: a }), final = { variant_id: a.label, variant_path: a.starlessXisf || a.xisf, agent: 'fixed_finish', notes: a.how };
   store.writeFinalSelection(final); appendRunIndex(prefsDir, { runId: store.runId, target: targetName, classification: brief.target?.classification || null, finalistsJson, ts: Date.now() });
   await writeRunArtifacts(store, 'finished', { agentRuns: [], exportSource: `fixed finish ${a.label}`, elapsedMs: Date.now() - startedAt, finalSelection: final, log });
@@ -71,6 +71,7 @@ export async function finishWithoutAi({ ctx, store, brief, prepResult, outputDir
   for (const f of finalists) log(`  ${f.label}: ${f.how}${f.defects.length ? ` [measured: ${f.defects.join(', ')}]` : ''}\n     ${f.jpg.full}`);
   log(`  Exported: ${exported.xisf} (${a.label})${exported.previous ? `; the earlier one is now ${exported.previous.xisf || exported.previous.png}` : ''}`);
   log(`  Choose: node editor/server.mjs, then ${PAGE}\n      or: node agents/llm/pick.mjs --run ${store.runId} --pick ${finalists.map(f => f.label).join('|')}\n${'='.repeat(60)}`);
+  if (leftOut.length) { log(`  INCOMPLETE: no picture from ${leftOut.join('; ')}`); process.exitCode = 3; }
   if (starsPlan?.stars && finalists.some(f => f.defects.includes('no stars'))) { log('  INCOMPLETE: the RGB stars could not be added to every picture.'); process.exitCode = 3; }
   if (!opts.keepWindows) try { await closeRunWindows(ctx, startWindowIds, log); } catch (e) { log(`  Window cleanup skipped: ${e.message}`); }
   if (refusedCalls().length) { log(`  FAILED: a model was asked for (${refusedCalls().join(', ')})`); process.exitCode = 5; }

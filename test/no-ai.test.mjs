@@ -17,6 +17,15 @@ const file = (f, text = path.basename(f)) => { fs.mkdirSync(path.dirname(f), { r
 /** Runs `fn` with AI switched off; the switch and the exit code are put back. */
 async function off(fn) { const before = process.env.PIX_NO_AI; switchAiOff(); try { return await fn(); } finally { if (before === undefined) delete process.env.PIX_NO_AI; else process.env.PIX_NO_AI = before; process.exitCode = undefined; } }
 
+// before the next test: a refused call would decide the exit code
+test('a stretch that gave no picture is named in the closing lines and in the record, and the run says it is not complete', async () => {
+  const r = run('gap'), f = fakes({ brokenOpen: /ghs-fixed/ }), lines = [], before = process.exitCode, ctx = { listImages: async () => [], pjsr: async () => ({ status: 'ok', outputs: {} }) };
+  await finishWithoutAi({ ctx, ...r, opts: { keepWindows: true }, configPath: '/c.json', first: 'ghs-faint', startWindowIds: [], startedAt: Date.now(), log: x => lines.push(x), parts: { evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, finishWith: f.finishWith } });
+  const code = process.exitCode; process.exitCode = before;
+  assert.match(lines.slice(lines.findIndex(l => /Finished without AI/.test(l))).join('\n'), /INCOMPLETE.*ghs-fixed: cannot open/); assert.equal(code, 3);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.outputDir, 'T_abcd1234_finalists.json'), 'utf8')).leftOut, ['ghs-fixed: cannot open']);
+});
+
 test('with AI switched off neither the agent nor the judge starts, and a swallowed refusal still fails the run', async () => {
   const dir = folder('bin'), mark = path.join(dir, 'called'), bin = file(path.join(dir, 'claude'), `#!/bin/sh\necho x >> ${mark}\n`); fs.chmodSync(bin, 0o755);
   const kept = { PATH: process.env.PATH, PIX_CLAUDE_BIN: process.env.PIX_CLAUDE_BIN }; process.env.PATH = `${dir}:${kept.PATH}`; process.env.PIX_CLAUDE_BIN = bin;
@@ -105,7 +114,8 @@ test('a starless narrowband picture gets the RGB stars at the end, each on its o
 test('A is exported; what was there before is kept', () => {
   const out = folder('export'), base = path.join(out, 'T_giga'), first = { xisf: file(path.join(out, 'a.xisf')), png: file(path.join(out, 'a.png')), jpg: { full: file(path.join(out, 'a_full.jpg')) } };
   file(`${base}.xisf`, 'old'); file(`${base}.png`, 'old'); file(`${base}_RGBstars.xisf`, 'old stars'); const r = exportFirst({ outputDir: out, targetName: 'T', first });
-  assert.equal(r.xisf, `${base}.xisf`); assert.equal(fs.readFileSync(`${base}.xisf`, 'utf8'), 'a.xisf'); assert.equal(fs.readFileSync(`${base}.png`, 'utf8'), 'a.png'); assert.equal(fs.existsSync(`${base}.jpg`), false);   // a later pick renews only these two assert.equal(fs.readFileSync(`${base}_previous.xisf`, 'utf8'), 'old');
+  assert.equal(r.xisf, `${base}.xisf`); assert.equal(fs.readFileSync(`${base}.xisf`, 'utf8'), 'a.xisf'); assert.equal(fs.readFileSync(`${base}.png`, 'utf8'), 'a.png'); assert.equal(fs.existsSync(`${base}.jpg`), false);   // a later pick renews only these two
+  assert.equal(fs.readFileSync(`${base}_previous.xisf`, 'utf8'), 'old');
   assert.equal(fs.readFileSync(`${base}_RGBstars_previous.xisf`, 'utf8'), 'old stars'); assert.equal(fs.existsSync(`${base}_RGBstars.xisf`), false);
   exportFirst({ outputDir: out, targetName: 'T', first: { ...first, starlessXisf: file(path.join(out, 'a_starless.xisf')) } }); assert.equal(fs.readFileSync(`${base}_RGBstars.xisf`, 'utf8'), 'a.xisf'); assert.equal(fs.readFileSync(`${base}_RGBstars.jpg`, 'utf8'), 'a_full.jpg');
   assert.equal(fs.readFileSync(`${base}_previous.xisf`, 'utf8'), 'old'); assert.equal(fs.readdirSync(out).filter(f => /^T_giga_previous.*\.xisf$/.test(f)).length, 2); assert.equal(setAsidePrevious(path.join(out, 'none')), null);
