@@ -450,8 +450,18 @@ that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md a
 ## Pixel loops belong inside a function (2026-12-23, PI 1.9.6)
 - A loop written directly in a script sent to PixInsight runs about 200x slower than the same loop in a function: 50 million steps take 7.3 s
   against 0.04 s (variables of a script are looked up as globals each time). Copying the channels of one M33 layer took 9 s of a 9.4 s step.
-- Wrap the body: `(function () { ...; return JSON.stringify(o); })();`. Done in `restoreNebulaePjsr` (9-10 s -> 0.4 s).
-  About 26 other scripts still have such loops (rough count; most in quality-gates.mjs, subject-metrics.mjs, narrowband-enhance.mjs).
+- Wrap the body: `(function () { ...; return JSON.stringify(o); })();` as the last expression. Every branch of an `if/else` at the end needs its
+  own `return`. The watcher runs each script with `eval` inside a function, so no later script sees its variables: wrapping cannot break one.
+- Done where it saves about 0.3 s or more per call, with identical pixels and values: `restoreNebulaePjsr` (9-10 s -> 0.4 s), HDR merge
+  (24.6 -> 3.2 s), `removeColumnPattern` (15.8 -> 1.8), steering pass (15.4 -> 0.9), masked lift (10.2 -> 2.5 on files, 8.9 -> 1.2 on a view),
+  `stretch_stars` with a bright-star halo (8.5 -> 0.7), clipped core (6.7 -> 1.7), the signal inventory's preview (5.4 -> 0.2), sky coverage,
+  masks, narrowband blends and zone masks. `test/pjsr-loops.test.mjs` fails when one of the scripts it lists gets a loop outside a function.
+- Code that is only a part of a script (`haloWeightPjsr`, `haloAwareStretchPjsr`, `liftCoreJs`) has no function of its own: the caller adds it.
+- About 120 scripts in `agents/` still have a loop outside a function. Left on purpose: small loops, fallbacks of the native metrics (they hardly
+  ever run), and `sampleMono` (0.05 s per call, and changing `sho-palette.mjs` makes every saved narrowband preparation rebuild).
+- Measure before wrapping: the watcher returns `duration_ms` per script. Where the time is PixInsight's own processes (`shoCombine`,
+  `chromaSmooth`, `masStretch`, `maskedGalaxyFinish`), wrapping saves nothing.
+- Whole image check (2805 scripts): 680 s in PixInsight before, 580 s after; about 89 s of that comes from the wrapped scripts, the rest is normal variation.
 
 ## Star charts and annotation without their windows (trial 2026-12-23, PI 1.9.6; SkyChartGenerator 1.0.1, AnnotateImage 2.4.0)
 - `new Script(path)` throws and `Script.filePath` is read-only, so one script cannot start another. Use both tools as a library instead:

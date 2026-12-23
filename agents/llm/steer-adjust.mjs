@@ -135,6 +135,7 @@ const Q = (s) => JSON.stringify(String(s));
 export function pixelPassCode({ starless, stars, detail, colour, outStarless, outStars, outImage, options }) {
   return `${PIXEL_SRC}
 ${BLUR_SRC}
+(function () {   // loops outside a function are some 200x slower
 var __wins = [];
 function __open(f) { var ws = ImageWindow.open(f); if (!ws || ws.length < 1) throw new Error('cannot open ' + f);
   for (var i = 1; i < ws.length; i++) ws[i].forceClose(); __wins.push(ws[0]); return ws[0]; }
@@ -171,7 +172,8 @@ try {
 } finally {
   for (var q = 0; q < __wins.length; q++) { try { if (!__wins[q].isNull) __wins[q].forceClose(); } catch (e) {} }
 }
-__res;`;
+return __res;
+})();`;
 }
 
 export const DEFAULT_OPS = {
