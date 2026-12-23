@@ -33,6 +33,9 @@ node scripts/astro-tools.mjs seestar-stack --lights <folder> --name <Target> --o
 # Widefield mosaic from plate-solved panel masters (plan file; --draft first, --finish <run's final> after the run)
 node scripts/astro-tools.mjs widefield --plan <plan.json>
 
+# Names of the objects on a copy of a finished picture + two PDF charts (every giga-run makes them itself)
+node scripts/astro-tools.mjs names --in <picture.xisf> --master <its master.xisf> --target M33
+
 # Same-image check: do cleaned-up tools and preparation still make the same images? (close PixInsight first; no tokens)
 node scripts/image-check.mjs                    # everything; --only m33,tools:run_abe for a part, --list for the cases
 

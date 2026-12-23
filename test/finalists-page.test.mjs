@@ -42,3 +42,8 @@ test('the Names switch: only for the whole picture, and only where a labelled co
   assert.equal(shown('full', true, all), 'names'); assert.equal(shown('full', false, all), 'full'); assert.equal(shown('core', true, all), 'core'); assert.equal(shown('full', true, ['full', 'core']), 'full'); assert.equal(shown('edge', false, ['full']), 'full');
   assert.match(html, /<button type="button" id="names" aria-pressed="false" disabled/); assert.match(script, /\$\('names'\)\.disabled = !all\(\)\.some\(/); assert.doesNotMatch(html, /data-kind="names"/);
 });
+
+test('names on and off show the picture at the same size, though the labelled file is larger', () => {
+  assert.match(rule('.viewer img.fit.labelled') || '', /max-width:\s*min\(100%, 1500px\);\s*max-height:\s*1500px/); assert.match(script, /k === 'names' \? 'fit labelled'/);
+  assert.match(fs.readFileSync(new URL('../agents/llm/finalists.mjs', import.meta.url), 'utf8'), /jpg\.full, 1500\)/);
+});

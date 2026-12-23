@@ -30,6 +30,7 @@
   .viewer { background: #000; border-radius: 8px; overflow: auto; max-height: 82vh; }
   .viewer img { display: block; margin: 0 auto; cursor: pointer; }
   .viewer img.fit { max-width: 100%; }
+  .viewer img.fit.labelled { max-width: min(100%, 1500px); max-height: 1500px; }   /* full-size file, shown like the 1500 px overview: names on and off must not move the picture */
   form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; max-width: 720px; }
   textarea { width: 100%; min-height: 54px; }
   .result { white-space: pre-wrap; color: var(--muted); }
@@ -96,7 +97,7 @@
   function showViewer() {
     var c = find(current) || all()[0]; if (!c) return; current = c.label;
     var k = shownKind(c), whole = k === 'full' || k === 'names', img = $('viewerImg');
-    img.src = imgUrl(c.label, k); img.className = whole ? 'fit' : ''; img.alt = c.label + ' (' + k + ')';
+    img.src = imgUrl(c.label, k); img.className = k === 'names' ? 'fit labelled' : whole ? 'fit' : ''; img.alt = c.label + ' (' + k + ')';
     $('viewerTag').textContent = c.label + (c.label === view.criticPick ? ' ★' : '') + ' · ' + c.how + ' · ' + (whole ? 'full' : k) + (whole && kind !== 'full' ? ' (no ' + kind + ' view)' : '') + (names && kind === 'full' && k !== 'names' ? ' (no names)' : '');
     Array.prototype.forEach.call(document.querySelectorAll('.card'), function (el) { el.classList.toggle('active', el.dataset.label === current); });
   }

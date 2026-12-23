@@ -58,6 +58,7 @@ The class is keyed into the prep cache.
 | Tournament recipes | `tournament.recipes` (default `["seti","ghs3","mas"]`), `tournament.maxAgentComparisons` (6) | subset of seti / ghs3 / mas | Each recipe: clone, stretch, post-stretch NXT, save, quick finish (profile star treatment only), render. ghs3 = the user's three-pass GHS (D 4/1.5/0.75, b 7.5/4/2.5, HP 0.875/0.85/0.8), overridden by `stretch.ghs2`; with `tournament.ghsAdaptive` (default true) ghs3 is a GHS round of `ghs-fixed` (those numbers), `ghs-faint` and `ghs-body` (aimed from the scene), tuned by `stretch.ghs_adaptive`. Ties go to the profile's own stretch. A failing recipe is skipped; none left means the classic stretch |
 | Tournament bracket | `tournament.bracket` | between (default for nebulae) / bolder (default for the rest) / gentler | Finalist C (`bracketOf`). between = halfway between A and B, a 50/50 blend; in narrowband, and where the run made no picture B, halfway between A and prep's quick finish of the winning recipe: B's HOO steps are nearly as strong as A, so a mix with B is no calmer (saturation P90 0.85 against A's 0.88; the C the user kept has 0.74) (gentler when the sizes differ or B has no stars, bolder when A is B). bolder/gentler = the finish through a global K + S curve; bolder falls back to gentler when it adds burn_clip or saturation failures. What the user picked: on IC1396 A, though too pink and too cut-out; on both December Rosettes the in-between C; on the Rosette c6b03385 B, because A was "too saturated to look realistic"; on M33 the bolder C |
 | Profile limits (tournament) | `processingProfile.limits.{lhe_amount, lhe_min_radius, hdrmt_layers, min_sky}` and the `masked_galaxy` block | numbers | In tournament mode tools clamp or refuse beyond these and say so (`LIMITED (profile): ...` / `REFUSED (profile limit ...)`): masked_galaxy_finish passes/radius/amount/slope, multi_scale_enhance, run_hdrmt layers, adjust_levels predicted sky |
+| Names and charts | top-level `names` | `false`, or `{max, add, skip}` | On by default, see "Names and star charts". `{"max": 6, "add": ["IC 135"], "skip": ["NGC 1975"]}` |
 | Picking a finalist | editor `node editor/server.mjs` -> http://localhost:3847/finalists, or `node agents/llm/pick.mjs --run <id> --pick A|B|C [--note ...] [--approve]` | A / B / C | The pick replaces `<target>_giga.*` (the critic's pick stays as `_giga_critic.*`), adds one record per losing finalist to `~/.pixinsight-mcp/preferences/picks.jsonl` (the critic's future examples), `--approve` registers it. Thumbs of approved images: `node scripts/render-approved-thumbs.mjs` |
 | Multi-pass GHS stretch | `files.profileOverrides.stretch: {method: "ghs2", ghs2: {D1,b1,HP1, D2,b2,HP2, D3,b3,HP3, sp2_offset, sp3_offset}}` | — | GHS on the STARLESS linear image (SXT runs first), SP1 = linear sky, SP2 = sky+0.04, optional pass 3 (D3 > 0) at sky+0.015 for the faintest arms; no core guard. M33 Seestar 4 h 40 min with the user's Siril numbers (D 4/1.5/0.75, b 7.5/4/2.5, HP 0.875/0.85/0.80): prep sky 0.236, final disc matched the user's hand stretch (iteration_04) where Seti + masked lifts plateaued at half. With ghs2 the agent reaches for masked_galaxy_finish and can trip edge_softness |
 
@@ -337,6 +338,27 @@ Each writes `<out>.xisf` and a 16-bit `<out>.png`, never over an input; the plat
 | `green-cast --in --out [--amount 0.8]` | broad olive or green glow; brightness and red nebulae unchanged |
 | `lift --in --out --target 0.09` or `--midtone` | a dim result: brighter with colours kept; **stars are left alone** unless `--with-stars` |
 | `outline --in --coverage --out` | black outline back on a filled mosaic |
+
+## Names and star charts (2026-12-23, spec docs/superpowers/specs/2026-12-23-star-chart-design.md)
+
+Every run ends with a labelled copy of each picture and two charts. The pictures themselves are never touched, and an error costs only the copy.
+
+| File | What it is |
+|---|---|
+| `<picture>_names.jpg` | full-size copy with a few well-chosen names, the main object in bold |
+| `<target>_<run>_chart.pdf`, `_where.pdf` | the field as a chart; where it lies in the sky |
+| `<target>_giga_names.jpg`, `_chart.pdf`, `_where.pdf` | the same for the exported picture; a pick replaces them |
+
+- For a finished picture: `node scripts/astro-tools.mjs names --in P.xisf [--master M.xisf] [--target M33] [--max 10] [--add "IC 135"] [--skip "NGC 1975"]`.
+  `--master` when the picture has no plate solution (pictures of a run have none); both must have the same size.
+- `/finalists` has a "Names" switch for the full view.
+- **Which names** (`agents/ops/sky-names.mjs`, no PixInsight): Messier, NGC/IC and Caldwell, joined to one object with one name. The main object
+  is the run's name, else a well-known object over the middle of the picture. 10 names, 25 in fields wider than 10 degrees; Messier first, then
+  nicknames, NGC, IC, by brightness and size.
+- **Where** they come from: the preparation notes the objects (`sky-objects.json` in the run's folder) while the picture has its coordinates,
+  and moves them with its crops. Names are placed once per run (`names.json`), so all its pictures and later steers carry the same ones.
+- Drawing: `agents/ops/sky-names-draw.mjs`; charts: `agents/ops/star-chart.mjs`; in a run: `agents/llm/run-names.mjs`, after the export.
+- Files made here carry a mark inside. A file of the user's with the same name is never replaced (the command: `--force`).
 
 ## Finishing and prep tools (`scripts/astro-tools.mjs`, 2026-11-29)
 Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/finish-tools.mjs` and `agents/ops/mosaic.mjs`, tests: `test/finish-tools.test.mjs`, `test/mosaic.test.mjs`). Session scratchpads get cleared: promote any script worth keeping. The watcher must be running (not for `seestar-stack` and `dual-band`, which start their own PixInsight).

@@ -6,8 +6,8 @@
 
 **Architecture:** PixInsight turns its own object lists into pixel positions while the picture still has its coordinates
 (`sky-objects.json` in the run folder). Node joins, chooses and places the names (pure, tested). PixInsight draws them on a
-copy. `saveFinalist` is the one place where a run's pictures are written, so the names hook in there, for runs with and
-without AI alike.
+copy. In a run this is a step of its own after all pictures and the export are written (`agents/llm/run-names.mjs`), so an
+error cannot touch a picture, for runs with and without AI alike.
 
 **Tech Stack:** Node 22+ (ESM, `node --test`), PJSR on V8 through the bridge, PixInsight's SkyChartGenerator as a library.
 
@@ -69,25 +69,34 @@ label = `{ no, name, main, box: [x0, y0, x1, y1], lines: [{ text, size, bold, x,
 
 ### Task 4: Drawing, and the command
 
-**Files:** Create `agents/ops/sky-names-draw.mjs`, `test/sky-names-draw.test.mjs`; modify `scripts/astro-tools.mjs`, `test/astro-tools*.test.mjs`
+**Files:** Create `agents/ops/sky-names-draw.mjs`, `test/sky-names-draw.test.mjs`; modify `scripts/astro-tools.mjs`
 
 **Interfaces — Produces:**
-- `saveSkyObjects(ctx, viewId, file)` → `{ file, objects } | { reason }`; the file is `sky` of Task 1 plus `glyphs` (advance widths for `measure`) and, when the three lists have nothing, rows of Sh2, vdB, Barnard from ExtendedSources.
-- `noteCrop(file, { x0, y0, width, height })`; `skyFor(file, { width, height })` → sky moved to the picture, or `{ reason }` when the sizes do not fit.
-- `levelOf(pixels)`: brightness grid from `readXisf`. `drawNames(ctx, viewId, labels, { full, view })` writes the JPEGs (view = 1500 px).
-- `namePicture(ctx, { viewId, xisf, file, runName, options, plan, base, log })` → `{ plan, names, jpg } | { reason }`; `plan` = placements, kept as `names.json`.
+- `saveSkyObjects(ctx, viewId, file)` → `{ file, objects } | { reason }`; the file is `sky` of Task 1. When the three lists
+  have nothing in the picture: rows of Sharpless, vdB, Barnard from ExtendedSources.
+- `followCrop(ctx, viewId, file, box)` moves the objects by `box.x0, box.y0` and notes the new size; `skyFor(file, { width, height })` → sky, or `{ reason }`.
+- `makePlan(ctx, { xisf, sky, runName, options })` → `{ width, height, labels, left, unknown, main }`: opens the picture, has PixInsight measure
+  a coarse brightness grid and the letters' widths, then Tasks 1–3. `drawNames(ctx, { xisf, plan, jpg })` opens, draws on a bitmap, saves the JPEG, closes.
 - `namesOptions(a)` in astro-tools; command `names --in --master --target --max --add --skip --force`.
 
-- [ ] Failing tests with a stand-in ctx: crop shift moves every object; sizes that do not fit give a reason and draw nothing; options refuse a missing file and an existing output without `--force`.
+- [ ] Failing tests with a stand-in ctx: a crop moves every object and drops those outside; sizes that do not fit give a reason and draw
+  nothing; an error in PixInsight still closes the picture; options refuse a missing file, and an existing output without `--force`.
 - [ ] Implement; with PixInsight: M33 command run, positions of NGC 604/588/592 within 5 px of the sketch; the picture's own file unchanged (fingerprint); commit.
 
 ### Task 5: In every run
 
-**Files:** Modify `agents/llm/deterministic-prep.mjs` (beside the Gaia stars), `agents/llm/finalists.mjs` (`saveFinalist`), `agents/llm/run/without-ai.mjs`, `agents/llm/run/final-picture.mjs`, `agents/llm/pick.mjs`, `agents/llm/steering-set.mjs`, `agents/llm/steer.mjs`; create `agents/llm/run-names.mjs`, `test/run-names.test.mjs`
+**Files:** Create `agents/llm/run-names.mjs`, `test/run-names.test.mjs`; modify `agents/llm/deterministic-prep.mjs` (beside the Gaia stars),
+`agents/llm/giga-run.mjs`, `agents/llm/run/without-ai.mjs`, `agents/llm/pick.mjs`, `agents/llm/steering-set.mjs`, `agents/llm/steer.mjs`
 
-**Interfaces — Produces:** `makeNames({ store, targetName, config, log })` → `addNames(ctx, { id, base, xisf })` for `saveFinalist`, null when switched off or without objects; finalist record gains `names` (full size) and `jpg.names`; finalists.json gains `charts: { chart, where }`; `exportNames(base, { names, charts })` copies or removes.
+The names are a step of their own after the pictures are written (not inside `saveFinalist`): an error there cannot touch a picture.
 
-- [ ] Failing tests: the hook's result in the record; an error in it leaves the record and the run whole; pick copies, a pick without a copy removes the old one; settle on a steered version; `setAsidePrevious` takes the names along; `names: false`.
+**Interfaces — Produces:** `nameRun({ ctx, runDir, config, targetName, finalistsJson, exported, log, parts })`: names every finalist
+(`jpg.names` in finalists.json), keeps the plan as `<runDir>/names.json`, makes the charts (`charts: { chart, where }`), and calls
+`exportNames(base, { names, charts })`, which copies, and removes a labelled copy that belongs to another version.
+`nameSteered({ ctx, runDir, xisf, jpg, log })` → file or null.
+
+- [ ] Failing tests: names and charts in the record; an error leaves the record and the run whole; a pick copies, a pick without a copy removes the
+  old one; settle on a steered version; `setAsidePrevious` takes the names along; `names: false`; a picture the agent cropped gets none.
 - [ ] Implement; full suite green; commit.
 
 ### Task 6: The switch on the page
