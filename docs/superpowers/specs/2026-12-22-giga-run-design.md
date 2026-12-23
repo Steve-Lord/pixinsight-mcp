@@ -303,6 +303,18 @@ leaves a third of them. The user approved GraXpert for galaxies:
 M31, which fills the frame, keeps its glow and loses a violet corner. The older faint-signal check could not serve as the guard: it
 lets a correction pass that digs a dark ring around the galaxy.
 
+## Results of the second half, before the paid runs (2026-12-22)
+
+- **The default** is the tournament. What it does not cover says in one line that it runs by gates.
+- **The instructions** for M33 went from 42,190 to 6,896 characters, measured in the rehearsal. Where every old rule went is
+  listed in the next section.
+- **The rehearsal** (a whole M33 run, the agents and the critic replayed, no tokens): preparation, all saved versions, the
+  agent's picture A, the blend C and the export are the same images as before. Picture B is different, as intended.
+- **Picture B depends on the stretch that wins.** In the rehearsal `mas` won, because the recording knows no verdicts about the
+  GHS versions. B then has a level sky at 0.097 and clean stars, but a dim galaxy. The fixed steps were tuned on `ghs-fixed`
+  for galaxies and `ghs-faint` for nebulae; on the other stretches they were already dimmer in the first half. Its label
+  names the stretch. In December's kept runs a GHS stretch won for M33 and for the Rosette in colour.
+
 ## The agent's new instructions: where every old rule went (2026-12-22)
 
 The tournament's instructions are now their own text (`agents/llm/prompts/tournament-agent.mjs`), built from the target, the data, the
