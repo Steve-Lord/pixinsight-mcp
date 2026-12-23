@@ -336,6 +336,30 @@ lets a correction pass that digs a dark ring around the galaxy.
   the fixed steps in the instructions, the bar has to be picture B.
 - **Picture C is wasted for the same reason:** halfway to the grey quick finish is a grey picture. In December the user picked "bolder version of A".
 
+## Raising the bar: picture B first (2026-12-23)
+
+Why: in the paid run A was picture B, pixel for pixel. The agent had the fixed steps as its starting point and was compared with
+the quick finish, which has none of them, so doing the fixed steps and stopping was enough. The user decided: "Raise the bar".
+This replaces the sentence in Part 4 that the bar for the agent does not move.
+
+- **B is made before the agent starts**, from the winning stretch with the fixed steps, without tokens. The run keeps two files:
+  B without its stars and B finished. The same file is picture B at the end; it is not made again.
+- **The agent starts from B without its stars.** The stretch before the fixed steps stays open beside it, for doing one of the
+  steps over with other settings. The star layer is still linear.
+- **The agent has to beat B.** "baseline" now means B, in the agent's own comparisons and in the check at the end. `finish` sends a
+  picture back when it is the same as B, or when the critic does not prefer it: B preferred with any confidence, or a tie. It says
+  which flaws the critic sees. At most `tournament.maxFinishRejections` times (2), then the picture is accepted and the user decides.
+- **C is a bolder version of A again** (`tournament.bracket` "bolder"). "between" became the default on 2026-12-11, because on IC1396
+  A and a bolder C were both too much and nothing calmer was offered. B is the calmer picture now. "between" and "gentler" stay.
+- **HOO pictures get the check too.** Until now narrowband pictures had none against the quick finish. B and the agent's picture are
+  both without stars there, so they can be compared.
+- **Where no B can be made** (no fixed list for the target, no star layer, or the steps broke) everything is as before: the agent
+  starts from the stretch, is compared with the quick finish, and is sent back only when the critic clearly prefers that one.
+- A picture B that ended without its stars is shown and compared, but never sends the agent back: that comparison would not be fair.
+
+Not solved by this: whether an agent can beat B at all. That needs one more paid M33 run. If it cannot, `--no-ai` is the better
+choice for such targets.
+
 ## The agent's new instructions: where every old rule went (2026-12-22)
 
 The tournament's instructions are now their own text (`agents/llm/prompts/tournament-agent.mjs`), built from the target, the data, the

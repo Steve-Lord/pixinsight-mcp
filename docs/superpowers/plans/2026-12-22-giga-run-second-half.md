@@ -144,6 +144,20 @@ finishWith = runFixedFinish })`; B's `how` is `fixed finish (<stretch>)`, with `
   user is told what it will use and is asked. After each: pictures next to the kept ones, calls, tokens and time against December. The user decides.
 - [ ] Then the question about merging.
 
+### Task 8: Raise the bar (added 2026-12-23, after the paid M33 run)
+
+Design: "Raising the bar: picture B first". Files: new `agents/llm/picture-b.mjs`; `fixed-finish.mjs`, `finalists.mjs`, `tournament.mjs`,
+`tournament-agent.mjs`, `gate-contract.mjs`, `tools/finish-gates.mjs`, `giga-run.mjs`, `run/first-message.mjs`, `prompts/tournament-agent.mjs`.
+
+- [ ] `runFixedFinish(…, { onStarless })`: called once, when only the star steps are left
+- [ ] `makePictureB(ctx, { store, brief })` -> `{ how, xisf, starless, noStars, failed, sky, overview, crop, rect }` or null; `startFromPictureB(ctx, { store, brief, prepResult })`
+      puts it into the agent's view, opens the stretch as `<view>_stretch`, writes `brief._tournament.pictureB`; `buildFinalists` uses that file
+- [ ] `finishBar(brief)`: what a finish is compared with, whether it is checked, whether it can refuse; used by the check, the gate table and the instructions
+- [ ] `tournamentFinishCheck`: the same picture, a tie or B preferred is sent back, at most twice
+- [ ] `TOURNAMENT_DEFAULTS.bracket` "bolder"
+- [ ] instructions and first message around beating B; golden text renewed; 12,000 characters as before
+- [ ] rehearsal: the stand-in first finishes with B itself and is sent back, then with its own picture; image check; notes
+
 ## Decisions made while building
 
 - **The critic also hears what the user discarded and what they kept after a steer** (Task 1): these records were read before, but came out as
