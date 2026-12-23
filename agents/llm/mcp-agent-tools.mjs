@@ -22,7 +22,8 @@ import { getStats, measureUniformity } from '../ops/index.mjs';
 import { createStateMachine, createCounterBudget, checkBudgetExhausted, checkBranchCompleteness } from './state-machine.mjs';
 import { checkRepairToolAccess, createRepairTracker } from './repair-policies.mjs';
 import { withheldTools } from './tool-scope.mjs';
-import { FATAL_TEXT, writeCrashFile, isCrashed, countTraceLines, saveAgentState, restoreAgentState } from './agent-state.mjs';
+import { isTournament } from './gate-contract.mjs';
+import { FATAL_TEXT, writeCrashFile, isCrashed, countTraceLines, saveAgentState, restoreAgentState, restoreCounts } from './agent-state.mjs';
 
 // Parse arguments
 const agentName = process.argv[2] || 'giga_orchestrator';
@@ -90,6 +91,7 @@ if (briefPath && fs.existsSync(briefPath)) {
   brief = JSON.parse(fs.readFileSync(briefPath, 'utf-8'));
   brief._lUsage = [];   // WI-13: Gate 10 provenance ({tool, viewId, seq}); restored by restoreAgentState on resume
   brief._lRoots = [];   // views cloned (transitively) from FILTER_L
+  restoreCounts(storeBaseDir, agentName, brief);
 }
 
 // === STATE MACHINE + TRACE + PROVENANCE ===
@@ -105,7 +107,7 @@ let traceSeq = countTraceLines(traceFile);
 // stub so every stateMachine.* call site keeps working without per-site guards.
 const maxTurns = parseInt(process.argv[5], 10) || 250;
 const stateMachine = (agentName === 'giga_orchestrator')
-  ? createStateMachine(maxTurns, { warmStart: !!brief?.warmStart })
+  ? createStateMachine(maxTurns, { warmStart: !!brief?.warmStart, working: isTournament(brief) })
   : createCounterBudget(maxTurns);
 
 // Provenance + repair engine state (WI-06): lastModifier per view (history of 5, lastComposition kept),
@@ -129,7 +131,7 @@ function persistAgentState() {
   if (!storeBaseDir) return;
   let counters = {};
   try { counters = { [agentName]: store ? store.maxVariantOnDisk(agentName) : 0 }; } catch {}
-  saveAgentState(storeBaseDir, agentName, { stateMachine, provenance: viewProvenance, starIntegrity: brief?._starIntegrity, traceSeq, variantCounters: counters, lUsage: brief?._lUsage, lRoots: brief?._lRoots });
+  saveAgentState(storeBaseDir, agentName, { stateMachine, provenance: viewProvenance, starIntegrity: brief?._starIntegrity, traceSeq, variantCounters: counters, lUsage: brief?._lUsage, lRoots: brief?._lRoots, brief });
 }
 
 // Expose state machine + provenance to tool handlers via brief

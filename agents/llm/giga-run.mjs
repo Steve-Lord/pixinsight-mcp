@@ -28,22 +28,23 @@ import { markStarsBlended } from './tools.mjs';
 import { resolveDecisionMode } from './tournament.mjs';
 import { resolveAgentModels, parseModelFlags, formatModelTable } from './agent-models.mjs';
 import { generateDiagnosticViews } from './vision.mjs';
-import { buildGigaOrchestratorPrompt } from './prompts/giga-orchestrator.mjs';
 import { parseBrightnessNudge } from '../ops/brightness.mjs';
 import { runDeterministicPrep } from './deterministic-prep.mjs';
 import { cleanOrphanSwap } from './disk-hygiene.mjs';
 import { writeRunArtifacts, mergeRunSummary } from './run-artifacts.mjs';
+import { isTournament } from './gate-contract.mjs';
 import { loadResumeInfo } from './resume-agent.mjs';
 import { planRgbStars } from './rgb-stars-step.mjs';
 import { loadBaseRunAsPrep } from './warmstart.mjs';
 import { aiIsOff, checkNoAi, switchAiOff, withoutAiCompare } from './no-ai.mjs';
 import { firstStretch } from './fixed-finish.mjs';
+import { startFromPictureB } from './picture-b.mjs';
 import { preferencesDir } from './preferences.mjs';
 import { parseRunOptions } from './run/options.mjs';
 import { checkDiskSpace, cleanUp, settleDecisions, settleBrightness, traceStart, agentRecorder } from './run/start.mjs';
 import { correctGradient } from './run/gradient.mjs';
 import { firstMessage } from './run/first-message.mjs';
-import { resumeMainAgent, runMainAgent } from './run/agent.mjs';
+import { mainAgentPrompt, resumeMainAgent, runMainAgent } from './run/agent.mjs';
 import { postPassOnly, runCorePostPass } from './run/core-pass.mjs';
 import { outputFolder, chooseFinal, makeFinalists, writeSteerResult, exportFinal } from './run/final-picture.mjs';
 import { finishWithoutAi } from './run/without-ai.mjs';
@@ -72,9 +73,8 @@ async function main() {
   if (opts.decisionMode) config.decisionMode = opts.decisionMode;
   if (opts.noAi) try { checkNoAi(opts); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   try { parseBrightnessNudge(config.brightness ?? config.files?.brightness); } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
-  try {
-    if (resolveDecisionMode(config).mode === 'tournament' && opts.postPassOnly) throw new Error('decisionMode "tournament" does not support --post-pass-only in this version');
-  } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
+  try { resolveDecisionMode(config, { coreSpecialist: !!opts.postPassOnly }); }
+  catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
 
   console.log('='.repeat(60));
   console.log(opts.noAi ? '  GIGA Pipeline — without AI' : '  GIGA Pipeline — Single Mega-Agent via Claude Max');
@@ -131,11 +131,12 @@ async function main() {
 
   if (opts.dryRun) {
     console.log('\n--- DRY RUN ---');
+    settleDecisions({ brief, config, opts });
     console.log(JSON.stringify(brief, null, 2));
     try {
-      const sp = buildGigaOrchestratorPrompt(brief, config);
+      const sp = mainAgentPrompt(brief, config, { models: AGENT_MODELS, opts });
       const tmpl = ['overview', 'center_crop', 'corner_crop', 'bg_stretch'].map((n, i) => `${i + 1}. <run dir>/diagnostics/prep/${n}.jpg`);
-      console.log(`\n--- System prompt: ${sp.length} chars ---`);
+      console.log(`\n--- System prompt: ${sp.length} chars${isTournament(brief) ? ' (the contest of stretches is filled in at run time)' : ''} ---`);
       console.log(`--- Initial message ends with the diagnostics path list (appended by the agent engine; paths filled in at run time) ---\n### Preview images saved to disk\nUse the Read tool to view any of these images:\n${tmpl.join('\n')}${config.files?.L ? '\n(+ L diagnostics under <run dir>/diagnostics/prep_l/)' : ''}`);
     } catch (e) { console.log(`  system prompt render failed: ${e.message}`); }
     return;
@@ -191,7 +192,7 @@ async function main() {
       console.error('PixInsight/watcher not responding (ping failed). Restart PixInsight + the watcher first, then re-run this command.');
       process.exit(1);
     }
-    const info = loadResumeInfo(store, brief, config, buildGigaOrchestratorPrompt);
+    const info = loadResumeInfo(store, brief, config, (b, c) => mainAgentPrompt(b, c, { models: AGENT_MODELS, opts: { maxTurns: AGENT_MODELS.giga_orchestrator.maxTurns } }));
     console.log(`  session=${info.sessionId} state=${info.state} cwd=${info.cwd} systemPrompt=${info.promptSource}`);
     ({ result, elapsed } = await resumeMainAgent({ store, brief, info, models: AGENT_MODELS, recordAgent }));
   } else {
@@ -237,7 +238,7 @@ async function main() {
   if (prepResult.inventory) brief._inventory = prepResult.inventory;
   // decisionMode "tournament": prep's recipe-stage result is the finish check's baseline (persisted for --resume-agent).
   if (prepResult.tournament) {
-    brief._tournament = { ...prepResult.tournament, baselineId: 'baseline' };
+    brief._tournament = { ...prepResult.tournament, baselineId: 'baseline', starsFile: prepResult.starsFile || null };   // the star layer: for picture B
     try { store.saveBrief(brief); } catch { /* */ }
   }
   // Prep's sensor-clipped-core flag edits brief.processingProfile.core_burn: persist it so --resume-agent keeps it.
@@ -247,6 +248,11 @@ async function main() {
     const targetName = config.files?.targetName || 'Target';
     await finishWithoutAi({ ctx, store, brief, prepResult, outputDir: outputFolder({ config, store, home }), targetName, prefsDir: preferencesDir(), opts, configPath, first, starsPlan, startWindowIds, startedAt });
     return;
+  }
+  if (prepResult.tournament && !opts.prepOnly) {
+    console.log('\n--- Picture B: the winning stretch with the fixed steps (no AI). The agent starts from it and has to beat it ---');
+    await startFromPictureB(ctx, { store, brief, prepResult, log: console.log });
+    if (!brief._tournament.pictureB) console.log('  No picture B for this target: the agent starts from the stretch.');
   }
   const diagPaths = await generateDiagnosticViews(ctx, prepResult.views.rgb, diagDir);
   let lDiagPaths = [];
@@ -272,7 +278,7 @@ async function main() {
   console.log('\n--- Phase 2+: Creative Agent via Claude Max ---');
 
   // Build system prompt
-  const systemPrompt = buildGigaOrchestratorPrompt(brief, config);
+  const systemPrompt = mainAgentPrompt(brief, config, { models: AGENT_MODELS, opts });
 
   // What preparation made and measured, with the diagnostic views
   const message = await firstMessage({ ctx, brief, opts, prepResult, baseSelection });
@@ -280,8 +286,9 @@ async function main() {
   // WI-05: warm start has no branch phase - the MCP-side state machine begins in compose.
   if (opts.baseRun) brief.warmStart = { baseRun: opts.baseRun, intent: opts.intent || null };
 
+  const { overview, crop } = brief._tournament?.pictureB || {}, bPaths = [overview, crop].filter(Boolean);   // the finished picture to beat
   const invPaths = (prepResult.inventory?.preview || []).slice(0, 2);   // hard-stretched deepest channel: overview + centre crop
-  ({ result, elapsed } = await runMainAgent({ store, brief, opts, models: AGENT_MODELS, recordAgent, systemPrompt, message, images: [...diagPaths, ...lDiagPaths, ...invPaths] }));
+  ({ result, elapsed } = await runMainAgent({ store, brief, opts, models: AGENT_MODELS, recordAgent, systemPrompt, message, images: [...bPaths, ...diagPaths, ...lDiagPaths, ...invPaths] }));
   }
 
   console.log(`\n--- GIGA Agent completed in ${Math.round(elapsed / 1000)}s ---`);

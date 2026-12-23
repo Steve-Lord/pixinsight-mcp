@@ -1,6 +1,7 @@
 // ============================================================================
 // Trace visualization: Mermaid flowchart + Markdown summary from trace analysis
 // ============================================================================
+import { isFailResult } from './repair-policies.mjs';
 
 // ============================================================================
 // Constants
@@ -145,7 +146,7 @@ function toolParamSummary(entry) {
     }
     case 'finish': {
       const vid = safeGet(args, 'view_id', '?');
-      const passed = !entry.error && !/REJECT/i.test(result);
+      const passed = isFinishPass(entry);
       return `${vid} ${passed ? 'PASSED' : 'REJECTED'}`;
     }
     case 'save_variant':
@@ -211,10 +212,7 @@ function isGatePass(entry, qualityGates) {
  * Check if a finish entry passed or was rejected.
  */
 function isFinishPass(entry) {
-  const r = entry.resultSummary || '';
-  if (/REJECT/i.test(r)) return false;
-  if (entry.error) return false;
-  return true;
+  return !entry.error && !isFailResult('finish', entry.resultSummary);
 }
 
 /**

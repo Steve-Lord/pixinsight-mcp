@@ -52,6 +52,13 @@ export const FIXED_FINISHES = {
   ] },
 };
 
+const isStarStep = s => Object.values(s.args || {}).includes(STARS);
+/** Only the star steps of a list, for a picture that has its other steps already. */
+export const starSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(isStarStep) });
+
+/** What a picture has behind it once the list ran, for the tools that refuse a second time: tool and settings of each step, without the star steps and what failed. */
+export const doneSteps = (finish, failed = []) => finish.steps.filter(s => s.tool && !isStarStep(s) && !failed.includes(s.tool)).map(({ tool, args: { view_id, ...args } }) => ({ tool, args }));
+
 /** For a stretch the preparation gave no stars yet. */
 export const STARS_ONLY = { kind: 'stars', steps: [
   { tool: 'stretch_stars', args: { view_id: STARS } },
@@ -64,6 +71,14 @@ export function finishFor(brief) {
   const cls = String(brief?.target?.classification || ''), { narrowband, workflow } = brief?.dataDescription || {};
   if (narrowband) return cls === 'emission_nebula' && workflow === 'HOO' ? FIXED_FINISHES.hoo : null;
   return cls.startsWith('galaxy') ? FIXED_FINISHES.galaxy : cls === 'emission_nebula' ? FIXED_FINISHES.emission : null;
+}
+
+/** The list for picture B of a run with an agent, or null. A colour picture needs the run's linear star layer; an HOO picture gets its stars afterwards. */
+export function pictureBFinish(brief) { return brief?.dataDescription?.starless || brief?._tournament?.starsFile ? finishFor(brief) : null; }
+
+/** What such a picture is called: its stretch (or `as`), and what is missing in it. `result` is runFixedFinish's. */
+export function finishName(stretch, { finished = true, as = null, unused = [], starless = false, result }) {
+  return `${as ?? `${finished ? 'fixed finish' : 'stretched only'} (${stretch})`}${unused.map(c => `, ${c} not used`).join('')}${!starless && !result.starsBlended ? ', no stars' : ''}${result.failed.length ? `, failed: ${result.failed.join(', ')}` : ''}`;
 }
 
 /** The stretch to show first: the list's own, else the one the target's profile names. */
@@ -87,11 +102,11 @@ const refused = text => /REFUSED|refused|BLOCKED|FAILED|^ERROR/.test(String(text
 
 /**
  * Runs a list on the stretched starless `view`. A step that refuses or breaks is named in `failed` and left out; the star steps
- * stop at the first that does. `starsFile` is the linear star layer.
+ * stop at the first that does. `starsFile` is the linear star layer. `onStarless` is called once, when only star steps are left.
  */
-export async function runFixedFinish(ctx, { finish, brief, store, view, starsFile = null, tools = TOOL_CATALOG, ops = DEFAULT_OPS, log = () => {} }) {
+export async function runFixedFinish(ctx, { finish, brief, store, view, starsFile = null, onStarless = async () => {}, tools = TOOL_CATALOG, ops = DEFAULT_OPS, log = () => {} }) {
   const own = { ...brief, _starIntegrity: {}, _starsBlended: {} }, starView = `${view}_stars`, names = { [IMG]: view, [STARS]: starView }, failed = [];
-  const isStarStep = s => Object.values(s.args || {}).includes(STARS), hasStars = !!starsFile && fs.existsSync(starsFile) && finish.steps.some(isStarStep); let starsOk = hasStars, starsBlended = false;
+  const hasStars = !!starsFile && fs.existsSync(starsFile) && finish.steps.some(isStarStep); let starsOk = hasStars, starsBlended = false, handedOut = false;
   const step = async (tool, args) => {
     let text; try { text = (await tools[tool].handler(ctx, store, own, args, 'giga_orchestrator'))?.text; } catch (e) { text = `ERROR: ${e.message}`; }
     log(`  [fixed finish] ${tool}: ${String(text || '').replace(/\s+/g, ' ').slice(0, 160)}`); if (refused(text)) failed.push(tool); return !refused(text);
@@ -101,10 +116,12 @@ export async function runFixedFinish(ctx, { finish, brief, store, view, starsFil
     for (const s of finish.steps) {
       if ('sky' in s) { const lv = skyStep(await ops.sky(ctx, view), s.sky); if (lv) await step('adjust_levels', { view_id: view, ...lv }); continue; }
       if ('redIntoGreen' in s) { try { await ops.mix(ctx, view, s.redIntoGreen); } catch (e) { log(`  [fixed finish] ${e.message}`); failed.push('colour mix'); } continue; }
+      if (isStarStep(s) && !handedOut) { handedOut = true; await onStarless(); }
       if (isStarStep(s) && !starsOk) continue;
       const ok = await step(s.tool, Object.fromEntries(Object.entries(s.args).map(([k, v]) => [k, names[v] ?? v])));
       if (isStarStep(s)) { starsOk = ok; if (ok && s.tool === 'star_protected_blend') starsBlended = true; }
     }
+    if (!handedOut) await onStarless();
     return { sky: await ops.sky(ctx, view), failed, starsBlended };
   } finally { if (hasStars) await ops.close(ctx, starView); }
 }

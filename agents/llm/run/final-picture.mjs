@@ -117,7 +117,7 @@ export const finishDefects = ({ ctx, store, brief }) => async (_c, id) => {
   return [...new Set((g.failedGates || []).map(x => x.gate))];
 };
 
-// decisionMode "tournament": three finalists (agent finish, runner-up quick finish, a bracket of the finish); the
+// decisionMode "tournament": three finalists (agent finish, the fixed steps, a bracket of the finish); the
 // critic's round-robin pick is exported, the user picks later (scripts/pick.mjs or the editor's picker page).
 export async function makeFinalists({ ctx, store, brief, opts, finalSelection, outputDir, targetName, starsPlan }) {
   if (!(!opts.steerOut && isTournament(brief) && brief._tournament?.winner && finalSelection && fs.existsSync(finalSelection.variant_path))) return null;

@@ -56,9 +56,10 @@ const prep = async (kit, { replay: r }, make) => {
   await prepare(kit, config, kit.stack.settings(config), make, { gradient: recordOf(r).gradient, judge: recordedJudge(fs.existsSync(t) ? [json(t)] : []), runDir: inRun(kit, r) });
 };
 
+/** Preparation from single channels, the older way with one stretch: the saved runs' cases cover the contest. */
 const mono = async (kit, { mono: m }, make) => {
   const files = Object.fromEntries(Object.entries(m.files).map(([k, f]) => [k, kit.fixture(f)]));
-  const config = { version: 2, name: 'made-up channels', classification: m.classification, files: { ...files, targetName: 'Mono', outputDir: path.join(kit.work, 'out'), pixelScale: 2.37, ...m.more }, spcc: {} };
+  const config = { version: 2, name: 'made-up channels', decisionMode: 'gates', classification: m.classification, files: { ...files, targetName: 'Mono', outputDir: path.join(kit.work, 'out'), pixelScale: 2.37, ...m.more }, spcc: {} };
   await prepare(kit, config, kit.stack.settings(config), make);
 };
 
@@ -83,7 +84,7 @@ const steps = async (kit, { replay: r }, make, out) => {
 const finalists = async (kit, { replay: r }, make) => {
   const { run } = recordOf(r), config = configOf(kit, r), brief = fromRun(kit, r.id, 'brief.json'), dir = config.files.outputDir, prefs = path.join(kit.work, 'prefs'); fs.mkdirSync(prefs, { recursive: true }); fs.mkdirSync(dir, { recursive: true });
   const rec = json(path.join(kit.inputs, r.id, 'finalists', 'finalists.json')), sel = fromRun(kit, r.id, 'final-selection.json'), store = storeAt(kit.work, run);
-  await kit.io.closeAll();
+  await kit.io.closeAll(); if (brief._tournament) brief._tournament.pictureB = await kit.stack.pictureB(kit.ctx, { store, brief });
   const f = await kit.stack.finalists(kit.ctx, { store, brief, finalSelection: sel, outputDir: dir, targetName: r.target, prefsDir: prefs, log: () => {}, compare: recordedJudge([rec]), addStars: kit.stack.finalistStars(config, brief),
     evaluateDefects: async (_c, id) => [...new Set(((await kit.stack.gates(kit.ctx, store, brief, id)).failedGates || []).map(g => g.gate))] });
   for (const x of xisfs(dir)) { const name = nameOf(x).replace(/^.*?_finalist_/, ''); make.image(name, path.join(dir, x), path.join(kit.inputs, r.id, 'finalists', `${name}.xisf`)); }

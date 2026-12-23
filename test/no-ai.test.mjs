@@ -66,16 +66,17 @@ function run(name, { stretches = ['seti', 'mas', 'ghs-fixed', 'ghs-faint'], cls 
   return { dir, store, outputDir: path.join(dir, 'out'), prefsDir: path.join(dir, 'prefs'), targetName: 'T', brief: { target: { classification: cls }, dataDescription: data, processingProfile: {}, _inventory: { centre: [100, 100] } },
     prepResult: { tournament, views: { rgb: 'T' }, ...(stars ? { starsFile: file(path.join(dir, 'run/prep/stars_linear.xisf')) } : {}) } };
 }
-function fakes({ sky = 0.095, white = 0, failed = [], starsBlended = true, brokenOpen = null } = {}) {
+function fakes({ sky = 0.095, white = 0, failed = [], starsBlended = true, brokenOpen = null, brokenCurve = false } = {}) {
   const views = new Map(), finished = [];
-  return { views, finished, evaluateDefects: async () => [], sky: async () => sky, white: async () => { if (white === 'broken') throw new Error('no scan'); return white; }, finishWith: async (_c, o) => { finished.push([o.finish.kind, o.view, o.starsFile && path.basename(o.starsFile)]); views.set(o.view, `${views.get(o.view)}+${o.finish.kind}`); return { sky, failed, starsBlended: starsBlended && !!o.starsFile }; },
-    ops: { open: async (_c, f, id) => { if (brokenOpen?.test(f)) throw new Error('cannot open'); views.set(id, fs.readFileSync(f, 'utf8')); }, close: async (_c, id) => { views.delete(id); }, dims: async () => ({ w: 2000, h: 1500 }), save: async (_c, id, f) => { file(f, views.get(id) ?? `view ${id}`); }, overview: async (_c, id, f) => { file(f, id); }, crop: async (_c, id, f) => { file(f, id); } } };
+  return { views, finished, evaluateDefects: async () => [], sky: async () => sky, white: async () => { if (white === 'broken') throw new Error('no scan'); return white; }, finishWith: async (_c, o) => { finished.push([o.finish.kind, o.view, o.starsFile && path.basename(o.starsFile)]); const add = x => views.set(o.view, `${views.get(o.view)}+${x}`), starsOnly = / stars$/.test(o.finish.kind);
+    if (!starsOnly) add(o.finish.kind); await o.onStarless?.(); if (starsOnly && o.finish.steps.length) add('stars'); return { sky, failed, starsBlended: starsBlended && !!o.starsFile }; },
+    ops: { open: async (_c, f, id) => { if (brokenOpen?.test(f)) throw new Error('cannot open'); views.set(id, fs.readFileSync(f, 'utf8')); }, close: async (_c, id) => { views.delete(id); }, curves: async (_c, id, which) => { if (brokenCurve) throw new Error('curve failed'); views.set(id, `${views.get(id)}+${which}`); }, dims: async () => ({ w: 2000, h: 1500 }), save: async (_c, id, f) => { file(f, views.get(id) ?? `view ${id}`); }, overview: async (_c, id, f) => { file(f, id); }, crop: async (_c, id, f) => { file(f, id); } } };
 }
 const build = (r, f, more = {}) => buildFixedPictures({}, { ...r, first: 'ghs-faint', configPath: '/c.json', evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, white: f.white, finishWith: f.finishWith, ...more });
 
 test('every stretch becomes a finished picture, the one that suits the target first, and nobody ranks them', async () => {
   const r = run('all'), f = fakes(), out = await build(r, f), rec = JSON.parse(fs.readFileSync(out.finalistsJson, 'utf8'));
-  assert.deepEqual(rec.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (ghs-faint)'], ['B', 'fixed finish (ghs-fixed)'], ['C', 'fixed finish (seti)'], ['D', 'fixed finish (mas)']]);
+  assert.deepEqual(rec.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (ghs-faint)'], ['B', 'fixed finish (ghs-fixed)'], ['C', 'fixed finish (seti)'], ['D', 'fixed finish (mas)'], ['E', 'bolder version of A']]);
   assert.deepEqual([rec.criticPick, rec.noAi, rec.verdicts, rec.ranking, rec.runId, rec.configPath], [null, true, [], [], r.store.runId, '/c.json']); assert.equal(fs.readFileSync(rec.finalists[0].xisf, 'utf8'), 'stretched-ghs-faint+emission');
   assert.deepEqual(rec.finalists.map(x => [x.stretch, x.finished])[0], ['ghs-faint', true]);
   for (const x of rec.finalists) for (const p of [x.xisf, x.png, x.jpg.full, x.jpg.core, x.jpg.edge, x.thumb]) assert.ok(fs.existsSync(p), p); assert.equal(f.views.size, 0); assert.deepEqual(new Set(f.finished.map(x => x[2])), new Set(['stars_linear.xisf']));
@@ -97,20 +98,30 @@ test('a kind without a list is only stretched, and its label says so', async () 
 });
 
 test('without any stretch from the contest the plain one is finished and shown alone', async () => {
-  const r = run('plain', { stretches: [] }), f = fakes(), out = await build(r, f); assert.deepEqual(out.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (plain stretch)']]); assert.equal(fs.readFileSync(out.finalists[0].xisf, 'utf8'), 'view T+emission');
+  const r = run('plain', { stretches: [] }), f = fakes(), out = await build(r, f); assert.deepEqual(out.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (plain stretch)'], ['B', 'bolder version of A']]); assert.equal(fs.readFileSync(out.finalists[0].xisf, 'utf8'), 'view T+emission');
   const g = fakes(), o = await build(run('plain2', { stretches: [], cls: 'dark_nebula' }), g); assert.equal(o.finalists[0].how, 'stretched only (plain stretch)'); assert.equal(g.finished[0][2], 'stars_linear.xisf');
 });
 
 test('a picture that cannot be made is left out; when none can, the run fails', async () => {
-  const out = await build(run('broken'), fakes({ brokenOpen: /ghs-faint/ })); assert.deepEqual(out.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (ghs-fixed)'], ['B', 'fixed finish (seti)'], ['C', 'fixed finish (mas)']]);
+  const out = await build(run('broken'), fakes({ brokenOpen: /ghs-faint/ })); assert.deepEqual(out.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (ghs-fixed)'], ['B', 'fixed finish (seti)'], ['C', 'fixed finish (mas)'], ['D', 'bolder version of A']]); assert.equal(fs.readFileSync(out.finalists[3].xisf, 'utf8'), 'stretched-ghs-fixed+emission+bolder+stars');
   const f = fakes({ brokenOpen: /./ }); await assert.rejects(build(run('broken2'), f), /no picture could be made.*cannot open/); assert.equal(f.views.size, 0);
+});
+
+test('the last picture is a bolder version of A: the curve goes on A without its stars, which come back after it', async () => {
+  const r = run('bolder'), f = fakes(), out = await build(r, f), last = out.finalists.at(-1);
+  assert.equal(fs.readFileSync(last.xisf, 'utf8'), 'stretched-ghs-faint+emission+bolder+stars'); assert.deepEqual(f.finished.at(-1), ['emission stars', 'T_fin_E', 'stars_linear.xisf']);
+  assert.deepEqual([last.stretch, last.finished], ['ghs-faint', true]); assert.deepEqual([out.leftOut, f.views.size], [[], 0]);
+  const dark = await build(run('bolder2', { stretches: ['ghs-faint'] }), fakes({ sky: 0.029 })); assert.equal(dark.finalists[1].how, 'bolder version of A, sky very dark');
+  const bare = await build(run('bolder3', { stretches: ['ghs-faint'], stars: false }), fakes()); assert.equal(bare.finalists[1].how, 'bolder version of A, no stars');
+  const bad = fakes({ brokenCurve: true }), o = await build(run('bolder4', { stretches: ['ghs-faint'] }), bad); assert.deepEqual([o.finalists.map(x => x.label), o.leftOut, bad.views.size], [['A'], ['bolder version of A: curve failed'], 0]);
 });
 
 test('a starless narrowband picture gets the RGB stars at the end, each on its own starless file', async () => {
   const put = [], addStars = async (starless, base) => { put.push(path.basename(starless)); file(`${base}.xisf`, `${fs.readFileSync(starless, 'utf8')}+stars`); return {}; }; addStars.registration = () => '/reg.xisf';
   const r = run('hoo', { stretches: ['seti', 'mas'], data: { narrowband: true, starless: true, workflow: 'HOO' }, starsBlended: false, stars: false }); r.prepResult.views.ha = 'FILTER_Ha';
   const out = await build(r, fakes({ starsBlended: false }), { first: 'seti', addStars }), rec = JSON.parse(fs.readFileSync(out.finalistsJson, 'utf8'));
-  assert.deepEqual(rec.finalists.map(x => x.how), ['fixed finish (seti)', 'fixed finish (mas)']); assert.equal(fs.readFileSync(rec.finalists[0].xisf, 'utf8'), 'stretched-seti+hoo+stars'); assert.deepEqual(put, ['T_abcd1234_finalist_A_starless.xisf', 'T_abcd1234_finalist_B_starless.xisf']); assert.equal(rec.starsReg, '/reg.xisf');
+  assert.deepEqual(rec.finalists.map(x => x.how), ['fixed finish (seti)', 'fixed finish (mas)', 'bolder version of A']); assert.equal(fs.readFileSync(rec.finalists[0].xisf, 'utf8'), 'stretched-seti+hoo+stars'); assert.equal(fs.readFileSync(rec.finalists[2].xisf, 'utf8'), 'stretched-seti+hoo+bolder+stars');
+  assert.deepEqual(put, ['A', 'B', 'C'].map(l => `T_abcd1234_finalist_${l}_starless.xisf`)); assert.equal(rec.starsReg, '/reg.xisf');
 });
 
 test('A is exported; what was there before is kept', () => {

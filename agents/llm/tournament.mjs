@@ -9,11 +9,20 @@ const BRACKETS = Object.freeze(['between', 'bolder', 'gentler']);
 export const TOURNAMENT_DEFAULTS = Object.freeze({
   recipes: RECIPE_NAMES,
   finalists: 3,
-  bracket: 'between',   // 2026-12-11 (IC1396): a bolder C only pushed further; the user wanted a less extreme one
+  bracket: 'bolder',    // for nebulae "between", see bracketOf
   maxFinishRejections: 2,
   maxAgentComparisons: 6,
   ghsAdaptive: true,    // 2026-12-15: ghs3 is a round of ghs-fixed / ghs-faint / ghs-body (agents/llm/ghs-adaptive.mjs)
 });
+
+/**
+ * What picture C is: the setting, else halfway between A and B for nebulae and a bolder A for the rest. For nebulae the user keeps the
+ * calmer picture: C "halfway" on both Rosettes of 2026-12-18, B on c6b03385 (A "too saturated to look realistic"); for M33 the bolder A.
+ */
+const defaultBracket = classification => (/nebula|remnant/.test(classification || '') ? 'between' : TOURNAMENT_DEFAULTS.bracket);
+/** "between" mixes A with picture B, in narrowband with the untouched stretch: B's steps are nearly as strong as A there, and the C the user kept was made so. */
+export const mixesWithB = brief => !!brief?._tournament?.pictureB && !brief.dataDescription?.narrowband;
+export const bracketOf = brief => brief?.tournament?.bracket ?? defaultBracket(brief?.target?.classification);
 
 const nonNegInt = (v, name) => {
   if (!Number.isInteger(v) || v < 0) throw new Error(`tournament.${name} must be a non-negative integer (got ${JSON.stringify(v)})`);
@@ -21,11 +30,12 @@ const nonNegInt = (v, name) => {
 };
 
 /**
- * Resolve config.decisionMode / config.tournament. Throws on an invalid config; falls back to "gates" (with a
- * warning) for the cases v1 does not cover: narrowband, starless deliverables and warm starts.
+ * Resolve config.decisionMode / config.tournament. The tournament is the default (2026-12-22). Throws on an invalid
+ * config; what the tournament does not cover runs in "gates" mode and says so: a warm start, a starless picture from colour
+ * data, and the core specialist, which is an error when the config asks for the tournament by name.
  */
-export function resolveDecisionMode(config, { narrowband = false, starless = false, warmStart = false } = {}) {
-  const mode = config?.decisionMode ?? 'gates';
+export function resolveDecisionMode(config, { classification = null, narrowband = false, starless = false, warmStart = false, coreSpecialist = false } = {}) {
+  const mode = config?.decisionMode ?? 'tournament';
   if (!DECISION_MODES.includes(mode)) throw new Error(`config.decisionMode must be one of ${DECISION_MODES.join(', ')} (got ${JSON.stringify(mode)})`);
   if (mode === 'gates') return { mode: 'gates', tournament: null, warning: null };
 
@@ -35,7 +45,7 @@ export function resolveDecisionMode(config, { narrowband = false, starless = fal
   for (const r of recipes) if (!RECIPE_NAMES.includes(r)) throw new Error(`tournament.recipes: unknown recipe ${JSON.stringify(r)} (known: ${RECIPE_NAMES.join(', ')})`);
   const finalists = t.finalists ?? TOURNAMENT_DEFAULTS.finalists;
   if (finalists !== 3) throw new Error(`tournament.finalists must be 3 in this version (got ${JSON.stringify(finalists)})`);
-  const bracket = t.bracket ?? TOURNAMENT_DEFAULTS.bracket;
+  const bracket = t.bracket ?? defaultBracket(classification);
   if (!BRACKETS.includes(bracket)) throw new Error(`tournament.bracket must be one of ${BRACKETS.join(', ')} (got ${JSON.stringify(bracket)})`);
   const ghsAdaptive = t.ghsAdaptive ?? TOURNAMENT_DEFAULTS.ghsAdaptive;
   if (typeof ghsAdaptive !== 'boolean') throw new Error(`tournament.ghsAdaptive must be true or false (got ${JSON.stringify(ghsAdaptive)})`);
@@ -49,21 +59,21 @@ export function resolveDecisionMode(config, { narrowband = false, starless = fal
   };
 
   // narrowband runs (starless deliverables with RGB stars included) are covered since 2026-12-17 (agents/llm/nb-recipes.mjs)
-  const why = warmStart ? 'a warm start (--base-run)' : (starless && !narrowband) ? 'a starless deliverable' : null;
-  if (why) return { mode: 'gates', tournament: null, warning: `decisionMode "tournament" does not cover ${why} yet: running in "gates" mode` };
+  const why = warmStart ? 'a warm start (--base-run)' : (starless && !narrowband) ? 'a starless deliverable' : (coreSpecialist && config?.decisionMode == null) ? '--core-specialist / --post-pass-only' : null;
+  if (why) return { mode: 'gates', tournament: null, warning: `the tournament does not cover ${why}: this run decides by "gates"` };
+  if (coreSpecialist) throw new Error('decisionMode "tournament" does not support --core-specialist / --post-pass-only in this version');
   return { mode: 'tournament', tournament, warning: null };
 }
 
 /**
  * Resolve the mode for a run and write it into the brief. Tournament mode sets brief.decisionMode, brief.tournament
  * and brief.gatePolicy = "defects"; gates mode (and every fallback) leaves the brief untouched.
- * Throws on an invalid config and on --core-specialist in tournament mode (not covered in v1).
+ * Throws where resolveDecisionMode does.
  */
 export function applyDecisionMode(brief, config, { warmStart = false, coreSpecialist = false } = {}) {
   const dd = brief?.dataDescription || {};
-  const r = resolveDecisionMode(config, { narrowband: !!dd.narrowband, starless: !!dd.starless, warmStart });
+  const r = resolveDecisionMode(config, { classification: brief?.target?.classification, narrowband: !!dd.narrowband, starless: !!dd.starless, warmStart, coreSpecialist });
   if (r.mode !== 'tournament') return { mode: 'gates', warning: r.warning, summary: null };
-  if (coreSpecialist) throw new Error('decisionMode "tournament" does not support --core-specialist / --post-pass-only in this version');
   const t = r.tournament;
   brief.decisionMode = 'tournament';
   brief.tournament = t;
@@ -99,7 +109,19 @@ export function rankRoundRobin(ids, verdicts, tieBreakId) {
   return { ranking, wins, winner: ranking[0] };
 }
 
-/** The agent's finish is rejected only when the critic prefers the baseline with medium or high confidence. */
+/**
+ * What the agent's finish is compared with ("baseline"): picture B when the run made it before the agent started, else prep's quick finish of
+ * the winning stretch. Null without a contest. `checked`: finish makes the comparison; `refuses`: it may send the agent back (not against a
+ * picture that lost its stars); `mustWin`: already when the critic does not prefer the agent's picture (B has the fixed steps, a quick finish has nothing).
+ */
+export function finishBar(brief) {
+  const t = brief?._tournament, won = t?.candidates?.[t?.winner], B = t?.pictureB, { starless, narrowband } = brief?.dataDescription || {}; if (!won) return null;
+  if (B) return { name: 'picture B', mustWin: true, checked: true, refuses: !B.noStars, xisf: B.xisf, overview: B.overview, crop: B.crop, rect: B.rect };
+  const checked = !starless && !narrowband;
+  return { name: `prep's quick finish (${t.winner})`, mustWin: false, checked, refuses: checked && won.applied?.starsBlended !== false, xisf: won.quickXisf, overview: won.overview, crop: won.crop, rect: t.cropRect };
+}
+
+/** Against a quick finish the agent's picture is rejected only when the critic prefers the baseline with medium or high confidence. */
 export function finishBlocked(verdict, baselineId) {
   if (!verdict || verdict.error) return false;
   return verdict.winner === baselineId && (verdict.confidence === 'medium' || verdict.confidence === 'high');

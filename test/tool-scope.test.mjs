@@ -39,6 +39,12 @@ test('buildToolSet withholds them (RGB-only nebula: fewer tools, smaller definit
   assert.ok(JSON.stringify(scoped).length < 0.86 * JSON.stringify(full).length, 'at least ~14% smaller');
 });
 
+test('the sky level: only the tournament agent measures it, its first step needs the number', () => {
+  const names = b => buildToolSet('giga_orchestrator', [], { brief: b }).definitions.map(d => d.name), b = brief(RGB, { cls: 'galaxy_spiral' });
+  assert.ok(!names(b).includes('check_background_floor'));
+  assert.deepEqual(names({ ...b, decisionMode: 'tournament' }).filter(n => !names(b).includes(n)), ['check_background_floor']);
+});
+
 const configs = fs.readdirSync(ROOT).filter(f => f.endsWith('_agentic.json')).sort().map(f => [f, JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'))]);
 const rgbOnly = (src, name, target) => { const c = JSON.parse(JSON.stringify(src)); c.files = { RGB: '/x/master_RGB.xisf', outputDir: '/x/out', targetName: target }; c.name = name; return c; };
 const base = Object.fromEntries(configs);

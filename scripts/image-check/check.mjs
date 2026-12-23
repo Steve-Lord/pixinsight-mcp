@@ -2,13 +2,15 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fingerprint, comparePixels, differencePicture } from './compare.mjs';
+import { fingerprint, comparePixels, differencePicture, cleanText } from './compare.mjs';
 import { judge, recordItems, acceptItem, reportLines } from './references.mjs';
 import { runCase, needed } from './run-case.mjs';
 import { isOutage } from './session.mjs';
 
 const MIN_GB = 20, clone = (a, b) => fs.copyFileSync(a, b, fs.constants.COPYFILE_FICLONE), empty = d => { fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); };
 const refFile = (dirs, it) => path.join(dirs.references, `${it.sha}.${it.kind === 'image' ? 'xisf' : 'txt'}`), resultFile = (dirs, id, ext) => path.join(dirs.results, `${id.replace(/:/g, '__')}.${ext}`);
+/** A reference text as it would be written today: the cleaning may have learned something since. */
+const cleanedToday = (dirs, ref) => { try { return cleanText(fs.readFileSync(refFile(dirs, ref), 'utf8')); } catch { return null; } };
 const freeSpace = dir => () => { const s = fs.statfsSync(dir); return (s.bavail * s.bsize) / 1e9; };
 
 const passFile = dirs => path.join(dirs.references, '..', 'passed.json');
@@ -61,6 +63,7 @@ export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCal
     const known = Object.keys(refs.items).some(id => id.startsWith(`${c.id}:`));
     for (const [name, it] of Object.entries(out.items)) {
       const id = `${c.id}:${name}`, ref = refs.items[id];
+      if (ref?.kind === 'text' && it.kind === 'text' && ref.sha !== it.sha && cleanedToday(dirs, ref) === it.text) it.sha = ref.sha;
       if (ref && ref.kind === it.kind && ref.sha !== it.sha) it.diff = look(dirs, id, ref, it); else if (known && ref?.kind !== it.kind) keep(dirs, id, it);
     }
     let note = '';

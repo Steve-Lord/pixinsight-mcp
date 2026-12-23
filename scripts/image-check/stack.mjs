@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 const at = rel => fileURLToPath(new URL(rel, import.meta.url)), ADD_STARS = at('../add-rgb-stars.mjs'), GIGA = at('../../agents/llm/giga-run.mjs'), STAND_IN = at('./stand-in.mjs');
 
 export async function loadStack() {
-  const [bridge, tools, prep, finalists, classifier, tournament, stars, spcc, field, widefield, commands] = await Promise.all([
-    import('../../agents/ops/bridge.mjs'), import('../../agents/llm/tools.mjs'), import('../../agents/llm/deterministic-prep.mjs'), import('../../agents/llm/finalists.mjs'),
+  const [bridge, tools, prep, finalists, pictureB, classifier, tournament, stars, spcc, field, widefield, commands] = await Promise.all([
+    import('../../agents/ops/bridge.mjs'), import('../../agents/llm/tools.mjs'), import('../../agents/llm/deterministic-prep.mjs'), import('../../agents/llm/finalists.mjs'), import('../../agents/llm/picture-b.mjs'),
     import('../../agents/classifier.mjs'), import('../../agents/llm/tournament.mjs'), import('../../agents/llm/rgb-stars-step.mjs'), import('../../agents/ops/spcc-profile.mjs'),
     import('../../agents/ops/finish-field.mjs'), import('../../agents/ops/widefield-run.mjs'), import('../astro-tools.mjs')]);
   const equipment = JSON.parse(fs.readFileSync(new URL('../../equipment.json', import.meta.url), 'utf8')).spcc || {};
@@ -23,6 +23,7 @@ export async function loadStack() {
     tool: (ctx, name, args, brief, store, agent = 'giga_orchestrator') => tools.TOOL_CATALOG[name].handler(ctx, store, brief, args, agent),
     gates: (ctx, store, brief, id) => tools.evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false }),
     finalists: finalists.buildFinalists,
+    pictureB: pictureB.makePictureB,
     /** A finishing step and a widefield mosaic as the commands run them, in the check's own PixInsight. */
     finish: (ctx, cmd, args) => field.finishStep(cmd, commands.finishOptions(cmd, args), { session: fn => fn(ctx) }),
     mosaic: (ctx, plan) => widefield.buildWidefield(plan, { session: fn => fn(ctx) }),

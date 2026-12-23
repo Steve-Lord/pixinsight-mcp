@@ -8,15 +8,24 @@ test('recipe names and frozen defaults', () => {
   assert.ok(Object.isFrozen(TOURNAMENT_DEFAULTS));
 });
 
-test('absent or "gates" decisionMode keeps today', () => {
-  assert.deepEqual(resolveDecisionMode({}), { mode: 'gates', tournament: null, warning: null });
-  assert.equal(resolveDecisionMode({ decisionMode: 'gates' }).mode, 'gates');
+test('the tournament is the default; "gates" is chosen by name', () => {
+  assert.deepEqual(resolveDecisionMode({}), resolveDecisionMode({ decisionMode: 'tournament' })); assert.equal(resolveDecisionMode({}).mode, 'tournament');
+  assert.equal(resolveDecisionMode({ tournament: { bracket: 'bolder' } }).tournament.bracket, 'bolder', 'its settings count without the mode too');
+  assert.deepEqual(resolveDecisionMode({ decisionMode: 'gates' }), { mode: 'gates', tournament: null, warning: null });
+});
+
+test('what the tournament cannot do goes the older way, with the reason in one line', () => {
+  for (const [f, why] of [[{ warmStart: true }, /warm start/], [{ starless: true }, /starless/], [{ coreSpecialist: true }, /core-specialist/]]) {
+    const r = resolveDecisionMode({}, f); assert.equal(r.mode, 'gates'); assert.match(r.warning, why); assert.doesNotMatch(r.warning, /\n/);
+  }
+  assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament' }, { coreSpecialist: true }), /does not support --core-specialist/);
+  assert.equal(resolveDecisionMode({ decisionMode: 'gates' }, { coreSpecialist: true }).warning, null);
 });
 
 test('tournament fills defaults and validates', () => {
   const r = resolveDecisionMode({ decisionMode: 'tournament' });
   assert.equal(r.mode, 'tournament');
-  assert.deepEqual(r.tournament, { recipes: ['seti', 'ghs3', 'mas'], finalists: 3, bracket: 'between', maxFinishRejections: 2, maxAgentComparisons: 6, ghsAdaptive: true });
+  assert.deepEqual(r.tournament, { recipes: ['seti', 'ghs3', 'mas'], finalists: 3, bracket: 'bolder', maxFinishRejections: 2, maxAgentComparisons: 6, ghsAdaptive: true });
   assert.throws(() => resolveDecisionMode({ decisionMode: 'eye' }), /decisionMode/);
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { recipes: ['ghs9'] } }), /recipe/);
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { recipes: [] } }), /recipe/);
@@ -24,6 +33,12 @@ test('tournament fills defaults and validates', () => {
   assert.throws(() => resolveDecisionMode({ decisionMode: 'tournament', tournament: { bracket: 'wild' } }), /bracket/);
   assert.equal(resolveDecisionMode({ decisionMode: 'tournament', tournament: { bracket: 'gentler', recipes: ['ghs3', 'seti'] } }).tournament.bracket, 'gentler');
   assert.equal(resolveDecisionMode({ decisionMode: 'tournament', tournament: { bracket: 'bolder' } }).tournament.bracket, 'bolder');
+});
+
+test('picture C without a setting: halfway to B for every kind of nebula, bolder for the rest; a setting always wins', () => {
+  const of = (classification, t = {}) => resolveDecisionMode({ tournament: t }, { classification }).tournament.bracket;
+  for (const c of ['emission_nebula', 'planetary_nebula', 'reflection_nebula', 'dark_nebula', 'supernova_remnant']) { assert.equal(of(c), 'between', c); assert.equal(of(c, { bracket: 'bolder' }), 'bolder', c); }
+  for (const c of ['galaxy_spiral', 'galaxy_cluster', 'star_cluster_open', 'mixed_field', undefined]) assert.equal(of(c), 'bolder', c);
 });
 
 test('ghsAdaptive defaults on and must be boolean', () => {

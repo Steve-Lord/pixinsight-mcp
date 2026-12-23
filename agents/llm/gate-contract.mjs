@@ -10,6 +10,7 @@
 // OVERRIDE_KEYS). An override is only honoured when the SAME object also carries
 // a `_calibration` string explaining which approved image it was back-tested on.
 // ============================================================================
+import { finishBar } from './tournament.mjs';
 
 export const BURN_CLIP = 0.95;
 export const BRIGHT_BLOCK_LEVEL = 0.80;
@@ -281,10 +282,11 @@ export function buildGateTable(brief) {
   const aesBlocking = profile?.aesthetic_gate?.blocking === true && Number.isFinite(profile?.aesthetic_gate?.min_score)
     && !starless && !narrowband;
   const cpol = criticPolicy(brief);
-  if (isTournament(brief) && !starless && !narrowband) {
+  const bar = finishBar(brief);   // none before the contest has run
+  if (isTournament(brief) && (bar ? bar.checked : !starless && !narrowband)) {
     const n = brief.tournament?.maxFinishRejections ?? 2;
-    add('aesthetic', 'aesthetic_critic', 'side by side', "independent critic prefers this finish to prep's quick finish of the same recipe (side by side)",
-      'BLOCKING', `Tournament: blocks the first ${n} finishes, then advice.`, null, null);
+    add('aesthetic', 'aesthetic_critic', 'side by side', `independent critic prefers this finish to ${bar?.name || "prep's quick finish of the same recipe"} (side by side)`,
+      !bar || bar.refuses ? 'BLOCKING' : 'WARNING', `Tournament: blocks the first ${n} finishes, then advice.`, null, null);
   } else if (cpol && !starless && !narrowband) {
     add('aesthetic', 'aesthetic_critic', cpol.minScore, `independent critic score >= ${cpol.minScore}/10 (it judges the whole image by eye: under-stretched, crushed sky, blown core, over-cooked)`,
       'BLOCKING', `Gate policy "defects": blocks the first ${cpol.maxRejections} finishes, then advice.`, null, null);

@@ -72,6 +72,7 @@ export function cleanUp({ store, opts, home }) {
 
 /** Writes into the brief how this run decides (gates or tournament) and which gates only advise. */
 export function settleDecisions({ brief, config, opts }) {
+  if (opts.resumeAgent) { console.log(`  Decision mode: ${brief.decisionMode || 'gates'} (as the run began)`); return; }   // its agent has its instructions already
   // Gate policy (2026-12-08, gate-contract.LOOK_GATES): "defects" makes the look gates advice and drops the export sky nudge.
   if (config.gatePolicy != null) {
     if (!GATE_POLICIES.includes(config.gatePolicy)) throw new Error(`config.gatePolicy must be one of ${GATE_POLICIES.join(', ')} (got ${JSON.stringify(config.gatePolicy)})`);
@@ -82,7 +83,7 @@ export function settleDecisions({ brief, config, opts }) {
   // brightness band (which becomes advice). Gates mode and the fallbacks leave the brief untouched.
   try {
     const decision = applyDecisionMode(brief, config, { warmStart: !!opts.baseRun, coreSpecialist: !!opts.coreSpecialist });
-    if (decision.warning) console.log(`  WARNING: ${decision.warning}`);
+    if (decision.warning) console.log(`  Decision mode: ${decision.warning}`);
     if (decision.summary) console.log(`  Decision mode: ${decision.summary}`);
   } catch (e) { console.error(`\n  CONFIG ERROR: ${e.message}`); process.exit(1); }
   console.log(`  Gate policy: ${gatePolicy(brief)}${gatePolicy(brief) === 'defects' ? ' (look gates are advice; defect gates block)' : ''}`);

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildGateTable, criticPolicy, gatePolicy, isTournament } from '../agents/llm/gate-contract.mjs';
 import { applyDecisionMode, TOURNAMENT_DEFAULTS } from '../agents/llm/tournament.mjs';
+import { settleDecisions } from '../agents/llm/run/start.mjs';
 
 const profiles = JSON.parse(fs.readFileSync(new URL('../agents/processing-profiles.json', import.meta.url)));
 const brief = (extra = {}) => ({ target: { classification: 'galaxy_spiral' }, processingProfile: profiles.galaxy_spiral,
@@ -15,6 +16,14 @@ test('tournament brief: defects policy, no score-based critic, aesthetic row is 
   const row = buildGateTable(b).find(r => r.gate === 'aesthetic');
   assert.equal(row.status, 'BLOCKING'); assert.match(row.predicateText, /side by side/); assert.match(row.relaxation, /2 finishes/);
   assert.equal(isTournament(b), true); assert.equal(isTournament(brief()), false); assert.equal(isTournament(null), false);
+});
+
+test('the gate table says what the finish is compared with, also for an HOO picture that has a picture B', () => {
+  const candidates = { ghs3: { quickXisf: '/q.xisf', applied: {} } }, t = extra => ({ decisionMode: 'tournament', gatePolicy: 'defects', tournament: { ...TOURNAMENT_DEFAULTS }, _tournament: { winner: 'ghs3', candidates, ...extra } });
+  const row = b => buildGateTable(b).find(r => r.gate === 'aesthetic'), hoo = { dataDescription: { narrowband: true, starless: true } }, B = { pictureB: { xisf: '/b.xisf', noStars: false } };
+  assert.match(row(brief(t(B))).predicateText, /picture B/); assert.match(row(brief(t({}))).predicateText, /quick finish/);
+  assert.equal(row(brief({ ...t(B), ...hoo })).status, 'BLOCKING'); assert.match(row(brief({ ...t(B), ...hoo })).predicateText, /picture B/); assert.doesNotMatch(row(brief({ ...t({}), ...hoo })).predicateText, /side by side/);
+  assert.equal(row(brief(t({ pictureB: { xisf: '/b.xisf', noStars: true } }))).status, 'WARNING');
 });
 
 test('applyDecisionMode: tournament sets the brief fields and implies defects', () => {
@@ -29,7 +38,7 @@ test('applyDecisionMode: tournament sets the brief fields and implies defects', 
 
 test('applyDecisionMode: gates mode leaves the brief exactly as it was', () => {
   const b = brief(), before = JSON.stringify(b);
-  assert.deepEqual(applyDecisionMode(b, {}), { mode: 'gates', warning: null, summary: null });
+  assert.deepEqual(applyDecisionMode(b, { decisionMode: 'gates' }), { mode: 'gates', warning: null, summary: null });
   assert.equal(JSON.stringify(b), before);
 });
 
@@ -40,6 +49,21 @@ test('applyDecisionMode: a non-narrowband starless deliverable and a warm start 
   const sl = brief({ dataDescription: { starless: true } });
   assert.match(applyDecisionMode(sl, { decisionMode: 'tournament' }).warning, /starless/); assert.equal(sl.decisionMode, undefined);
   assert.match(applyDecisionMode(brief(), { decisionMode: 'tournament' }, { warmStart: true }).warning, /warm start/);
+});
+
+test('a config without a mode gives a tournament; the core specialist without a mode goes the older way', () => {
+  const b = brief(); assert.equal(applyDecisionMode(b, {}).mode, 'tournament'); assert.equal(b.decisionMode, 'tournament'); assert.equal(b.gatePolicy, 'defects');
+  const c = brief(), before = JSON.stringify(c), r = applyDecisionMode(c, {}, { coreSpecialist: true });
+  assert.equal(r.mode, 'gates'); assert.match(r.warning, /core-specialist/); assert.equal(JSON.stringify(c), before);
+});
+
+test('settleDecisions: a resumed run keeps the way it began with', () => {
+  const quiet = f => { const log = console.log; console.log = () => {}; try { f(); } finally { console.log = log; } };
+  const old = brief(), before = JSON.stringify(old);
+  quiet(() => settleDecisions({ brief: old, config: {}, opts: { resumeAgent: 'r1' } })); assert.equal(JSON.stringify(old), before, 'begun before the default changed: still "gates"');
+  const own = brief({ decisionMode: 'tournament', gatePolicy: 'defects', tournament: { ...TOURNAMENT_DEFAULTS, maxFinishRejections: 1 } }), saved = JSON.stringify(own);
+  quiet(() => settleDecisions({ brief: own, config: { decisionMode: 'gates' }, opts: { resumeAgent: 'r1' } })); assert.equal(JSON.stringify(own), saved);
+  const fresh = brief(); quiet(() => settleDecisions({ brief: fresh, config: {}, opts: {} })); assert.equal(fresh.decisionMode, 'tournament');
 });
 
 test('applyDecisionMode: the core specialist is refused in tournament mode, allowed after a fallback', () => {

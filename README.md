@@ -82,7 +82,7 @@ Mono narrowband masters (S/H/O or H/O) are detected automatically and routed thr
 
 **Phase 1: Deterministic Prep** (`agents/llm/deterministic-prep.mjs`) -- Zero LLM involvement. Opens calibrated masters, aligns channels via StarAlignment, combines RGB, runs the canonical linear processing sequence (gradient correction, BlurXTerminator correction, astrometric solution copy, SPCC color calibration, background neutralization, NoiseXTerminator, BlurXTerminator sharpening, StarXTerminator star extraction, Seti statistical stretch). Repeats for L and Ha channels if present. Every applied step is recorded in the prep result, and prep warns if the extracted star layer is not linear. This phase is deterministic and **cached**: a SHA-256 fingerprint of the script content plus input file headers (size + mtime + first/last 64KB) means identical inputs skip reprocessing entirely. When the config lists mono S/H/O masters and no R/G/B, prep is routed to `agents/llm/narrowband-prep.mjs` instead.
 
-**Phase 2+: Creative Agents** (`agents/llm/giga-run.mjs`) -- Claude agents spawned as `claude -p` subprocesses (running on a Max subscription, zero API cost). A dedicated **gradient sub-agent** first flattens the background on the linear data; the **giga orchestrator** then receives the prepped working assets and a system prompt dynamically built from the target's classification and processing profile, with access to a fixed set of MCP tools that map to PixInsight operations (96 at most; data-aware, see The Tool Inventory). An optional **core specialist** post-pass (`--core-specialist`) and an **aesthetic critic** complete the roster. Each agent has an explicit model/effort/turn budget (`agents/llm/agent-models.mjs`).
+**Phase 2+: Creative Agents** (`agents/llm/giga-run.mjs`) -- Claude agents spawned as `claude -p` subprocesses (running on a Max subscription, zero API cost). A dedicated **gradient sub-agent** first flattens the background on the linear data; the **giga orchestrator** then receives the prepped working assets and short instructions built from the target, its data, the contest of stretches, the user's taste and the fixed finishing steps (`agents/llm/prompts/tournament-agent.mjs`), with access to a fixed set of MCP tools that map to PixInsight operations (96 at most; data-aware, see The Tool Inventory). An optional **core specialist** post-pass (`--core-specialist`) and an **aesthetic critic** complete the roster. Each agent has an explicit model/effort/turn budget (`agents/llm/agent-models.mjs`). At the end the user picks one of three pictures: the agent's (A), the same stretch finished by the fixed steps alone, as a run without AI makes it (B), and one between (C).
 
 ### File-Based Bridge IPC
 
@@ -375,7 +375,7 @@ node scripts/ping-watcher.mjs
 # 5. Create a config JSON (see Config Format below) and run the GIGA pipeline
 node agents/llm/giga-run.mjs --config /path/to/config.json
 
-# 5b. The same without AI: fixed steps finish one picture per stretch, you choose at /finalists (no tokens)
+# 5b. The same without AI: fixed steps finish one picture per stretch, plus a bolder version of the first; you choose at /finalists (no tokens)
 node agents/llm/giga-run.mjs --config /path/to/config.json --no-ai
 
 # 6. Optional: add a processing intent to guide aesthetic decisions
@@ -456,6 +456,7 @@ agents/
     giga-run.mjs               -- Main entry point (GIGA pipeline runner, --resume-agent, --approve)
     run/                       -- Its parts: options, start, gradient, first message, agent, core pass, final picture, without AI, closing
     fixed-finish.mjs, no-ai.mjs -- Fixed finishing steps per kind of target; the switch that refuses every model call
+    picture-b.mjs               -- The picture the agent starts from and has to beat: the winning stretch with the fixed steps
     deterministic-prep.mjs      -- Phase 1: scripted linear processing with caching (broadband)
     narrowband-prep.mjs         -- Phase 1 for mono S/H/O masters (unlinked stretch, NB cache)
     prep-cache-util.mjs         -- Shared cache key / fingerprint helpers

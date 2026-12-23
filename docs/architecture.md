@@ -111,16 +111,17 @@ A shared filesystem directory (e.g., `~/.pixinsight-mcp/bridge/`) with this stru
 
 Top-level config `decisionMode` chooses how the agentic run decides what is good.
 
-- **gates** (default): deterministic prep, then the agent works until about 45 quality gates pass (`gatePolicy` strict, or defects where only defect gates block and an absolute-score critic blocks below 7.5), then the export.
-- **tournament**: the eye decides, side by side.
+- **tournament** (default since 2026-12-22): the eye decides, side by side.
+- **gates**: the older way. Deterministic prep, then the agent works until about 45 quality gates pass (`gatePolicy` strict, or defects where only defect gates block and an absolute-score critic blocks below 7.5), then the export.
 
 ```
 prep (linear, starless + linear stars)
   -> recipe stage: seti | ghs3 | mas, each stretched + NXT + quick star finish
-       side-by-side critic, every pair both orders, round robin -> winner stretch (in place), runner-up kept
-  -> agent: starts from the winner; only defect gates block; finish must beat the winner's quick finish
-       (critic, at most 2 rejections); compare_with for its own checks (6)
-  -> finalists: A agent finish, B runner-up quick finish, C bolder/gentler bracket of A
+       side-by-side critic, every pair both orders, round robin -> winner stretch (in place), the others kept as cards
+  -> picture B: the winner's stretch with the fixed steps (= a run without AI), made before the agent, no tokens
+  -> agent: starts from B without its stars (the untouched stretch open beside it); only defect gates block; finish must
+       beat B: B itself, a tie and a win for B are sent back (at most 2); compare_with for its own checks (6)
+  -> finalists: A agent finish, B, C a bolder A (or gentler, or between A and the winner's quick finish)
        round robin -> critic's pick exported as <target>_giga.*; <target>_finalists.json
   -> user pick (editor /finalists or agents/llm/pick.mjs): export swapped, preference records, optional approve
   -> steering (editor /finalists): whole set (recipe stage R-*, finalists, steered D, E, ...); words under any image
@@ -128,7 +129,7 @@ prep (linear, starless + linear stars)
        -> new image in <run>/steering.json; discard (reason, frees XISF) or settle (export, frees the rest of the run)
 ```
 
-Preferences live in `~/.pixinsight-mcp/preferences/` (override with `PIXINSIGHT_PREFS_DIR`): `taste.md` (the user's words), `picks.jsonl` (one record per losing finalist), `runs.jsonl` (tournament runs for the picker) and `thumbs/` (approved images and finalists). The critic's rubric is built from these per run, so each user's critic learns from that user's own images. Narrowband, starless deliverables and warm starts fall back to gates mode with a warning.
+Preferences live in `~/.pixinsight-mcp/preferences/` (override with `PIXINSIGHT_PREFS_DIR`): `taste.md` (the user's words), `picks.jsonl` (one record per losing finalist), `runs.jsonl` (tournament runs for the picker) and `thumbs/` (approved images and finalists). The critic's rubric is built from these per run, so each user's critic learns from that user's own images. A starless picture from colour data, a warm start and the core specialist run by gates and say so. A resumed run keeps the way it began with.
 
 ## Why File-Based IPC?
 

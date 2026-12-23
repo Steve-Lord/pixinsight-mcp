@@ -181,3 +181,61 @@ test('a failed stars step leaves that finalist starless, marked, and not the pic
   assert.match(fs.readFileSync(fin.finalists[2].xisf, 'utf8'), /^starred\(/);
   assert.deepEqual(ops.openIds(), []);
 });
+
+// B since 2026-12-23: the picture the run made before the agent started (agents/llm/picture-b.mjs).
+function withPictureB({ bracket = 'bolder', content = 'fixed steps', noStars = false, ...rest } = {}) {
+  const s = setup({ bracket, ...rest }), xisf = path.join(s.dir, 'run/prep/picture_b/picture.xisf'); fs.mkdirSync(path.dirname(xisf), { recursive: true }); fs.writeFileSync(xisf, content);
+  s.args.brief._tournament.pictureB = { how: `fixed finish (ghs-fixed)${noStars ? ', no stars' : ''}`, xisf, starless: xisf, noStars, failed: [] }; return { ...s, xisf };
+}
+const build = (s, ops, more = {}) => buildFinalists({}, { ...s.args, ops, compare: preferB, evaluateDefects: async () => [], ...more });
+
+test('B is the picture the run made before the agent started', async () => {
+  const ops = fakeOps(), s = withPictureB(), fin = await build(s, ops), B = fin.finalists[1];
+  assert.equal(B.how, 'fixed finish (ghs-fixed)'); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'fixed steps'); assert.deepEqual(B.defects, []); assert.equal(fin.criticPick.label, 'B');
+  assert.equal(fin.finalists[0].how, 'agent finish (ghs3)'); assert.equal(fs.readFileSync(fin.finalists[2].xisf, 'utf8'), 'agent+bolder'); assert.deepEqual(ops.openIds(), []);
+});
+
+test('a B without its stars says so and is not exported', async () => {
+  const fin = await build(withPictureB({ noStars: true }), fakeOps()), B = fin.finalists[1];
+  assert.equal(B.how, 'fixed finish (ghs-fixed), no stars'); assert.ok(B.defects.includes('no stars')); assert.equal(fin.ranking[0], 'B'); assert.notEqual(fin.criticPick.label, 'B');
+});
+
+test('B is the runner-up\'s quick finish where the run made none', async () => {
+  const fin = await build(setup(), fakeOps()); assert.equal(fin.finalists[1].how, 'quick finish (seti)'); assert.equal(fs.readFileSync(fin.finalists[1].xisf, 'utf8'), 'quick-seti');
+});
+
+test('B of an HOO picture gets its RGB stars like the others', async () => {
+  const s = withPictureB(), st = starsDouble(), B = (await build(s, fakeOps(), { addStars: st.addStars })).finalists[1];
+  assert.equal(B.how, 'fixed finish (ghs-fixed)'); assert.deepEqual(B.defects, []); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'starred(fixed steps)');
+});
+
+test('an agent that ends with B itself is not sold as two pictures', async () => {
+  const same = { overview: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id), crop: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id) };
+  const fin = await build(withPictureB(), { ...fakeOps(), ...same }); assert.equal(fin.finalists[1].how, 'fixed finish (ghs-fixed), the same picture as A');
+  assert.doesNotMatch((await build(withPictureB(), fakeOps())).finalists[1].how, /same picture/);
+});
+
+// Rosette run c6b03385 (2026-12-23): the user picked B; A was too saturated for them, and C was only a gentler A.
+test('between: C is halfway between A and B, made from the file of B', async () => {
+  const s = withPictureB({ bracket: 'between' }), ops = fakeOps(), C = (await build(s, ops)).finalists[2];
+  assert.equal(C.how, 'halfway between A and B'); assert.equal(fs.readFileSync(C.xisf, 'utf8'), 'agent+between(fixed steps,0.5)'); assert.deepEqual(ops.openIds(), []);
+});
+
+// Seen on the December HOO Rosette: B's steps are nearly as strong there as A, so a mix with B is no calmer picture (saturation 0.85, A 0.88).
+// The one the user kept (0.74) was mixed with the stretch.
+test('between with a narrowband picture: mixed with the untouched stretch, then the RGB stars', async () => {
+  const s = withPictureB({ bracket: 'between' }), st = starsDouble(); s.args.brief.dataDescription = { narrowband: true, starless: true }; const C = (await build(s, fakeOps(), { addStars: st.addStars })).finalists[2];
+  assert.equal(C.how, 'halfway between A and the quick finish (ghs3)'); assert.equal(fs.readFileSync(C.xisf, 'utf8'), 'starred(agent+between(quick-ghs3,0.5))');
+});
+
+test('between is not possible with a B without stars, and pointless when A is B', async () => {
+  assert.equal((await build(withPictureB({ bracket: 'between', noStars: true }), fakeOps())).finalists[2].how, 'gentler version of A');
+  const same = { overview: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id), crop: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id) };
+  assert.equal((await build(withPictureB({ bracket: 'between' }), { ...fakeOps(), ...same })).finalists[2].how, 'bolder version of A');
+});
+
+test('without a setting C goes by the kind of target: halfway for nebulae, bolder for the rest', async () => {
+  for (const [cls, how] of [['galaxy_spiral', 'bolder version of A'], ['star_cluster_open', 'bolder version of A'], ['emission_nebula', 'halfway between A and B']]) {
+    const s = withPictureB(); delete s.args.brief.tournament.bracket; s.args.brief.target.classification = cls; assert.equal((await build(s, fakeOps())).finalists[2].how, how, cls);
+  }
+});

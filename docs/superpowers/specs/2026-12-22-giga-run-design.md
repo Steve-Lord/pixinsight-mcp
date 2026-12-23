@@ -123,7 +123,8 @@ node agents/llm/giga-run.mjs --config <config.json> --no-ai
    target is still shown, with that in its label.
 3. **Finish.** The fixed steps on each, stars last. The preparation now saves the untouched star layer to the run folder,
    because every picture needs a fresh one.
-4. **Choice.** The pictures appear on the `/finalists` page as A, B, C and so on, the stretch named by the list first. A is
+4. **One bolder picture** (added 2026-12-23, see "Raising the bar"): A with the bolder curve, always the last one.
+5. **Choice.** The pictures appear on the `/finalists` page as A, B, C and so on, the stretch named by the list first. A is
    also exported as `<target>_giga` straight away. Picking another replaces it.
 
 Rules:
@@ -302,3 +303,173 @@ leaves a third of them. The user approved GraXpert for galaxies:
 
 M31, which fills the frame, keeps its glow and loses a violet corner. The older faint-signal check could not serve as the guard: it
 lets a correction pass that digs a dark ring around the galaxy.
+
+## Results of the second half, before the paid runs (2026-12-22)
+
+- **The default** is the tournament. What it does not cover says in one line that it runs by gates.
+- **The instructions** for M33 went from 42,190 to 6,896 characters, measured in the rehearsal. Where every old rule went is
+  listed in the next section.
+- **The rehearsal** (a whole M33 run, the agents and the critic replayed, no tokens): preparation, all saved versions, the
+  agent's picture A, the blend C and the export are the same images as before. Picture B is different, as intended.
+- **Picture B depends on the stretch that wins.** In the rehearsal `mas` won, because the recording knows no verdicts about the
+  GHS versions. B then has a level sky at 0.097 and clean stars, but a dim galaxy. The fixed steps were tuned on `ghs-fixed`
+  for galaxies and `ghs-faint` for nebulae; on the other stretches they were already dimmer in the first half. Its label
+  names the stretch. In December's kept runs a GHS stretch won for M33 and for the Rosette in colour.
+- **For the Rosette in HOO, B is now almost the same picture as the agent's kept A.** The old B was grey and unfinished.
+
+## The paid M33 run (2026-12-23, run 46eeb5e0)
+
+| | December (8b431dc9) | Now |
+|---|---|---|
+| Agent | 29 turns, 101,000 new tokens | 25 turns, 50,000 |
+| Gradient agent | saved result reused | 19 turns, 60,000 |
+| Critic | 14 calls, 180,000 | 18 calls, 259,000 |
+| All new tokens | 281,000 | 369,000 |
+| Time | 9 min | 11 min |
+| Unevenness of the finished sky (spread of the sky patches, x 0.00001) | 560 | 194 (the free run: 201) |
+
+- **The sky rule works with a real agent:** it corrected, subtracted a plane, ran GraXpert, and kept each step only after measuring.
+- **Picture A is picture B, pixel for pixel.** The agent took the fixed steps with their numbers, tried one brighter curve, dropped it, and
+  finished. So the user paid for the gradient, the choice of stretch and nothing else.
+- **Why:** the check at the end compares with the quick finish, which has a grey sky and no local contrast. The fixed steps beat it with "high"
+  confidence. The critic named flaws in A (stars thinned, outer halo cut off hard, dust lanes too orange); the agent copied them into
+  `remaining_flaws` and mended none. This design kept that bar on purpose ("so the bar for the agent does not move"). That was wrong: with
+  the fixed steps in the instructions, the bar has to be picture B.
+- **Picture C is wasted for the same reason:** halfway to the grey quick finish is a grey picture. In December the user picked "bolder version of A".
+
+## Raising the bar: picture B first (2026-12-23)
+
+Why: in the paid run A was picture B, pixel for pixel. The agent had the fixed steps as its starting point and was compared with
+the quick finish, which has none of them, so doing the fixed steps and stopping was enough. The user decided: "Raise the bar".
+This replaces the sentence in Part 4 that the bar for the agent does not move.
+
+- **B is made before the agent starts**, from the winning stretch with the fixed steps, without tokens. The run keeps two files:
+  B without its stars and B finished. The same file is picture B at the end; it is not made again.
+- **The agent starts from B without its stars.** The stretch before the fixed steps stays open beside it, for doing one of the
+  steps over with other settings. The star layer is still linear.
+- **The agent has to beat B.** "baseline" now means B, in the agent's own comparisons and in the check at the end. `finish` sends a
+  picture back when it is the same as B, or when the critic does not prefer it: B preferred with any confidence, or a tie. It says
+  which flaws the critic sees. At most `tournament.maxFinishRejections` times (2), then the picture is accepted and the user decides.
+- **C is a bolder version of A again** (`tournament.bracket` "bolder"). "between" became the default on 2026-12-11, because on IC1396
+  A and a bolder C were both too much and nothing calmer was offered. B is the calmer picture now. "between" and "gentler" stay.
+  To watch: on both December Rosettes the user picked the in-between C, on M33 the bolder one. If the next Rosette shows A and C both
+  too strong, emission nebulae get "between" back. (It did, see the end of this section.)
+- **HOO pictures get the check too.** Until now narrowband pictures had none against the quick finish. B and the agent's picture are
+  both without stars there, so they can be compared.
+- **Where no B can be made** (no fixed list for the target, no star layer, or the steps broke) everything is as before: the agent
+  starts from the stretch, is compared with the quick finish, and is sent back only when the critic clearly prefers that one.
+- A picture B that ended without its stars is shown and compared, but never sends the agent back: that comparison would not be fair.
+
+Rehearsed without tokens on M33 (recorded steps and verdicts, 2026-12-23): B is made in about half a minute, the agent's first picture is B
+itself and is sent back, its second one differs from B and is accepted, C is the bolder A. The bolder curve does not make the stars grow
+(709 stars in the sky, 2.26 px wide in all three). The rehearsal shows that the way works, not that an agent makes a better picture: its
+steps and the critic's answers are recorded ones.
+
+Not solved by the rehearsal: whether an agent can beat B at all. That needed one more paid M33 run.
+
+**The paid run (2026-12-23, `run_2026-12-23_a8a9e2a2`, 10 minutes, 381,000 new tokens):** the agent beat B, narrowly.
+
+- A is no longer B. Its first finish was accepted, so nothing was sent back. The critic: A over B with low confidence, C over both with
+  medium confidence, each pair judged in both orders with the same answer.
+- What the agent did to B: one contrast curve (four attempts, held back by the noise limit) and slightly stronger stars. In the ring
+  300-500 px from the core the disc stands about 30 % higher above the sky (0.110 against 0.084).
+- What the critic liked most, C, is the fixed bolder curve on A. The same curve on B, made afterwards without tokens, looks almost
+  the same; C keeps more of the outer arms (0.096 above the sky against 0.073) and has a darker sky (0.062 against 0.074).
+- Stars are 2.26 px wide in all of them.
+
+So on M33 most of the visible step comes from a curve that needs no agent. One run on one target.
+
+**`--no-ai` has the bolder picture too** (the user: "Add it", 2026-12-23). It is always the last one, and only targets with fixed steps
+get it. Unlike C it is made without the stars: the curve goes on A's starless picture, then the star steps run again. Trial with the real
+command: all other pictures are bit for bit those of the day before.
+
+| | sky, A -> bolder | looks |
+|---|---|---|
+| M33 | 0.095 -> 0.074 | close to the paid run's C; stars 2.26 px wide as in A |
+| Rosette, HOO | darkest tenth 0.061 -> 0.047 | more contrast, colours a little stronger |
+| Rosette, colour | darkest tenth 0.046 -> 0.035 | deeper red, but a third of the picture is darker than 0.045; labelled `burn_clip, background_floor` |
+
+It is not replaced by a gentler one when it clips, as in a run with an agent: nobody ranks these pictures and the label says what was
+measured.
+
+**The paid Rosette run in colour (2026-12-23, `run_2026-12-23_c6b03385`, 9 minutes, 375,000 new tokens):** the critic ranks A > C > B,
+every pair with medium confidence and the same answer in both orders. Nothing was sent back. B is bit for bit the A of a free run.
+
+- **The agent did the five fixed steps a second time**, on B, which has them already: sky, contrast curve, shell detail, saturation, noise
+  reduction. The instructions say that they are done and that there is never a second noise reduction. After that it reduced green and
+  compressed the highlights.
+- The likely reason: the finished steps are listed like orders, the first with how to measure the sky and what to do about it. The agent
+  measured 0.058, which is right after the contrast curve, read "Below: midtones = ...", and went down the list. Nothing stops it: the
+  refusal of a second noise reduction (`galaxy-finish.mjs`) is only for galaxies.
+- What it looks like: far stronger red and more structure, but the inner shell is coral pink and blotchy at 1:1. The critic named the
+  blotches and called the red crimson. On M33 the agent did not repeat any step.
+- C is a **gentler** A here, because the bolder curve clipped. On both December Rosettes the user picked the picture halfway between.
+
+The user picked B: "A is too saturated to look realistic." Mended the same day, before any merge:
+
+- **The tools refuse B's steps on B.** A picture that holds B is marked, and the mark goes where the picture goes. Refused there: the detail
+  tools, the noise reduction and the chroma smoothing of the list with any settings, and its curves when they are the same. Another curve is
+  a correction and allowed. On a copy of the untouched stretch everything is open. This replaces the entry for the galaxies' noise reduction,
+  which did not follow copies and stayed when the stretch was put back into the same window.
+- **The instructions tell the finished steps as a record**, not as numbered orders, and say why the sky stands at 0.058. How to set the sky
+  is told only where a copy of the stretch is worked on.
+- **They name the red the user kept**: saturation 0.53 to 0.64 (90th percentile) in the colour nebulae they kept, 0.74 in this A. The hard
+  limit stays at 0.85: one rejected picture is too little to move it.
+- **C is halfway between A and B for nebulae** (`tournament.bracket` still wins). The old "between" mixed A with the untouched stretch;
+  now it takes picture B. Not in narrowband: on the December HOO Rosette the mix with B looked almost like A (saturation 0.85 against
+  0.88), because B's steps are nearly as strong there; the C the user kept (0.74) was mixed with the stretch, and that stays.
+
+Not shown by this: how a real agent works with the new text. That takes a paid run.
+
+## The agent's new instructions: where every old rule went (2026-12-22)
+
+The tournament's instructions are now their own text (`agents/llm/prompts/tournament-agent.mjs`), built from the target, the data, the
+contest's result, the user's taste and the fixed steps. The older text stays as it was for `decisionMode: "gates"`, steers and warm starts.
+
+| Characters | Old | New |
+|---|---|---|
+| Spiral galaxy, colour | 40,257 | 6,885 |
+| Spiral galaxy, colour + L + Hα | 45,729 | 7,560 |
+| Emission nebula, colour | 37,745 | 6,460 |
+| Emission nebula, HOO / SHO | 34,339 / 37,545 | 6,259 / 7,065 |
+| Planetary nebula, colour + L + Hα | 43,547 | 7,145 |
+| Reflection nebula, colour + L + Hα | 39,978 | 7,011 |
+
+Not counting the user's own words (about 1,300 more today). A test builds the text for every kind of target with eight kinds of data and
+five results of the contest, and checks the length, that each tool named is one the agent has and may call, and that no limit appears twice.
+
+| Old rule | Now |
+|---|---|
+| **Kept, shorter** | |
+| Stars and object apart; stretch the star layer first, check it, blend once, last | "How you work" and the fixed steps |
+| Star brightness and reduction; a burn after the blend is mended by blending again | "How you work" |
+| Save before finishing; look at 1:1; keep few windows open; nobody answers questions | "How you work" |
+| Rationale: flaws first, measurements, no praise | "The end" |
+| Hα through a mask, with its strengths | "This target", with Hα in colour data |
+| L: `lrgb_combine` or `inject_luminance`; mend saturation where it arose | "This target", with L |
+| Faint dust: green out, lift through an outer mask, noise reduction after | "This target", for classes with dust |
+| Planetary nebulae: the outer halo first, teal kept, pseudo-OIII with Hα | "This target" |
+| HDRMT only through a ring mask, `check_ringing` after it | "This target", where the tool is offered |
+| SHO: green folded to gold; HOO weight; gains; hue saturation; blotches; neutral sky last; Hα as L | the steps, "This target" |
+| Faint halo lifted, or pressed down where the class says so; `masked_ha_lift` last | "This target" |
+| A leftover gradient corrected on the picture, or on the channel before the palette | "This target" |
+| Saturated core and merged short exposures: no turns on their detail | "This target" |
+| **Enforced by a tool, so no longer explained** | |
+| The limits themselves | `finish` checks them; the text names each once, with its number |
+| Phases of the run, repair rules and their order | the tool server refuses and says how to go on |
+| Caps: raising S curves, HDRMT layers, contrast amounts, noise reduction in the masked galaxy recipe, SCNR, Hα output | the tools refuse or lower the value |
+| No detail tool that brightens shells for emission nebulae; no star tools without stars | those tools are not offered |
+| Integrity check before a star blend; no noise reduction on a picture with stars | the tools refuse |
+| Measuring saturation, grain and burns after each step | the tools report them with their result |
+| **Dropped** | |
+| Four branches with two candidates each, one of them too strong; a critic pass per branch; three compositions; rejection of "timid" sets | what cost the turns: 250 to 295 per run. Now at most two versions of a step that matters |
+| Calls to be dramatic, vivid, bold, "push until synthetic" | the user's own taste and choices are in the text instead |
+| Look limits as goals (brightness, contrast, separation, detail gain) | advice only; the comparison side by side judges the look |
+| Champions of earlier runs, the ledger of what wins, the staged order with checkpoints | they came from the older way; the tools are still there |
+| Reading the memory first, writing it at the end | its notes hold limits and recipes of the older way; the user's choices take their place |
+| Soft glow as a last touch | never tested against a picture without it; an M33 trial with a glow step was set aside in December (note in its config). `soft_glow` is still there |
+| Free naming with run label, stage and approach of each saved version | only the ledger reads it, at the end of a run, for agents of the older way; without it the ledger goes by the saved version's notes |
+
+**Contradictions this removed:** four values for the last noise reduction (now one), "look gates are advice" beside "you cannot complete
+until the blocking rows pass", "make the dust dramatic" beside "natural, believable colour", and a star step for narrowband that told the
+agent to use `open_image`, which is always refused. The tool server also kept reminding a tournament agent of missing branches; it no longer does.

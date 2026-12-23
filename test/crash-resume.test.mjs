@@ -7,7 +7,7 @@ import { createBridgeContext } from '../agents/ops/bridge.mjs';
 import { ArtifactStore } from '../agents/artifact-store.mjs';
 import { createStateMachine } from '../agents/llm/state-machine.mjs';
 import { createRepairTracker } from '../agents/llm/repair-policies.mjs';
-import { FATAL_TEXT, writeCrashFile, isCrashed, saveAgentState, restoreAgentState, countTraceLines } from '../agents/llm/agent-state.mjs';
+import { FATAL_TEXT, writeCrashFile, isCrashed, saveAgentState, restoreAgentState, restoreCounts, countTraceLines } from '../agents/llm/agent-state.mjs';
 import { summarizeWindows } from '../agents/llm/tools.mjs';
 import { buildResumePrompt } from '../agents/llm/resume-agent.mjs';
 
@@ -42,6 +42,14 @@ test('agent-state round-trip', () => {
   assert.deepEqual(prov2.get('V'), prov.get('V'));
   assert.deepEqual(brief._starIntegrity, { S: { ok: 1 } });
   assert.equal(r.traceSeq, 12);
+});
+
+test('refusals and comparisons are counted per run: a restarted tool server goes on counting', () => {
+  const d = tmp(), used = { _tournamentRejections: 1, _tournamentComparisons: 4, _holdsPictureB: { COPY: true } };
+  saveAgentState(d, 'giga_orchestrator', { stateMachine: createStateMachine(250), provenance: new Map(), brief: { ...used, _other: 9 } });
+  const brief = { name: 'M33', _holdsPictureB: { M33: true } }; restoreCounts(d, 'giga_orchestrator', brief); assert.deepEqual(brief, { name: 'M33', ...used });
+  for (const text of [null, '{bad', '{}']) { const e = tmp(), b = {}; if (text) fs.writeFileSync(path.join(e, 'agent-state-giga_orchestrator.json'), text); restoreCounts(e, 'giga_orchestrator', b); assert.deepEqual(b, {}); }
+  restoreCounts(d, 'gradient_agent', brief); restoreCounts(null, 'giga_orchestrator', brief); restoreCounts(d, 'giga_orchestrator', null);
 });
 
 test('agent-state parse failure => permissive compose', () => {

@@ -6,6 +6,7 @@ import { writeXisf, readXisf } from '../agents/ops/mosaic.mjs';
 import { runCheck, accept, codeId, parseArgs } from '../scripts/image-check/check.mjs';
 import { runCase } from '../scripts/image-check/run-case.mjs';
 import { emptyRefs, exitCode } from '../scripts/image-check/references.mjs';
+import { shaOf } from '../scripts/image-check/compare.mjs';
 import { StepTimeout } from '../scripts/image-check/session.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'imgrun-')); test.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -43,6 +44,14 @@ test('one changed number is found in its own case only, measured, with a picture
 test('a changed answer shows both lines', async () => {
   const r = rig({ a: (v) => { v.W = 0.1; return 'median 0.10'; } }); await r.run(['a'], { record: true }); r.tools.a = (v) => { v.W = 0.1; return 'median 0.11'; };
   assert.match((await r.run(['a'])).find(x => x.verdict === 'different').why, /median 0\.10.*median 0\.11/);
+});
+
+test('a reference text from before the cleaning learned something is cleaned the same way', async () => {
+  const r = rig({ a: v => { v.W += 0.1; return 'agent  102s     0'; } }); await r.run(['a'], { record: true });
+  const ref = r.refs.items['tools:a:answer'], file = () => path.join(r.dirs.references, `${ref.sha}.txt`), old = fs.readFileSync(file(), 'utf8').replace(/# s +0/, '# s       0'); assert.match(old, /# s {7}0/);
+  ref.sha = shaOf(old); fs.writeFileSync(file(), old);
+  assert.equal(exitCode(await r.run(['a'])), 0);
+  r.tools.a = v => { v.W += 0.1; return 'agent  102s     1'; }; assert.equal(verdicts(await r.run(['a']))['tools:a:answer'], 'different');
 });
 
 test('a hang leaves its case unchecked and the next case runs', async () => {

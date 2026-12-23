@@ -4,6 +4,25 @@ import path from 'path';
 import os from 'os';
 import { MaxAgent } from '../engine-max.mjs';
 import { buildResumePrompt, unattendedNudgeText } from '../resume-agent.mjs';
+import { isTournament } from '../gate-contract.mjs';
+import { preferencesDir, readPicks, readTaste, selectExamples } from '../preferences.mjs';
+import { buildGigaOrchestratorPrompt } from '../prompts/giga-orchestrator.mjs';
+import { buildTournamentPrompt } from '../prompts/tournament-agent.mjs';
+
+/**
+ * The turns the main agent gets. +20% on the table since 2026-10-30: the agents of the older way used whatever they had
+ * (250-295 turns) and reached the emergency budget with the star gate still failing.
+ */
+export function mainAgentTurns(models, opts) {
+  return Number.isFinite(opts.maxTurns) && opts.maxTurns > 0 ? opts.maxTurns : Math.round(models.giga_orchestrator.maxTurns * 1.2);
+}
+
+/** The main agent's instructions: the short ones in a tournament, with the user's taste and earlier choices; else the older ones. */
+export function mainAgentPrompt(brief, config, { models, opts, prefsDir = preferencesDir() }) {
+  if (!isTournament(brief)) return buildGigaOrchestratorPrompt(brief, config);
+  const { notes } = selectExamples({ dir: prefsDir, picks: readPicks(prefsDir), classification: brief.target.classification });
+  return buildTournamentPrompt(brief, config, { taste: readTaste(prefsDir), notes, maxTurns: mainAgentTurns(models, opts) });
+}
 
 /** Goes on with the session of a run whose PixInsight crashed. */
 export async function resumeMainAgent({ store, brief, info, models, recordAgent }) {
@@ -33,12 +52,8 @@ export async function resumeMainAgent({ store, brief, info, models, recordAgent 
 export async function runMainAgent({ store, brief, opts, models, recordAgent, systemPrompt, message, images }) {
   // Create MaxAgent
   console.log('\n--- Launching GIGA Agent via Claude Max ---');
-  // Turn budget (2026-10-30): every run, 24 MP or 104 MP, used ~250-295 turns and reached the
-  // emergency budget with the star gate still failing — size does not drive the turn count, the
-  // agent spends whatever it has on branches. Uniform +20% for now; the real fix is a reserved
-  // finish phase (TODO: state machine) so star repair happens before the emergency relaxation.
-  const mainMaxTurns = Number.isFinite(opts.maxTurns) && opts.maxTurns > 0 ? opts.maxTurns : Math.round(models.giga_orchestrator.maxTurns * 1.2);
-  console.log(`  Turn budget: maxTurns=${mainMaxTurns} (base ${models.giga_orchestrator.maxTurns} x1.2)`);
+  const mainMaxTurns = mainAgentTurns(models, opts);
+  console.log(`  Turn budget: maxTurns=${mainMaxTurns}${opts.maxTurns ? '' : ` (base ${models.giga_orchestrator.maxTurns} x1.2)`}`);
   const agent = new MaxAgent('giga_orchestrator', {
     systemPrompt,
     agentName: 'giga_orchestrator',

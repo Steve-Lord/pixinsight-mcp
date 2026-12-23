@@ -48,6 +48,9 @@ test('texts lose timings and temporary paths, and keep every measured number', (
   assert.notEqual(cleanText('median=0.0342'), cleanText('median=0.0343'));
   assert.equal(cleanText('took 8.31 s'), cleanText('took 9.1 s'));
   assert.equal(cleanText('saved /private/tmp/image-check-AbC123/case/a.xisf'), cleanText('saved /private/tmp/image-check-Zz9/case/a.xisf'));
+  assert.equal(cleanText('agent  3  9s       0 (0)'), cleanText('agent  3  102s     0 (0)'), 'a column stays a column however long a step took');
+  assert.equal(cleanText('agent  3  # s       0 (0)'), cleanText('agent  3  9s       0 (0)'), 'a text cleaned before is as good as a new one');
+  assert.notEqual(cleanText('agent  3  9s       0 (0)'), cleanText('agent  3  9s       1 (0)'));
   assert.notEqual(cleanText('masks 3 shells'), cleanText('masks 4 shells'));
   assert.notEqual(cleanText('radius 5 stars'), cleanText('radius 6 stars'));
 });
