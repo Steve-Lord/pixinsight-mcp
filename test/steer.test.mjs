@@ -197,3 +197,10 @@ test('renderCandidate makes its folder before PixInsight writes into it', async 
   await assert.rejects(renderCandidate(ctx, xisf, outDir), /stop here/);
   assert.equal(existed, true);
 });
+
+test('a steered version gets the names of its run; without them it is as before', async () => {
+  for (const [names, want] of [[async ({ runDir, xisf, jpg }) => { assert.ok(runDir && xisf.endsWith('image.xisf')); return touch(jpg); }, true], [async () => null, false], [undefined, false]]) {
+    const f = fixture(), { deps } = fakeDeps(), j = enqueueSteer(loadSteeringSet(f.prefsDir, RUN, { runsDir: f.runsDir }), { from: ['A'], words: 'more orange' });
+    const D = (await runSteerJob({ prefsDir: f.prefsDir, runId: RUN, jobId: j.id, runsDir: f.runsDir, deps: { ...deps, names } })).candidates.find(c => c.label === 'D'); assert.equal(!!D.jpg.names, want); assert.ok(D.jpg.full);
+  }
+});

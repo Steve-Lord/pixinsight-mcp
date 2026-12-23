@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { listTournamentRuns } from '../agents/llm/preferences.mjs';
 import { applyPick } from '../agents/llm/pick.mjs';
 
-const KINDS = new Set(['full', 'core', 'edge']);
+const KINDS = new Set(['full', 'core', 'edge', 'names']);
 const readRec = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
 
 function runRecord(prefsDir, runId) {

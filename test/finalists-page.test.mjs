@@ -36,3 +36,9 @@ test('the pair to flick between comes from the pictures that exist', () => {
   assert.deepEqual(pair(['R-seti', 'A', 'B', 'C'], 'C'), ['A', 'C']); assert.deepEqual(pair(['R-seti', 'A', 'B', 'C'], 'A'), ['A', 'B']); assert.deepEqual(pair(['A', 'B', 'C', 'D', 'E']), ['A', 'B']);
   assert.deepEqual(pair(['R-seti', 'B', 'D']), ['B', 'D']); assert.deepEqual(pair(['R-seti', 'A']), ['A', 'R-seti']); assert.deepEqual(pair(['A']), ['A', 'A']);
 });
+
+test('the Names switch: only for the whole picture, and only where a labelled copy exists', () => {
+  const shown = (kind, names, kinds) => new Function('kind', 'names', `${part('shownKind')}; return shownKind(${JSON.stringify({ kinds })});`)(kind, names), all = ['full', 'core', 'edge', 'names'];
+  assert.equal(shown('full', true, all), 'names'); assert.equal(shown('full', false, all), 'full'); assert.equal(shown('core', true, all), 'core'); assert.equal(shown('full', true, ['full', 'core']), 'full'); assert.equal(shown('edge', false, ['full']), 'full');
+  assert.match(html, /<button type="button" id="names" aria-pressed="false" disabled/); assert.match(script, /\$\('names'\)\.disabled = !all\(\)\.some\(/); assert.doesNotMatch(html, /data-kind="names"/);
+});
