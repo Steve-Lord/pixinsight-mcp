@@ -1,6 +1,6 @@
 # Star charts Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Every finished picture gets a labelled copy with a few well-chosen names, and every run a chart of its field and a "where in the sky" map.
 
@@ -117,6 +117,6 @@ The names are a step of their own after the pictures are written (not inside `sa
 
 ### Task 8: Proof
 
-- [ ] Same-image check: a tool case for the labelled copy; all other cases of the touched parts unchanged.
-- [ ] A free `--no-ai` run on M33 and on one cropped target; the table's pictures made again with the command, looked at.
-- [ ] Docs: SKILL.md, pjsr-gotchas.md, CLAUDE.md key commands; review of the whole branch; notes.
+- [x] Same-image check: a tool case for the labelled copy; all other cases of the touched parts unchanged.
+- [x] A free `--no-ai` run on M33 and on one cropped target; the table's pictures made again with the command, looked at.
+- [x] Docs: SKILL.md, pjsr-gotchas.md, CLAUDE.md key commands; review of the whole branch; notes.

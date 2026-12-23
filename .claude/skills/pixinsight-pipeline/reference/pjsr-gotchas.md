@@ -66,6 +66,8 @@ instead of 18. LocalHistogramEqualization r = 80 on M33 (7.6 MP) took 6.9 s awak
 front. PixInsight refuses the start option `-NSAppSleepDisabled YES`. Starting the program file directly instead of with
 `open` helps for about 35 s only. The lasting way is a macOS setting for PixInsight, which is the user's decision (not set,
 not tested): `defaults write com.pixinsight.PixInsight NSAppSleepDisabled -bool YES`, then restart PixInsight.
+It starts only after a while: a check of 13 s keeps priority 46 with the screen locked, the M33 rehearsal takes 862 s instead of 266 s (2026-12-23). So
+compare times only with the same lock state, and with runs of the same length.
 A time limit must not take this for a hang: `scripts/image-check/session.mjs` looks at the priority first and then waits up to 8 times as long.
 
 ## Language: ECMAScript 5 style (V8 runtime since 2026-10-29)
