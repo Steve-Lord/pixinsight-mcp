@@ -131,6 +131,11 @@ const mosaic = async (kit, c, make) => {
   for (const f of xisfs(path.join(dir, 'panels'))) make.image(`panel-${nameOf(f)}`, path.join(dir, 'panels', f)); for (const n of ['linear', 'filled', 'coverage']) make.image(n, files[n]); if (files.config) make.result('config', json(files.config)); make.result('report', rounded(r));
 };
 
+const names = async (kit, c, make) => {
+  await kit.io.closeAll(); const { jpg, ...r } = await kit.stack.names(kit.ctx, { master: kit.fixture(c.files.master), picture: kit.fixture(c.files.picture), runName: c.runName, options: c.options, dir: kit.work });
+  await kit.io.open(jpg, 'labelled'); await kit.io.toFloat('labelled'); await make.view('picture', 'labelled'); make.result('names', rounded(r));
+};
+
 /** What is new in every run although nothing changed: its name, times, random ids, the Mac's memory and disk space, the cache key (it holds the code itself). */
 export const unnamed = runId => t => t.replace(/^.*(\[MEMORY\]|\[memory\] \d+MB|\[swap-guard\]|WARNING: window pressure).*\n?/gm, '').replace(/RSS \d+ MB/g, 'RSS <mb> MB').replace(/\d+(\.\d+)? GB free/g, '<gb> GB free').replace(/(Gradient solution cached: )[0-9a-f]{12}/g, '$1<hash>').replace(/((?:Cache key: |phase 1: |prep-cache\/))[0-9a-f]{24}/g, '$1<key>')
   .split(runId).join('<run>').split(runId.slice(-8)).join('<tag>').replace(/\b1[789]\d{11}\b/g, '<ms>').replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<uuid>');
@@ -158,7 +163,7 @@ const rehearsal = async (kit, c, make) => {
   text('files', [...files(out).map(f => `out/${f}`), ...files(run).map(f => `run/${f}`)].join('\n'));
 };
 
-const KINDS = { settings, prep, steps, stars, finalists, mono, tool, measure: tool, finish, mosaic, rehearsal };
+const KINDS = { settings, prep, steps, stars, finalists, mono, tool, measure: tool, finish, mosaic, names, rehearsal };
 export async function runCase(kit, c, out) {
   const make = maker(kit, out); make.last = n => out.items[n]; make.drop = n => { delete out.items[n]; };
   await KINDS[c.kind](kit, c, make, out);

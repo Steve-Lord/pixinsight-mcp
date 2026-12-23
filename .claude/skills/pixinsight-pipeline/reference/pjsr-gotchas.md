@@ -66,6 +66,8 @@ instead of 18. LocalHistogramEqualization r = 80 on M33 (7.6 MP) took 6.9 s awak
 front. PixInsight refuses the start option `-NSAppSleepDisabled YES`. Starting the program file directly instead of with
 `open` helps for about 35 s only. The lasting way is a macOS setting for PixInsight, which is the user's decision (not set,
 not tested): `defaults write com.pixinsight.PixInsight NSAppSleepDisabled -bool YES`, then restart PixInsight.
+It starts only after a while: a check of 13 s keeps priority 46 with the screen locked, the M33 rehearsal takes 862 s instead of 266 s (2026-12-23). So
+compare times only with the same lock state, and with runs of the same length.
 A time limit must not take this for a hang: `scripts/image-check/session.mjs` looks at the priority first and then waits up to 8 times as long.
 
 ## Language: ECMAScript 5 style (V8 runtime since 2026-10-29)
@@ -472,5 +474,10 @@ that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md a
   Chart: `e.window = w; e.SetDefaults(); e.CopyFromImage(w, {...}); e.Render()`; it writes `svgPath` / `pdfPath`.
 - Finished pictures have no plate solution. `picture.copyAstrometricSolution(master)` works while both have the same size in pixels: on
   M33, 83 Gaia stars to G 11.5 land on the picture's stars with a median offset of 0.13 px.
+- Drawing on a `Bitmap`: the class is `Graphics` (there is no `VectorGraphics`), and the multiply code is `ImageOp.Mul`.
+- A chart needs no picture: set `centerRA`, `centerDec`, `rotation`, `mirrored`, `fieldWidth`, `fieldOutline` ({ra, dec} points) by number after
+  `new SkyChartEngine; SetDefaults()`. `autoDSOLimit = false` with `dsoLimitMagnitude` keeps faint objects (IC 133) on it.
+- Beside an open PixInsight the chart script has no Gaia stars (own settings). It can borrow the files: `g.command = 'configure'` with the
+  `databaseFilePaths` that `get-info` returned in the open one, and an empty list at the end (`chartsCode` in agents/ops/star-chart.mjs).
 - **Read `Gaia.sources` once.** `g.sources[i]` in a loop over some 30 000 stars had not ended after 7 minutes; with
   `var S = g.sources;` before the loop, search and pixel positions of a whole field (77 000 stars) take 1.5 s.

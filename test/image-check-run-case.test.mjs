@@ -148,6 +148,14 @@ test('a finishing step gets its files and keeps the picture and the numbers it r
   assert.deepEqual(seen[0], ['lift', { in: k.fixture('NEB'), linear: k.fixture('LIN'), target: 0.2, out: path.join(k.work, 'items', 'result.xisf') }]); assert.deepEqual(Object.keys(o.items).sort(), ['numbers', 'result']); assert.match(o.items.numbers.text, /grey/); assert.doesNotMatch(o.items.numbers.text, /k\d+|0\.12345678901/);
 });
 
+test('a labelled picture is compared as 32-bit numbers, with the names and places that were chosen', async () => {
+  const k = kit(), order = []; for (const f of ['open', 'save']) { const was = k.io[f]; k.io[f] = (...a) => { order.push(f); return was(...a); }; } k.io.toFloat = async id => { order.push(`float ${id}`); };
+  let asked; k.stack.names = async (_ctx, a) => { asked = a; return { objects: 8, plan: { labels: [{ no: 'M1', x: 1.23456789 }] }, jpg: put(path.join(a.dir, 'names.jpg'), 0.6) }; };
+  const c = { id: 'names:x', kind: 'names', files: { master: 'LIN', picture: 'NEB' }, runName: 'X', options: { max: 3 } }, o = await run(k, c); assert.deepEqual(needed(c), ['fixtures/LIN.xisf', 'fixtures/NEB.xisf']);
+  assert.deepEqual(asked, { master: k.fixture('LIN'), picture: k.fixture('NEB'), runName: 'X', options: { max: 3 }, dir: k.work }); assert.deepEqual(order, ['open', 'float labelled', 'save']);
+  assert.deepEqual(Object.keys(o.items).sort(), ['names', 'picture']); assert.match(o.items.names.text, /M1/); assert.doesNotMatch(o.items.names.text, /jpg|1\.23456789/);
+});
+
 test('a mosaic is built from a plan; its panels, pictures, config and numbers are kept', async () => {
   const k = kit(); let plan; k.stack.mosaic = async (_ctx, file) => { plan = JSON.parse(fs.readFileSync(file, 'utf8')); const f = n => put(path.join(plan.outDir, n), 0.4), files = { linear: f('M_linear.xisf'), filled: f('M_filled.xisf'), coverage: f('M_coverage.xisf'), config: path.join(plan.outDir, 'c.json') }; f('panels/A.xisf'); fs.writeFileSync(files.config, JSON.stringify({ files: { RGB: files.filled } })); return { solved: true, solution: { centre: [1.23456789, 2] }, panels: [{ id: 'A', gain: [1.000000012345] }], files, made: 'x', next: 'y' }; };
   const c = { id: 'widefield:m', kind: 'mosaic', files: { A: 'NEB', B: 'LIN' }, plan: { name: 'M', panels: [{ id: 'A' }, { id: 'B', prepared: true }] } }, o = await run(k, c); assert.deepEqual(plan.panels, [{ id: 'A', master: k.fixture('NEB') }, { id: 'B', prepared: true, master: k.fixture('LIN') }]);

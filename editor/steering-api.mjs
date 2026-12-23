@@ -11,7 +11,7 @@ import { enqueueSteer } from '../agents/llm/steer.mjs';
 import { applyPick as realApplyPick } from '../agents/llm/pick.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const KINDS = ['full', 'core', 'edge'];
+const KINDS = ['full', 'core', 'edge', 'names'];   // names: the whole picture with the names of its objects
 const GROUPS = [['recipe', 'Recipe stage'], ['finalist', 'Finalists'], ['steer', 'Steered']];
 
 function tryLoad(prefsDir, runId, runsDir) {
@@ -34,7 +34,7 @@ export function steeringView(prefsDir, runId, { runsDir = DEFAULT_RUNS_DIR } = {
   let fin = {};
   try { fin = JSON.parse(fs.readFileSync(set.finalistsJson, 'utf8')); } catch { /* gone */ }
   const card = (c) => ({ label: c.label, kind: c.kind, how: c.how, status: c.status, parents: c.parents || [], words: c.words || '',
-    defects: c.defects || [], kinds: KINDS.filter(k => c.jpg?.[k]), reading: c.reading || null });
+    defects: c.defects || [], kinds: KINDS.filter(k => c.jpg?.[k] && (k !== 'names' || fs.existsSync(c.jpg.names))), reading: c.reading || null });
   return {
     runId, target: set.target, classification: set.classification, state: set.state, finalLabel: set.finalLabel,
     noAi: !!fin.noAi, criticPick: fin.criticPick || null, userPick: fin.userPick?.label || null,

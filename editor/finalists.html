@@ -30,6 +30,7 @@
   .viewer { background: #000; border-radius: 8px; overflow: auto; max-height: 82vh; }
   .viewer img { display: block; margin: 0 auto; cursor: pointer; }
   .viewer img.fit { max-width: 100%; }
+  .viewer img.fit.labelled { max-width: min(100%, 1500px); max-height: 1500px; }   /* full-size file, shown like the 1500 px overview: names on and off must not move the picture */
   form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 10px; max-width: 720px; }
   textarea { width: 100%; min-height: 54px; }
   .result { white-space: pre-wrap; color: var(--muted); }
@@ -62,6 +63,7 @@
       <button type="button" data-kind="full" aria-pressed="true">Full</button>
       <button type="button" data-kind="core" aria-pressed="false">Core 1:1</button>
       <button type="button" data-kind="edge" aria-pressed="false">Edge 1:1</button>
+      <button type="button" id="names" aria-pressed="false" disabled title="The whole picture with the names of its objects">Names</button>
       <span style="margin-left:16px">Flick between</span>
       <select id="flickA" aria-label="First image to flick"></select> and
       <select id="flickB" aria-label="Second image to flick"></select>
@@ -78,7 +80,7 @@
 </main>
 <script>
 (function () {
-  var runs = [], view = null, kind = 'full', current = null, timer = null;
+  var runs = [], view = null, kind = 'full', names = false, current = null, timer = null;
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function all() { var out = []; view.groups.forEach(function (g) { out = out.concat(g.candidates); }); return out; }
@@ -90,11 +92,13 @@
   }
   function say(t) { $('result').textContent = t; }
 
+  // the view a picture is shown in: the one asked for when it has it; with names on, the whole picture is the labelled copy
+  function shownKind(c) { var k = c.kinds.indexOf(kind) >= 0 ? kind : 'full'; return k === 'full' && names && c.kinds.indexOf('names') >= 0 ? 'names' : k; }
   function showViewer() {
     var c = find(current) || all()[0]; if (!c) return; current = c.label;
-    var k = c.kinds.indexOf(kind) >= 0 ? kind : 'full', img = $('viewerImg');
-    img.src = imgUrl(c.label, k); img.className = k === 'full' ? 'fit' : ''; img.alt = c.label + ' (' + k + ')';
-    $('viewerTag').textContent = c.label + (c.label === view.criticPick ? ' ★' : '') + ' · ' + c.how + ' · ' + k + (k !== kind ? ' (no ' + kind + ' view)' : '');
+    var k = shownKind(c), whole = k === 'full' || k === 'names', img = $('viewerImg');
+    img.src = imgUrl(c.label, k); img.className = k === 'names' ? 'fit labelled' : whole ? 'fit' : ''; img.alt = c.label + ' (' + k + ')';
+    $('viewerTag').textContent = c.label + (c.label === view.criticPick ? ' ★' : '') + ' · ' + c.how + ' · ' + (whole ? 'full' : k) + (whole && kind !== 'full' ? ' (no ' + kind + ' view)' : '') + (names && kind === 'full' && k !== 'names' ? ' (no names)' : '');
     Array.prototype.forEach.call(document.querySelectorAll('.card'), function (el) { el.classList.toggle('active', el.dataset.label === current); });
   }
   function flick() { var a = $('flickA').value, b = $('flickB').value; current = current === a ? b : a; showViewer(); }
@@ -139,6 +143,7 @@
     $('goneBox').hidden = !view.discarded.length;
     $('gone').innerHTML = view.discarded.map(function (d) { return '<li>' + esc(d.label) + ' (' + esc(d.how) + '): ' + esc(d.reason) + '</li>'; }).join('');
     if (!keepCurrent || !find(current)) current = pair[0];
+    $('names').disabled = !all().some(function (c) { return c.kinds.indexOf('names') >= 0; });
     showViewer();
     clearTimeout(timer); if (busy) timer = setTimeout(function () { load(view.runId, true); }, 10000);
   }
@@ -177,11 +182,14 @@
     var c = t.closest('.card'); if (c) { current = c.dataset.label; showViewer(); }
   });
   $('groups').addEventListener('keydown', function (e) { var c = e.target.classList && e.target.classList.contains('card') ? e.target : null; if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); current = c.dataset.label; showViewer(); } });
+  function showKind(k) {
+    kind = k; Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (x) { x.setAttribute('aria-pressed', String(x.dataset.kind === k)); });
+    showViewer();
+  }
+  $('names').addEventListener('click', function () { names = !names; this.setAttribute('aria-pressed', String(names)); showKind(names ? 'full' : kind); });
   Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (b) {
     b.addEventListener('click', function () {
-      kind = b.dataset.kind;
-      Array.prototype.forEach.call(document.querySelectorAll('[data-kind]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); });
-      showViewer();
+      showKind(b.dataset.kind);
     });
   });
   $('flick').addEventListener('click', flick);

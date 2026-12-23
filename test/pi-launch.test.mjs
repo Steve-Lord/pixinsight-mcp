@@ -30,6 +30,11 @@ test('runs in the given folder and returns the exit code', async t => {
   assert.equal(path.dirname(r.log), cwd); assert.ok(log.startsWith(cwd + '\n')); assert.match(log, /--force-exit/);
 });
 
+test('starts in the real home folder, also from a run with a throwaway HOME: PixInsight hangs without its own files', async t => {
+  const d = tmp(t), was = process.env.HOME; process.env.HOME = path.join(d, 'elsewhere');
+  try { const r = await runPixInsight({ script: '/a/W.js', cwd: d, limitMin: 1, bin: fakePi(d, 'echo "home=$HOME"') }); assert.match(fs.readFileSync(r.log, 'utf8'), new RegExp(`home=${os.userInfo().homedir}\n`)); } finally { process.env.HOME = was; }
+});
+
 test('stops its own process at the time limit', async t => {
   const d = tmp(t), t0 = Date.now();
   const r = await runPixInsight({ script: '/a/W.js', cwd: d, limitMin: 0.005, bin: fakePi(d, `echo $$ > ${d}/pid; exec sleep 30`) });

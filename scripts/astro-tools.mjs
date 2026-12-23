@@ -12,6 +12,7 @@
 //   node scripts/astro-tools.mjs seestar-stack (--lights dir/ [--lights dir2/] | --master wbpp_master.xisf) --name Rosette --out-dir dir/ [--no-drizzle] [--keep-work] [--dry-run] [--force]
 //   node scripts/astro-tools.mjs dual-band   --in colour_master.xisf --out-dir dir/ [--name M] [--leak-g 0.36 --leak-b 0.28] [--force]
 //   node scripts/astro-tools.mjs widefield   --plan plan.json [--draft | --finish run_final.xisf [--with-stars]] [--force]
+//   node scripts/astro-tools.mjs names      --in <picture.xisf> [--master <its master.xisf>] [--target M33] [--max 10] [--add "IC 135"] [--skip "NGC 1975"] [--force]
 //   node scripts/astro-tools.mjs sky-fit     --in final.xisf --out out [--coverage mosaic_coverage.xisf] [--force]
 //   node scripts/astro-tools.mjs star-colour (--in final.xisf | --starless a.xisf --stars b.xisf) --linear master.xisf --out out [--strength 1.5] [--clip L | --max-level 0.085] [--measured-green] [--reduce 1.5] [--force]
 //   node scripts/astro-tools.mjs white-cores --in final.xisf --linear master.xisf --out out --from L --span S [--force]
@@ -24,6 +25,8 @@
 // widefield: finished, plate-solved panel masters -> one solved mosaic in galactic coordinates + the config for a run. --draft: a
 // quick picture of the layout per projection. --finish: the finishing steps on the picture that run leaves; --with-stars lifts the
 // stars too, as in December 2026. Unchanged panels are used again. Exit 3: mosaic written, but no plate solution.
+// names: a copy of a finished picture with the names of a few well-chosen objects (<picture>_names.jpg), a chart of its field and a
+// map of where it lies (_chart.pdf, _where.pdf). Every run of giga-run makes them too. --master when the picture has no plate solution.
 // sky-fit ... outline: one finishing step each, on any stretched picture; writes <out>.xisf and a 16-bit <out>.png, never over an
 // input. star-colour and lift split the stars off first (kept in <out>_layers/) and lift leaves them as they are. white-cores
 // without --from names the master's brightest levels. --measured-green: for Seestar and unmodified cameras.
@@ -54,6 +57,8 @@ import { dualBand, LEAK } from '../agents/ops/dual-band.mjs';
 import { seestarStack } from '../agents/ops/seestar-stack.mjs';
 import { buildWidefield, draftWidefield, finishWidefield } from '../agents/ops/widefield-run.mjs';
 import { finishStep } from '../agents/ops/finish-field.mjs';
+import { nameFinished } from '../agents/ops/star-chart.mjs';
+import { isOurs } from '../agents/ops/sky-names-draw.mjs';
 import { debayerSubs, solveSubs, buildMosaic, autoCropBox, cropAndSolveMosaic, readXisf } from '../agents/ops/mosaic.mjs';
 
 export function parseArgs(argv) {
@@ -123,6 +128,15 @@ export function widefieldOptions(a) {
   onlyKnown('widefield', a, ['plan', 'draft', 'finish', 'withStars', 'force']); need(a, 'plan');
   if (a.finish === true) throw new Error('--finish needs the picture the run left (.xisf)'); if (a.draft && a.finish) throw new Error('give either --draft or --finish, not both'); if (a.withStars && !a.finish) throw new Error('--with-stars belongs to --finish');
   return { mode: a.draft ? 'draft' : a.finish ? 'finish' : 'build', plan: abs(a.plan), picture: a.finish ? abs(a.finish) : null, withStars: !!a.withStars, force: !!a.force };
+}
+
+export function namesOptions(a) {
+  onlyKnown('names', a, ['in', 'master', 'target', 'max', 'add', 'skip', 'force']); need(a, 'in');
+  for (const k of ['master', 'target', 'max', 'add', 'skip']) if ([].concat(a[k] ?? []).includes(true)) throw new Error(`--${k} needs a value`);
+  const input = abs(a.in), master = a.master ? abs(a.master) : null, base = input.replace(/\.[a-z]+$/i, ''), max = a.max == null ? null : Number(a.max), gone = [input, master].find(f => f && !fs.existsSync(f)); if (gone) throw new Error(`file not found: ${gone}`);
+  if (max !== null && !(Number.isInteger(max) && max >= 1)) throw new Error(`--max must be a whole number, 1 or more (got ${a.max})`);
+  const theirs = ['_names.jpg', '_chart.pdf', '_where.pdf'].map(e => base + e).find(f => fs.existsSync(f) && !isOurs(f)); if (theirs && !a.force) throw new Error(`${theirs} was not made by this command; pass --force to replace it`);
+  return { input, master, target: a.target ? String(a.target) : path.basename(base).replace(/_([0-9a-f]{8}|giga|finalist)(_.*)?$/i, ''), base, force: !!a.force, options: { ...(max ? { max } : {}), ...(a.add ? { add: [].concat(a.add) } : {}), ...(a.skip ? { skip: [].concat(a.skip) } : {}) } };
 }
 
 const LAYERS = ['in', 'starless', 'stars'];
@@ -202,6 +216,9 @@ async function main() {
       delete res.made; log(`done in ${((Date.now() - t0) / 1000).toFixed(0)} s${res.next ? `; next: ${res.next}` : ''}`);
       break;
     }
+    case 'names':
+      res = await nameFinished(namesOptions(a), { log });
+      break;
     case 'sky-fit': case 'star-colour': case 'white-cores': case 'green-cast': case 'lift': case 'outline':
       res = await finishStep(cmd, finishOptions(cmd, a), { log }); if (res.warning) log(res.warning);
       break;

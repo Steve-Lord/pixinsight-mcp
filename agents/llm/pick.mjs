@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendPickRecords, listTournamentRuns, preferencesDir } from './preferences.mjs';
 import { approveImage, REGISTRY_PATH, APPROVED_DIR } from './approve.mjs';
+import { exportNames } from '../ops/sky-names-draw.mjs';
 import { loadSteeringSet, discardCandidate, settleRun, updateStarredExport, DEFAULT_RUNS_DIR } from './steering-set.mjs';
 
 const copyPair = (from, toBase) => {
@@ -37,6 +38,7 @@ export function applyPick({ finalistsJson, pick, note = '', approve = false, pre
   copyPair(chosen, base);
   // starless deliverable (narrowband + RGB stars): the finalists carry the stars; the starred export moves with them
   if (rec.starsReg || chosen.starlessXisf) updateStarredExport(base, chosen.xisf, chosen.xisf.replace(/\.xisf$/, '.jpg'));
+  exportNames(base, { names: chosen.jpg?.names, charts: rec.charts });   // the copy with names follows; one of another version goes
   let criticCopy = null;
   if (critic && critic.label !== pick && fs.existsSync(critic.xisf)) { copyPair(critic, criticBase); criticCopy = `${criticBase}.xisf`; }
   else if (!rec.noAi) for (const ext of ['xisf', 'png']) fs.rmSync(`${criticBase}.${ext}`, { force: true });

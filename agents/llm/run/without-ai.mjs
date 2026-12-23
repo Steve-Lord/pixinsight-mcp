@@ -10,6 +10,7 @@ import { finishFor, finishName, orderStretches, runFixedFinish, STARS_ONLY, star
 import { DEFAULT_OPS, finalistsRecord, saveFinalist } from '../finalists.mjs';
 import { refusedCalls } from '../no-ai.mjs';
 import { appendRunIndex } from '../preferences.mjs';
+import { nameRun } from '../run-names.mjs';
 import { makeFinalistStars } from '../rgb-stars-step.mjs';
 import { writeRunArtifacts } from '../run-artifacts.mjs';
 import { setAsidePrevious, updateStarredExport } from '../steering-set.mjs';
@@ -73,11 +74,12 @@ export function exportFirst({ outputDir, targetName, first }) {
 }
 
 /** The whole end of the run: pictures, export, page, summary, windows. `parts` replaces PixInsight in tests. */
-export async function finishWithoutAi({ ctx, store, brief, prepResult, outputDir, targetName, prefsDir, opts, configPath, first, starsPlan, startWindowIds, startedAt, log = console.log, parts = {} }) {
+export async function finishWithoutAi({ ctx, config = {}, store, brief, prepResult, outputDir, targetName, prefsDir, opts, configPath, first, starsPlan, startWindowIds, startedAt, log = console.log, parts = {} }) {
   log('\n--- Fixed finish: one picture per stretch, no AI ---');
   const addStars = starsPlan?.stars ? makeFinalistStars(starsPlan) : null, { finalistsJson, finalists, leftOut } = await buildFixedPictures(ctx, { store, brief, prepResult, outputDir, targetName, prefsDir, first, configPath, addStars, log, evaluateDefects: finishDefects({ ctx, store, brief }), ...parts });
   const a = finalists[0], exported = exportFirst({ outputDir, targetName, first: a }), final = { variant_id: a.label, variant_path: a.starlessXisf || a.xisf, agent: 'fixed_finish', notes: a.how };
   store.writeFinalSelection(final); appendRunIndex(prefsDir, { runId: store.runId, target: targetName, classification: brief.target?.classification || null, finalistsJson, ts: Date.now() });
+  await nameRun({ ctx, runDir: store.baseDir, config, targetName, outputDir, finalistsJson, exported: { sameAs: a.label }, log, parts: parts.names });
   await writeRunArtifacts(store, 'finished', { agentRuns: [], exportSource: `fixed finish ${a.label}`, elapsedMs: Date.now() - startedAt, finalSelection: final, log });
   log(`\n${'='.repeat(60)}\n  Finished without AI in ${Math.round((Date.now() - startedAt) / 60000)} min. Nobody has judged the pictures; the choice is yours.`);
   for (const f of finalists) log(`  ${f.label}: ${f.how}${f.defects.length ? ` [measured: ${f.defects.join(', ')}]` : ''}\n     ${f.jpg.full}`);

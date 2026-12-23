@@ -34,6 +34,8 @@ import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief,
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
 import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
+import { followCrop } from '../ops/sky-names-draw.mjs';
+import { noteObjects } from './run-names.mjs';
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
@@ -679,7 +681,10 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   await checkRcAstro(ctx, log);
   // Mono narrowband masters (SHO / HOO) have their own prep: no SPCC, unlinked
   // per-channel stretch, palette composite. See narrowband-prep.mjs.
-  if (detectNarrowbandWorkflow(F)) return runNarrowbandPrep(ctx, config, opts);
+  if (detectNarrowbandWorkflow(F)) {
+    await noteObjects({ ctx, config, from: { path: F.Ha || F.H }, dir: opts.runDir || opts.outputDir || '/tmp/prep', log: opts.log });   // nothing is cropped there
+    return runNarrowbandPrep(ctx, config, opts);
+  }
   const targetName = F.targetName || 'Target';
   const hasL = !!(F.L?.trim());
   const hasHa = !!(F.Ha?.trim());
@@ -1298,7 +1303,12 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // The Gaia stars of the field, for the nebulae in the star layer (agents/ops/star-catalogue.mjs): asked for while the picture has its
   // coordinates, which the crops below drop. Their origin is followed in x0, y0.
   let catalogueStars = null;
-  const cropped = (box) => { if (box && catalogueStars?.file) { catalogueStars.x0 += box.x0; catalogueStars.y0 += box.y0; } };
+  // The objects of the field, for the names on the finished pictures (run-names.mjs), follow the crops the same way.
+  const sky = await noteObjects({ ctx, config, from: { view: targetName }, dir: opts.runDir || outputDir, log });
+  const cropped = async (box) => {
+    if (box && catalogueStars?.file) { catalogueStars.x0 += box.x0; catalogueStars.y0 += box.y0; }
+    if (box && sky.file) try { await followCrop(ctx, targetName, sky.file, box); } catch (e) { fs.rmSync(sky.file, { force: true }); log(`  Known objects: lost with the crop (${e.message})`); }
+  };
   if (config.prep?.starNebulae !== false && config.prep?.starNebulaeOptions?.catalogue !== false) {
     try { catalogueStars = await saveCatalogueStars(ctx, targetName, path.join(opts.runDir || outputDir, 'catalogue-stars.json')); }
     catch (e) { catalogueStars = { reason: e.message }; }
@@ -1328,11 +1338,11 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // off RGB + L (both still linear, pre-NXT/SXT/stretch — keeps them aligned).
   if (F.autoCropBorder || F.forceAlign) {   // forced registration leaves empty bands along the edges: always trim them
     log('\n[PREP] Auto-trimming black + low-coverage edges (post-SPCC)...');
-    cropped(await autoCropViews(ctx, { targetName, hasL, log }));
+    await cropped(await autoCropViews(ctx, { targetName, hasL, log }));
   }
   // Corner wedges (2026-12-15): always checked, trimmed only when a corner holds a low-coverage wedge
   if (config.prep?.cornerWedge !== false) {
-    try { cropped(await cornerWedgeCrop(ctx, { targetName, hasL, log })); } catch (e) { log(`  Corner wedges: skipped (${e.message})`); }
+    try { await cropped(await cornerWedgeCrop(ctx, { targetName, hasL, log })); } catch (e) { log(`  Corner wedges: skipped (${e.message})`); }
   }
 
   // NXT linear (from profile — gentle for dust profiles to preserve faint IFN)

@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { exportNames } from '../ops/sky-names-draw.mjs';
 import { listTournamentRuns, appendPickRecords } from './preferences.mjs';
 
 /**
@@ -23,6 +24,7 @@ export function setAsidePrevious(base) {
   let prev = `${base}_previous`; const previous = {};
   if (fs.existsSync(`${prev}.xisf`) || fs.existsSync(`${prev}.png`)) prev = `${base}_previous_${new Date().toISOString().replace(/[:.]/g, '-')}`;
   for (const ext of ['xisf', 'png', 'jpg']) if (fs.existsSync(`${base}.${ext}`)) { fs.renameSync(`${base}.${ext}`, `${prev}.${ext}`); previous[ext] = `${prev}.${ext}`; }
+  if (fs.existsSync(`${base}_names.jpg`)) fs.renameSync(`${base}_names.jpg`, `${prev}_names.jpg`);   // the copy with names (run-names.mjs)
   return previous;
 }
 
@@ -199,6 +201,7 @@ export function settleRun(set0, label, { prefsDir, applyPick, unlink = fs.unlink
     if (c.jpg?.full && fs.existsSync(c.jpg.full)) { jpg = `${base}.jpg`; fs.copyFileSync(c.jpg.full, jpg); }
     // a starless deliverable's starred export follows the settled steer (its image.xisf carries the RGB stars)
     if (fs.existsSync(`${base}_RGBstars.xisf`)) updateStarredExport(base, c.xisf, c.jpg?.full);
+    exportNames(base, { names: c.jpg?.names });
     exported = { xisf: `${base}.xisf`, jpg, previous };
     if (prefsDir) appendPickRecords(prefsDir, [record(set, c, { kind: 'steer-final', words: c.words || '', parents: c.parents || [] })]);
   }

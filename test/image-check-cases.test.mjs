@@ -67,3 +67,7 @@ test('every case has its references, and no reference outlives its case', () => 
   assert.deepEqual(ids.filter(id => !of(id).length), [], 'record it: node scripts/image-check.mjs --record --only <case>');
   assert.deepEqual(refs.filter(r => !ids.some(id => r.startsWith(`${id}:`))), [], 'run the whole check, then --accept <item> --why "..." for each');
 });
+
+test('the labelled copy of a finished picture is checked', () => {
+  const [c] = selectCases('names'); assert.equal(c.kind, 'names'); for (const f of Object.values(c.files)) assert.ok(FIXTURES[f], f); assert.match(about(c), /names .* on a copy of/);
+});

@@ -125,3 +125,9 @@ test('the view of a run without AI says so and names no critic', () => {
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), noAi: true, criticPick: null })); const v = steeringView(f.prefsDir, RUN, f.opts); assert.equal(v.noAi, true); assert.equal(v.criticPick, null);
   assert.deepEqual(v.groups.map(g => g.name), ['Finalists', 'Recipe stage']);   // the finished pictures first: they are what the user chooses from
 });
+
+test('the labelled copy: listed and served only while its file exists', () => {
+  const f = fixture(), set = loadSteeringSet(f.prefsDir, RUN, f.opts), file = path.join(f.outputDir, 'A_names.jpg'); set.candidates.find(c => c.label === 'A').jpg.names = file; saveSteeringSet(set);
+  const kinds = () => steeringView(f.prefsDir, RUN, f.opts).groups[1].candidates[0].kinds; assert.ok(!kinds().includes('names')); assert.equal(resolveSteeringImage(f.prefsDir, RUN, 'A', 'names', f.opts), null);
+  fs.writeFileSync(file, 'x'); assert.ok(kinds().includes('names')); assert.equal(resolveSteeringImage(f.prefsDir, RUN, 'A', 'names', f.opts), file);
+});
