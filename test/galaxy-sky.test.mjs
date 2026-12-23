@@ -31,6 +31,11 @@ test('a model that eats the outer light is refused, however even the sky gets', 
   assert.equal(c.better, false); assert.match(c.reason, /outer light/); assert.match(galaxySkyText(c), /outer light/);
 });
 
+test('a bright star elsewhere in the frame does not draw the guard away from the galaxy', () => {
+  const withStar = f => ({ ...f, m: f.m.map((v, i) => v + 0.006 * Math.exp(-Math.hypot(i % w - 8, Math.floor(i / w) - 98) / 1.6)) });
+  const c = compareGalaxySky(withStar(frame({ patches: 2.5e-5 })), withStar(frame({ patches: 5e-6, moat: 4e-4 }))); assert.equal(c.better, false); assert.match(c.reason, /outer light/);
+});
+
 test('no gain in evenness: the plain correction stays', () => {
   const c = compareGalaxySky(frame({ patches: 1e-5 }), frame({ patches: 2e-5 })); assert.equal(c.better, false); assert.match(c.reason, /not more even/);
 });

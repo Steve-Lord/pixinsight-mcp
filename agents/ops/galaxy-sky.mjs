@@ -6,15 +6,15 @@
 // higher degree does not and digs a dark moat around the galaxy instead.
 //
 // Two numbers decide between two corrections of the same image, both from block medians (stars do not count):
-//   patches  half the 16..84 % range of the smoothed sky, far from the galaxy
-//   kept     the galaxy's light in rings around its body, as a share of what the plain correction leaves
+//   patches  half the 16..84 % range of the smoothed sky, far from everything bright
+//   kept     the light in rings around what is bright (the galaxy's body, companions, big stars), as a share of what the plain correction leaves
 // Measured, GradientCorrection -> GraXpert | ABE degree 4:
 //   M33   patches ±2.6 -> ±0.6 | ±1.3 (1e-5)   rings kept 0.87 0.84 | 0.53 0.21
-//   M31   patches ±1.3 -> ±0.5 | ±2.4          rings kept 0.98 0.97 0.99 1.00 | 0.59 0.43 0.20 -0.06   (fills the frame)
+//   M31   patches ±1.9 -> ±1.4 | ±2.2          rings kept 1.01 1.02 1.05 1.11 | 0.64 0.48 0.21 -0.04   (fills the frame)
 // The faint-signal ratio of edge-bands.mjs cannot decide this: it calls the moat HELD (0.88) because the body outweighs the rings.
 // ============================================================================
 
-/** Rings must keep at least this share of the light. GraXpert kept 0.84 and more, the moat of ABE left 0.60 and less. */
+/** Rings must keep at least this share of the light. GraXpert kept 0.84 and more, the moat of ABE left 0.64 and less. */
 export const KEEP_LIGHT = 0.75;
 const BODY = 0.12, MAX_BODY = 0.35, MIN_FAR = 8, RINGS = [[0, 2], [2, 4], [4, 6], [6, 8]];
 
@@ -53,11 +53,10 @@ function smooth({ w, h, m }, r) {
   return m.map((_, i) => { const x = i % w, y = Math.floor(i / w), v = []; for (let j = Math.max(0, y - r); j <= Math.min(h - 1, y + r); j++) for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) v.push(m[j * w + k]); return median(v); });
 }
 
-/** Distance of every block from the galaxy's body: the blocks above 12 % of its brightness that hang together with the brightest. */
+/** Distance of every block from what is bright: the galaxy's body, its companions and big stars (above 12 % of the brightest). */
 function distances(ref) {
-  const { w, h } = ref, s = smooth(ref, 1), q = sorted(s), sky = at(q, 0.25), limit = sky + BODY * (at(q, 0.995) - sky), first = s.reduce((b, v, i) => (v > s[b] ? i : b), 0), body = new Set([first]), next = [first];
-  while (next.length) { const i = next.pop(); for (const j of [i % w ? i - 1 : -1, i % w < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && !body.has(j) && s[j] > limit) { body.add(j); next.push(j); } }
-  const b = [...body].map(i => [i % w, Math.floor(i / w)]);
+  const { w, h } = ref, s = smooth(ref, 1), q = sorted(s), sky = at(q, 0.25), limit = sky + BODY * (at(q, 0.995) - sky), b = [];
+  s.forEach((v, i) => { if (v > limit) b.push([i % w, Math.floor(i / w)]); });
   return { share: b.length / (w * h), d: s.map((_, i) => { const x = i % w, y = Math.floor(i / w); let m = Infinity; for (const [p, r] of b) m = Math.min(m, (x - p) ** 2 + (y - r) ** 2); return Math.sqrt(m); }) };
 }
 
