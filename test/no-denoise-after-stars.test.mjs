@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'fs';
 import { TOOL_CATALOG, starsBlendedIn } from '../agents/llm/tools.mjs';
+import { toolSource } from './tool-source.mjs';
 
 const T = TOOL_CATALOG;
 function ctx() {
@@ -61,7 +62,7 @@ test('star_protected_blend marks its target; a refused blend does not', async ()
   const r = await T.star_protected_blend.handler(ctx(), null, b, { target_id: 'X', stars_id: 'NOCHECK' });
   assert.match(r.text, /^REFUSED/);
   assert.ok(!starsBlendedIn(b, 'X'));
-  const src = fs.readFileSync(new URL('../agents/llm/tools.mjs', import.meta.url), 'utf8');
+  const src = toolSource();
   assert.match(src, /wrapHandler\('star_protected_blend', \(b, i\) => markStarsBlended\(b, i\.target_id, true\)\)/);
 });
 

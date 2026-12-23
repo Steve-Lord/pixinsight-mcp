@@ -294,7 +294,7 @@ Config flags in `files`: `pixelScale` (arcsec/px seed for the plate-solve fallba
 - **Separation (tonal) is cheaply gamed by the sky black point** (+21%, sky -22%). Keep the sky-level gate next to it.
 
 ## Staged checkpoints + v5 loophole gates (2026-11-07)
-- **`stage_checkpoint` tool** (tools.mjs `METRIC_STAGES`/`measureStage`), for tone -> local_contrast -> detail_noise -> colour:
+- **`stage_checkpoint` tool** (tools/gate-measures.mjs `METRIC_STAGES`/`measureStage`), for tone -> local_contrast -> detail_noise -> colour:
   - It measures one stage's gates and records them in `brief._stageLocks`.
   - A finish failure on a gate that passed at its checkpoint gets a `[DRIFT: ...]` suffix naming the stage.
   - The order is advisory (agentic, not a hard-coded workflow). The prompt carries a STAGED METRIC ORDER section.
@@ -810,7 +810,7 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 ## RC-Astro failures are no longer silent (2026-11-20)
 - An unlicensed BXT/NXT/SXT prints "*** Error: A license is required to use this software" and `executeOn()` returns FALSE without throwing; prep used to continue with the step skipped.
 - `agents/ops/rc-astro.mjs`: `checkRcAstro(ctx)` runs BXT/NXT/SXT on a 256 px synthetic star field at the start of `runDeterministicPrep` (both broadband and narrowband, ~2 s) and throws with each tool's console message; `rcExec(viewExpr, label)` is the checked execute used at every prep RC call site (throws "<tool> on <view> failed").
-- Agent tools already used `execOrThrow` (tools.mjs PJSR_PRELUDE) for run_bxt/run_nxt; `run_sxt` checks only the bridge status.
+- Agent tools already used `execOrThrow` (tools/shared.mjs PJSR_PRELUDE) for run_bxt/run_nxt; `run_sxt` checks only the bridge status.
 
 
 ## Bright-star halos (2026-11-20, M42 Canon 10D)

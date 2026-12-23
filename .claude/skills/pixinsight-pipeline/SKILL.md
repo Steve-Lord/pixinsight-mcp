@@ -110,7 +110,7 @@ giga-run records the PixInsight windows open at start and, after the summary, cl
 
 ## Gate Calibration Harness (WI-01)
 - Gate constants live in `agents/llm/gate-contract.mjs` (BURN_CLIP, NOISE_*_HARD, CONTRAST_GATE, ...); `gateThreshold(profile, key, default)` reads optional per-class overrides from `processing-profiles.json` and ignores any override whose enclosing object lacks a `_calibration` string. `buildGateTable(brief)` lists every gate with BLOCKING/WARNING/SKIPPED.
-- The finish gate battery is `evaluateFinishGates(ctx, store, brief, viewId, agentName, opts)` in `agents/llm/tools.mjs`; the agent can call it read-only with the `run_quality_gates` tool (public in every state; aesthetic critic off by default).
+- The finish gate battery is `evaluateFinishGates(ctx, store, brief, viewId, agentName, opts)` in `agents/llm/tools/finish-gates.mjs`; the agent can call it read-only with the `run_quality_gates` tool (public in every state; aesthetic critic off by default).
 - Gate 11 (aesthetic critic, RUBRIC_VERSION 2) is ADVISORY: the rubric is built per target by `buildCritiqueRubric(context)` (starless skips the STARS axis; narrowband judges palette balance, not natural colour; galaxies favour muted saturation). It blocks only if the profile sets `aesthetic_gate:{blocking:true,min_score,_calibration}` and the deliverable is neither starless nor narrowband; set that only after >=8 user-rated pairs per class. Every verdict is logged to `<run>/critiques/calibration.jsonl`; rate with `node agents/llm/rate-critique.mjs --run <id> --label <finish_variant_xx> --rate N` and check agreement with `--report` (Spearman rho per class).
 - Registry of user-approved / rejected images: `agents/calibration/approved-images.json`. Run `node scripts/backtest-gates.mjs [--id a,b] [--class X] [--critic] [--dry]` BEFORE merging any threshold change; exit 1 = an approved image hit a blocking failure (the threshold is wrong), exit 2 = a rejected image passes every blocking gate. Output: `agents/calibration/last-backtest.json`.
 - `giga-run.mjs --approve` copies the exported XISF to `~/.pixinsight-mcp/approved/<class>/` and appends an 'approved' registry entry (survives run pruning; ledger champions repoint to it).
@@ -123,7 +123,7 @@ giga-run records the PixInsight windows open at start and, after the summary, cl
 - `aestheticIntent.colorSaturation` is `'muted' | 'moderate' | 'vivid'`. Default: `moderate` for galaxies except `galaxy_cluster`, `vivid` otherwise; override with `config.aesthetic.colorSaturation` or `opts.colorSaturation`.
 - `agents/processing-profiles.json` has a `look` block per class (`s_curve_midpoint`, `target_p90`, `max_p90`), all marked `_calibration: 'PROVISIONAL — back-test pending'` until `scripts/backtest-gates.mjs` confirms them on the approved images.
 - Under `moderate`/`muted` the giga prompt renders Branch C as "NATURAL BROADBAND" (single S-curve bracket around `look.s_curve_midpoint`, P90 judged at composition); `vivid` text is unchanged (emission/SHO/PNe render is byte-identical).
-- Gate 7 / `check_saturation`: warn above `look.target_p90`, FAIL above `look.max_p90` (classes without `look`: warn above `saturation.max_p90`, fail above +0.10). Helpers: `saturationThresholds(brief)`, `evaluateSaturationGate(p90S, brief)` in `agents/llm/tools.mjs`.
+- Gate 7 / `check_saturation`: warn above `look.target_p90`, FAIL above `look.max_p90` (classes without `look`: warn above `saturation.max_p90`, fail above +0.10). Helpers: `saturationThresholds(brief)`, `evaluateSaturationGate(p90S, brief)` in `agents/llm/tools/gate-measures.mjs`.
 - Ledger `color_richness` for galaxy classes = `1-|P90-target|/target` (closeness to the profile target, not "more is better").
 - Target-specific legacy memory was moved out of `universal` once, by a script archived since (`docs/old-code.md`).
 
@@ -196,11 +196,11 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
 - **stretch_stars clips each channel by its own median**: `Image.median()` on a colour image returned the lowest
   channel (~0), leaving red/green pedestals (M8 0.0036/0.0008/0) under faint stars -> orange speckle (49% of faint stars
   orange/yellow, 11% white).
-- **Sky-crush advisory** (`skyCrushNote` in `agents/llm/tools.mjs`): adjust_levels with a shadows clip reports when
+- **Sky-crush advisory** (`skyCrushNote` in `agents/llm/tools/tone.mjs`): adjust_levels with a shadows clip reports when
   the sky lands within 0.012 of the class floor (emission 0.05 -> 0.062; the toe-curve recipe measures 0.066) and suggests a toe curve instead. M17 6d2594ac:
   curve + shadows 0.03 left the sky at 0.048 and every critic called the background crushed; a toe curve holding ~0.07
   passed every gate (~0.08 fails tonal_presence on that small subject). The agent memory's M17 recipe now uses it.
-- **Pre-star tonal reading** (`preStarTonalNote` in `agents/llm/tools.mjs`): check_tonal_presence at 2.3-3x on a view
+- **Pre-star tonal reading** (`preStarTonalNote` in `agents/llm/tools/quality.mjs`): check_tonal_presence at 2.3-3x on a view
   that has not had star_protected_blend tells the agent to blend stars first and re-check; the blend adds 0.35-0.8x
   (M17 3.15 -> 3.94, 2.57 -> 3.09, 3.19 -> 3.54). Run 7ff34369 lifted at 2.4-2.6x pre-star and blew the core (critic 5.6).
 - **Column pattern removal (prep, linear, after gradient correction)** (`agents/ops/column-pattern.mjs`): per channel,
@@ -208,7 +208,7 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   pixel noise > 0.10. Undithered Canon stacks all carry it (M17/Veil/NGC281/M42/NGC2024: 0.11-0.35 vs ~0.04 for
   noise); NGC2024 drizzle 0.23 -> 0.02, ~28 s. Opt out with `config.prep.columnPattern = false`. Dithering fixes it
   at capture.
-- **SCNR refused on OIII classes** (`scnrRefusal` in `agents/llm/tools.mjs`): run_scnr refuses on broadband
+- **SCNR refused on OIII classes** (`scnrRefusal` in `agents/llm/tools/linear.mjs`): run_scnr refuses on broadband
   supernova_remnant and planetary_nebula targets; their teal is OIII signal (Veil b775abd4: SCNR 0.3 dulled it).
   Narrowband palettes keep their SCNR touch; emission/reflection/galaxy classes are unchanged.
 - Expect one final NXT ~0.30: M31 sky grain 0.026 -> 0.018 (gate 0.022), lane dip 0.092 (agentic before: 0.014; user

@@ -213,7 +213,7 @@ dstWindow.copyAstrometricSolution(srcWindow);
 Essential after creating PixelMath composites — SPCC needs WCS data.
 
 ## Error propagation in agent tools (WI-14)
-- `bridge.pjsr()` never throws (ops modules rely on that). In `agents/llm/tools.mjs` use `pjsrOrThrow(ctx, code, label)`: it throws when the PJSR run errors, and prepends `execOrThrow(P, view, label)`.
+- `bridge.pjsr()` never throws (ops modules rely on that). In `agents/llm/tools/` use `pjsrOrThrow(ctx, code, label)` from `shared.mjs`: it throws when the PJSR run errors, and prepends `execOrThrow(P, view, label)`.
 - Process `executeOn()` returns `false` (bridge status still 'ok') on PixelMath parse failures (pow(), undeclared symbols, `$T.R`). Use `execOrThrow(P, view, label)` in PJSR so the failure surfaces as `Error:` to the agent.
 - `run_pixelmath` pre-validates: refuses `pow(`; refuses `;` without `symbols`.
 - `lrgb_combine` steps 1-3 throw; the handler closes `lrgb_lum_ref` and `<rgb>_R/G/B/L` in its catch.
