@@ -208,3 +208,73 @@ One commit each, each with a test that fails first.
 - [ ] `SKILL.md`, `CLAUDE.md`, `README.md`, `reference/pjsr-gotchas.md`, `processing-knowledge.md`: the command, the lists, the repairs, the new
   file layout. Results section in the design.
 - [ ] `npm test`, `npm run test:native`, the whole same-image check: 0 different after the accepted items. Then a review of the whole branch.
+
+## Decisions made while building
+
+Where the plan left something open or did not fit. Each with its reason and what it costs if it was wrong.
+
+Task 1
+
+- the recording keeps `vision_aesthetic_critic` (plan: without) — the stand-in answers it, so more of the run is covered. If wrong: none, one more recorded answer.
+- item `answers` holds the full tool answers, and there is one more item, `log` — a changed sentence in a tool's answer should show. If wrong: more items to accept after a wording change.
+- time limit of the rehearsal 25 minutes instead of 15 — it takes 9 to 10 on this Mac. If wrong: a hanging run is noticed later.
+- `standInAnswer` takes `connect` (opens the tool server) instead of `call`; `linkHome` in session.mjs is shared with `throwawayHome` — simpler to test. If wrong: none.
+- memory and disk figures, their warning lines and the gradient hash are left out of the rehearsal's texts — two runs of the same code differed only there. If wrong: a changed low-memory warning goes unnoticed.
+- the case number in paths and the cache key are left out of the rehearsal's texts as well — in the whole check the rehearsal ran under another number than when it was recorded. If wrong: a lost cache entry shows only in the time taken.
+
+Task 2
+
+- `run_nxt` leaves out its noise line only when the image does not look stretched (plan: turned around) — dark linear mono masters scatter by more than 2 %. If wrong: a noise line on a linear image, information only.
+- step 5 (old best pictures) dropped — `getChampions` already leaves out champions whose file is gone; the design is corrected. If wrong: none.
+- `align_to_reference` opens the file with `openXisfAs` instead of searching by file path — the existing helper does exactly that and also stops an unrelated mono image from being renamed. If wrong: none.
+- `--decision-mode` comes already here (plan: task 6) — `add-rgb-stars.mjs` passes it. If wrong: none.
+- star preparation's arguments live in `starPrepArgs` in rgb-stars-step.mjs, `--no-ai` follows in task 6 — the script itself runs on import. If wrong: none.
+
+Task 3
+
+- three more helper files than planned (`l-usage`, `gate-measures`, `gate-report`) — `shared.mjs` would have become a second big file. If wrong: none.
+- the gate-contract test reads `finish-gates.mjs` itself — its source checks looked for text that moved. If wrong: none.
+
+Task 4
+
+- one more file than planned, `run/start.mjs` (disk space, clean-up, settling old choices, trace) — keeps `main()` readable as the sequence of a run. If wrong: none.
+
+Task 5
+
+- `saveView` moved to recipe-stage.mjs and shared with finalists.mjs — two copies of the same PJSR would drift. If wrong: none seen.
+- for a kind without a list the profile's own stretch comes first (`firstStretch`) — the design names an order only for the three kinds. If wrong: A is a less fitting stretch, the others are still shown.
+
+Task 6
+
+- a kind without a list gets its stars on (`STARS_ONLY`) when prep made no starred picture — a starless "stretched only" would look broken. If wrong: default star strength may not suit.
+- `<target>_giga` holds the picture with stars, as a pick does; an earlier export and an earlier `_giga_RGBstars` are set aside, never overwritten. If wrong: more files in the output folder.
+- `final-selection.json` is written with agent `fixed_finish` — a later warm start reads it. If wrong: none seen.
+- finalists.json carries `configPath`, so steering finds the config. If wrong: a moved config is not found, as before.
+- switch clashes are checked before anything else runs — otherwise the first message was about something else. If wrong: none.
+- runs without AI are counted apart in the clean-up — free runs must not push paid ones out. If wrong: more disk space used.
+- tasks 6 and 7 are one commit — steering-set, pick and finalists serve both. If wrong: a coarser history.
+
+Task 7
+
+- finalists carry `stretch` and `finished`, so the set leaves out a recipe card that shows the same picture. If wrong: one card too few.
+- A is exported as xisf and png only — a pick renews only these two, a jpg would go stale. If wrong: no jpg beside the export.
+- in a run without AI the finished pictures stand above the unfinished stretches — they are what the user chooses from. If wrong: a different order than in runs with AI.
+
+Task 8
+
+- new fixed step `redIntoGreen` — `run_pixelmath` cannot treat the channels apart, and the kept orange came from 35 % Ha in green. If wrong: one unused step.
+- the check's time limits wait up to eight times as long while macOS slows PixInsight down behind a locked screen — a slow step was taken for a hang and PixInsight ended. If wrong: a real hang behind a locked screen is noticed up to 8 times later.
+- label "largely burnt out" above 1 % white — the gate name burn_clip says nothing to a user; the picture is still shown, as the design wants. If wrong: a needless label on a picture with a very large white core.
+
+Task 9
+
+- giga-run refuses options it does not know (before: ignored) — a mistyped --no-ai would have started a paid run. If wrong: an old command line with a leftover option has to be corrected.
+- a stretch that gave no picture is named in the closing lines, exit code 3 — it was mentioned only in passing. If wrong: none.
+- an agent's log records whole lines — chunks were cut at 300 characters, messages could get lost and equal runs had different logs. If wrong: longer logs.
+
+Small things left as they are
+
+- the "measured" labels on the page use the gates' technical names (burn_clip, palette).
+- when the stretch that suits the target fails, A is the next one, but the page still says A "usually suits this kind of target".
+
+The whole branch was reviewed by its author only, no second reviewer.

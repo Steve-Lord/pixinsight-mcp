@@ -281,4 +281,5 @@ stretches has. One new fixed step mixes 30 % of it in. That took two of the six 
 
 **Did any image change?** No. The commit that divided `tools.mjs` gives the same result in all tool and measuring cases, the one that
 divided `giga-run.mjs` in all 25 items of the rehearsal. The intended changes are in texts, names and one new file (the star layer in
-the run folder); each is accepted with its reason in `test/image-check/references.json`.
+the run folder); each is accepted with its reason in `test/image-check/references.json`. The whole check on the
+final code: 412 items the same, none different; 10 star items of IC1805 have no reference, as before.
