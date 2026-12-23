@@ -40,7 +40,7 @@ async function tournamentMessage({ ctx, brief, prepResult, measure }) {
       line('Noise reduction already in the channels', nxt && JSON.stringify(nxt)),
       line('A channel that looks too grainy or too smooth', '`reload_narrowband_channel` makes it again from its linear master'),
     ]),
-    section('Already done, not to be repeated', (prepResult.applied || []).map(a => `- ${a.step} on \`${a.view}\`: ${JSON.stringify(a.params)}`)),
+    section('Already done, not to be repeated', (prepResult.applied || []).filter(a => a.step !== 'Recipe tournament').map(a => `- ${a.step} on \`${a.view}\`: ${JSON.stringify(a.params)}`)),
     'Pictures of this state are listed at the end of this message: the whole field, the centre, a corner, and the background stretched hard. Look at the first two before you begin.',
   ].filter(Boolean).join('\n\n');
 }

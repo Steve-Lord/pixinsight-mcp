@@ -15,7 +15,7 @@ const { generateBrief } = await import('../agents/classifier.mjs');
 
 const measure = { uniformity: async () => ({ score: 0.0123 }), sky: async () => ({ bgLevel: 0.1417 }) };
 const inventory = { view: 'M33', text: 'the disc reads 5 sigma out to 900 px', zones: { core: [0, 40], disc: [40, 500], outer: [500, 900], sky: [900, 1400] } };
-const RGB = { views: { rgb: 'M33', stars: 'M33_stars' }, stats: { rgb: { median: 0.15, max: 0.98 }, stars: { median: 0.00004 } }, applied: [{ step: 'SXT linear', view: 'M33', params: { overlap: 0.2 } }], inventory, baselineDetail: { rgb: { credible: 0.4, weber: 0.1 } } };
+const RGB = { views: { rgb: 'M33', stars: 'M33_stars' }, stats: { rgb: { median: 0.15, max: 0.98 }, stars: { median: 0.00004 } }, applied: [{ step: 'SXT linear', view: 'M33', params: { overlap: 0.2 } }, { step: 'Recipe tournament', view: 'M33', params: { ranking: ['ghs3', 'mas'], verdicts: [{ winner: 'tie' }] } }], inventory, baselineDetail: { rgb: { credible: 0.4, weber: 0.1 } } };
 const HOO = { views: { rgb: 'Rosette', ha: 'FILTER_Ha', o: 'FILTER_O' }, stats: { rgb: { median: 0.12, max: 0.9 }, ha: { median: 0.12 }, o: { median: 0.12 } }, applied: [],
   narrowband: { workflow: 'HOO', palette: 'hoo', gains: { o: 3.8512 }, initialBalance: 'cool 24%', gradient: {}, starLayers: {} } };
 const T = { winner: 'ghs3', runnerUp: 'mas', ranking: ['ghs3', 'mas'], failed: [{ recipe: 'seti', error: 'too noisy' }], candidates: { ghs3: { quickXisf: '/r/ghs3/quick.xisf', overview: '/r/ghs3.jpg', applied: { variant: 'ghs-fixed' } } } };
@@ -34,6 +34,7 @@ test('tournament: facts only, with the sky level the first step needs', async ()
   assert.deepEqual(named(text).filter(t => !has(brief).has(t)), []);
   assert.doesNotMatch(text, OLD_WAY); assert.doesNotMatch(text, /undefined|null|NaN|\[object/);
   for (const part of ['`M33`', '`M33_stars`', '0.1417', 'linear', 'ghs-fixed', '/r/ghs3/quick.xisf', 'seti (too noisy)', 'SXT linear', '5 sigma out to 900 px']) assert.ok(text.includes(part), part);
+  assert.doesNotMatch(text, /Recipe tournament|verdicts/, 'the contest has its own section');
 });
 
 test('tournament on narrowband data: the mono channels, their gains, no star layer that is not there', async () => {
