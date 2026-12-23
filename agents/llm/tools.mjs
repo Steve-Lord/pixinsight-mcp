@@ -6,7 +6,7 @@ import { nxtSettings, bxtSettings, BXT_SHARPEN_STARS_MAX } from '../ops/rc-astro
 import path from 'path';
 import os from 'os';
 import {
-  getStats, measureUniformity, measureColorGradient, measureLumTilt, subtractSkyPlane,
+  getStats, looksStretched, measureUniformity, measureColorGradient, measureLumTilt, subtractSkyPlane,
   savePreview, autoStretch,
   cloneImage, restoreFromClone, closeImage, purgeUndoHistory,
   runGC, runABE, runPerChannelABE, runSCNR,
@@ -505,7 +505,7 @@ export async function envelopeClip(ctx, brief, viewId) {
 }
 async function envelopeNote(ctx, brief, viewId) {
   try {
-    const st = await getStats(ctx, viewId); if (!(st.median > 0.02)) return '';   // linear data: the prep inventory is not comparable
+    const st = await getStats(ctx, viewId); if (!looksStretched(st)) return '';   // linear data: the prep inventory is not comparable
     const c = await envelopeClip(ctx, brief, viewId); const lim = brief?.processingProfile?.envelope?.min_sector_ratio ?? 0.3;
     if (!c?.evaluated || !c.worst) return '';
     return c.worst.ratio < lim
@@ -1829,7 +1829,7 @@ export const TOOL_CATALOG = {
     },
     handler: async (ctx, _store, _brief, input) => {
       const st = await getStats(ctx, input.view_id);
-      if (st.median > 0.02) return { type: 'text', text: `subtract_sky_plane REFUSED: ${input.view_id} looks stretched (median ${st.median.toFixed(4)}). It is a linear-only tool.` };
+      if (looksStretched(st)) return { type: 'text', text: `subtract_sky_plane REFUSED: ${input.view_id} looks stretched (median ${st.median.toFixed(4)}). It is a linear-only tool.` };
       const t0 = await measureLumTilt(ctx, input.view_id);
       if (t0.error) return { type: 'text', text: `subtract_sky_plane REFUSED: ${t0.error}` };
       if (t0.verdict === 'FLAT') return { type: 'text', text: `subtract_sky_plane skipped: ${input.view_id} is already FLAT (ppStretched ${t0.ppStretched.toFixed(4)}).` };
@@ -1916,7 +1916,7 @@ export const TOOL_CATALOG = {
     },
     handler: async (ctx, _store, _brief, input) => {
       const st0 = await getStats(ctx, input.view_id);
-      if (st0.median > 0.02) return { type: 'text', text: `run_graxpert_bge REFUSED: ${input.view_id} looks stretched (median ${st0.median.toFixed(4)}). It is a linear-only tool.` };
+      if (looksStretched(st0)) return { type: 'text', text: `run_graxpert_bge REFUSED: ${input.view_id} looks stretched (median ${st0.median.toFixed(4)}). It is a linear-only tool.` };
       const g = await runGraxpertBge(ctx, input.view_id, { correction: input.correction, smoothing: input.smoothing });
       const stats = await getStats(ctx, input.view_id);
       return { type: 'text', text: `GraXpert BGE complete (model ${g.aiVersion}, ${g.correction}, smoothing ${g.smoothing}, ${g.seconds.toFixed(0)} s). Stats: median=${stats.median.toFixed(6)}, MAD=${stats.mad.toFixed(6)}${await envelopeNote(ctx, _brief, input.view_id)}` };
@@ -1988,8 +1988,8 @@ export const TOOL_CATALOG = {
       const stats = await getStats(ctx, input.view_id);
       // WI-15: post-op noise measurement (this line IS the noise check; the finish gate uses the same metric)
       let noiseLine = '';
-      if (stats.median < 0.02) {
-        noiseLine = ' bgNoise: skipped (data looks linear, median<0.02 - noise gate is for stretched images).';
+      if (!looksStretched(stats)) {
+        noiseLine = ' bgNoise: skipped (data looks linear - noise gate is for stretched images).';
       } else {
         try {
           const nz = await measureBackgroundNoise(ctx, input.view_id, { profile: brief?.processingProfile });
