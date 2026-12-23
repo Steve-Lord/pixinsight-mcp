@@ -39,7 +39,7 @@ export function steeringView(prefsDir, runId, { runsDir = DEFAULT_RUNS_DIR } = {
     runId, target: set.target, classification: set.classification, state: set.state, finalLabel: set.finalLabel,
     noAi: !!fin.noAi, criticPick: fin.criticPick || null, userPick: fin.userPick?.label || null,
     reasons: (fin.verdicts || []).map(v => `${v.a} vs ${v.b}: ${v.winner === 'tie' ? 'tie' : `${v.winner} preferred`} (${v.confidence})${v.reasons?.length ? `: ${v.reasons[0]}` : ''}`),
-    groups: GROUPS.map(([kind, name]) => ({ name, candidates: set.candidates.filter(c => c.kind === kind && c.status !== 'discarded').map(card) })).filter(g => g.candidates.length),
+    groups: (fin.noAi ? [...GROUPS.slice(1), GROUPS[0]] : GROUPS).map(([kind, name]) => ({ name, candidates: set.candidates.filter(c => c.kind === kind && c.status !== 'discarded').map(card) })).filter(g => g.candidates.length),
     discarded: set.candidates.filter(c => c.status === 'discarded').map(c => ({ label: c.label, how: c.how, reason: c.discardReason })),
     jobs: [...set.jobs].reverse().map(j => ({ id: j.id, from: j.from, words: j.words, state: j.state, result: j.result || null, error: j.error || null, ts: j.ts })),
   };
