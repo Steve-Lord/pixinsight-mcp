@@ -12,6 +12,7 @@ import { thumbPathFor } from './preferences.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
 import { renderOverviewJpeg } from './aesthetic-critic.mjs';
 import { renderCropJpeg } from './vision.mjs';
+import { saveView } from './recipe-stage.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
 
 export const BRACKET_CURVES = Object.freeze({
@@ -19,8 +20,6 @@ export const BRACKET_CURVES = Object.freeze({
   gentler: { K: [[0, 0], [0.25, 0.28], [0.5, 0.5], [0.75, 0.72], [1, 1]], S: [[0, 0], [0.5, 0.44], [1, 1]] },
 });
 const CLIP_DEFECTS = new Set(['burn_clip', 'saturation']);
-
-const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
 export const DEFAULT_OPS = {
   open: (ctx, file, id) => openXisfAs(ctx, file, id),
@@ -51,13 +50,7 @@ export const DEFAULT_OPS = {
       if (r.status === 'error') throw new Error(`blend ${id}: ${r.error?.message}`);
     } finally { await closeImage(ctx, tmp); }
   },
-  async save(ctx, id, file) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const r = await ctx.pjsr(`var w = ImageWindow.windowById('${id}'); if (w.isNull) throw new Error('no view ${id}');
-      var p = '${q(file)}'; if (File.exists(p)) File.remove(p);
-      w.saveAs(p, false, false, false, false); if (w.mainView.id !== '${id}') w.mainView.id = '${id}'; 'ok';`);
-    if (r.status === 'error') throw new Error(`save ${id}: ${r.error?.message}`);
-  },
+  save: saveView,
   overview: (ctx, id, file, maxDim) => renderOverviewJpeg(ctx, id, file, maxDim),
   crop: (ctx, id, file, rect) => renderCropJpeg(ctx, id, file, rect),
 };

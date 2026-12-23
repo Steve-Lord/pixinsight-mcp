@@ -45,6 +45,15 @@ export async function prepareQuickStars(ctx, brief, id, tools) {
   return { ok: !refused(b?.text), text };
 }
 
+/** Saves an open view; it keeps its name. */
+export async function saveView(ctx, id, file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const r = await ctx.pjsr(`var w = ImageWindow.windowById('${id}'); if (w.isNull) throw new Error('no view ${id}');
+      var p = '${q(file)}'; if (File.exists(p)) File.remove(p);
+      w.saveAs(p, false, false, false, false); if (w.mainView.id !== '${id}') w.mainView.id = '${id}'; 'ok';`);
+  if (r.status === 'error') throw new Error(`save ${id}: ${r.error?.message}`);
+}
+
 export const DEFAULT_OPS = {
   async dims(ctx, id) {
     const r = await ctx.pjsr(`var w = ImageWindow.windowById('${id}'); if (w.isNull) throw new Error('no view ${id}'); JSON.stringify({ w: w.mainView.image.width, h: w.mainView.image.height });`);
@@ -52,13 +61,7 @@ export const DEFAULT_OPS = {
     return JSON.parse(r.outputs?.consoleOutput?.trim() || '{}');
   },
   clone: (ctx, src, dst) => cloneImage(ctx, src, dst),
-  async save(ctx, id, file) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const r = await ctx.pjsr(`var w = ImageWindow.windowById('${id}'); if (w.isNull) throw new Error('no view ${id}');
-      var p = '${q(file)}'; if (File.exists(p)) File.remove(p);
-      w.saveAs(p, false, false, false, false); if (w.mainView.id !== '${id}') w.mainView.id = '${id}'; 'ok';`);
-    if (r.status === 'error') throw new Error(`save ${id}: ${r.error?.message}`);
-  },
+  save: saveView,
   close: (ctx, id) => closeImage(ctx, id),
   async assignFromFile(ctx, file, targetId) {
     const tmp = '__recipe_winner';

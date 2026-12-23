@@ -35,7 +35,7 @@ import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-sta
 import { SEED_FN } from '../ops/solver-seed.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
-import { runRecipeStage, ghs3Params } from './recipe-stage.mjs';
+import { runRecipeStage, ghs3Params, saveView } from './recipe-stage.mjs';
 import { createAdaptiveGhs, resolveAdaptiveCfg, stretchLWithVariant } from './ghs-adaptive.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 
@@ -1726,6 +1726,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     if ((result.stats.stars?.median ?? 0) >= 0.001) {
       process.stderr.write(`[PREP] WARNING: star layer median=${result.stats.stars.median.toExponential(2)} >= 0.001 — it may not be linear; stretch_stars may refuse it.\n`);
     }
+    // for finishes that each need a fresh one (agents/llm/fixed-finish.mjs)
+    const starsFile = path.join(outputDir, 'stars_linear.xisf'); await saveView(ctx, result.views.stars, starsFile); result.starsFile = starsFile;
   }
 
   // Signal inventory (2026-11-07): what the deepest starless channel actually holds — detection radius, zone

@@ -1,0 +1,92 @@
+// The fixed finishing steps: from a stretched starless image to a finished picture without AI. One list per kind of target,
+// with the numbers of the pictures the user picked (M33 8b431dc9, Rosette fac3fa8a, Rosette HOO 04bd553a). The steps are the
+// agents' own tools; only the sky step is measured: it brings the sky to one level, whatever stretch came before.
+import fs from 'node:fs';
+import { TOOL_CATALOG } from './tools.mjs';
+import { openXisfAs } from './prep-cache-util.mjs';
+import { closeImage } from '../ops/image-mgmt.mjs';
+import { measureBackgroundFloor } from '../ops/subject-metrics.mjs';
+
+/** The sky level of a finished picture. */
+export const SKY = 0.095;
+
+const IMG = 'IMG', STARS = 'STARS';   // stand for the views a run gives
+const curve = (view_id, points, channel = 'RGB') => ({ tool: 'run_curves', args: { view_id, channel, points } });
+const stars = blend => [
+  { tool: 'stretch_stars', args: { view_id: STARS, midtone: 0.25, iterations: 4 } },
+  curve(STARS, [[0, 0], [0.8, 0.8], [1, 0.93]]),
+  { tool: 'check_star_layer_integrity', args: { view_id: STARS } },
+  { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, ...blend } },
+];
+
+/** `first`: the stretch whose picture is A. */
+export const FIXED_FINISHES = {
+  galaxy: { kind: 'galaxy', first: 'ghs-fixed', steps: [
+    { tool: 'masked_galaxy_finish', args: { view_id: IMG, core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80, 0.34, 1.9], [180, 0.12, 1.5]], core_saturation: 0.5 } },
+    { sky: SKY },
+    { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.15 } },
+    curve(IMG, [[0, 0], [0.3, 0.3], [0.6, 0.6], [0.85, 0.85], [1, 0.92]]),
+    ...stars({ strength: 0.85, reduction: 2.5 }),
+  ] },
+  emission: { kind: 'emission', first: 'ghs-faint', steps: [
+    { sky: SKY },
+    curve(IMG, [[0, 0], [0.08, 0.05], [0.12, 0.085], [0.2, 0.17], [0.4, 0.4], [0.7, 0.72], [1, 1]]),
+    { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1, large_amount: 0.5 } },
+    curve(IMG, [[0, 0], [0.3, 0.38], [0.6, 0.7], [1, 1]], 'S'),
+    { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.25, detail: 0.15, color_separation: true, denoise_color: 0.95 } },
+    ...stars({ strength: 0.9, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1.5 }),
+  ] },
+  hoo: { kind: 'hoo', first: 'seti', steps: [   // the RGB stars are added after it
+    { tool: 'neutralize_palette_background', args: { view_id: IMG } },
+    { sky: SKY },
+    curve(IMG, [[0, 0], [0.08, 0.06], [0.12, 0.1], [0.26, 0.32], [0.45, 0.58], [0.7, 0.8], [1, 0.97]]),
+    { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1.4, large_amount: 0.7 } },
+    { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.1, color_separation: true, denoise_color: 0.95 } },
+    { tool: 'neutralize_palette_background', args: { view_id: IMG } },
+    { tool: 'chroma_smooth', args: { view_id: IMG, sigma: 7 } },
+  ] },
+};
+
+/** The list for a target, or null: such a picture is only stretched. */
+export function finishFor(brief) {
+  const cls = String(brief?.target?.classification || ''), { narrowband, workflow } = brief?.dataDescription || {};
+  if (narrowband) return cls === 'emission_nebula' && workflow === 'HOO' ? FIXED_FINISHES.hoo : null;
+  return cls.startsWith('galaxy') ? FIXED_FINISHES.galaxy : cls === 'emission_nebula' ? FIXED_FINISHES.emission : null;
+}
+
+/** Levels that move the sky from `sky` to `target`; null when it is there already, or was not measured. */
+export function skyStep(sky, target = SKY) {
+  if (!(sky > 0) || Math.abs(sky - target) <= 0.003) return null;
+  if (sky > target) return { shadows: +((sky - target) / (1 - target)).toFixed(4) };
+  return { midtones: +(sky * (target - 1) / (2 * sky * target - target - sky)).toFixed(4) };
+}
+
+const ORDER = ['ghs-fixed', 'ghs-faint', 'seti', 'mas', 'ghs-body', 'ghs3'];
+/** The stretches in the order they are shown: the one that suits the target, then a fixed order. */
+export const orderStretches = (names, first) => [first, ...ORDER.filter(n => n !== first)].filter(n => names.includes(n));
+
+const DEFAULT_OPS = { open: openXisfAs, close: closeImage, sky: async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel };
+const refused = text => /REFUSED|refused|BLOCKED|FAILED|^ERROR/.test(String(text || '').slice(0, 80));
+
+/**
+ * Runs a list on the stretched starless `view`. A step that refuses or breaks is named in `failed` and left out; the star steps
+ * stop at the first that does. `starsFile` is the linear star layer.
+ */
+export async function runFixedFinish(ctx, { finish, brief, store, view, starsFile = null, tools = TOOL_CATALOG, ops = DEFAULT_OPS, log = () => {} }) {
+  const own = { ...brief, _starIntegrity: {}, _starsBlended: {} }, starView = `${view}_stars`, names = { [IMG]: view, [STARS]: starView }, failed = [];
+  const isStarStep = s => Object.values(s.args || {}).includes(STARS), hasStars = !!starsFile && fs.existsSync(starsFile) && finish.steps.some(isStarStep); let starsOk = hasStars, starsBlended = false;
+  const step = async (tool, args) => {
+    let text; try { text = (await tools[tool].handler(ctx, store, own, args, 'giga_orchestrator'))?.text; } catch (e) { text = `ERROR: ${e.message}`; }
+    log(`  [fixed finish] ${tool}: ${String(text || '').replace(/\s+/g, ' ').slice(0, 160)}`); if (refused(text)) failed.push(tool); return !refused(text);
+  };
+  if (hasStars) await ops.open(ctx, starsFile, starView);
+  try {
+    for (const s of finish.steps) {
+      if ('sky' in s) { const lv = skyStep(await ops.sky(ctx, view), s.sky); if (lv) await step('adjust_levels', { view_id: view, ...lv }); continue; }
+      if (isStarStep(s) && !starsOk) continue;
+      const ok = await step(s.tool, Object.fromEntries(Object.entries(s.args).map(([k, v]) => [k, names[v] ?? v])));
+      if (isStarStep(s)) { starsOk = ok; if (ok && s.tool === 'star_protected_blend') starsBlended = true; }
+    }
+    return { sky: await ops.sky(ctx, view), failed, starsBlended };
+  } finally { if (hasStars) await ops.close(ctx, starView); }
+}
