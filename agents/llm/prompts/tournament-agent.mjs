@@ -3,7 +3,7 @@
 // from the brief. The older instructions (giga-orchestrator.mjs) are still used for decisionMode "gates", steers and warm starts.
 // Where each of their rules went: docs/superpowers/specs/2026-12-22-giga-run-design.md, Results.
 import { buildGateTable } from '../gate-contract.mjs';
-import { finishFor, SKY } from '../fixed-finish.mjs';
+import { finishFor, pictureBFinish } from '../fixed-finish.mjs';
 import { buildToolSet } from '../tools.mjs';
 import { MASKED_NXT_MAX, maskedGalaxyEnabled } from '../../ops/galaxy-finish.mjs';
 
@@ -39,7 +39,7 @@ function task(brief, f, maxTurns) {
     lines.push(t.ranking?.length > 1
       ? `Preparation stretched the picture ${t.ranking.length} ways and a critic compared them side by side. **${won}** won${said.length ? ` (${said.join(' / ')})` : ''}. Your picture holds that stretch.`
       : `Preparation could use one stretch only, **${won}**. Your picture holds it.`);
-    const b = finishFor(brief) ? 'the same stretch, finished with the fixed steps below and nothing else' : `${t.runnerUp ? `the runner-up stretch (${stretchName(t, t.runnerUp)})` : 'the same stretch'}, with nothing done to it`;
+    const b = pictureBFinish(brief) ? 'the same stretch, finished with the fixed steps below and nothing else' : `${t.runnerUp ? `the runner-up stretch (${stretchName(t, t.runnerUp)})` : 'the same stretch'}, with nothing done to it`;
     lines.push(`The user chooses between three pictures. **A** is yours. **B** is ${b}: it costs the user nothing. **C** ${THIRD[brief.tournament?.bracket] || THIRD.between}. So A is worth your work only where it is better than B: look at the picture, decide what it needs, and do that.`);
   } else lines.push('There was no contest of stretches in this run (preparation had to fall back to one stretch), so yours is the only picture and nothing is compared with it at the end.');
   lines.push('There are two ways to fail: a picture that looks processed (crunchy, haloed, garish, plastic), and a timid one that hides what these data hold.');

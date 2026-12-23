@@ -117,7 +117,7 @@ const M33 = {
 function m33Brief() {
   const brief = generateBrief(M33, {});
   applyDecisionMode(brief, M33, {});
-  brief._tournament = { ...freshBrief()._tournament, verdicts: [
+  brief._tournament = { ...freshBrief()._tournament, starsFile: '/runs/prep/stars_linear.xisf', verdicts: [
     { a: 'seti', b: 'ghs3', winner: 'ghs3', confidence: 'high', reasons: ['brighter disc with stronger arms'] },
     { a: 'seti', b: 'mas', winner: 'seti', confidence: 'medium', reasons: ['cleaner sky'] },
     { a: 'ghs3', b: 'mas', winner: 'tie', confidence: 'low', reasons: [] }] };

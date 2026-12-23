@@ -36,7 +36,7 @@ function briefFor(cls, files, result = RESULT['ghs3 won'], extra = {}) {
   brief.runLabel = 'abcd1234';
   if (result) {
     const names = [result.winner, result.runnerUp].filter(Boolean);
-    brief._tournament = { ...result, ranking: names, baselineId: 'baseline', verdicts: names[1] ? [{ a: names[0], b: names[1], winner: names[0], confidence: 'high', reasons: ['brighter disc with stronger arms'] }] : [],
+    brief._tournament = { ...result, ranking: names, baselineId: 'baseline', starsFile: brief.dataDescription.narrowband ? null : '/r/stars_linear.xisf', verdicts: names[1] ? [{ a: names[0], b: names[1], winner: names[0], confidence: 'high', reasons: ['brighter disc with stronger arms'] }] : [],
       candidates: Object.fromEntries(names.map(n => [n, { quickXisf: `/r/${n}/quick.xisf`, applied: n === result.winner && result.variant ? { variant: result.variant } : {} }])) };
   }
   return { brief: Object.assign(brief, extra.brief), config };
@@ -127,6 +127,12 @@ test('the contest: what won, what the finish is compared with; without a winner 
   const none = promptFor('galaxy_spiral', 'colour', RESULT['no contest']).text;
   assert.doesNotMatch(none, /compare_with|quick finish/); assert.match(none, /no contest/i);
   assert.match(promptFor('galaxy_spiral', 'colour', RESULT['one stretch only']).text, /compare_with/);
+});
+
+test('picture B is described as this run makes it', () => {
+  const B = (cls, data, starsFile) => { const { brief, config } = briefFor(cls, DATA[data]); if (starsFile !== undefined) brief._tournament.starsFile = starsFile; return /\*\*B\*\* is ([^.]*)\./.exec(buildTournamentPrompt(brief, config, { maxTurns: 300 }))[1]; };
+  for (const [cls, data] of [['galaxy_spiral', 'colour'], ['emission_nebula', 'HOO, RGB stars']]) assert.match(B(cls, data), /^the same stretch, finished with the fixed steps below/);
+  for (const [cls, data, file] of [['reflection_nebula', 'colour'], ['emission_nebula', 'HOO, its own stars'], ['galaxy_spiral', 'colour', null]]) assert.match(B(cls, data, file), /^the runner-up stretch \(seti\), with nothing done to it/);
 });
 
 test('a quick finish without stars never refuses a finish, so the text does not say it does', () => {

@@ -1,5 +1,6 @@
 // Finalists (decisionMode "tournament", spec section 4): three versions the user chooses from.
-//   A = the agent's finish, B = prep's quick finish of the runner-up recipe (the winner's when there is none),
+//   A = the agent's finish, B = the winning stretch with the fixed finishing steps (what the user gets without AI; for a
+//       target without such steps prep's quick finish of the runner-up recipe, or the winner's when there is none),
 //   C = halfway between A and the winning recipe's quick finish (default "between"), or A through a global
 //       curve ("bolder", falling back to "gentler" when bolder adds clipping or oversaturation).
 // The side-by-side critic ranks them round robin; its pick is what the run exports. Each finalist is saved as
@@ -13,6 +14,7 @@ import { openXisfAs } from './prep-cache-util.mjs';
 import { renderOverviewJpeg } from './aesthetic-critic.mjs';
 import { renderCropJpeg } from './vision.mjs';
 import { saveView } from './recipe-stage.mjs';
+import { finishName, pictureBFinish, runFixedFinish } from './fixed-finish.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
 
 export const BRACKET_CURVES = Object.freeze({
@@ -100,7 +102,7 @@ export async function saveFinalist(ctx, { label: L, how, id, defects, base, cent
  * @returns {Promise<{ finalistsJson: string, criticPick: { label, xisf, png }, finalists: object[], ranking, verdicts }>}
  * Throws on a PixInsight error (the caller then exports the agent's finish as before); every view it opened is closed.
  */
-export async function buildFinalists(ctx, { store, brief, finalSelection, outputDir, targetName, compare, evaluateDefects, prefsDir, log = () => {}, ops = DEFAULT_OPS, addStars = null }) {
+export async function buildFinalists(ctx, { store, brief, finalSelection, outputDir, targetName, compare, evaluateDefects, prefsDir, log = () => {}, ops = DEFAULT_OPS, addStars = null, finishWith = runFixedFinish }) {
   const t = brief._tournament, bracket = brief.tournament?.bracket || 'between';
   const quick = (t.runnerUp && t.candidates[t.runnerUp]) ? { recipe: t.runnerUp, xisf: t.candidates[t.runnerUp].quickXisf } : { recipe: t.winner, xisf: t.candidates[t.winner].quickXisf };
   const centre = brief._inventory?.centre || null;
@@ -122,6 +124,17 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
 
   const finish = (L, how, id, defects) => saveFinalist(ctx, { label: L, how, id, defects, base: base(L), centre, prefsDir, addStars, ops, log, openAs, closeView });
 
+  /** Opens the winning stretch as `id` and puts the fixed steps on it; null (nothing open) when the target has none or they break. */
+  const openFixed = async (id) => {
+    const steps = pictureBFinish(brief), w = t.candidates[t.winner]; if (!steps || !w.stretchedXisf) return null;
+    const { starless: later, narrowband, channels = {} } = brief.dataDescription;
+    try {
+      await openAs(w.stretchedXisf, id);
+      const result = await finishWith(ctx, { finish: steps, brief, store, view: id, starsFile: t.starsFile || null, log });
+      return { how: finishName(w.applied?.variant || t.winner, { unused: narrowband ? [] : ['L', 'Ha'].filter(c => channels[c]), starless: later, result }), noStars: !later && !result.starsBlended };
+    } catch (e) { log(`  [finalists] fixed steps for B failed (${e.message}): quick finish instead`); await closeView(id); return null; }
+  };
+
   const finalists = [];
   try {
     // A: the agent's finish
@@ -129,11 +142,12 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
     const defA = await defectsOf(viewId('A'));
     finalists.push(await finish('A', `agent finish (${t.winner})`, viewId('A'), defA));
     await closeView(viewId('A'));
-    // B: the runner-up recipe's quick finish
-    await openAs(quick.xisf, viewId('B'));
-    const defB = await defectsOf(viewId('B'));
-    if (starless(quick.recipe)) defB.push('no stars');
-    finalists.push(await finish('B', `quick finish (${quick.recipe})${starless(quick.recipe) ? ', no stars' : ''}`, viewId('B'), defB));
+    // B: the winning stretch with the fixed steps, else the runner-up recipe's quick finish
+    const fixed = await openFixed(viewId('B'));
+    if (!fixed) await openAs(quick.xisf, viewId('B'));
+    const defB = await defectsOf(viewId('B')), noStars = fixed ? fixed.noStars : starless(quick.recipe);
+    if (noStars) defB.push('no stars');
+    finalists.push(await finish('B', fixed ? fixed.how : `quick finish (${quick.recipe})${noStars ? ', no stars' : ''}`, viewId('B'), defB));
     await closeView(viewId('B'));
     // C: "between" = halfway between A and prep's quick finish of the winning recipe (same stretch, less of the
     // agent's push; falls back to gentler when the two cannot be blended, e.g. a cropped finish); "bolder"/"gentler"

@@ -66,6 +66,14 @@ export function finishFor(brief) {
   return cls.startsWith('galaxy') ? FIXED_FINISHES.galaxy : cls === 'emission_nebula' ? FIXED_FINISHES.emission : null;
 }
 
+/** The list for picture B of a run with an agent, or null. A colour picture needs the run's linear star layer; an HOO picture gets its stars afterwards. */
+export function pictureBFinish(brief) { return brief?.dataDescription?.starless || brief?._tournament?.starsFile ? finishFor(brief) : null; }
+
+/** What such a picture is called: its stretch, and what is missing in it. `result` is runFixedFinish's. */
+export function finishName(stretch, { finished = true, unused = [], starless = false, result }) {
+  return `${finished ? 'fixed finish' : 'stretched only'} (${stretch})${unused.map(c => `, ${c} not used`).join('')}${!starless && !result.starsBlended ? ', no stars' : ''}${result.failed.length ? `, failed: ${result.failed.join(', ')}` : ''}`;
+}
+
 /** The stretch to show first: the list's own, else the one the target's profile names. */
 export function firstStretch(brief) {
   const r = defaultRecipeFor(brief?.processingProfile?.stretch); return finishFor(brief)?.first ?? (r === 'ghs3' ? 'ghs-fixed' : r);

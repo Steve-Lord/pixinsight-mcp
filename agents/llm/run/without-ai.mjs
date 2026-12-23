@@ -5,7 +5,7 @@ import path from 'node:path';
 import { assessBurn } from '../../ops/quality-gates.mjs';
 import { measureBackgroundFloor } from '../../ops/subject-metrics.mjs';
 import { closeRunWindows } from '../../ops/run-windows.mjs';
-import { finishFor, orderStretches, runFixedFinish, STARS_ONLY } from '../fixed-finish.mjs';
+import { finishFor, finishName, orderStretches, runFixedFinish, STARS_ONLY } from '../fixed-finish.mjs';
 import { DEFAULT_OPS, finalistsRecord, saveFinalist } from '../finalists.mjs';
 import { refusedCalls } from '../no-ai.mjs';
 import { appendRunIndex } from '../preferences.mjs';
@@ -29,7 +29,7 @@ const measuredWhite = async (ctx, id) => { const b = await assessBurn(ctx, id); 
 /** Writes the pictures and <target>_<run>_finalists.json. Returns { finalistsJson, finalists, leftOut }; throws when no picture could be made. */
 export async function buildFixedPictures(ctx, { store, brief, prepResult, outputDir, targetName, prefsDir, first, configPath = null, addStars = null, evaluateDefects, log = () => {}, ops = DEFAULT_OPS, sky = measuredSky, white = measuredWhite, finishWith = runFixedFinish }) {
   const data = brief.dataDescription || {}, finish = finishFor(brief), stretches = allStretches(prepResult.tournament), made = [], problems = [], views = prepResult.views || {};
-  const names = orderStretches(Object.keys(stretches), first), unused = data.narrowband ? '' : `${views.l ? ', L not used' : ''}${views.ha ? ', Ha not used' : ''}`, starsFile = data.starless ? null : prepResult.starsFile || null;
+  const names = orderStretches(Object.keys(stretches), first), unused = data.narrowband ? [] : [views.l && 'L', views.ha && 'Ha'].filter(Boolean), starsFile = data.starless ? null : prepResult.starsFile || null;
   if (!names.length) {   // the contest gave nothing: the plain stretch is in the working view
     const f = path.join(store.baseDir, 'prep', 'recipes', 'plain', 'stretched.xisf'); await ops.save(ctx, views.rgb, f); names.push('plain stretch'); stretches['plain stretch'] = { stretchedXisf: f };
   }
@@ -41,7 +41,7 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
       log(`  [without AI] ${label}: ${name}`); await openAs(list ? c.stretchedXisf : c.quickXisf, id);
       const r = list ? await finishWith(ctx, { finish: list, brief, store, view: id, starsFile, log }) : { sky: await sky(ctx, id), failed: [], starsBlended: c.applied?.starsBlended !== false };
       let burnt = false; try { burnt = await white(ctx, id) > WHITE; } catch (e) { log(`  [without AI] ${name}: ${e.message}`); }
-      const how = `${finish ? 'fixed finish' : 'stretched only'} (${name})${unused}${!data.starless && !r.starsBlended ? ', no stars' : ''}${r.failed.length ? `, failed: ${r.failed.join(', ')}` : ''}${r.sky < DARK ? ', sky very dark' : r.sky > BRIGHT ? ', sky very bright' : ''}${burnt ? ', largely burnt out' : ''}`;
+      const how = `${finishName(name, { finished: !!finish, unused, starless: data.starless, result: r })}${r.sky < DARK ? ', sky very dark' : r.sky > BRIGHT ? ', sky very bright' : ''}${burnt ? ', largely burnt out' : ''}`;
       let defects; try { defects = await evaluateDefects(ctx, id); } catch (e) { defects = [`defect check failed: ${e.message}`]; }
       made.push({ stretch: name, finished: !!finish, ...await saveFinalist(ctx, { label, how, id, defects, base: pictureBase({ outputDir, targetName, store }, label), centre: brief._inventory?.centre || null, prefsDir, addStars, ops, log, openAs, closeView }) });
     } catch (e) { problems.push(`${name}: ${e.message}`); log(`  [without AI] ${name} left out: ${e.message}`); }
