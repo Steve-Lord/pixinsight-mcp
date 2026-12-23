@@ -447,6 +447,12 @@ that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md a
 - A master of mixed exposures is named after one of them (`EXPOSURE-60.00s` or `-30.00s`, same `EXPTIME`); trust the report for the real exposures.
 - Large stacks have XISF headers of up to 4 MB, because WBPP lists every sub: read the length from bytes 8-11.
 
+## Pixel loops belong inside a function (2026-12-23, PI 1.9.6)
+- A loop written directly in a script sent to PixInsight runs about 200x slower than the same loop in a function: 50 million steps take 7.3 s
+  against 0.04 s (variables of a script are looked up as globals each time). Copying the channels of one M33 layer took 9 s of a 9.4 s step.
+- Wrap the body: `(function () { ...; return JSON.stringify(o); })();`. Done in `restoreNebulaePjsr` (9-10 s -> 0.4 s).
+  About 26 other scripts still have such loops (rough count; most in quality-gates.mjs, subject-metrics.mjs, narrowband-enhance.mjs).
+
 ## Star charts and annotation without their windows (trial 2026-12-23, PI 1.9.6; SkyChartGenerator 1.0.1, AnnotateImage 2.4.0)
 - `new Script(path)` throws and `Script.filePath` is read-only, so one script cannot start another. Use both tools as a library instead:
   `#define SETTINGS_MODULE "<own name>"`, `#define USE_SKYCHART_LIBRARY`, `#include ".../SkyChartGenerator/SkyChartGenerator.js"`. That one
