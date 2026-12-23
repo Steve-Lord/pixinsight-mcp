@@ -1,6 +1,7 @@
 // The fixed finishing steps: from a stretched starless image to a finished picture without AI. One list per kind of target,
 // with the numbers of the pictures the user picked (M33 8b431dc9, Rosette fac3fa8a, Rosette HOO 04bd553a). The steps are the
-// agents' own tools; only the sky step is measured: it brings the sky to one level, whatever stretch came before.
+// agents' own tools, except two: `sky` measures the sky and brings it to one level, whatever stretch came before; `redIntoGreen`
+// mixes Ha into the green of an HOO picture, which turns its reds orange.
 import fs from 'node:fs';
 import { TOOL_CATALOG } from './tools.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
@@ -39,12 +40,14 @@ export const FIXED_FINISHES = {
     ...stars({ strength: 0.9, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1.5 }),
   ] },
   hoo: { kind: 'hoo', first: 'seti', steps: [   // the RGB stars are added after it
+    { redIntoGreen: 0.3 },
     { tool: 'neutralize_palette_background', args: { view_id: IMG } },
     { sky: SKY },
-    curve(IMG, [[0, 0], [0.08, 0.06], [0.12, 0.1], [0.26, 0.32], [0.45, 0.58], [0.7, 0.8], [1, 0.97]]),
+    curve(IMG, [[0, 0], [0.08, 0.06], [0.12, 0.1], [0.26, 0.34], [0.45, 0.62], [0.7, 0.83], [1, 0.97]]),
     { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1.4, large_amount: 0.7 } },
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.1, color_separation: true, denoise_color: 0.95 } },
     { tool: 'neutralize_palette_background', args: { view_id: IMG } },
+    { sky: SKY },
     { tool: 'chroma_smooth', args: { view_id: IMG, sigma: 7 } },
   ] },
 };

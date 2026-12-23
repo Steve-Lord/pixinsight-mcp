@@ -82,7 +82,7 @@ node agents/llm/giga-run.mjs --config <config.json> --no-ai
 |---|---|---|---|
 | galaxy, colour | `ghs-fixed` | masked_galaxy_finish, sky, NXT, highlight curve, stars small (blend 0.85, reduction 2.5) | M33 run 8b431dc9 |
 | emission nebula, colour | `ghs-faint` | sky, contrast curve, shell detail, saturation curve, NXT, stars (0.9, reduction 1.5) | Rosette run fac3fa8a |
-| emission nebula, HOO | `seti` | see the file; RGB stars added at the end | Rosette run 04bd553a |
+| emission nebula, HOO | `seti` | 30 % Ha into green (orange instead of pure red), neutral sky, sky, contrast curve, shell detail, NXT, neutral sky, sky, chroma_smooth; RGB stars at the end | Rosette run 04bd553a |
 | anything else | the profile's stretch | **stretched only**: stars, no finish. The label says so | none yet: add a list after the user's first pick |
 
 - The sky step is the only measured one: levels bring the sky to 0.095, whatever stretch came before.
@@ -344,6 +344,7 @@ Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/
 - **Blown nebula core (M42-like)**: the prep core guard (all broadband classes) picks an HDR stretch; check its `[core-guard]` log lines. Don't force MAS via profileOverrides, which washed out M42's core after SPCC. See processing-knowledge.md "Core guard for nebulae"
 - **Over-processed look**: Reduce LHE amount, disable LHE fine and HDRMT, use gentler curves
 - **Magenta/purple background**: SPCC issue — check sensor QE and filter profiles
+- **Everything takes 5 times longer**: is the screen locked? See pjsr-gotchas.md, "slower while the screen is locked".
 - **PixInsight crash**: Check memory (warn at 8GB). Close intermediate images aggressively.
 - **ImageSolver not defined**: Known — `#include` doesn't work in eval. SPCC still works without plate solve if image has WCS.
 

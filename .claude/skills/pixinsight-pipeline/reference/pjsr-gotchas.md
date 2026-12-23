@@ -59,6 +59,14 @@ First crash on the V8 watcher, after ~40 h clean: `close_image('HA_MASK')` while
 `open -a PixInsight --args -m=/Applications/PixInsight/bin/RCAstroSuite-pxm.dylib -r=<repo>/pjsr/pixinsight-mcp-watcher.js --no-startup-check-updates`.
 `-m=` installs the RC-Astro suite for the session (after an unclean exit PI forgets third-party modules; this replaces the manual Process > Modules > Install Modules > Search > Install), `-r=` runs the watcher right after startup. watcher-state.json appeared 12 s after launch; BXT/NXT/SXT/SPCC were `function`. Other useful flags (`PixInsight --help`): `-x=<script>` sends a script to a running instance by IPC, `--terminate=<slot>`, `-e` enumerates instances, `--automation-mode` (unattended: no informative/warning messages, preferences not saved) — not yet tried with the pipeline.
 
+### PixInsight is 5 to 8 times slower while the screen is locked (measured 2026-12-22, macOS, 18 cores)
+macOS puts an app nobody can see into App Nap: `ps -o pri -p <pid>` shows 4 instead of 46, and PixInsight gets about 6 cores
+instead of 18. LocalHistogramEqualization r = 80 on M33 (7.6 MP) took 6.9 s awake and more than 45 s napping; one
+`masked_galaxy_finish` took 215 s instead of 53 s. The images are the same, only later. No effect: `taskpolicy -B`, bringing PixInsight to the
+front. PixInsight refuses the start option `-NSAppSleepDisabled YES`. Starting the program file directly instead of with
+`open` helps for about 35 s only. The lasting way is a macOS setting for PixInsight, which is the user's decision (not set,
+not tested): `defaults write com.pixinsight.PixInsight NSAppSleepDisabled -bool YES`, then restart PixInsight.
+
 ## Language: ECMAScript 5 style (V8 runtime since 2026-10-29)
 PJSR now runs on V8 (ES2025) via `#engine v8` in the watcher, so modern syntax works. By CONVENTION the command snippets sent from Node still use ES5 style for compatibility with existing code and docs:
 - `let`, `const` — prefer `var`
