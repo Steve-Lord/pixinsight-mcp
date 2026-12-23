@@ -54,17 +54,12 @@ test('every shipped profile: calibrated overrides only, buildGateTable resolves'
 
 test('evaluateFinishGates is exported; finish handler has no inlined gate literals', () => {
   assert.equal(typeof tools.evaluateFinishGates, 'function');
-  const src = fs.readFileSync(path.join(ROOT, 'agents/llm/tools.mjs'), 'utf-8');
-  const start = src.indexOf('\n  finish: {\n');
-  const end = src.indexOf('\n  // --- Star removal ---', start);
-  assert.ok(start > 0 && end > start, 'finish handler not located');
-  const finishSrc = src.slice(start, end);
+  const finishSrc = tools.TOOL_CATALOG.finish.handler.toString();
+  assert.ok(finishSrc.includes('evaluateFinishGates('), 'finish handler not located');
   for (const lit of ['0.95', '0.80', '0.022']) {
     assert.ok(!finishSrc.includes(lit), `finish handler still contains literal ${lit}`);
   }
-  const efStart = src.indexOf('export async function evaluateFinishGates');
-  const efEnd = src.indexOf('// Tool definition catalog', efStart);
-  const efSrc = src.slice(efStart, efEnd).split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+  const efSrc = fs.readFileSync(path.join(ROOT, 'agents/llm/tools/finish-gates.mjs'), 'utf-8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
   for (const lit of ['0.022', '0.040', '12.0']) {
     assert.ok(!efSrc.includes(lit), `evaluateFinishGates still contains literal ${lit}`);
   }

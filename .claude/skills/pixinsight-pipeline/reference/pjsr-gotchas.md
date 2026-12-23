@@ -29,11 +29,12 @@
 
 **Status of the older crash sections below** ("PixInsight 1.9.5 crash signature", "CAUGHT: explicit gc()", "Bisect result", memory rules about warm-up and stride): HISTORICAL. They describe the legacy-engine behaviour. Under V8 automatic GC is no longer dangerous and `gc()` is a no-op. Still keep JS pixel loops light (stride/bin, PI processes for heavy work) for SPEED, not for survival, and keep `w.purge()` + `processEvents()` + aggressive window closing for memory.
 
-### run_spcc uses the last prepared run's curves (found 2026-12-22, NOT fixed)
-The agent tool `run_spcc` reads its camera curves from `/tmp/spcc-curves-prep.json`, one file for the whole Mac that every
-colour preparation overwrites. `giga-run --resume-agent` skips preparation, so after another target was prepared in between it
-calibrates with the other camera's curves (measured on a Rosette crop: all pixels change, by up to 0.028, with M33's curves). A
-normal run is not affected: its own preparation writes the file first. The answer names the curves it used: check them. To be fixed with the `giga-run` cleanup by keeping the curves in the run's own folder.
+### run_spcc used the last prepared run's curves (found and fixed 2026-12-22)
+The agent tool `run_spcc` read its camera curves from one file for the whole Mac (`/tmp/spcc-curves-prep.json`), which every
+colour preparation overwrote. With `--resume-agent` it could so calibrate with another camera's curves (a Rosette crop with
+M33's curves: all pixels change, by up to 0.028). Now preparation writes them to `<run>/prep/spcc-curves.json`, and the tool
+reads those of its own run, or for a warm start those of the run it began from. A run from before that date has none: the tool
+then uses SPCC's default curves and says "no camera curves in this run".
 
 ### SPCC "no valid astrometric solution" after the live gradient phase (2026-10-29, fixed)
 On PI 1.9.5 the combined RGB keeps `hasAstrometricSolution=true` after the gradient agent's tools (GradientCorrection / per-channel ABE / clone-restore), yet SPCC fails with `*** Error: The image has no valid astrometric solution`. Runs that replayed a cached gradient snapshot (views reloaded from XISF) were fine; live gradient phases failed every time (NGC7023 run2, NGC4490, NGC3628). Fix in `deterministic-prep.mjs`: after `copyAstrometricSolution()` call `updateAstrometryMetadata()` + `regenerateAstrometricSolution()`, and if SPCC still returns false, regenerate on the target and retry once. Validated on M97 (f543876a): first attempt failed, retry succeeded. The PI console of the SPCC step is captured to `/tmp/spcc-prep-console.log` (last 25 lines are logged on failure).
@@ -57,6 +58,15 @@ First crash on the V8 watcher, after ~40 h clean: `close_image('HA_MASK')` while
 `scripts/pi-relaunch.sh [--kill]` kills a stalled/crashed instance, deletes orphan `~PI~*` swap files, clears the bridge queue and runs
 `open -a PixInsight --args -m=/Applications/PixInsight/bin/RCAstroSuite-pxm.dylib -r=<repo>/pjsr/pixinsight-mcp-watcher.js --no-startup-check-updates`.
 `-m=` installs the RC-Astro suite for the session (after an unclean exit PI forgets third-party modules; this replaces the manual Process > Modules > Install Modules > Search > Install), `-r=` runs the watcher right after startup. watcher-state.json appeared 12 s after launch; BXT/NXT/SXT/SPCC were `function`. Other useful flags (`PixInsight --help`): `-x=<script>` sends a script to a running instance by IPC, `--terminate=<slot>`, `-e` enumerates instances, `--automation-mode` (unattended: no informative/warning messages, preferences not saved) — not yet tried with the pipeline.
+
+### PixInsight is 5 to 8 times slower while the screen is locked (measured 2026-12-22, macOS, 18 cores)
+macOS puts an app nobody can see into App Nap: `ps -o pri -p <pid>` shows 4 instead of 46, and PixInsight gets about 6 cores
+instead of 18. LocalHistogramEqualization r = 80 on M33 (7.6 MP) took 6.9 s awake and more than 45 s napping; one
+`masked_galaxy_finish` took 215 s instead of 53 s. The images are the same, only later. No effect: `taskpolicy -B`, bringing PixInsight to the
+front. PixInsight refuses the start option `-NSAppSleepDisabled YES`. Starting the program file directly instead of with
+`open` helps for about 35 s only. The lasting way is a macOS setting for PixInsight, which is the user's decision (not set,
+not tested): `defaults write com.pixinsight.PixInsight NSAppSleepDisabled -bool YES`, then restart PixInsight.
+A time limit must not take this for a hang: `scripts/image-check/session.mjs` looks at the priority first and then waits up to 8 times as long.
 
 ## Language: ECMAScript 5 style (V8 runtime since 2026-10-29)
 PJSR now runs on V8 (ES2025) via `#engine v8` in the watcher, so modern syntax works. By CONVENTION the command snippets sent from Node still use ES5 style for compatibility with existing code and docs:
@@ -212,7 +222,7 @@ dstWindow.copyAstrometricSolution(srcWindow);
 Essential after creating PixelMath composites — SPCC needs WCS data.
 
 ## Error propagation in agent tools (WI-14)
-- `bridge.pjsr()` never throws (ops modules rely on that). In `agents/llm/tools.mjs` use `pjsrOrThrow(ctx, code, label)`: it throws when the PJSR run errors, and prepends `execOrThrow(P, view, label)`.
+- `bridge.pjsr()` never throws (ops modules rely on that). In `agents/llm/tools/` use `pjsrOrThrow(ctx, code, label)` from `shared.mjs`: it throws when the PJSR run errors, and prepends `execOrThrow(P, view, label)`.
 - Process `executeOn()` returns `false` (bridge status still 'ok') on PixelMath parse failures (pow(), undeclared symbols, `$T.R`). Use `execOrThrow(P, view, label)` in PJSR so the failure surfaces as `Error:` to the agent.
 - `run_pixelmath` pre-validates: refuses `pow(`; refuses `;` without `symbols`.
 - `lrgb_combine` steps 1-3 throw; the handler closes `lrgb_lum_ref` and `<rgb>_R/G/B/L` in its catch.

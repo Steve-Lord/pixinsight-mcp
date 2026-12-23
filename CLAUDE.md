@@ -2,8 +2,8 @@
 
 ## What This Project Is
 Automated deep sky astrophotography processing for PixInsight. Node.js drives PixInsight's PJSR scripting
-engine via file-based IPC. The main process is agentic: `giga-run` prepares linear masters without AI, then an
-agent finishes the picture. An older scripted process without AI (`run-pipeline`) is still there.
+engine via file-based IPC. The main process is agentic: `giga-run` prepares linear masters, then an agent
+finishes the picture (or, with `--no-ai`, fixed steps do). An older scripted process without AI (`run-pipeline`) is still there.
 
 ## Environment
 - Node.js 22 or later on the PATH (this Mac: `/usr/local/bin/node`, v24). Run all commands from the project root
@@ -16,10 +16,14 @@ agent finishes the picture. An older scripted process without AI (`run-pipeline`
 # Build
 npm run build
 
-# Masters -> finished picture (costs tokens: ask the user before every run; --prep-only stops before the agents)
+# Masters -> finished picture (costs tokens: ask the user before every run. --prep-only skips the main agent,
+# but the gradient agent and the tournament's critic still run in the preparation, so it costs tokens too)
 node agents/llm/giga-run.mjs --config /path/to/config.json
 
-# The same without AI, from separate R/G/B masters (reference/scripted-pipeline.md; --restart-from stretch resumes)
+# The same without AI and without tokens: fixed steps finish every stretch, the user picks on /finalists
+node agents/llm/giga-run.mjs --config /path/to/config.json --no-ai
+
+# The older scripted process, from separate R/G/B masters (reference/scripted-pipeline.md; --restart-from stretch resumes)
 node scripts/run-pipeline.mjs --config /path/to/config.json
 
 # Seestar subs -> masters + configs (runs WBPP itself; PixInsight need not be open)
@@ -41,7 +45,9 @@ node scripts/native-parity.mjs --image <view.xisf> --inv <run>/prep-metrics.json
 
 ## Project Structure
 ```
-agents/llm/giga-run.mjs    — Main process: preparation without AI, then the agent; its tools are in agents/llm/tools.mjs
+agents/llm/giga-run.mjs    — Main process: preparation, then the agent (its parts: agents/llm/run/)
+agents/llm/fixed-finish.mjs — The fixed finishing steps per kind of target, used by --no-ai
+agents/llm/tools.mjs       — The agent's tools: which exist, who gets which. Each tool is in agents/llm/tools/, one file per subject
 agents/ops/                — The processing steps themselves, one file per subject
 scripts/astro-tools.mjs    — Commands for single jobs (Seestar stacking, mosaics, finishing steps)
 scripts/run-pipeline.mjs   — The older scripted process without AI; editor/index.html and editor/default-config.json set it up

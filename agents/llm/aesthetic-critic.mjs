@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { renderCropJpeg } from './vision.mjs';
+import { refuseAi } from './no-ai.mjs';
 
 // Side-by-side judging (decisionMode "tournament") lives in pairwise-critic.mjs; compareAesthetic is the spec's name.
 export { compareCandidates as compareAesthetic } from './pairwise-critic.mjs';
@@ -177,6 +178,7 @@ export function runJudge(jpegPaths, rubricText, opts = {}) {
  * judge ran out of turns without a result; a non-zero exit still resolves whatever it printed (the caller parses).
  */
 export function spawnJudgeText(promptText, rubricText, opts = {}) {
+  refuseAi('the critic');
   const log = opts.log || (() => {});
   return new Promise((resolve) => {
     const args = [

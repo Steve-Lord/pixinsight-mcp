@@ -54,7 +54,7 @@ export async function runCheck({ cases, refs, dirs, session, kitFor, agentWasCal
     if (!full && freeGb() < MIN_GB) full = true;
     if (full) out.stopped = `less than ${MIN_GB} GB free on the disk`; else out.stopped = inputProblem(c);
     if (!out.stopped) {
-      try { await session.step(ctx => runOne(kitFor(ctx, work), c, out)); }
+      try { await session.step(ctx => runOne(kitFor(ctx, work), c, out), c.ms ? { ms: c.ms } : undefined); }
       catch (e) { if (isOutage(e)) out.stopped = e.message; else out.items.error = { kind: 'text', text: `ERROR: ${e.message}`, sha: 'error', failed: true }; }
       if (agentWasCalled()) { out.items = {}; out.stopped = 'the code tried to ask a model; the check never does'; }
     }

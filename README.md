@@ -143,7 +143,7 @@ The creative agents run via `claude -p` subprocess (`agents/llm/engine-max.mjs`)
 
 ## The Tool Inventory
 
-Up to 96 tools organized into categories (`agents/llm/tools.mjs`, `TOOL_CATALOG`). Since v0.5.0 the set is **data-aware**: palette-only tools (`sho_*`, palette balance, synthetic luminance) exist only when the data has SII or OIII, and Ha-specific ones only when there is Ha -- an LRGB run gets 85 tools, HaLRGB 88, SHO 96. There is **no free-form PixelMath** for the creative agents: they use a fixed toolset (`adjust_levels`, `blend_images`, `zone_mask`, `mask_ops`, `lift_outer_disc`, `soft_glow`, `restrain_red_hue`, ...), as world-class processors do. A selection:
+Up to 96 tools organized into categories (`agents/llm/tools/`, put together in `agents/llm/tools.mjs` as `TOOL_CATALOG`). Since v0.5.0 the set is **data-aware**: palette-only tools (`sho_*`, palette balance, synthetic luminance) exist only when the data has SII or OIII, and Ha-specific ones only when there is Ha -- an LRGB run gets 85 tools, HaLRGB 88, SHO 96. There is **no free-form PixelMath** for the creative agents: they use a fixed toolset (`adjust_levels`, `blend_images`, `zone_mask`, `mask_ops`, `lift_outer_disc`, `soft_glow`, `restrain_red_hue`, ...), as world-class processors do. A selection:
 
 | Category | Tools | Purpose |
 |----------|-------|---------|
@@ -375,6 +375,9 @@ node scripts/ping-watcher.mjs
 # 5. Create a config JSON (see Config Format below) and run the GIGA pipeline
 node agents/llm/giga-run.mjs --config /path/to/config.json
 
+# 5b. The same without AI: fixed steps finish one picture per stretch, you choose at /finalists (no tokens)
+node agents/llm/giga-run.mjs --config /path/to/config.json --no-ai
+
 # 6. Optional: add a processing intent to guide aesthetic decisions
 node agents/llm/giga-run.mjs --config /path/to/config.json --intent "push IFN hard, vivid galaxy colors"
 
@@ -451,6 +454,8 @@ The scripted process without an LLM: `node scripts/run-pipeline.mjs --config /pa
 agents/
   llm/
     giga-run.mjs               -- Main entry point (GIGA pipeline runner, --resume-agent, --approve)
+    run/                       -- Its parts: options, start, gradient, first message, agent, core pass, final picture, without AI, closing
+    fixed-finish.mjs, no-ai.mjs -- Fixed finishing steps per kind of target; the switch that refuses every model call
     deterministic-prep.mjs      -- Phase 1: scripted linear processing with caching (broadband)
     narrowband-prep.mjs         -- Phase 1 for mono S/H/O masters (unlinked stretch, NB cache)
     prep-cache-util.mjs         -- Shared cache key / fingerprint helpers
@@ -462,7 +467,8 @@ agents/
     disk-hygiene.mjs            -- Old-run cleanup, orphan swap cleanup, cache caps
     gate-contract.mjs           -- Single source of gate thresholds + calibrated override rules
     rate-critique.mjs           -- CLI: record user ratings vs critic verdicts, agreement report
-    tools.mjs                   -- MCP tool definitions and handlers (TOOL_CATALOG, data-aware toolset)
+    tools.mjs                   -- Which tools exist and who gets which (TOOL_CATALOG, data-aware toolset)
+    tools/                      -- The tools themselves, one file per subject
     state-machine.mjs, repair-policies.mjs -- Phase-gated tool availability, repair engine
     mcp-agent-tools.mjs         -- MCP server for agent tool access (swap guard, crash FATAL)
     aesthetic-critic.mjs, composer.mjs, warmstart.mjs, vision.mjs, trace-*.mjs

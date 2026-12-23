@@ -6,6 +6,7 @@ import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
 import { writeXisf, readXisf } from '../agents/ops/mosaic.mjs';
 import { runCase, needed } from '../scripts/image-check/run-case.mjs';
 import { fingerprint, shaOf } from '../scripts/image-check/compare.mjs';
+import { spccCurvesFile } from '../agents/ops/spcc-profile.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'runcase-')); test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 const put = (file, v) => { fs.mkdirSync(path.dirname(file), { recursive: true }); writeXisf(file, 8, 8, 1, [new Float32Array(64).fill(v)], ''); return file; };
@@ -61,12 +62,10 @@ test('a case can say what the data are, and bring a coverage map', async () => {
   const b = k.calls[0][2]; assert.deepEqual(b.dataDescription, { workflow: 'SHO', channels: { S: true } }); const m = JSON.parse(fs.readFileSync(b.coverageSource.explicit)); assert.equal(m.grid.length, m.w * m.h); assert.equal(m.w * m.factor, 1200);
 });
 
-test('camera curves an earlier case left behind never reach the next one; a case can ask for those of a run', async () => {
-  const curves = path.join(root, 'spcc-curves.json'), seen = [], k = kit({ curves, tools: { t: () => { seen.push(fs.existsSync(curves) ? JSON.parse(fs.readFileSync(curves, 'utf8')) : null); return 'ok'; } } });
-  k.stack.curves = config => ({ red: '1,2', of: config.files.targetName });
-  fs.writeFileSync(curves, '{"red":"of another image"}');
-  await run(k, tool('t', {}, { W: 'NEB' })); await run(k, tool('t', {}, { W: 'NEB' }, { curves: true })); await run(k, tool('t', {}, { W: 'NEB' }));
-  assert.deepEqual(seen, [null, { red: '1,2', of: 'T' }, null]);
+test('a case has no camera curves unless it asks for those of a run; they lie where the colour tool looks', async () => {
+  const seen = [], t = (_a, _v, _b, store) => { const f = spccCurvesFile(store.baseDir); seen.push(fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null); return 'ok'; };
+  for (const more of [{}, { curves: true }]) { const k = kit({ tools: { t } }); Object.assign(k.stack, { curvesFile: spccCurvesFile, curves: config => ({ red: '1,2', of: config.files.targetName }) }); await run(k, tool('t', {}, { W: 'NEB' }, more)); }
+  assert.deepEqual(seen, [null, { red: '1,2', of: 'T' }]);
 });
 
 test('what must run before the tool runs before it', async () => {

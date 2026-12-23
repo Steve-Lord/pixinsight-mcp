@@ -38,6 +38,7 @@ test('report line and prep wiring (reflection class, after SPCC, opt-out, cache 
 });
 
 import { reflectionLiftPjsr, reflectionLiftReport } from '../agents/ops/reflection-blue.mjs';
+import { toolSource } from './tool-source.mjs';
 
 test('reflection lift: valid PJSR, every channel lifted by the same weight, both from a smoothed copy (no grain gain)', () => {
   const p = reflectionLiftPjsr('M8', 2, [0.001, 0.002, 0.003]);
@@ -58,7 +59,7 @@ test('reflection lift: valid PJSR, every channel lifted by the same weight, both
 });
 
 test('stretch_stars clips each colour channel by its own median', () => {
-  const src = fs.readFileSync(new URL('../agents/llm/tools.mjs', import.meta.url), 'utf8');
+  const src = toolSource();
   assert.match(src, /v\.image\.selectedChannel = ch; meds\.push\(v\.image\.median\(\)\)/);
   assert.match(src, /P\.expression = clipExpr\(meds\[0\]\); P\.expression1 = clipExpr\(meds\[1\]\); P\.expression2 = clipExpr\(meds\[2\]\)/);
 });

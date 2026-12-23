@@ -294,7 +294,7 @@ Config flags in `files`: `pixelScale` (arcsec/px seed for the plate-solve fallba
 - **Separation (tonal) is cheaply gamed by the sky black point** (+21%, sky -22%). Keep the sky-level gate next to it.
 
 ## Staged checkpoints + v5 loophole gates (2026-11-07)
-- **`stage_checkpoint` tool** (tools.mjs `METRIC_STAGES`/`measureStage`), for tone -> local_contrast -> detail_noise -> colour:
+- **`stage_checkpoint` tool** (tools/gate-measures.mjs `METRIC_STAGES`/`measureStage`), for tone -> local_contrast -> detail_noise -> colour:
   - It measures one stage's gates and records them in `brief._stageLocks`.
   - A finish failure on a gate that passed at its checkpoint gets a `[DRIFT: ...]` suffix naming the stage.
   - The order is advisory (agentic, not a hard-coded workflow). The prompt carries a STAGED METRIC ORDER section.
@@ -755,7 +755,7 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 ## SPCC curves for colour masters (2026-11-20)
 - Deterministic prep loads SPCC filter / QE / white-reference curves BY NAME from PixInsight's databases (`library/filters.xspd`, `library/white-references.xspd`) via `agents/ops/spcc-profile.mjs`. The old bundled `scripts/spcc-curves.mjs` (Astronomik Deep Sky + IMX571) is only a fallback for that default mono profile when the database can't be read.
 - Mono: equipment.json `spcc` (config `spcc` overrides). Colour master (`files.RGB`): config `spcc` is required. Use `Canon Full Spectrum` for IR-modified (full-spectrum) Canons and `Canon EOS <model>` for stock ones. QE is `Ideal QE curve` because DSLR/OSC curves already include the sensor.
-- Prep writes the resolved curves + names to `/tmp/spcc-curves-prep.json`; the agent's `run_spcc` tool reuses them, so a manual re-run matches the camera.
+- Prep writes the resolved curves + names to `<run>/prep/spcc-curves.json`; the agent's `run_spcc` tool reuses them, so a manual re-run matches the camera.
 
 ## Core guard for nebulae (2026-11-20)
 - The prep RGB stretch runs `stretchWithCoreGuard` for EVERY broadband class (it used to be galaxies only). Non-galaxy classes (`coreGuardSettings`) skip the galaxy-nucleus colour candidates and use `core_burn.rel_contrast_hard`, defaulting to 0.22 (the finish core-contrast gate's default). The plain Seti stretch is kept when it passes; otherwise seti+hdr, seti+hdr strong, MAS drc 0.6/0.85 are tried, ranked by white-clip <= 5 %, then relContrast.
@@ -810,7 +810,7 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 ## RC-Astro failures are no longer silent (2026-11-20)
 - An unlicensed BXT/NXT/SXT prints "*** Error: A license is required to use this software" and `executeOn()` returns FALSE without throwing; prep used to continue with the step skipped.
 - `agents/ops/rc-astro.mjs`: `checkRcAstro(ctx)` runs BXT/NXT/SXT on a 256 px synthetic star field at the start of `runDeterministicPrep` (both broadband and narrowband, ~2 s) and throws with each tool's console message; `rcExec(viewExpr, label)` is the checked execute used at every prep RC call site (throws "<tool> on <view> failed").
-- Agent tools already used `execOrThrow` (tools.mjs PJSR_PRELUDE) for run_bxt/run_nxt; `run_sxt` checks only the bridge status.
+- Agent tools already used `execOrThrow` (tools/shared.mjs PJSR_PRELUDE) for run_bxt/run_nxt; `run_sxt` checks only the bridge status.
 
 
 ## Bright-star halos (2026-11-20, M42 Canon 10D)
@@ -1304,3 +1304,13 @@ Lessons from building it:
 - So 6-16 % less noise and 5 % smaller stars. Likely reason (not tested apart): in December WBPP switched the 298 x 60 s subs to fast integration, and the two exposures were combined afterwards. The new run integrates all subs together, with local normalisation.
 - Leak check on the new master: 0.36 / 0.28, as measured in December.
 - Resampling a master hides its grain: a first side-by-side picture with the December master interpolated made it look smoother than it is. Compare 1:1 crops with untouched pixels.
+
+## Finishing without AI: what the trials showed (2026-12-22, `giga-run --no-ai`)
+Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-finish.mjs`), next to those picks:
+- **M33 (galaxy):** only the `ghs-fixed` stretch gets the galaxy bright enough. `ghs-faint`, `seti` and `mas` end pale with the same steps.
+- **Rosette in colour:** `ghs-faint` is on par with the pick. `ghs-body` ends white (9 % of the picture above 0.9 in all channels).
+- **Rosette HOO:** the kept orange comes from Ha in the green channel (`hoo_o_weight` 0.65, so 35 %); the stretches use pure OIII there and
+  come out red. Mixing 30 % red into green afterwards (`mixRedIntoGreen`) gives nearly the same colour. With a harder
+  contrast curve 35 % turned yellow and 25 % stayed too red. All four stretches work with it.
+- **One sky level (0.095) before the contrast curve** makes the same curve fit every stretch. HOO needs it a second time at the end:
+  the neutral-sky step and NXT darken the sky to about 0.07.

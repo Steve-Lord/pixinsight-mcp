@@ -1,0 +1,81 @@
+// The fixed finishing steps (agents/llm/fixed-finish.mjs): which list a target gets, the sky step, and what happens when a step
+// refuses. What the pictures look like is checked by the same-image check and by eye.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { FIXED_FINISHES, SKY, finishFor, orderStretches, runFixedFinish, skyStep } from '../agents/llm/fixed-finish.mjs';
+import { TOOL_CATALOG } from '../agents/llm/tools.mjs';
+import { mtf } from '../agents/ops/stats.mjs';
+import { mixRedIntoGreen } from '../agents/ops/sho-palette.mjs';
+
+const brief = (classification, dataDescription = { workflow: 'RGB' }) => ({ target: { classification }, dataDescription, processingProfile: {} }), HOO = { workflow: 'HOO', narrowband: true, starless: true };
+
+test('each kind of target has its list and the stretch that comes first', () => {
+  assert.deepEqual([finishFor(brief('galaxy_spiral')), finishFor(brief('galaxy_edge_on')), finishFor(brief('emission_nebula')), finishFor(brief('emission_nebula', HOO))].map(f => [f.kind, f.first]),
+    [['galaxy', 'ghs-fixed'], ['galaxy', 'ghs-fixed'], ['emission', 'ghs-faint'], ['hoo', 'seti']]);
+  for (const b of [brief('emission_nebula', { workflow: 'SHO', narrowband: true }), brief('reflection_nebula'), brief('supernova_remnant'), brief('star_cluster'), brief('supernova_remnant', HOO), brief('galaxy_spiral', HOO)]) assert.equal(finishFor(b), null);
+});
+
+test('the sky goes to one level, from above by the black point, from below by the midtones', () => {
+  assert.equal(SKY, 0.095); assert.deepEqual(skyStep(0.169), { shadows: 0.0818 }); assert.equal(skyStep(0.0975), null);
+  const { midtones, shadows } = skyStep(0.024); assert.equal(shadows, undefined); assert.ok(Math.abs(mtf(midtones, 0.024) - 0.095) < 1e-3, String(midtones)); assert.equal(skyStep(NaN), null); assert.equal(skyStep(0), null);
+});
+
+test('every step is a tool that exists, with arguments the tool knows', () => {
+  for (const [kind, { steps }] of Object.entries(FIXED_FINISHES)) for (const s of steps) {
+    if ('sky' in s) { assert.equal(s.sky, SKY); continue; } if ('redIntoGreen' in s) { assert.ok(kind === 'hoo' && s.redIntoGreen > 0 && s.redIntoGreen < 0.5); continue; }
+    const def = TOOL_CATALOG[s.tool]?.definition.input_schema; assert.ok(def, `${kind}: ${s.tool}`);
+    for (const a of Object.keys(s.args)) assert.ok(def.properties[a], `${kind}: ${s.tool} has no ${a}`); for (const r of def.required || []) assert.ok(r in s.args, `${kind}: ${s.tool} needs ${r}`);
+  }
+});
+
+test('the stretch that suits the target comes first; without it, the next in a fixed order', () => {
+  assert.deepEqual(orderStretches(['seti', 'mas', 'ghs-fixed', 'ghs-faint', 'ghs-body'], 'ghs-faint'), ['ghs-faint', 'ghs-fixed', 'seti', 'mas', 'ghs-body']);
+  assert.deepEqual(orderStretches(['mas', 'seti'], 'ghs-fixed'), ['seti', 'mas']); assert.deepEqual(orderStretches(['ghs3', 'seti'], 'ghs-faint'), ['seti', 'ghs3']); assert.deepEqual(orderStretches([], 'seti'), []);
+});
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fixed-')); test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+const starsFile = path.join(dir, 'stars.xisf'); fs.writeFileSync(starsFile, 'x');
+/** Tools that only note their calls; `answers` gives a tool's text, or an Error it throws. */
+function bench(answers = {}, sky = [0.169, 0.095]) {
+  const calls = [], opened = [], closed = [], one = name => ({ handler: async (_c, _s, b, args) => { calls.push([name, args]); b._touched = true; const a = answers[name]; if (a instanceof Error) throw a; return { type: 'text', text: a || 'done' }; } });
+  return { calls, opened, closed, tools: new Proxy({}, { get: (_t, n) => one(n) }), ops: { open: async (_c, f, id) => { opened.push([f, id]); }, close: async (_c, id) => { closed.push(id); }, sky: async () => sky.length > 1 ? sky.shift() : sky[0], mix: async (_c, id, share) => { calls.push(['mix', { id, share }]); } } };
+}
+const go = (b, kind, more = {}) => runFixedFinish({}, { finish: FIXED_FINISHES[kind], brief: brief('galaxy_spiral'), store: null, view: 'V', starsFile, tools: b.tools, ops: b.ops, ...more });
+
+test('the steps run in order on the given view, the stars from their file, and the brief stays as it was', async () => {
+  const b = bench(), own = brief('galaxy_spiral'), out = await go(b, 'galaxy', { brief: own });
+  assert.deepEqual(b.calls.map(c => c[0]), ['masked_galaxy_finish', 'adjust_levels', 'run_nxt', 'run_curves', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']);
+  assert.equal(b.calls[0][1].view_id, 'V'); assert.deepEqual(b.calls[1][1], { view_id: 'V', shadows: 0.0818 }); const [[file, id]] = b.opened; assert.equal(file, starsFile);
+  assert.equal(b.calls[4][1].view_id, id); assert.equal(b.calls[7][1].target_id, 'V'); assert.equal(b.calls[7][1].stars_id, id); assert.deepEqual(b.closed, [id]);
+  assert.deepEqual(out, { sky: 0.095, failed: [], starsBlended: true }); assert.equal(own._touched, undefined); assert.ok(!JSON.stringify(FIXED_FINISHES).includes('"V"'));
+});
+
+test('a step that refuses or breaks is named, and the next one still runs', async () => {
+  const b = bench({ run_nxt: 'REFUSED: no', masked_galaxy_finish: new Error('no view') }), out = await go(b, 'galaxy');
+  assert.deepEqual(out.failed, ['masked_galaxy_finish', 'run_nxt']); assert.equal(out.starsBlended, true); assert.equal(b.calls.at(-1)[0], 'star_protected_blend');
+});
+
+test('without a star layer no star step runs; a refused star layer is closed and the picture has no stars', async () => {
+  for (const f of [null, path.join(dir, 'gone.xisf')]) { const b = bench(), out = await go(b, 'emission', { starsFile: f }); assert.equal(out.starsBlended, false); assert.deepEqual(out.failed, []); assert.ok(!b.calls.some(c => /star/.test(c[0]))); assert.deepEqual(b.opened, []); }
+  const b = bench({ stretch_stars: 'REFUSED: already non-linear' }), out = await go(b, 'emission'); assert.equal(out.starsBlended, false); assert.deepEqual(out.failed, ['stretch_stars']); assert.equal(b.closed.length, 1); assert.ok(!b.calls.some(c => c[0] === 'star_protected_blend'));
+});
+
+test('the narrowband list has no star step: the RGB stars come later', async () => {
+  const b = bench(), out = await go(b, 'hoo', { starsFile: null }); assert.ok(!b.calls.some(c => /^stretch_stars|blend/.test(c[0]))); assert.equal(out.starsBlended, false); assert.deepEqual(out.failed, []);
+});
+
+test('HOO turns orange by a share of the red in the green; when that fails the picture says so', async () => {
+  const steps = [{ redIntoGreen: 0.35 }, { tool: 'run_nxt', args: { view_id: 'IMG' } }], b = bench(); await go(b, 'hoo', { finish: { steps }, starsFile: null }); assert.deepEqual(b.calls[0], ['mix', { id: 'V', share: 0.35 }]);
+  const c = bench(); c.ops.mix = async () => { throw new Error('gone'); }; const out = await go(c, 'hoo', { finish: { steps }, starsFile: null }); assert.deepEqual(out.failed, ['colour mix']); assert.equal(c.calls[0][0], 'run_nxt');
+  const sent = [], ctx = { pjsr: async code => { sent.push(code); return { status: 'ok' }; } }; await mixRedIntoGreen(ctx, 'V', 0.35);
+  assert.match(sent[0], /useSingleExpression = false/); assert.match(sent[0], /expression = '\$T\[0\]'/); assert.match(sent[0], /expression1 = '0\.65\*\$T\[1\] \+ 0\.35\*\$T\[0\]'/); assert.match(sent[0], /expression2 = '\$T\[2\]'/);
+  await assert.rejects(mixRedIntoGreen({ pjsr: async () => ({ status: 'error', error: { message: 'no view' } }) }, 'V', 0.35), /colour mix: no view/);
+});
+
+test('preparation leaves the untouched star layer in the run, before anything stretches it', async () => {
+  const { saveView } = await import('../agents/llm/recipe-stage.mjs'), sent = [], ctx = { pjsr: async code => { sent.push(code); return { status: 'ok' }; } }, file = path.join(dir, 'prep', "o'neill", 'stars_linear.xisf');
+  await saveView(ctx, 'M33_stars', file); assert.ok(fs.existsSync(path.dirname(file))); assert.match(sent[0], /windowById\('M33_stars'\)/); assert.ok(sent[0].includes("o\\'neill/stars_linear.xisf")); assert.match(sent[0], /mainView\.id = 'M33_stars'/);
+  await assert.rejects(saveView({ pjsr: async () => ({ status: 'error', error: { message: 'disk full' } }) }, 'X', file), /save X: disk full/);
+  const prep = fs.readFileSync(new URL('../agents/llm/deterministic-prep.mjs', import.meta.url), 'utf8'); assert.match(prep, /await saveView\(ctx, result\.views\.stars, starsFile\); result\.starsFile = starsFile;/);
+});

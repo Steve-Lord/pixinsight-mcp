@@ -2,7 +2,7 @@
 // Barrel export for all ops modules
 // ============================================================================
 export { createBridgeContext } from './bridge.mjs';
-export { getStats, measureUniformity, measureColorGradient, bandFromMeans, bandFromCells, cornerStats, mtf, autoStretchParams, fitSkyPlane, lumTiltVerdict, measureLumTilt, subtractSkyPlane } from './stats.mjs';
+export { getStats, looksStretched, measureUniformity, measureColorGradient, bandFromMeans, bandFromCells, cornerStats, mtf, autoStretchParams, fitSkyPlane, lumTiltVerdict, measureLumTilt, subtractSkyPlane } from './stats.mjs';
 export { savePreview, autoStretch } from './preview.mjs';
 export { createMask, createLumMask, applyMask, removeMask, closeMask, createOiiiMask, shapeMask, measureMask, maskStatsText, buildShapeMaskPjsr } from './masks.mjs';
 export { setiStretch, masStretch, computeGHSCoefficients, buildGHSExpr, ghsCode } from './stretch.mjs';

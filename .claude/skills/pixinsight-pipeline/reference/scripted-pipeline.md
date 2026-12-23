@@ -47,7 +47,7 @@ To try one, add the step to `steps` in the settings if it is not there: `{ "id":
 
 | Ability | Where | State | Today's process |
 |---|---|---|---|
-| Whole run without AI, a preview per step, restart from a checkpoint | `run-pipeline` | works | `giga-run --prep-only` stops after the preparation |
+| Whole run without AI, a preview per step, restart from a checkpoint | `run-pipeline` | works | missing: `giga-run --prep-only` stops after the preparation, and still uses the gradient agent and the critic |
 | Two-stretch blend: gentle for the galaxy, strong for faint dust | `l_stretch`, `stretchMethod: "hdr"` | ran | only the nucleus is protected this way |
 | Hα fine structure added to all colours | `ha_inject`, `detailLayer` | ran | missing |
 | Trying two gradient methods, keeping the more even result | `gc`, `method: "auto"` | broken, see above | preparation uses GradientCorrection; only an agent can try the other |

@@ -1,8 +1,8 @@
 // Same-image check: a PixInsight of our own, time limits, throwaway settings (scripts/image-check/session.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawnSync } from 'node:child_process';
-import { startPixInsight, setAside, readLock, throwawayHome, limited, openSession, StepTimeout } from '../scripts/image-check/session.mjs';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { spawn, spawnSync } from 'node:child_process';
+import { startPixInsight, readLock, throwawayHome, killAfter, limited, openSession, StepTimeout } from '../scripts/image-check/session.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const never = () => new Promise(() => {}), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -78,6 +78,20 @@ test('closing stops our PixInsight once, also after an error', async () => {
   await s.close(); await s.close(); assert.deepEqual(r.log.stopped, [101]);
 });
 
+test('while PixInsight is slowed down by a locked screen the limits wait up to eight times as long', async () => {
+  const slow = async (c) => { await wait(100); return c; }, asleep = { napping: () => true };
+  const s = await openSession({ ...rig({ answer: slow }).opts, ...asleep }); assert.equal(await s.step(ctx => ctx.pjsr('x')), 'x');   // the limit is 40 ms
+  const t = await openSession({ ...rig().opts, stepMs: 50, ...asleep }); assert.equal(await t.step(async () => { await wait(120); return 'late'; }), 'late');
+  const h = await openSession({ ...rig({ answer: never }).opts, commandMs: 10, ...asleep }), t0 = Date.now(); await assert.rejects(h.step(ctx => ctx.pjsr('hangs')), StepTimeout); assert.ok(Date.now() - t0 >= 75);
+  const awake = await openSession({ ...rig({ answer: slow }).opts, napping: () => false }); await assert.rejects(awake.step(ctx => ctx.pjsr('x')), StepTimeout);
+});
+
+test('the program that ends a hanging PixInsight spares a slowed-down one for a while', async () => {
+  const start = () => spawn('/bin/sleep', ['30'], { stdio: 'ignore' }), gone = p => new Promise(yes => p.on('exit', () => yes(true))), a = start(), b = start();
+  const stopA = killAfter(a.pid, 1000, { pri: 'echo 46' }), stopB = killAfter(b.pid, 1000, { pri: 'echo 4' }), ended = await Promise.race([gone(a), wait(4000)]);
+  assert.equal(ended, true); assert.equal(b.exitCode ?? b.signalCode, null); stopA(); stopB(); b.kill();
+});
+
 test('other parts of the bridge pass through the limiter', async () => {
   const c = limited({ log: 'kept', pjsr: async x => x }, { commandMs: 20 }); assert.equal(c.log, 'kept'); assert.equal(await c.pjsr(3), 3);
 });
@@ -106,13 +120,6 @@ test('preparation lets a stand-in judge decide between the recipes, on both path
   const src = f => fs.readFileSync(path.join(REPO, 'agents/llm', f), 'utf8');
   assert.match(src('deterministic-prep.mjs'), /compare: opts\.compare \|\| createRunComparator\(brief, \{ baseDir: runDir, log \}\)/);
   assert.match(src('narrowband-prep.mjs'), /runNbTournament\(ctx, \{[^\n]*deps: \{ compare: opts\.compare \}/);
-});
-
-test('a file the check has to use is put back as it was, also by the next check after an interrupted one', () => {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'aside-')), f = path.join(d, 'curves.json'), keep = path.join(d, 'kept.json'), read = () => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
-  fs.writeFileSync(f, 'mine'); let back = setAside(f, keep); fs.writeFileSync(f, 'of the check'); back(); assert.equal(read(), 'mine'); assert.ok(!fs.existsSync(keep));
-  setAside(f, keep); fs.writeFileSync(f, 'left by a killed check'); back = setAside(f, keep); fs.writeFileSync(f, 'x'); back(); assert.equal(read(), 'mine');
-  fs.rmSync(f); back = setAside(f, keep); fs.writeFileSync(f, 'of the check'); back(); assert.equal(read(), null, 'there was none'); back(); fs.rmSync(d, { recursive: true });
 });
 
 test('an image approved since then does not change the settings of a replay', () => {

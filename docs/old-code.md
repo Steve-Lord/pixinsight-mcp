@@ -57,3 +57,28 @@ git checkout archive/old-code-2026-12-22 -- scripts/test-l-branch.mjs
 
 **Updates from the original project** (`upstream`) may still change an archived file. The merge then reports a conflict
 for it: keep it removed with `git rm <file>`, after a look at whether the change is something today's code needs.
+
+## Settings removed on 2026-12-22
+
+These settings stood in `agents/processing-profiles.json`, but no code and no instruction read them. Changing one did
+nothing. Their values, in case one is worth connecting some day:
+
+| Setting | Meant for | Values |
+|---|---|---|
+| `characteristics.typical_size` | Usual size in the picture | small: planetary_nebula, star_cluster_globular; large: galaxy_spiral, galaxy_cluster, emission_nebula, supernova_remnant, star_cluster_open; medium: galaxy_edge_on, galaxy_elliptical, reflection_nebula, dark_nebula, star_cluster, mixed_field |
+| `characteristics.color_signature` | Where its colour comes from | emission: planetary_nebula, emission_nebula, supernova_remnant; broadband: galaxy_spiral, galaxy_edge_on, galaxy_elliptical, galaxy_cluster, star_cluster, star_cluster_globular, star_cluster_open, mixed_field; reflection: reflection_nebula; absorption: dark_nebula |
+| `characteristics.star_density` | How many stars lie in front | moderate: planetary_nebula, galaxy_spiral, galaxy_edge_on, galaxy_elliptical, galaxy_cluster, dark_nebula, star_cluster_open, mixed_field; dense: emission_nebula, supernova_remnant, star_cluster; sparse: reflection_nebula; very_dense: star_cluster_globular |
+| `tools.LHE.start_amount` | First amount to try for LHE | 0.35: planetary_nebula; 0.2: galaxy_spiral, galaxy_edge_on, mixed_field; 0.15: galaxy_elliptical, reflection_nebula, dark_nebula, star_cluster; 0.25: galaxy_cluster, emission_nebula, supernova_remnant; 0.1: star_cluster_globular |
+| `tools.LHE.start_radius` | First radius to try for LHE | 64: planetary_nebula, galaxy_edge_on, galaxy_elliptical, reflection_nebula, supernova_remnant, mixed_field; 128: galaxy_spiral; 96: galaxy_cluster, emission_nebula, dark_nebula |
+| `tools.LHE.mask_clipLow` | Dark end of the mask for LHE | 0.06: planetary_nebula, emission_nebula, supernova_remnant; 0.1: galaxy_spiral; 0.12: galaxy_edge_on, galaxy_elliptical; 0.08: galaxy_cluster |
+| `saturation.hue_selective` | Raise saturation by hue instead of for all colours | yes: planetary_nebula, galaxy_spiral, galaxy_cluster, supernova_remnant, narrowband_palette; no: galaxy_edge_on, galaxy_elliptical, emission_nebula, reflection_nebula, dark_nebula, star_cluster, star_cluster_globular, star_cluster_open, mixed_field |
+| `look.saturation_stages` | Number of saturation steps | 2: planetary_nebula, emission_nebula, supernova_remnant, narrowband_palette; 1: galaxy_spiral, galaxy_edge_on, galaxy_elliptical, galaxy_cluster |
+| `look.detail_gain_target` | Detail gain to aim for | 0.28: galaxy_spiral, galaxy_edge_on, galaxy_elliptical, galaxy_cluster |
+| `look.detail_gain_max` | Highest detail gain | 0.6: galaxy_spiral, galaxy_elliptical, galaxy_cluster; 0.8: galaxy_edge_on |
+| `tools.HDRMT.mask_clipLow` | Dark end of the mask for HDRMT | 0.3: galaxy_spiral |
+| `tools.HDRMT.median_transform` | HDRMT with the median transform | yes: galaxy_edge_on, galaxy_cluster |
+| `stars.saturation_curves` | Number of saturation curves for the stars | 1: galaxy_spiral |
+| `stars.rolloff_knee` | Where the rolloff of the stars begins | 0.65: galaxy_spiral |
+| `stars.core_protected_blend` | Protect the core when stars are blended back | yes: reflection_nebula |
+| `detail.preferred_tool` | Tool for fine detail | shell_detail_enhance: emission_nebula |
+| `halo_lift.approved_reference` | Approved picture for the lifted halo | /Volumes/Extension/PACMAN/output/claude/final/NGC281_SHO_starless_iteration_01_haloLift5.xisf: narrowband_palette |

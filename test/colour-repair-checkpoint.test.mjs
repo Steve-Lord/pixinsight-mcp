@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { runSource, toolSource } from './tool-source.mjs';
 
 process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'colour-repair-'));
 process.env.PIXINSIGHT_MCP_NATIVE = '0';
@@ -80,7 +81,7 @@ test('trim_disc_hue is in the giga tool set and the gate repair texts point to i
   const names = (cls) => T.buildToolSet('giga_orchestrator', [], { brief: { target: { classification: cls }, dataDescription: { channels: { R: true, G: true, B: true, Ha: false } } } }).definitions.map(d => d.name);
   assert.ok(names('galaxy_spiral').includes('trim_disc_hue'));
   assert.ok(!names('emission_nebula').includes('trim_disc_hue'), 'scoped to galaxy classes');
-  const src = fs.readFileSync(new URL('../agents/llm/tools.mjs', import.meta.url), 'utf-8');
+  const src = toolSource();
   for (const gate of ['OVER-SATURATED OUTER BLUE:', 'LILAC DISC:']) {
     const line = src.split('\n').find(l => l.includes(gate));
     assert.ok(line.includes('trim_disc_hue'), gate);
@@ -175,6 +176,6 @@ test('unattended nudge names the newest checkpoint so the agent does not reload 
 });
 
 test('giga-run builds the nudge from the saved variants', () => {
-  const src = fs.readFileSync(new URL('../agents/llm/giga-run.mjs', import.meta.url), 'utf-8');
+  const src = runSource();
   assert.ok(src.includes("again.run(unattendedNudgeText(left, variants))"));
 });

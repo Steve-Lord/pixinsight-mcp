@@ -46,7 +46,7 @@ export function collectProtectedRuns({ runId, baseRun, ledgerPath, approvedPath,
 }
 
 /**
- * Delete run_* dirs beyond the newest `keep` unless protected. Returns deleted [{name,bytes}].
+ * Delete run_* dirs beyond the newest `keep` with AI and the newest `keep` without, unless protected. Returns deleted [{name,bytes}].
  * "Newest" is by directory mtime (name as tie-break): run names are run_<date>_<random hash>, so
  * sorting by name deleted the MOST RECENT run of the day (crashed M101 9dab226d, 2026-10-30) and
  * made --resume-agent impossible. Runs modified within `minAgeMs` (default 24 h) and runs holding a
@@ -61,8 +61,9 @@ export function cleanOldRuns({ runsDir, keep = 3, protect = new Set(), log = con
       .sort((a, b) => (a.m - b.m) || a.d.localeCompare(b.d))
       .map(x => x.d);
   } catch { return deleted; }
-  const now = Date.now();
-  const candidates = dirs.slice(0, Math.max(0, dirs.length - keep));
+  const now = Date.now(), withoutAi = d => { try { return !!JSON.parse(fs.readFileSync(path.join(runsDir, d, 'brief.json'), 'utf8')).noAi; } catch { return false; } };
+  const free = new Set(dirs.filter(withoutAi)), beyond = list => list.slice(0, Math.max(0, list.length - keep));
+  const candidates = [...beyond(dirs.filter(d => !free.has(d))), ...beyond([...free])];   // counted apart: a free run never pushes out a paid one
   for (const d of candidates) {
     if (protect.has(d)) { log(`  runs: keeping protected ${d}`); continue; }
     try {

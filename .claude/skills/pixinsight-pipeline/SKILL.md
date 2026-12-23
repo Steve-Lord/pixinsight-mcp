@@ -15,12 +15,14 @@ description: |
 Linear masters go in, a finished picture comes out. Two commands do the work:
 
 1. `astro-tools seestar-stack` turns the Seestar's subs into linear masters and a config (other cameras: WBPP by hand).
-2. `giga-run` prepares the masters without AI, then an agent finishes the picture. It costs tokens; `--prep-only` stops
-   after the preparation.
+2. `giga-run` prepares the masters, then an agent finishes the picture. It costs tokens. `--prep-only` stops after the
+   preparation, but costs tokens too: on colour data a small agent removes the gradient (unless its result is cached), and
+   in tournament mode the critic compares the recipes.
+   With **`--no-ai`** nothing costs tokens: fixed steps finish a picture for every stretch, and the user picks (see "Without AI").
 
 Node sends PJSR commands to PixInsight through files in `~/.pixinsight-mcp/bridge/`.
 
-There is also an older process without any AI, `scripts/run-pipeline.mjs`: [Scripted process](reference/scripted-pipeline.md).
+There is also an older scripted process, `scripts/run-pipeline.mjs`: [Scripted process](reference/scripted-pipeline.md).
 That file also lists abilities of the old code that today's tools do not have. What was archived: `docs/old-code.md`.
 
 ## Quick Start — New Target
@@ -33,7 +35,7 @@ That file also lists abilities of the old code that today's tools do not have. W
      The agentic pipeline detects the workflow and runs `narrowband-prep.mjs`: no SPCC, unlinked per-channel stretch, star-residual repair, and classic SHO + hue shift + SCNR.
      See [Narrowband SHO](reference/narrowband-sho.md).
 3. **Open PixInsight** — Start PixInsight, then run `pjsr/pixinsight-mcp-watcher.js` from Script > Script Editor. The watcher runs on PJSR's V8 runtime (`#engine v8`, PI >= 1.9.5): the console banner must print `Engine: V8 ...` (and `~/.pixinsight-mcp/bridge/watcher-state.json` reports `engine: "v8"`). Never add `#engine sm`: the legacy SpiderMonkey runtime's GC aborts PI 1.9.5 on arm64. ES2025 is allowed inside the watcher file; the command snippets sent from Node still use ES5 style by convention (V8 runs them fine; `Process.prototype.CONST` is rewritten to `Process.CONST` by the watcher).
-4. **Run** — `node agents/llm/giga-run.mjs --config path/to/config.json`. In tournament mode, pick a finalist afterwards (see "Recipe tournament").
+4. **Run** — `node agents/llm/giga-run.mjs --config path/to/config.json` (with an agent; ask the user first), or the same with `--no-ai` (free). After a tournament run or a `--no-ai` run, the user picks a picture on `/finalists`.
 
 ## Target class
 
@@ -65,7 +67,33 @@ The class is keyed into the prep cache.
 > Edge glow bands (2026-11-30, `agents/ops/edge-bands.mjs`): amp glow / stray light along one edge (M45 Canon 10D: right edge R +10 %) is invisible to the colour-gradient score and its column/row band fit (they read the same on the unfixed and the hand-fixed master) and GC/ABE cannot follow it. `measureEdgeBands` compares the outer 64 px (4 px strips, 25th percentile, per third of each edge) with a strip ~420 px in, per channel in % of sky; a POSITIVE excess >= 4 % is a glow band (M45 unfixed +9.9; hand-fixed +1.0, GraXpert +1.6, Bubble +1.8; a darker edge never triggers). Phase 1.5a in giga-run (before the gradient agent, when GraXpert is available): on a band, apply GraXpert BGE automatically and keep it only if the band drops below 4 % (and halves) and no channel's extended signal (`measureExtendedSignal`: 32 px block medians over the 25th-percentile block, outer 15 % ignored) falls below 0.8x; otherwise undo. The agent is told what was done; `measure_color_gradient` (linear) prints the edge reading and the prompt has a hard EDGE GLOW BAND rule. Not a blanket default: on the Bubble (no band) GraXpert thinned the faint cloud (signal ratio G/B 0.61/0.68) while GC + per-channel ABE kept it.
 > GraXpert AI background extraction (2026-11-30): `run_graxpert_bge` (agents/ops/graxpert.mjs) is offered to the gradient agent only when GraXpert and a cached BGE model are installed (`/Applications/GraXpert.app` or `$GRAXPERT_PATH`; models in `~/Library/Application Support/GraXpert/bge-ai-models`). It calls the GraXpert CLI on CPU (`-gpu false`; CoreML gave identical output, slower) with the newest LOCAL model pinned (never downloads), then copies the pixels back into the original window: GraXpert's output keeps the keywords but drops the astrometric solution. Linear only; also neutralises background colour. Prompt: try it from a clone of the GC result when GC + per-channel ABE leave an uneven residual. GraXpert DENOISE is deliberately not wrapped (its CoreML path fails on macOS without an unreleased fix; NXT covers it). Per-target override `config.gradient.maxPolyDegree` (1-4) lifts the faint-field degree-2 cap and is keyed into the cache hash: the Widefield_2 17 mm frame (72x45 deg) had a smooth yellow light dome 2.5x the sky in R that degree 2 left at ~10% of sky in one corner. A least-squares grid fit predicted ~3% at degree 3, but per-channel ABE at degree 3 only reached colour 0.028 (degree 2: 0.029): ABE most likely rejects the glowing corner's samples as signal, so a higher degree alone does not remove a light dome much brighter than the sky (unconfirmed; image abandoned).
 
+## Without AI (`giga-run --no-ai`, 2026-12-22)
+
+```bash
+node agents/llm/giga-run.mjs --config <config.json> --no-ai
+```
+
+1. **Preparation** as always. The gradient: the result an agent stored for these same masters, else the edge-band check and plain GradientCorrection (not stored, so a later paid run still uses its gradient agent).
+2. **All stretches**, four or five. Nobody ranks them.
+3. **Fixed steps** on each (`agents/llm/fixed-finish.mjs`), the agent's own tools with fixed numbers. `run/without-ai.mjs` does the rest.
+4. **Choice**: A, B, C, ... on `/finalists` or with `pick.mjs`. A is the stretch that suits the target; it is exported as `<target>_giga` at once, and what was there becomes `_giga_previous`.
+
+| Kind (from class and data) | A | Steps | Numbers come from |
+|---|---|---|---|
+| galaxy, colour | `ghs-fixed` | masked_galaxy_finish, sky, NXT, highlight curve, stars small (blend 0.85, reduction 2.5) | M33 run 8b431dc9 |
+| emission nebula, colour | `ghs-faint` | sky, contrast curve, shell detail, saturation curve, NXT, stars (0.9, reduction 1.5) | Rosette run fac3fa8a |
+| emission nebula, HOO | `seti` | 30 % Ha into green (orange instead of pure red), neutral sky, sky, contrast curve, shell detail, NXT, neutral sky, sky, chroma_smooth; RGB stars at the end | Rosette run 04bd553a |
+| anything else | the profile's stretch | **stretched only**: stars, no finish. The label says so | none yet: add a list after the user's first pick |
+
+- The sky step is the only measured one: levels bring the sky to 0.095, whatever stretch came before.
+- L and Ha masters are not used by the fixed steps; the label says `L not used`, `Ha not used`. Other labels: `failed: <step>`, `no stars`, `sky very dark` (< 0.03), `sky very bright` (> 0.16), `largely burnt out` (more than 1 % of the picture white; `ghs-body` on a bright nebula).
+- `PIX_NO_AI=1` in the environment is the switch, so child programs have it too. Whatever starts a model calls `refuseAi()` (`agents/llm/no-ai.mjs`) first; a forgotten path ends the run with exit code 5. A stretch that gave no picture, or missing RGB stars, is named in the closing lines (`INCOMPLETE`, exit code 3; `leftOut` in the finalists file). **New code that starts a model must call it too.**
+- Not possible together with `--resume-agent`, `--base-run`, `--steer-out`, `--core-specialist`, `--post-pass-only`, or for a starless picture from colour data. `--prep-only --no-ai` works. `giga-run` stops at an option it does not know, so a mistyped `--no-ai` never starts an agent.
+- Steering such a picture afterwards works as usual, but steering uses AI.
+
 ## Recipe tournament (`decisionMode: "tournament"`, 2026-12-10)
+
+`--decision-mode tournament` (or `gates`) sets it for one run without touching the config.
 
 **Narrowband runs (2026-12-17, agents/llm/nb-recipes.mjs):** the narrowband prep runs the same recipe round after its classic chain. Each recipe opens every linear starless channel snapshot (`FILTER_<k>_linear_starless.xisf`), stretches each channel on its own to the same sky level (seti with the prep's settings; ghs3 with one adaptive GHS instance per channel, a variant that does not fit one channel is skipped for all; mas), runs the prep's per-channel post-stretch NXT and star-residual repair, saves the channels in `prep/recipes/<recipe>/FILTER_<k>.xisf`, and builds the palette composite exactly as prep does; the only postStretch is the empty-sky neutralisation. Never a linked stretch of the composite: it buries OIII under Ha. The winner's channels replace FILTER_Ha / FILTER_O / FILTER_S for the agent. A missing linear snapshot or a failing round keeps the classic seti composite. On a starless deliverable with `files.stars.rgbConfig` every finalist gets the RGB stars before it is rendered and judged (`<base>_starless.xisf` kept; first finalist registers the star layer, the rest and the main export reuse it; finalists.json `starsReg`); a finalist whose stars step fails is marked `no stars` and never exported. Steers of such a run work on `starless` only (`steerRules({ starlessDeliverable: true })`) and get the RGB stars at export (`image_starless.xisf` + `image.xisf`), reusing `starsReg`. A pick (`pick.mjs`) or a settled steer on such a run copies the chosen starred image to both `<target>_giga.*` and `<target>_giga_RGBstars.{xisf,jpg}`; the starless versions stay as the finalists' `_starless.xisf`. First live run and numbers: reference/narrowband-sho.md.
 
@@ -109,7 +137,7 @@ giga-run records the PixInsight windows open at start and, after the summary, cl
 
 ## Gate Calibration Harness (WI-01)
 - Gate constants live in `agents/llm/gate-contract.mjs` (BURN_CLIP, NOISE_*_HARD, CONTRAST_GATE, ...); `gateThreshold(profile, key, default)` reads optional per-class overrides from `processing-profiles.json` and ignores any override whose enclosing object lacks a `_calibration` string. `buildGateTable(brief)` lists every gate with BLOCKING/WARNING/SKIPPED.
-- The finish gate battery is `evaluateFinishGates(ctx, store, brief, viewId, agentName, opts)` in `agents/llm/tools.mjs`; the agent can call it read-only with the `run_quality_gates` tool (public in every state; aesthetic critic off by default).
+- The finish gate battery is `evaluateFinishGates(ctx, store, brief, viewId, agentName, opts)` in `agents/llm/tools/finish-gates.mjs`; the agent can call it read-only with the `run_quality_gates` tool (public in every state; aesthetic critic off by default).
 - Gate 11 (aesthetic critic, RUBRIC_VERSION 2) is ADVISORY: the rubric is built per target by `buildCritiqueRubric(context)` (starless skips the STARS axis; narrowband judges palette balance, not natural colour; galaxies favour muted saturation). It blocks only if the profile sets `aesthetic_gate:{blocking:true,min_score,_calibration}` and the deliverable is neither starless nor narrowband; set that only after >=8 user-rated pairs per class. Every verdict is logged to `<run>/critiques/calibration.jsonl`; rate with `node agents/llm/rate-critique.mjs --run <id> --label <finish_variant_xx> --rate N` and check agreement with `--report` (Spearman rho per class).
 - Registry of user-approved / rejected images: `agents/calibration/approved-images.json`. Run `node scripts/backtest-gates.mjs [--id a,b] [--class X] [--critic] [--dry]` BEFORE merging any threshold change; exit 1 = an approved image hit a blocking failure (the threshold is wrong), exit 2 = a rejected image passes every blocking gate. Output: `agents/calibration/last-backtest.json`.
 - `giga-run.mjs --approve` copies the exported XISF to `~/.pixinsight-mcp/approved/<class>/` and appends an 'approved' registry entry (survives run pruning; ledger champions repoint to it).
@@ -120,9 +148,9 @@ giga-run records the PixInsight windows open at start and, after the summary, cl
 
 ## Natural-look intent and per-class `look` block (WI-03)
 - `aestheticIntent.colorSaturation` is `'muted' | 'moderate' | 'vivid'`. Default: `moderate` for galaxies except `galaxy_cluster`, `vivid` otherwise; override with `config.aesthetic.colorSaturation` or `opts.colorSaturation`.
-- `agents/processing-profiles.json` has a `look` block per class (`s_curve_midpoint`, `target_p90`, `max_p90`, `saturation_stages`, galaxies also `detail_gain_target/max`), all marked `_calibration: 'PROVISIONAL — back-test pending'` until `scripts/backtest-gates.mjs` confirms them on the approved images.
+- `agents/processing-profiles.json` has a `look` block per class (`s_curve_midpoint`, `target_p90`, `max_p90`), all marked `_calibration: 'PROVISIONAL — back-test pending'` until `scripts/backtest-gates.mjs` confirms them on the approved images.
 - Under `moderate`/`muted` the giga prompt renders Branch C as "NATURAL BROADBAND" (single S-curve bracket around `look.s_curve_midpoint`, P90 judged at composition); `vivid` text is unchanged (emission/SHO/PNe render is byte-identical).
-- Gate 7 / `check_saturation`: warn above `look.target_p90`, FAIL above `look.max_p90` (classes without `look`: warn above `saturation.max_p90`, fail above +0.10). Helpers: `saturationThresholds(brief)`, `evaluateSaturationGate(p90S, brief)` in `agents/llm/tools.mjs`.
+- Gate 7 / `check_saturation`: warn above `look.target_p90`, FAIL above `look.max_p90` (classes without `look`: warn above `saturation.max_p90`, fail above +0.10). Helpers: `saturationThresholds(brief)`, `evaluateSaturationGate(p90S, brief)` in `agents/llm/tools/gate-measures.mjs`.
 - Ledger `color_richness` for galaxy classes = `1-|P90-target|/target` (closeness to the profile target, not "more is better").
 - Target-specific legacy memory was moved out of `universal` once, by a script archived since (`docs/old-code.md`).
 
@@ -195,11 +223,11 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
 - **stretch_stars clips each channel by its own median**: `Image.median()` on a colour image returned the lowest
   channel (~0), leaving red/green pedestals (M8 0.0036/0.0008/0) under faint stars -> orange speckle (49% of faint stars
   orange/yellow, 11% white).
-- **Sky-crush advisory** (`skyCrushNote` in `agents/llm/tools.mjs`): adjust_levels with a shadows clip reports when
+- **Sky-crush advisory** (`skyCrushNote` in `agents/llm/tools/tone.mjs`): adjust_levels with a shadows clip reports when
   the sky lands within 0.012 of the class floor (emission 0.05 -> 0.062; the toe-curve recipe measures 0.066) and suggests a toe curve instead. M17 6d2594ac:
   curve + shadows 0.03 left the sky at 0.048 and every critic called the background crushed; a toe curve holding ~0.07
   passed every gate (~0.08 fails tonal_presence on that small subject). The agent memory's M17 recipe now uses it.
-- **Pre-star tonal reading** (`preStarTonalNote` in `agents/llm/tools.mjs`): check_tonal_presence at 2.3-3x on a view
+- **Pre-star tonal reading** (`preStarTonalNote` in `agents/llm/tools/quality.mjs`): check_tonal_presence at 2.3-3x on a view
   that has not had star_protected_blend tells the agent to blend stars first and re-check; the blend adds 0.35-0.8x
   (M17 3.15 -> 3.94, 2.57 -> 3.09, 3.19 -> 3.54). Run 7ff34369 lifted at 2.4-2.6x pre-star and blew the core (critic 5.6).
 - **Column pattern removal (prep, linear, after gradient correction)** (`agents/ops/column-pattern.mjs`): per channel,
@@ -207,7 +235,7 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   pixel noise > 0.10. Undithered Canon stacks all carry it (M17/Veil/NGC281/M42/NGC2024: 0.11-0.35 vs ~0.04 for
   noise); NGC2024 drizzle 0.23 -> 0.02, ~28 s. Opt out with `config.prep.columnPattern = false`. Dithering fixes it
   at capture.
-- **SCNR refused on OIII classes** (`scnrRefusal` in `agents/llm/tools.mjs`): run_scnr refuses on broadband
+- **SCNR refused on OIII classes** (`scnrRefusal` in `agents/llm/tools/linear.mjs`): run_scnr refuses on broadband
   supernova_remnant and planetary_nebula targets; their teal is OIII signal (Veil b775abd4: SCNR 0.3 dulled it).
   Narrowband palettes keep their SCNR touch; emission/reflection/galaxy classes are unchanged.
 - Expect one final NXT ~0.30: M31 sky grain 0.026 -> 0.018 (gate 0.022), lane dip 0.092 (agentic before: 0.014; user
@@ -234,10 +262,13 @@ node scripts/astro-tools.mjs dual-band     --in <LP colour master.xisf> --out-di
 
 Run it after any change that should NOT change images (moving, renaming, simplifying code). It replays the recorded steps of
 four saved runs (Rosette colour and HOO, M33, IC1805), prepares made-up LRGB+Ha and SHO channels, and runs every other
-image and measuring tool once, then compares every pixel with the references. No agent, no tokens.
+image and measuring tool once, then compares every pixel with the references. No agent, no tokens. The **rehearsal**
+(`rehearsal:m33`) runs `giga-run` itself from the master to the export: a stand-in for the `claude` program replays the tool
+calls and verdicts of the recorded run, and the check also compares what the models would have been asked, the tools' answers,
+the log and the list of files.
 
 ```bash
-node scripts/image-check.mjs                                # all of it (about 17 min); PixInsight must be closed
+node scripts/image-check.mjs                                # all of it (about 25 min, the rehearsal 9 of them); PixInsight must be closed
 node scripts/image-check.mjs --only tools:run_abe,m33       # a group or a case; --list shows the names
 node scripts/image-check.mjs --accept <item> --why "..."    # one intended change becomes the reference
 ```
@@ -251,15 +282,16 @@ node scripts/image-check.mjs --accept <item> --why "..."    # one intended chang
 - All calls into the processing code sit in `scripts/image-check/stack.mjs`: a cleanup that moves a function changes only that file.
 - Reference images (6.8 GB) live in `~/.pixinsight-mcp/image-check/references/`, the inputs beside them; git holds the
   recorded steps, the fingerprints and the reasons of accepted changes (`test/image-check/`).
-- Every case starts without the camera curves the last preparation left (see "run_spcc uses the last prepared run's curves" in
-  pjsr-gotchas.md); the user's file is put back at the end. Images approved since then are left out of the replayed settings.
+- Images approved since then are left out of the replayed settings.
+- A changed prompt or tool text shows in the rehearsal's items `asked` and `answers`: accept them with a reason. While the screen is
+  locked everything takes up to 8 times longer (pjsr-gotchas.md); the time limits allow for that.
 - Not covered: IC1805's three stages with stars (its star layer needs the masters on the Photos volume), and the RGB
   preparation behind the HOO run's star layer (its gradient step was an agent's); the layer that run saved is used instead.
 - **After a PixInsight, RC-Astro or GraXpert update** the check says that versions differ. If images differ then, it may be the
   update: go back to the last commit that passed, delete `test/image-check/references.json` and `references/`, run `--record`
   there with the new version, then check the current code against that.
-- It cannot see changed prompts or agent choices: those still need a real run and the user's eye. A failure it met while being
-  built is kept as it is today: `run_lhe` always refuses (see the spec, "Found on the way").
+- It sees changed prompts but not what an agent makes of them: that still needs a real run and the user's eye. `run_lhe` refuses on
+  purpose and points to `multi_scale_enhance`.
 
 ## Widefield mosaic from panel masters (`astro-tools widefield`, 2026-12-22)
 ```bash
@@ -316,6 +348,7 @@ Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/
 - **Blown nebula core (M42-like)**: the prep core guard (all broadband classes) picks an HDR stretch; check its `[core-guard]` log lines. Don't force MAS via profileOverrides, which washed out M42's core after SPCC. See processing-knowledge.md "Core guard for nebulae"
 - **Over-processed look**: Reduce LHE amount, disable LHE fine and HDRMT, use gentler curves
 - **Magenta/purple background**: SPCC issue — check sensor QE and filter profiles
+- **Everything takes 5 times longer**: is the screen locked? See pjsr-gotchas.md, "slower while the screen is locked".
 - **PixInsight crash**: Check memory (warn at 8GB). Close intermediate images aggressively.
 - **ImageSolver not defined**: Known — `#include` doesn't work in eval. SPCC still works without plate solve if image has WCS.
 

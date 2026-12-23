@@ -2,9 +2,10 @@
 // this file follows and the cases stay as they are. Load it after HOME points at the throwaway folder.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ADD_STARS = fileURLToPath(new URL('../add-rgb-stars.mjs', import.meta.url));
+const at = rel => fileURLToPath(new URL(rel, import.meta.url)), ADD_STARS = at('../add-rgb-stars.mjs'), GIGA = at('../../agents/llm/giga-run.mjs'), STAND_IN = at('./stand-in.mjs');
 
 export async function loadStack() {
   const [bridge, tools, prep, finalists, classifier, tournament, stars, spcc, field, widefield, commands] = await Promise.all([
@@ -16,7 +17,8 @@ export async function loadStack() {
     connect: () => bridge.createBridgeContext({ log: () => {} }),
     settings: (config) => { const b = classifier.generateBrief(config); tournament.applyDecisionMode(b, config, {}); return JSON.parse(JSON.stringify(b)); },
     prepare: prep.runDeterministicPrep,
-    /** The camera's curves as preparation leaves them for run_spcc. */
+    /** The camera's curves as preparation leaves them for run_spcc, and where. */
+    curvesFile: spcc.spccCurvesFile,
     curves: (config) => { const names = spcc.resolveSpccProfile(config, equipment); return { ...spcc.loadSpccCurves(names), names }; },
     tool: (ctx, name, args, brief, store, agent = 'giga_orchestrator') => tools.TOOL_CATALOG[name].handler(ctx, store, brief, args, agent),
     gates: (ctx, store, brief, id) => tools.evaluateFinishGates(ctx, store, brief, id, 'giga_orchestrator', { mode: 'run', aesthetic: false, reference: false }),
@@ -28,6 +30,14 @@ export async function loadStack() {
     starLayer: ({ rgbConfig, starless, ref, out }) => new Promise((yes, no) => {
       const c = spawn(process.execPath, [ADD_STARS, '--skip-prep', '--rgb-config', rgbConfig, '--starless', starless, '--ref', ref, '--out', out], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = '';
       c.stderr.on('data', d => { err += d; }); c.on('error', no); c.on('close', code => (code === 0 ? yes() : no(new Error(`add-rgb-stars: ${(err.match(/Error: .*/) || [err.slice(-300)])[0]}`))));
+    }),
+    /** A whole run, start to export, with the stand-in as the only `claude` it can find. `home`: its own settings folder. */
+    rehearse: ({ config, home, script, notes, ms, flags = [] }) => new Promise((yes, no) => {
+      const bin = path.join(home, 'bin'), claude = path.join(bin, 'claude'), tmp = path.join(home, 'T'); for (const d of [bin, tmp]) fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(claude, `#!/bin/sh\nexec '${process.execPath}' '${STAND_IN}' "$@"\n`, { mode: 0o755 });
+      const env = { ...process.env, HOME: home, TMPDIR: tmp, PATH: `${bin}:${process.env.PATH}`, PIX_CLAUDE_BIN: claude, PIX_STANDIN: script, PIX_STANDIN_NOTES: notes };
+      const c = spawn(process.execPath, [GIGA, '--config', config, ...flags], { env, timeout: 8 * ms, stdio: ['ignore', 'pipe', 'pipe'] }); let log = '';
+      for (const s of [c.stdout, c.stderr]) s.on('data', d => { log += d; }); c.on('error', no); c.on('close', (code, signal) => yes({ code: code ?? signal, log }));
     }),
     finalistStars: (config, brief) => { const p = stars.planRgbStars(config, brief); return p?.stars ? stars.makeFinalistStars(p, { log: () => {} }) : null; },
   };

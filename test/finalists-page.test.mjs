@@ -22,3 +22,17 @@ test('the caption sits outside the scrolling viewer, so the image box holds only
   assert.match(rule('.viewer img') || '', /display:\s*block/);
   assert.match(rule('.viewer img') || '', /margin:\s*0 auto/);
 });
+
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1], part = name => { const i = script.indexOf(`function ${name}(`); assert.ok(i >= 0, name); let d = 0, j = script.indexOf('{', i); for (const s = j; ; j++) { if (script[j] === '{') d++; if (script[j] === '}' && --d === 0) return script.slice(i, j + 1); } };
+
+test('a run without AI is called that; a run with AI names the critic', () => {
+  const say = new Function('view', `${part('runLine')}; return runLine();`), v = { target: 'M33', classification: 'galaxy', criticPick: 'B' };
+  assert.equal(say(v), 'M33 (galaxy) · critic picked B'); assert.equal(say({ ...v, criticPick: null, noAi: true }), 'M33 (galaxy) · made without AI'); assert.equal(say({ ...v, criticPick: null, noAi: true, userPick: 'C' }), 'M33 (galaxy) · made without AI · you picked C');
+  assert.match(html, /id="aiNote"[^>]*hidden>[^<]*Steering in words uses AI/); assert.match(script, /\$\('aiNote'\)\.hidden = !view\.noAi/);
+});
+
+test('the pair to flick between comes from the pictures that exist', () => {
+  const pair = (labels, criticPick = null) => new Function('view', 'all', `${part('flickPair')}; return flickPair();`)({ criticPick }, () => labels.map(label => ({ label, kind: label.startsWith('R-') ? 'recipe' : 'finalist' })));
+  assert.deepEqual(pair(['R-seti', 'A', 'B', 'C'], 'C'), ['A', 'C']); assert.deepEqual(pair(['R-seti', 'A', 'B', 'C'], 'A'), ['A', 'B']); assert.deepEqual(pair(['A', 'B', 'C', 'D', 'E']), ['A', 'B']);
+  assert.deepEqual(pair(['R-seti', 'B', 'D']), ['B', 'D']); assert.deepEqual(pair(['R-seti', 'A']), ['A', 'R-seti']); assert.deepEqual(pair(['A']), ['A', 'A']);
+});

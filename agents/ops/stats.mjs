@@ -42,6 +42,15 @@ export async function getStats(ctx, viewId) {
 }
 
 /**
+ * Does an image with these statistics look stretched? The sky level alone does not tell: a Seestar master is linear with its
+ * sky at 0.03-0.05. Its sky scatters by 0.15-0.85 % of its level (30 linear files above 0.02), that of a stretched picture by
+ * 5-56 % (72 files), so the line is 2 % (2026-12-22).
+ */
+export function looksStretched({ median, mad } = {}) {
+  return median > 0.02 && !(mad > 0 && mad / median <= 0.02);
+}
+
+/**
  * Measure background uniformity via 4-corner median stddev.
  * @param {object} ctx - Bridge context
  * @param {string} viewId - PixInsight view ID

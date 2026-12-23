@@ -1,0 +1,152 @@
+// giga-run --no-ai: nothing starts an AI program, every stretch becomes a finished picture, the user chooses. PixInsight and
+// the programs are replaced; the real run is checked with the marking stand-in for `claude`.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { aiIsOff, checkNoAi, refuseAi, refusedCalls, switchAiOff, withoutAiCompare } from '../agents/llm/no-ai.mjs';
+import { allStretches, buildFixedPictures, exportFirst, finishWithoutAi } from '../agents/llm/run/without-ai.mjs';
+import { firstStretch } from '../agents/llm/fixed-finish.mjs';
+import { correctGradient } from '../agents/llm/run/gradient.mjs';
+import { cleanOldRuns } from '../agents/llm/disk-hygiene.mjs';
+import { addRgbStars, starPrepArgs } from '../agents/llm/rgb-stars-step.mjs';
+import { setAsidePrevious } from '../agents/llm/steering-set.mjs';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'no-ai-')); test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+const folder = n => { const d = path.join(tmp, n); fs.mkdirSync(d, { recursive: true }); return d; };
+const file = (f, text = path.basename(f)) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); return f; };
+/** Runs `fn` with AI switched off; the switch and the exit code are put back. */
+async function off(fn) { const before = process.env.PIX_NO_AI; switchAiOff(); try { return await fn(); } finally { if (before === undefined) delete process.env.PIX_NO_AI; else process.env.PIX_NO_AI = before; process.exitCode = undefined; } }
+
+// before the next test: a refused call would decide the exit code
+test('a stretch that gave no picture is named in the closing lines and in the record, and the run says it is not complete', async () => {
+  const r = run('gap'), f = fakes({ brokenOpen: /ghs-fixed/ }), lines = [], before = process.exitCode, ctx = { listImages: async () => [], pjsr: async () => ({ status: 'ok', outputs: {} }) };
+  await finishWithoutAi({ ctx, ...r, opts: { keepWindows: true }, configPath: '/c.json', first: 'ghs-faint', startWindowIds: [], startedAt: Date.now(), log: x => lines.push(x), parts: { evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, white: f.white, finishWith: f.finishWith } });
+  const code = process.exitCode; process.exitCode = before;
+  assert.match(lines.slice(lines.findIndex(l => /Finished without AI/.test(l))).join('\n'), /INCOMPLETE.*ghs-fixed: cannot open/); assert.equal(code, 3);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.outputDir, 'T_abcd1234_finalists.json'), 'utf8')).leftOut, ['ghs-fixed: cannot open']);
+});
+
+test('with AI switched off neither the agent nor the judge starts, and a swallowed refusal still fails the run', async () => {
+  const dir = folder('bin'), mark = path.join(dir, 'called'), bin = file(path.join(dir, 'claude'), `#!/bin/sh\necho x >> ${mark}\n`); fs.chmodSync(bin, 0o755);
+  const kept = { PATH: process.env.PATH, PIX_CLAUDE_BIN: process.env.PIX_CLAUDE_BIN }; process.env.PATH = `${dir}:${kept.PATH}`; process.env.PIX_CLAUDE_BIN = bin;
+  try {
+    const { MaxAgent } = await import('../agents/llm/engine-max.mjs?no-ai'), { spawnJudgeText } = await import('../agents/llm/aesthetic-critic.mjs');
+    await off(async () => {
+      assert.equal(aiIsOff(), true); const n = refusedCalls().length;
+      await assert.rejects(async () => new MaxAgent('x', { systemPrompt: 'x', agentName: 'gradient_agent', maxTurns: 1, brief: null }).run('hi'), /without AI/);
+      await (async () => spawnJudgeText('p', 'r', {}))().catch(() => null);   // a caller that swallows it
+      assert.equal(refusedCalls().length, n + 2); assert.equal(process.exitCode, 5); assert.equal(fs.existsSync(mark), false);
+    });
+    assert.equal(aiIsOff(), false); refuseAi('nothing happens while AI is allowed');
+  } finally { process.env.PATH = kept.PATH; if (kept.PIX_CLAUDE_BIN === undefined) delete process.env.PIX_CLAUDE_BIN; else process.env.PIX_CLAUDE_BIN = kept.PIX_CLAUDE_BIN; }
+});
+
+const colour = { dataDescription: {} };
+test('a switch that needs an agent is named, and so is a picture that has no stretches to choose from', () => {
+  for (const [opts, name] of [[{ resumeAgent: 'r' }, '--resume-agent'], [{ baseRun: 'r' }, '--base-run'], [{ steerOut: '/o' }, '--steer-out'], [{ coreSpecialist: true }, '--core-specialist'], [{ postPassOnly: 'r', coreSpecialist: true }, '--post-pass-only']])
+    assert.throws(() => checkNoAi(opts), e => e.message.includes(`${name} needs an agent`), name);
+  assert.throws(() => checkNoAi({}, { dataDescription: { starless: true } }), /starless picture from colour data/);
+  for (const [opts, brief] of [[{ prepOnly: true }, colour], [{}, colour], [{}, { dataDescription: { starless: true, narrowband: true } }], [{ prepOnly: true }, { dataDescription: { starless: true } }]]) checkNoAi(opts, brief);
+});
+
+test('the stretch that suits the target wins its comparisons without anybody being asked', async () => {
+  const c = withoutAiCompare('ghs-faint'), who = async (a, b) => (await c({ id: a }, { id: b })).winner;
+  assert.deepEqual([await who('ghs-fixed', 'ghs-faint'), await who('ghs-faint', 'ghs-body'), await who('ghs-fixed', 'ghs-body'), await who('seti', 'ghs3'), await who('ghs3', 'mas'), await who('seti', 'mas')], ['ghs-faint', 'ghs-faint', 'tie', 'ghs3', 'ghs3', 'tie']);
+  assert.equal((await withoutAiCompare('seti')({ id: 'seti' }, { id: 'ghs3' })).winner, 'seti');
+  const b = (classification, method, dataDescription = {}) => ({ target: { classification }, dataDescription, processingProfile: { stretch: { method } } });
+  assert.deepEqual([firstStretch(b('emission_nebula', 'seti')), firstStretch(b('reflection_nebula', 'ghs2')), firstStretch(b('star_cluster', 'mas')), firstStretch(b('dark_nebula'))], ['ghs-faint', 'ghs-fixed', 'mas', 'seti']);
+});
+
+/** A run folder with the stretches of a contest. */
+function run(name, { stretches = ['seti', 'mas', 'ghs-fixed', 'ghs-faint'], cls = 'emission_nebula', data = {}, starsBlended = true, stars = true } = {}) {
+  const dir = folder(name), c = n => ({ stretchedXisf: file(path.join(dir, 'run/prep/recipes', n, 'stretched.xisf'), `stretched-${n}`), quickXisf: file(path.join(dir, 'run/prep/recipes', n, 'quick.xisf'), `quick-${n}`), applied: { starsBlended } });
+  const plain = stretches.filter(n => !n.startsWith('ghs-')), ghs = stretches.filter(n => n.startsWith('ghs-')), all = Object.fromEntries(stretches.map(n => [n, c(n)]));
+  const tournament = stretches.length ? { candidates: { ...Object.fromEntries(plain.map(n => [n, all[n]])), ...(ghs.length ? { ghs3: all[ghs[0]] } : {}) }, ...(ghs.length ? { subRounds: { ghs3: { candidates: Object.fromEntries(ghs.map(n => [n, all[n]])) } } } : {}) } : undefined;
+  const store = { runId: 'run_2026-12-22_abcd1234', baseDir: path.join(dir, 'run'), finals: [], writeFinalSelection(s) { this.finals.push(s); return s; }, finalize() {}, manifest: {} };
+  return { dir, store, outputDir: path.join(dir, 'out'), prefsDir: path.join(dir, 'prefs'), targetName: 'T', brief: { target: { classification: cls }, dataDescription: data, processingProfile: {}, _inventory: { centre: [100, 100] } },
+    prepResult: { tournament, views: { rgb: 'T' }, ...(stars ? { starsFile: file(path.join(dir, 'run/prep/stars_linear.xisf')) } : {}) } };
+}
+function fakes({ sky = 0.095, white = 0, failed = [], starsBlended = true, brokenOpen = null } = {}) {
+  const views = new Map(), finished = [];
+  return { views, finished, evaluateDefects: async () => [], sky: async () => sky, white: async () => { if (white === 'broken') throw new Error('no scan'); return white; }, finishWith: async (_c, o) => { finished.push([o.finish.kind, o.view, o.starsFile && path.basename(o.starsFile)]); views.set(o.view, `${views.get(o.view)}+${o.finish.kind}`); return { sky, failed, starsBlended: starsBlended && !!o.starsFile }; },
+    ops: { open: async (_c, f, id) => { if (brokenOpen?.test(f)) throw new Error('cannot open'); views.set(id, fs.readFileSync(f, 'utf8')); }, close: async (_c, id) => { views.delete(id); }, dims: async () => ({ w: 2000, h: 1500 }), save: async (_c, id, f) => { file(f, views.get(id) ?? `view ${id}`); }, overview: async (_c, id, f) => { file(f, id); }, crop: async (_c, id, f) => { file(f, id); } } };
+}
+const build = (r, f, more = {}) => buildFixedPictures({}, { ...r, first: 'ghs-faint', configPath: '/c.json', evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, white: f.white, finishWith: f.finishWith, ...more });
+
+test('every stretch becomes a finished picture, the one that suits the target first, and nobody ranks them', async () => {
+  const r = run('all'), f = fakes(), out = await build(r, f), rec = JSON.parse(fs.readFileSync(out.finalistsJson, 'utf8'));
+  assert.deepEqual(rec.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (ghs-faint)'], ['B', 'fixed finish (ghs-fixed)'], ['C', 'fixed finish (seti)'], ['D', 'fixed finish (mas)']]);
+  assert.deepEqual([rec.criticPick, rec.noAi, rec.verdicts, rec.ranking, rec.runId, rec.configPath], [null, true, [], [], r.store.runId, '/c.json']); assert.equal(fs.readFileSync(rec.finalists[0].xisf, 'utf8'), 'stretched-ghs-faint+emission');
+  assert.deepEqual(rec.finalists.map(x => [x.stretch, x.finished])[0], ['ghs-faint', true]);
+  for (const x of rec.finalists) for (const p of [x.xisf, x.png, x.jpg.full, x.jpg.core, x.jpg.edge, x.thumb]) assert.ok(fs.existsSync(p), p); assert.equal(f.views.size, 0); assert.deepEqual(new Set(f.finished.map(x => x[2])), new Set(['stars_linear.xisf']));
+  assert.deepEqual(Object.keys(allStretches(r.prepResult.tournament)).sort(), ['ghs-faint', 'ghs-fixed', 'mas', 'seti']); assert.deepEqual(Object.keys(allStretches({ candidates: { ghs3: {}, seti: {} } })), ['ghs3', 'seti']);
+});
+
+test('the label says what is missing or went wrong', async () => {
+  const how = async (name, r, f) => (await build(run(name, { stretches: ['ghs-faint'], ...r }), fakes(f))).finalists[0].how, views = async v => { const r = run('views', { stretches: ['ghs-faint'] }); Object.assign(r.prepResult.views, v); return (await build(r, fakes())).finalists[0].how; };
+  assert.equal(await views({ l: 'L', ha: 'H' }), 'fixed finish (ghs-faint), L not used, Ha not used'); assert.equal(await how('l1', { stars: false }), 'fixed finish (ghs-faint), no stars');
+  assert.equal(await how('l2', {}, { failed: ['run_nxt'] }), 'fixed finish (ghs-faint), failed: run_nxt'); assert.equal(await how('l3', {}, { sky: 0.029 }), 'fixed finish (ghs-faint), sky very dark'); assert.equal(await how('l4', {}, { sky: 0.161 }), 'fixed finish (ghs-faint), sky very bright');
+  assert.equal(await how('l5', {}, { white: 0.02 }), 'fixed finish (ghs-faint), largely burnt out'); assert.equal(await how('l6', {}, { white: 0.005 }), 'fixed finish (ghs-faint)'); assert.equal(await how('l7', {}, { white: 'broken' }), 'fixed finish (ghs-faint)');
+  assert.equal(await how('l8', { cls: 'reflection_nebula' }, { white: 0.3 }), 'stretched only (ghs-faint), largely burnt out');
+});
+
+test('a kind without a list is only stretched, and its label says so', async () => {
+  const r = run('kind', { cls: 'reflection_nebula', stretches: ['seti', 'mas'] }), f = fakes(), out = await build(r, f, { first: 'seti' });
+  assert.deepEqual(out.finalists.map(x => x.how), ['stretched only (seti)', 'stretched only (mas)']); assert.equal(fs.readFileSync(out.finalists[0].xisf, 'utf8'), 'quick-seti'); assert.deepEqual(f.finished, []);
+  assert.equal((await build(run('kind2', { cls: 'reflection_nebula', stretches: ['seti'], starsBlended: false }), fakes(), { first: 'seti' })).finalists[0].how, 'stretched only (seti), no stars');
+});
+
+test('without any stretch from the contest the plain one is finished and shown alone', async () => {
+  const r = run('plain', { stretches: [] }), f = fakes(), out = await build(r, f); assert.deepEqual(out.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (plain stretch)']]); assert.equal(fs.readFileSync(out.finalists[0].xisf, 'utf8'), 'view T+emission');
+  const g = fakes(), o = await build(run('plain2', { stretches: [], cls: 'dark_nebula' }), g); assert.equal(o.finalists[0].how, 'stretched only (plain stretch)'); assert.equal(g.finished[0][2], 'stars_linear.xisf');
+});
+
+test('a picture that cannot be made is left out; when none can, the run fails', async () => {
+  const out = await build(run('broken'), fakes({ brokenOpen: /ghs-faint/ })); assert.deepEqual(out.finalists.map(x => [x.label, x.how]), [['A', 'fixed finish (ghs-fixed)'], ['B', 'fixed finish (seti)'], ['C', 'fixed finish (mas)']]);
+  const f = fakes({ brokenOpen: /./ }); await assert.rejects(build(run('broken2'), f), /no picture could be made.*cannot open/); assert.equal(f.views.size, 0);
+});
+
+test('a starless narrowband picture gets the RGB stars at the end, each on its own starless file', async () => {
+  const put = [], addStars = async (starless, base) => { put.push(path.basename(starless)); file(`${base}.xisf`, `${fs.readFileSync(starless, 'utf8')}+stars`); return {}; }; addStars.registration = () => '/reg.xisf';
+  const r = run('hoo', { stretches: ['seti', 'mas'], data: { narrowband: true, starless: true, workflow: 'HOO' }, starsBlended: false, stars: false }); r.prepResult.views.ha = 'FILTER_Ha';
+  const out = await build(r, fakes({ starsBlended: false }), { first: 'seti', addStars }), rec = JSON.parse(fs.readFileSync(out.finalistsJson, 'utf8'));
+  assert.deepEqual(rec.finalists.map(x => x.how), ['fixed finish (seti)', 'fixed finish (mas)']); assert.equal(fs.readFileSync(rec.finalists[0].xisf, 'utf8'), 'stretched-seti+hoo+stars'); assert.deepEqual(put, ['T_abcd1234_finalist_A_starless.xisf', 'T_abcd1234_finalist_B_starless.xisf']); assert.equal(rec.starsReg, '/reg.xisf');
+});
+
+test('A is exported; what was there before is kept', () => {
+  const out = folder('export'), base = path.join(out, 'T_giga'), first = { xisf: file(path.join(out, 'a.xisf')), png: file(path.join(out, 'a.png')), jpg: { full: file(path.join(out, 'a_full.jpg')) } };
+  file(`${base}.xisf`, 'old'); file(`${base}.png`, 'old'); file(`${base}_RGBstars.xisf`, 'old stars'); const r = exportFirst({ outputDir: out, targetName: 'T', first });
+  assert.equal(r.xisf, `${base}.xisf`); assert.equal(fs.readFileSync(`${base}.xisf`, 'utf8'), 'a.xisf'); assert.equal(fs.readFileSync(`${base}.png`, 'utf8'), 'a.png'); assert.equal(fs.existsSync(`${base}.jpg`), false);   // a later pick renews only these two
+  assert.equal(fs.readFileSync(`${base}_previous.xisf`, 'utf8'), 'old');
+  assert.equal(fs.readFileSync(`${base}_RGBstars_previous.xisf`, 'utf8'), 'old stars'); assert.equal(fs.existsSync(`${base}_RGBstars.xisf`), false);
+  exportFirst({ outputDir: out, targetName: 'T', first: { ...first, starlessXisf: file(path.join(out, 'a_starless.xisf')) } }); assert.equal(fs.readFileSync(`${base}_RGBstars.xisf`, 'utf8'), 'a.xisf'); assert.equal(fs.readFileSync(`${base}_RGBstars.jpg`, 'utf8'), 'a_full.jpg');
+  assert.equal(fs.readFileSync(`${base}_previous.xisf`, 'utf8'), 'old'); assert.equal(fs.readdirSync(out).filter(f => /^T_giga_previous.*\.xisf$/.test(f)).length, 2); assert.equal(setAsidePrevious(path.join(out, 'none')), null);
+});
+
+test('the end of such a run: a summary, the page knows it, no entry among the agents', async () => {
+  const r = run('end', { stretches: ['ghs-faint'] }), f = fakes(), lines = [], ctx = { listImages: async () => [], pjsr: async () => ({ status: 'ok', outputs: {} }) };
+  await finishWithoutAi({ ctx, ...r, opts: { keepWindows: true }, configPath: '/c.json', first: 'ghs-faint', startWindowIds: [], startedAt: Date.now() - 5000, log: x => lines.push(x), parts: { evaluateDefects: f.evaluateDefects, ops: f.ops, sky: f.sky, white: f.white, finishWith: f.finishWith } });
+  const s = JSON.parse(fs.readFileSync(path.join(r.store.baseDir, 'run-summary.json'), 'utf8')); assert.deepEqual([s.status, s.agentRuns, s.finalVariant], ['finished', [], 'A']); assert.ok(s.elapsedMs >= 5000);
+  const index = fs.readFileSync(path.join(r.prefsDir, 'runs.jsonl'), 'utf8'); assert.match(index, /run_2026-12-22_abcd1234/); assert.equal(r.store.finals[0].variant_id, 'A'); assert.ok(fs.existsSync(path.join(r.outputDir, 'T_giga.xisf')));
+  assert.ok(lines.some(l => l.includes('localhost:3847/finalists'))); assert.ok(lines.some(l => l.includes(`--run ${r.store.runId} --pick A`)));
+  assert.doesNotMatch(fs.readFileSync(new URL('../agents/llm/run/without-ai.mjs', import.meta.url), 'utf8'), /recordOutcomes|appendPickRecords/);
+});
+
+test('runs with and without AI are counted apart when old ones are removed', () => {
+  const runsDir = folder('runs'), names = [];
+  for (let i = 0; i < 8; i++) { const n = `run_2026-01-0${i + 1}_${i % 2 ? 'free' : 'paid'}${i}`; names.push(n); file(path.join(runsDir, n, 'brief.json'), JSON.stringify(i % 2 ? { noAi: true } : {})); fs.utimesSync(path.join(runsDir, n), new Date(2026, 0, i + 1), new Date(2026, 0, i + 1)); }
+  assert.deepEqual(cleanOldRuns({ runsDir, keep: 3, log: () => {} }).map(d => d.name).sort(), [names[0], names[1]]);
+});
+
+test('the gradient without AI: the stored solution, else the edge check and a plain correction that is not stored', async () => {
+  const go = async has => { const did = []; await off(() => correctGradient({ ctx: { listImages: async () => [] }, config: { files: {} }, brief: {}, store: { baseDir: folder('grad') }, models: {}, recordAgent: () => { throw new Error('no agent here'); } }, { targetName: 'T', hasL: true },
+    { getStats: async () => ({}), gradientHash: () => 'hash0123456789', hasGradientSolution: () => has, replayGradientSolution: async () => { did.push('replay'); }, saveGradientSolution: async () => { did.push('save'); }, graxpertAvailable: () => true, autoEdgeGraxpert: async (_c, v) => { did.push(`edge ${v}`); return { viewId: v }; }, runGC: async (_c, v) => { did.push(`plain ${v}`); } })); return did; };
+  assert.deepEqual(await go(true), ['replay']); assert.deepEqual(await go(false), ['edge T', 'edge FILTER_L', 'plain T', 'plain FILTER_L']);
+});
+
+test('the switch goes on to the preparation of the RGB stars', () => {
+  assert.ok(starPrepArgs({ configPath: 'c', noAi: true }).includes('--no-ai')); assert.ok(!starPrepArgs({ configPath: 'c' }).includes('--no-ai'));
+  const seen = [], out = path.join(folder('st'), 'x'), plan = noAi => ({ stars: { rgbConfig: '/c.json', ref: '/ha.xisf', peak: 0.88, satPasses: 2, noAi } }), start = (_bin, args) => { seen.push(args); file(`${out}.xisf`); };
+  addRgbStars(plan(true), '/s.xisf', out, () => {}, start); addRgbStars(plan(false), '/s.xisf', out, () => {}, start); assert.deepEqual(seen.map(a => a.includes('--no-ai')), [true, false]);
+  assert.match(fs.readFileSync(new URL('../scripts/add-rgb-stars.mjs', import.meta.url), 'utf8'), /starPrepArgs\(\{ configPath: cfgPath, noAi: args\.includes\('--no-ai'\) \}\)/);
+});

@@ -36,13 +36,14 @@ test('counter budget status thresholds', () => {
   assert.match(checkBudgetExhausted('core_specialist', 'run_curves', b.getBudgetStatus()), /restore_from_clone/);
 });
 
-async function runStub(script, timeoutMs) {
+async function runStub(script, timeoutMs, said = null) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stubclaude-'));
   const bin = path.join(dir, 'claude');
   fs.writeFileSync(bin, script, { mode: 0o755 });
   process.env.PIX_CLAUDE_BIN = bin;
   const { MaxAgent } = await import('../agents/llm/engine-max.mjs?stub=' + Math.random());
   const a = new MaxAgent('stub', { systemPrompt: 'x', agentName: 'gradient_agent', maxTurns: 5, timeoutMs, brief: null });
+  if (said) a._log = t => said.push(t);
   return a.run('hi');
 }
 
@@ -56,6 +57,12 @@ test('engine-max: error_max_turns -> maxTurnsHit:true', async () => {
   const r = await runStub('#!/bin/sh\n[ "$1" = "--help" ] && exit 0\necho \'{"subtype":"error_max_turns","result":"","num_turns":9}\'\n', 20000);
   assert.equal(r.maxTurnsHit, true);
   assert.equal(r.timedOut, false);
+});
+
+test('engine-max: what the tool server says is logged line by line, however its output is chunked', async () => {
+  const long = 'x'.repeat(400), said = [];
+  await runStub(`#!/bin/sh\n[ "$1" = "--help" ] && exit 0\nprintf '[mcp] one\\n  [mcp] two\\n[mcp] thr' >&2\nsleep 0.2\nprintf 'ee\\n\\n[mcp] ${long}\\n[mcp] last' >&2\necho '{"type":"result","subtype":"success"}'\n`, 20000, said);
+  assert.deepEqual(said.filter(t => t.startsWith('[stderr]')).map(t => t.slice(9, 29)), ['[mcp] one', '[mcp] two', '[mcp] three', `[mcp] ${'x'.repeat(14)}`, '[mcp] last']);
 });
 
 test('getBestVariant prefers gate-PASS, falls back to latest', () => {

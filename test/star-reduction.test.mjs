@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { resolveStarReduction, starReductionExprs } from '../agents/llm/tools.mjs';
+import { toolSource } from './tool-source.mjs';
 
 test('reduction: agent > profile > off, clamped to 1..2.5', () => {
   const b = g => ({ processingProfile: { stars: g == null ? {} : { reduction_gamma: g } } });
@@ -23,7 +24,7 @@ test('the luminance gamma dims wings and faint stars far more than cores, and ke
 });
 
 test('the blend uses a temporary reduced copy, never the star layer in place', () => {
-  const src = fs.readFileSync(new URL('../agents/llm/tools.mjs', import.meta.url), 'utf-8');
+  const src = toolSource();
   assert.match(src, /blendStars = `\$\{starsId\}__red`/);
   assert.match(src, /SL = \(\$\{blendStars\}\[0\]/);
   assert.match(src, /if \(blendStars !== starsId\) await ctx\.pjsr/);
