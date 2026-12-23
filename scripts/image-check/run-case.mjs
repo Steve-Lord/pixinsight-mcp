@@ -131,7 +131,7 @@ const mosaic = async (kit, c, make) => {
 };
 
 /** What is new in every run although nothing changed: its name, times, random ids, the Mac's memory and disk space, the cache key (it holds the code itself). */
-export const unnamed = runId => t => t.replace(/^.*(\[MEMORY\]|\[swap-guard\]|WARNING: window pressure).*\n?/gm, '').replace(/RSS \d+ MB/g, 'RSS <mb> MB').replace(/\d+(\.\d+)? GB free/g, '<gb> GB free').replace(/(Gradient solution cached: )[0-9a-f]{12}/g, '$1<hash>').replace(/((?:Cache key: |phase 1: |prep-cache\/))[0-9a-f]{24}/g, '$1<key>')
+export const unnamed = runId => t => t.replace(/^.*(\[MEMORY\]|\[memory\] \d+MB|\[swap-guard\]|WARNING: window pressure).*\n?/gm, '').replace(/RSS \d+ MB/g, 'RSS <mb> MB').replace(/\d+(\.\d+)? GB free/g, '<gb> GB free').replace(/(Gradient solution cached: )[0-9a-f]{12}/g, '$1<hash>').replace(/((?:Cache key: |phase 1: |prep-cache\/))[0-9a-f]{24}/g, '$1<key>')
   .split(runId).join('<run>').split(runId.slice(-8)).join('<tag>').replace(/\b1[789]\d{11}\b/g, '<ms>').replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '<uuid>');
 
 /** What the models were asked: each agent's instructions, first message and tools; each pair of pictures. A text that comes again is not repeated. */

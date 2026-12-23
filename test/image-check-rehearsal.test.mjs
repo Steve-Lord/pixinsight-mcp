@@ -20,7 +20,7 @@ const judge = text => ['-p', text, '--output-format', 'json', '--append-system-p
 
 test('the state of the Mac is no part of what a run said: memory, free disk space, a hash with the run folder in it', () => {
   const t = (rss, gb, hash) => ['Total: 2 windows (excl. masks), ~182 MB est., PixInsight RSS ' + rss + ' MB', ...(rss > 5000 ? [`WARNING: window pressure high (total ~182 MB est., PixInsight RSS ${rss} MB). Close views you no longer need.`] : []), `  / (data): ${gb} GB free`,
-    ...(rss > 5000 ? [`  [giga][max] [mcp]   [MEMORY] WARNING: PixInsight using ${rss}MB`] : []), `  [mcp][swap-guard] freeGB=${gb}.7 (periodic) -> purged 8`, `  Gradient solution cached: ${hash}`, 'score 0.0180 in run_2026-12-22_1a2b3c4d'].join('\n');
+    ...(rss > 5000 ? [`  [giga][max] [mcp]   [MEMORY] WARNING: PixInsight using ${rss}MB`, `  [giga][max][3s] [stderr] [mcp]   [memory] ${rss}MB`] : []), `  [mcp][swap-guard] freeGB=${gb}.7 (periodic) -> purged 8`, `  Gradient solution cached: ${hash}`, 'score 0.0180 in run_2026-12-22_1a2b3c4d'].join('\n');
   const hide = unnamed('run_2026-12-22_1a2b3c4d'), a = hide(t(4823, 251, '69a6a45bc3b5')); assert.equal(a, hide(t(5036, 247, '57089e75ffb8')));
   assert.equal(a, 'Total: 2 windows (excl. masks), ~182 MB est., PixInsight RSS <mb> MB\n  / (data): <gb> GB free\n  Gradient solution cached: <hash>\nscore 0.0180 in <run>');
 });

@@ -200,13 +200,17 @@ export class MaxAgent {
         stdout += data.toString();
       });
 
-      claude.stderr.on('data', (data) => {
-        const line = data.toString().trim();
-        if (line) this._log(`[stderr] ${line.slice(0, 300)}`);
-        stderr += data.toString();
-      });
+      // whole lines: output arrives in chunks that end anywhere
+      let rest = '';
+      const logLines = (text) => {
+        const lines = (rest + text).split('\n'); rest = lines.pop();
+        for (const line of lines) if (line.trim()) this._log(`[stderr] ${line.trim().slice(0, 300)}`);
+      };
+      claude.stderr.setEncoding('utf8');
+      claude.stderr.on('data', (data) => { logLines(data); stderr += data; });
 
       claude.on('close', (code, signal) => {
+        logLines('\n');
         if (crashPoll) clearInterval(crashPoll);
         const elapsed = Date.now() - this.startTime;
         this._log(`Completed in ${Math.round(elapsed / 1000)}s (exit ${code})`);
