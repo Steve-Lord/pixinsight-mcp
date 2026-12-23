@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { skyObjectsPjsr, saveSkyObjects, followCrop, skyFor, measurePjsr, makePlan, drawPjsr, drawNames, markOurs, isOurs, exportNames } from '../agents/ops/sky-names-draw.mjs';
+import { skyObjectsPjsr, saveSkyObjects, fieldOf, followCrop, skyFor, measurePjsr, makePlan, drawPjsr, drawNames, markOurs, isOurs, exportNames } from '../agents/ops/sky-names-draw.mjs';
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'names-')), M33 = new URL('./fixtures/sky-names/m33.json', import.meta.url);
 const answer = o => ({ status: 'success', outputs: { consoleOutput: JSON.stringify(o) } });
@@ -20,7 +20,6 @@ const skyFile = (d) => { const f = path.join(d, 'sky-objects.json'), { level, ru
 test('saveSkyObjects: asks for the lists while the picture has its coordinates; a missing solution is an answer, not an error', async () => {
   const code = skyObjectsPjsr({ view: 'M33' }, '/a/b "c"/sky.json'); parses(code);
   for (const l of ['NGC-IC', 'Messier', 'Caldwell']) assert.ok(code.includes(l)); assert.ok(code.includes(JSON.stringify('/a/b "c"/sky.json')));
-  assert.deepEqual(await saveSkyObjects({ pjsr: async () => answer({ objects: 16 }) }, { view: 'M33' }, '/t/s.json'), { file: '/t/s.json', objects: 16 });
   assert.deepEqual(await saveSkyObjects({ pjsr: async () => answer({ reason: 'no plate solution' }) }, { view: 'M33' }, '/t/s.json'), { reason: 'no plate solution' });
   assert.deepEqual(await saveSkyObjects({ pjsr: async () => ({ status: 'error', error: { message: 'boom' } }) }, { view: 'M33' }, '/t/s.json'), { reason: 'boom' });
 });
@@ -80,4 +79,30 @@ test('exportNames: copies what the picture has, removes an older labelled copy, 
 
 test('the drawing uses the names PixInsight has on V8', () => {   // a stand-in cannot tell: VectorGraphics and ImageOp_Mul stopped the first real try
   const code = drawPjsr('/a.xisf', { width: 1, height: 1, labels: [] }, '/o.jpg'); assert.match(code, /new Graphics\(/); assert.match(code, /ImageOp\.Mul/); assert.doesNotMatch(code, /VectorGraphics|ImageOp_|UndoFlag_/);
+});
+
+/** The direction of a pixel in a picture that lies on the sky without distortion (gnomonic), north up and turned by `turn` degrees. */
+const flat = ({ ra, dec, turn = 0, mirror = false, scale, W, H }) => (x, y) => {
+  const r = Math.PI / 180, a = (mirror ? -1 : 1) * (x - W / 2) * scale / 3600 * r, b = (y - H / 2) * scale / 3600 * r, c = Math.cos(turn * r), s = Math.sin(turn * r), e = -(a * c + b * s), n = -(b * c - a * s), d = Math.cos(dec * r) - n * Math.sin(dec * r);
+  return [(ra + Math.atan2(e, d) / r + 360) % 360, Math.atan2(Math.sin(dec * r) + n * Math.cos(dec * r), Math.hypot(e, d)) / r];
+};
+const noted = (o, n = 16) => { const at = flat(o), points = []; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) points.push(at(i * o.W / n, j * o.H / n)); return { width: o.W, height: o.H, scale: o.scale, lists: {}, grid: { n, x0: 0, y0: 0, width: o.W, height: o.H, points } }; };
+const near = (a, b, by, what) => assert.ok(Math.abs(((a - b + 540) % 360) - 180) < by, `${what}: ${a} is not ${b}`);
+
+test('fieldOf: centre, size, orientation and outline of the picture, also over 0 h, turned and mirrored', () => {
+  for (const o of [{ ra: 23.5, dec: 30.7, turn: 0 }, { ra: 0.1, dec: 61, turn: 90 }, { ra: 270, dec: -24, turn: -37, mirror: true }].map(x => ({ ...x, scale: 2.25, W: 2160, H: 3840 }))) {
+    const f = fieldOf(noted(o)), at = flat(o); near(f.ra, o.ra, 1e-4, 'ra'); near(f.dec, o.dec, 1e-4, 'dec'); assert.equal(f.mirrored, !!o.mirror); near(Math.abs(f.rotation), Math.abs(o.turn), 0.05, 'rotation');
+    assert.equal(f.width, 1.35); assert.equal(f.height, 2.4); assert.equal(f.outline.length, 64); near(f.outline[0].ra, at(0, 0)[0], 1e-4, 'corner'); near(f.outline[40].dec, at(1080, 3840)[1], 1e-4, 'middle of the lower edge');
+  }
+});
+test('followCrop: the charts show the picture as it is after the crops, not the master', async () => {
+  const o = { ra: 97.9, dec: 5, turn: -0.9, scale: 2.25, W: 2160, H: 3840 }, at = flat(o), f = path.join(dir(), 's.json'), sky = noted(o); fs.writeFileSync(f, JSON.stringify({ ...sky, field: fieldOf(sky) }));
+  const now = (width, height) => ({ pjsr: async () => ({ outputs: { consoleOutput: JSON.stringify({ width, height }) } }) });
+  await followCrop(now(2060, 3780), 'x', f, { x0: 60, y0: 20 }); await followCrop(now(2040, 3740), 'x', f, { x0: 10, y0: 30 });
+  const { field } = JSON.parse(fs.readFileSync(f, 'utf8')), mid = at(70 + 1020, 50 + 1870), end = at(70 + 2040, 50 + 3740);
+  near(field.ra, mid[0], 1e-4, 'ra'); near(field.dec, mid[1], 1e-4, 'dec'); near(field.outline[32].ra, end[0], 1e-4, 'corner'); near(field.outline[32].dec, end[1], 1e-4, 'corner'); assert.equal(+field.width.toFixed(4), 1.275);
+});
+test('saveSkyObjects: the field is added; without the sky in the middle there is none', async () => {
+  const f = path.join(dir(), 's.json'), sky = noted({ ra: 10, dec: 41, scale: 2, W: 300, H: 200 }), run = async s => { const r = await saveSkyObjects({ pjsr: async () => { fs.writeFileSync(f, JSON.stringify(s)); return { outputs: { consoleOutput: '{"objects":3}' } }; } }, { view: 'x' }, f); assert.deepEqual(r, { file: f, objects: 3 }); return JSON.parse(fs.readFileSync(f, 'utf8')).field; };
+  near((await run(sky)).ra, 10, 1e-4, 'ra'); assert.equal(await run({ ...sky, grid: { ...sky.grid, points: sky.grid.points.map(() => null) } }), null);
 });

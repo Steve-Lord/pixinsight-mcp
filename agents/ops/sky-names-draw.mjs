@@ -16,7 +16,7 @@ async function ask(ctx, code) {
 }
 const openPjsr = file => `var ws = ImageWindow.open(${Q(file)}); if (!ws || ws.length < 1) throw new Error('cannot open ' + ${Q(file)}); for (var n = 1; n < ws.length; n++) ws[n].forceClose(); var w = ws[0];`;
 
-/** Writes `out`: { width, height, scale (arcsec per pixel), field (centre, orientation and outline in the sky, in degrees), lists: { name: { header, rows: [[line, x, y]] } } }. `from`: { view } or { path }. */
+/** Writes `out`: { width, height, scale (arcsec per pixel), grid (for fieldOf), gaia, lists: { name: { header, rows: [[line, x, y]] } } }. `from`: { view } or { path }. */
 export function skyObjectsPjsr(from, out) {
   const work = `
     if (!w.hasAstrometricSolution) return JSON.stringify({ reason: 'no plate solution' });
@@ -24,12 +24,8 @@ export function skyObjectsPjsr(from, out) {
     var sep = function (a, b) { return Math.acos(Math.max(-1, Math.min(1, Math.sin(a.y * rd) * Math.sin(b.y * rd) + Math.cos(a.y * rd) * Math.cos(b.y * rd) * Math.cos((a.x - b.x) * rd)))) / rd; };
     var c = w.imageToCelestial(new Point(W / 2, H / 2)), R = 0, count = 0, o = { width: W, height: H, scale: sep(w.imageToCelestial(new Point(W / 2 - 50, H / 2)), w.imageToCelestial(new Point(W / 2 + 50, H / 2))) * 36, lists: {} };
     [[0, 0], [W, 0], [0, H], [W, H], [W / 2, 0], [W / 2, H], [0, H / 2], [W, H / 2]].forEach(function (p) { var e = w.imageToCelestial(new Point(p[0], p[1])); if (e) R = Math.max(R, sep(c, e)); });
-    var step = function (a, b) { var d = ((a.x - b.x + 540) % 360) - 180; return [d * Math.cos(c.y * rd), a.y - b.y]; };
-    var sx = step(w.imageToCelestial(new Point(W / 2 + 50, H / 2)), w.imageToCelestial(new Point(W / 2 - 50, H / 2))), sy = step(w.imageToCelestial(new Point(W / 2, H / 2 + 50)), w.imageToCelestial(new Point(W / 2, H / 2 - 50)));
-    var flipped = sx[0] * sy[1] - sy[0] * sx[1] < 0, turn = Math.atan2(sx[0] + sy[0], sx[1] + sy[1]) / rd + 135, ring = [], N = 16;   // as AstrometricMetadata.GetRotation, for the charts
-    if (flipped) turn = -90 - turn; turn = ((turn + 540) % 360) - 180;
-    for (var k = 0; k < 4 * N; k++) { var t = k % N, side = Math.floor(k / N), q = w.imageToCelestial(side === 0 ? new Point(t * W / N, 0) : side === 1 ? new Point(W, t * H / N) : side === 2 ? new Point(W - t * W / N, H) : new Point(0, H - t * H / N)); if (q) ring.push({ ra: (q.x + 360) % 360, dec: q.y }); }
-    o.field = { ra: (c.x + 360) % 360, dec: c.y, rotation: turn, mirrored: flipped, width: o.scale * W / 3600, height: o.scale * H / 3600, outline: ring };
+    var N = 16, points = []; for (var j = 0; j <= N; j++) for (var i = 0; i <= N; i++) { var q = w.imageToCelestial(new Point(i * W / N, j * H / N)); points.push(q ? [(q.x + 360) % 360, q.y] : null); }
+    o.grid = { n: N, x0: 0, y0: 0, width: W, height: H, points: points };
     if (typeof Gaia !== 'undefined') { var G = new Gaia; G.command = 'get-info'; G.dataRelease = Gaia.DataRelease_3; G.verbosity = 0; G.executeGlobal(); if (G.isValid) o.gaia = G.databaseFilePaths; }   // for the charts' stars
     var put = function (rows, line, ra, dec) {   // the far side of the sky can land in the picture too: the distance decides first
       if (!isFinite(ra) || !isFinite(dec) || sep(c, new Point(ra, dec)) > R * 1.01) return;
@@ -58,15 +54,41 @@ export function skyObjectsPjsr(from, out) {
 
 /** The list entries inside a picture that still has its plate solution, kept in `file`: { file, objects } or { reason }. */
 export async function saveSkyObjects(ctx, from, file) {
-  try { const o = await ask(ctx, skyObjectsPjsr(from, file)); return o.reason ? { reason: o.reason } : { file, objects: o.objects }; } catch (e) { return { reason: e.message }; }
+  try {
+    const o = await ask(ctx, skyObjectsPjsr(from, file)); if (o.reason) return { reason: o.reason };
+    const sky = JSON.parse(fs.readFileSync(file, 'utf8')); fs.writeFileSync(file, JSON.stringify({ ...sky, field: fieldOf(sky) })); return { file, objects: o.objects };
+  } catch (e) { return { reason: e.message }; }
 }
 
-/** After a crop of `viewId` by `box` (x0, y0 = its new top left corner): the objects move along. */
+/**
+ * Where a picture lies in the sky, for the charts: centre, orientation (as PixInsight's AstrometricMetadata counts it), size and outline, in
+ * degrees; null when it has no coordinates. `grid`: the directions of (n+1) x (n+1) points spread over the picture as it was noted, which
+ * covers x0, y0, width, height of today's, so that it holds after a crop as well.
+ */
+export function fieldOf({ width, height, scale, grid }) {
+  if (!grid) return null;
+  const { n, points } = grid, rad = Math.PI / 180;
+  const at = (x, y) => {   // between the points, as directions in space: 0 h and the poles are nothing special there
+    const u = Math.min(n, Math.max(0, (x - grid.x0) / grid.width * n)), v = Math.min(n, Math.max(0, (y - grid.y0) / grid.height * n)), i = Math.min(n - 1, Math.floor(u)), j = Math.min(n - 1, Math.floor(v)), s = [0, 0, 0];
+    for (const [a, b, part] of [[0, 0, (1 - u + i) * (1 - v + j)], [1, 0, (u - i) * (1 - v + j)], [0, 1, (1 - u + i) * (v - j)], [1, 1, (u - i) * (v - j)]]) {
+      if (part <= 0) continue; const p = points[(j + b) * (n + 1) + i + a]; if (!p) return null;
+      const c = Math.cos(p[1] * rad); s[0] += part * c * Math.cos(p[0] * rad); s[1] += part * c * Math.sin(p[0] * rad); s[2] += part * Math.sin(p[1] * rad);
+    }
+    return { ra: (Math.atan2(s[1], s[0]) / rad + 360) % 360, dec: Math.atan2(s[2], Math.hypot(s[0], s[1])) / rad };
+  };
+  const c = at(width / 2, height / 2), d = Math.min(width, height) / 16, step = (dx, dy) => { const a = at(width / 2 + dx, height / 2 + dy), b = at(width / 2 - dx, height / 2 - dy); return a && b && [(((a.ra - b.ra + 540) % 360) - 180) * Math.cos(c.dec * rad), a.dec - b.dec]; };
+  const sx = c && step(d, 0), sy = c && step(0, d); if (!sx || !sy) return null;
+  const mirrored = sx[0] * sy[1] - sy[0] * sx[1] < 0, turn = Math.atan2(sx[0] + sy[0], sx[1] + sy[1]) / rad + 135, rotation = (((mirrored ? -90 - turn : turn) + 540) % 360) - 180;
+  const outline = [[0, 0, 1, 0], [1, 0, 0, 1], [1, 1, -1, 0], [0, 1, 0, -1]].flatMap(([x, y, dx, dy]) => Array.from({ length: 16 }, (_, k) => at((x + dx * k / 16) * width, (y + dy * k / 16) * height))).filter(Boolean);
+  return { ...c, rotation, mirrored, width: scale * width / 3600, height: scale * height / 3600, outline };
+}
+
+/** After a crop of `viewId` by `box` (x0, y0 = its new top left corner): the objects and the field move along. */
 export async function followCrop(ctx, viewId, file, box) {
   if (!box) return;
   const { width, height } = await ask(ctx, `var w = ImageWindow.windowById(${Q(viewId)}); JSON.stringify({ width: w.mainView.image.width, height: w.mainView.image.height });`), sky = JSON.parse(fs.readFileSync(file, 'utf8'));
   for (const l of Object.values(sky.lists)) l.rows = l.rows.map(([line, x, y]) => [line, +(x - box.x0).toFixed(1), +(y - box.y0).toFixed(1)]).filter(([, x, y]) => x >= 0 && y >= 0 && x < width && y < height);
-  fs.writeFileSync(file, JSON.stringify({ ...sky, width, height }));
+  const next = { ...sky, width, height, ...(sky.grid ? { grid: { ...sky.grid, x0: sky.grid.x0 - box.x0, y0: sky.grid.y0 - box.y0 } } : {}) }; fs.writeFileSync(file, JSON.stringify({ ...next, field: fieldOf(next) }));
 }
 
 /** The objects for a picture of this size, or a reason: names at a wrong place are worse than none. */
