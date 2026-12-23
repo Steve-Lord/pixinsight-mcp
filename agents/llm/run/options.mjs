@@ -1,12 +1,12 @@
-// The options of a run on the command line.
+// The options of a run on the command line. `unknown` lists what nothing understands (also an option without its value).
 
 export function parseRunOptions(args) {
   const opts = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--config' && args[i + 1]) opts.configPath = args[++i];
-    else if (args[i] === '--intent') opts.intent = args[++i];
-    else if (args[i] === '--base-run') opts.baseRun = args[++i];   // B1 warm-start
-    else if (args[i] === '--keep-runs') opts.keepRuns = parseInt(args[++i], 10);   // WI-24
+    else if (args[i] === '--intent' && args[i + 1]) opts.intent = args[++i];
+    else if (args[i] === '--base-run' && args[i + 1]) opts.baseRun = args[++i];   // B1 warm-start
+    else if (args[i] === '--keep-runs' && args[i + 1]) opts.keepRuns = parseInt(args[++i], 10);   // WI-24
     else if (args[i] === '--base-image' && args[i + 1]) opts.baseImage = args[++i];   // steer: warm-start from this image of --base-run
     else if (args[i] === '--max-turns' && args[i + 1]) opts.maxTurns = parseInt(args[++i], 10);   // steer: turn cap
     else if (args[i] === '--base-starless' && args[i + 1]) opts.baseStarless = args[++i];   // steer: the base image's starless layer
@@ -24,6 +24,8 @@ export function parseRunOptions(args) {
       opts.approve = true;
       if (args[i + 1] && !args[i + 1].startsWith('--')) opts.approveRunId = args[++i];
     }
+    else if (/^--(model|effort)-./.test(args[i]) && args[i + 1]) i++;   // agent-models.mjs reads these
+    else (opts.unknown ||= []).push(args[i]);
   }
   return opts;
 }

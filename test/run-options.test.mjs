@@ -1,6 +1,8 @@
 // The options of giga-run on the command line: every one with the value it gives.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { parseRunOptions } from '../agents/llm/run/options.mjs';
 
 const CASES = [
@@ -13,7 +15,15 @@ const CASES = [
 
 test('each option gives its value', () => { for (const [args, want] of CASES) assert.deepEqual(parseRunOptions(args), want, args.join(' ')); });
 
-test('options add up in any order; one without its value or an unknown one is left out', () => {
-  assert.deepEqual(parseRunOptions(['--prep-only', '--config', 'c.json', '--keep-windows']), { prepOnly: true, configPath: 'c.json', keepWindows: true });
-  for (const flag of ['--config', '--steer-out', '--resume-agent', '--decision-mode', '--unknown']) assert.deepEqual(parseRunOptions([flag]), {}, flag); assert.deepEqual(parseRunOptions([]), {});
+test('options add up in any order', () => {
+  assert.deepEqual(parseRunOptions(['--prep-only', '--config', 'c.json', '--keep-windows']), { prepOnly: true, configPath: 'c.json', keepWindows: true }); assert.deepEqual(parseRunOptions([]), {});
+});
+
+test('what nothing understands is named: a mistyped --no-ai must not start a run that costs tokens', () => {
+  assert.deepEqual(parseRunOptions(['--config', 'c.json', '--noai']), { configPath: 'c.json', unknown: ['--noai'] });
+  assert.deepEqual(parseRunOptions(['--intent', 'push', 'hard']), { intent: 'push', unknown: ['hard'] });
+  for (const flag of ['--config', '--steer-out', '--resume-agent', '--decision-mode']) assert.deepEqual(parseRunOptions([flag]), { unknown: [flag] }, `${flag} without its value`);
+  assert.deepEqual(parseRunOptions(['--model-giga', 'opus', '--effort-critic', 'low', '--dry-run']), { dryRun: true }, 'read by agent-models.mjs');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../agents/llm/giga-run.mjs', import.meta.url)), '--config', '/nowhere.json', '--noai'], { encoding: 'utf8' });
+  assert.equal(r.status, 1); assert.match(r.stderr, /Unknown option: --noai/); assert.doesNotMatch(r.stdout + r.stderr, /FATAL|GIGA Pipeline/);
 });

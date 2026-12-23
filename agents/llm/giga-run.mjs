@@ -55,6 +55,7 @@ const writeRunSummary = mergeRunSummary;
 let _currentStore = null;  // WI-25: for the FATAL handler
 
 const args = process.argv.slice(2), opts = parseRunOptions(args);
+if (opts.unknown) { console.error(`Unknown option: ${opts.unknown.join(' ')}`); process.exit(1); }   // a mistyped --no-ai would start agents
 if (!opts.configPath) {
   console.error('Usage: node agents/llm/giga-run.mjs --config /path/to/config.json [--intent "..."] [--no-ai] [--base-run <runId>] [--resume-agent <runId>]');
   process.exit(1);

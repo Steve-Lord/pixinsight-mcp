@@ -88,7 +88,7 @@ node agents/llm/giga-run.mjs --config <config.json> --no-ai
 - The sky step is the only measured one: levels bring the sky to 0.095, whatever stretch came before.
 - L and Ha masters are not used by the fixed steps; the label says `L not used`, `Ha not used`. Other labels: `failed: <step>`, `no stars`, `sky very dark` (< 0.03), `sky very bright` (> 0.16).
 - `PIX_NO_AI=1` in the environment is the switch, so child programs have it too. Whatever starts a model calls `refuseAi()` (`agents/llm/no-ai.mjs`) first; a forgotten path ends the run with exit code 5. A stretch that gave no picture, or missing RGB stars, is named in the closing lines (`INCOMPLETE`, exit code 3; `leftOut` in the finalists file). **New code that starts a model must call it too.**
-- Not possible together with `--resume-agent`, `--base-run`, `--steer-out`, `--core-specialist`, `--post-pass-only`, or for a starless picture from colour data. `--prep-only --no-ai` works.
+- Not possible together with `--resume-agent`, `--base-run`, `--steer-out`, `--core-specialist`, `--post-pass-only`, or for a starless picture from colour data. `--prep-only --no-ai` works. `giga-run` stops at an option it does not know, so a mistyped `--no-ai` never starts an agent.
 - Steering such a picture afterwards works as usual, but steering uses AI.
 
 ## Recipe tournament (`decisionMode: "tournament"`, 2026-12-10)
@@ -262,10 +262,13 @@ node scripts/astro-tools.mjs dual-band     --in <LP colour master.xisf> --out-di
 
 Run it after any change that should NOT change images (moving, renaming, simplifying code). It replays the recorded steps of
 four saved runs (Rosette colour and HOO, M33, IC1805), prepares made-up LRGB+Ha and SHO channels, and runs every other
-image and measuring tool once, then compares every pixel with the references. No agent, no tokens.
+image and measuring tool once, then compares every pixel with the references. No agent, no tokens. The **rehearsal**
+(`rehearsal:m33`) runs `giga-run` itself from the master to the export: a stand-in for the `claude` program replays the tool
+calls and verdicts of the recorded run, and the check also compares what the models would have been asked, the tools' answers,
+the log and the list of files.
 
 ```bash
-node scripts/image-check.mjs                                # all of it (about 17 min); PixInsight must be closed
+node scripts/image-check.mjs                                # all of it (about 25 min, the rehearsal 9 of them); PixInsight must be closed
 node scripts/image-check.mjs --only tools:run_abe,m33       # a group or a case; --list shows the names
 node scripts/image-check.mjs --accept <item> --why "..."    # one intended change becomes the reference
 ```
@@ -279,15 +282,16 @@ node scripts/image-check.mjs --accept <item> --why "..."    # one intended chang
 - All calls into the processing code sit in `scripts/image-check/stack.mjs`: a cleanup that moves a function changes only that file.
 - Reference images (6.8 GB) live in `~/.pixinsight-mcp/image-check/references/`, the inputs beside them; git holds the
   recorded steps, the fingerprints and the reasons of accepted changes (`test/image-check/`).
-- Every case starts without the camera curves the last preparation left (see "run_spcc uses the last prepared run's curves" in
-  pjsr-gotchas.md); the user's file is put back at the end. Images approved since then are left out of the replayed settings.
+- Images approved since then are left out of the replayed settings.
+- A changed prompt or tool text shows in the rehearsal's items `asked` and `answers`: accept them with a reason. While the screen is
+  locked everything takes up to 8 times longer (pjsr-gotchas.md); the time limits allow for that.
 - Not covered: IC1805's three stages with stars (its star layer needs the masters on the Photos volume), and the RGB
   preparation behind the HOO run's star layer (its gradient step was an agent's); the layer that run saved is used instead.
 - **After a PixInsight, RC-Astro or GraXpert update** the check says that versions differ. If images differ then, it may be the
   update: go back to the last commit that passed, delete `test/image-check/references.json` and `references/`, run `--record`
   there with the new version, then check the current code against that.
-- It cannot see changed prompts or agent choices: those still need a real run and the user's eye. A failure it met while being
-  built is kept as it is today: `run_lhe` always refuses (see the spec, "Found on the way").
+- It sees changed prompts but not what an agent makes of them: that still needs a real run and the user's eye. `run_lhe` refuses on
+  purpose and points to `multi_scale_enhance`.
 
 ## Widefield mosaic from panel masters (`astro-tools widefield`, 2026-12-22)
 ```bash
