@@ -356,7 +356,7 @@ Every run ends with a labelled copy of each picture and two charts. The pictures
   is the run's name, else a well-known object over the middle of the picture. 10 names, 25 in fields wider than 10 degrees; Messier first, then
   nicknames, NGC, IC, by brightness and size.
 - **Where** they come from: the preparation notes the objects (`sky-objects.json` in the run's folder) while the picture has its coordinates,
-  and moves them with its crops. Names are placed once per run (`names.json`), so all its pictures and later steers carry the same ones.
+  and moves them, and the field the charts show, with its crops. Names are placed once per run (`names.json`), so all its pictures and later steers carry the same ones.
 - Drawing: `agents/ops/sky-names-draw.mjs`; charts: `agents/ops/star-chart.mjs`; in a run: `agents/llm/run-names.mjs`, after the export.
 - Files made here carry a mark inside. A file of the user's with the same name is never replaced (the command: `--force`).
 

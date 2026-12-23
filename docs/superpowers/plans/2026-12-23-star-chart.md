@@ -79,9 +79,9 @@ label = `{ no, name, main, box: [x0, y0, x1, y1], lines: [{ text, size, bold, x,
   a coarse brightness grid and the letters' widths, then Tasks 1–3. `drawNames(ctx, { xisf, plan, jpg })` opens, draws on a bitmap, saves the JPEG, closes.
 - `namesOptions(a)` in astro-tools; command `names --in --master --target --max --add --skip --force`.
 
-- [ ] Failing tests with a stand-in ctx: a crop moves every object and drops those outside; sizes that do not fit give a reason and draw
+- [x] Failing tests with a stand-in ctx: a crop moves every object and drops those outside; sizes that do not fit give a reason and draw
   nothing; an error in PixInsight still closes the picture; options refuse a missing file, and an existing output without `--force`.
-- [ ] Implement; with PixInsight: M33 command run, positions of NGC 604/588/592 within 5 px of the sketch; the picture's own file unchanged (fingerprint); commit.
+- [x] Implement; with PixInsight: M33 command run, positions of NGC 604/588/592 within 5 px of the sketch; the picture's own file unchanged (fingerprint); commit.
 
 ### Task 5: In every run
 
@@ -95,16 +95,16 @@ The names are a step of their own after the pictures are written (not inside `sa
 `exportNames(base, { names, charts })`, which copies, and removes a labelled copy that belongs to another version.
 `nameSteered({ ctx, runDir, xisf, jpg, log })` → file or null.
 
-- [ ] Failing tests: names and charts in the record; an error leaves the record and the run whole; a pick copies, a pick without a copy removes the
+- [x] Failing tests: names and charts in the record; an error leaves the record and the run whole; a pick copies, a pick without a copy removes the
   old one; settle on a steered version; `setAsidePrevious` takes the names along; `names: false`; a picture the agent cropped gets none.
-- [ ] Implement; full suite green; commit.
+- [x] Implement; full suite green; commit.
 
 ### Task 6: The switch on the page
 
 **Files:** Modify `editor/finalists.html`, `editor/steering-api.mjs`, `editor/finalists-api.mjs`; tests beside the existing ones
 
-- [ ] Failing tests: `kinds` lists `names` only when the file exists; the image route serves it; the page has the switch, disabled when no picture has names.
-- [ ] Implement; look at it in the browser with a real run; commit.
+- [x] Failing tests: `kinds` lists `names` only when the file exists; the image route serves it; the page has the switch, disabled when no picture has names.
+- [x] Implement; look at it in the browser with a real run; commit.
 
 ### Task 7: The charts
 
@@ -112,8 +112,8 @@ The names are a step of their own after the pictures are written (not inside `sa
 
 **Interfaces — Produces:** `makeCharts({ master, title, faintest, base })` → `{ chart, where } | { reason }`.
 
-- [ ] Find out with PixInsight first: does the chart tool work in a second instance while the run's own is open, and does it find the Gaia stars there? Else the charts are drawn before or after in the one that is open.
-- [ ] Implement, title from the main object, faint limit from the faintest named object (IC 133 on M33's chart); commit.
+- [x] Find out with PixInsight first: does the chart tool work in a second instance while the run's own is open, and does it find the Gaia stars there? Else the charts are drawn before or after in the one that is open.
+- [x] Implement, title from the main object, faint limit from the faintest named object (IC 133 on M33's chart); commit.
 
 ### Task 8: Proof
 
