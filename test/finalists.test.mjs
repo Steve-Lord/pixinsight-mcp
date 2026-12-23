@@ -215,6 +215,25 @@ test('an agent that ends with B itself is not sold as two pictures', async () =>
   assert.doesNotMatch((await build(withPictureB(), fakeOps())).finalists[1].how, /same picture/);
 });
 
-test('without a setting C is the bolder version', async () => {
-  const s = withPictureB(); delete s.args.brief.tournament.bracket; assert.equal((await build(s, fakeOps())).finalists[2].how, 'bolder version of A');
+// Rosette run c6b03385 (2026-12-23): the user picked B; A was too saturated for them, and C was only a gentler A.
+test('between: C is halfway between A and B, made from the file of B', async () => {
+  const s = withPictureB({ bracket: 'between' }), ops = fakeOps(), C = (await build(s, ops)).finalists[2];
+  assert.equal(C.how, 'halfway between A and B'); assert.equal(fs.readFileSync(C.xisf, 'utf8'), 'agent+between(fixed steps,0.5)'); assert.deepEqual(ops.openIds(), []);
+});
+
+test('between with an HOO picture: both without stars, then the RGB stars', async () => {
+  const s = withPictureB({ bracket: 'between' }), st = starsDouble(), C = (await build(s, fakeOps(), { addStars: st.addStars })).finalists[2];
+  assert.equal(C.how, 'halfway between A and B'); assert.equal(fs.readFileSync(C.xisf, 'utf8'), 'starred(agent+between(fixed steps,0.5))');
+});
+
+test('between is not possible with a B without stars, and pointless when A is B', async () => {
+  assert.equal((await build(withPictureB({ bracket: 'between', noStars: true }), fakeOps())).finalists[2].how, 'gentler version of A');
+  const same = { overview: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id), crop: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id) };
+  assert.equal((await build(withPictureB({ bracket: 'between' }), { ...fakeOps(), ...same })).finalists[2].how, 'bolder version of A');
+});
+
+test('without a setting C goes by the kind of target: halfway for nebulae, bolder for the rest', async () => {
+  for (const [cls, how] of [['galaxy_spiral', 'bolder version of A'], ['star_cluster_open', 'bolder version of A'], ['emission_nebula', 'halfway between A and B']]) {
+    const s = withPictureB(); delete s.args.brief.tournament.bracket; s.args.brief.target.classification = cls; assert.equal((await build(s, fakeOps())).finalists[2].how, how, cls);
+  }
 });

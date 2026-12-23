@@ -3,9 +3,9 @@
 // from the brief. The older instructions (giga-orchestrator.mjs) are still used for decisionMode "gates", steers and warm starts.
 // Where each of their rules went: docs/superpowers/specs/2026-12-22-giga-run-design.md, Results.
 import { buildGateTable } from '../gate-contract.mjs';
-import { finishFor } from '../fixed-finish.mjs';
-import { TOURNAMENT_DEFAULTS, finishBar } from '../tournament.mjs';
-import { buildToolSet } from '../tools.mjs';
+import { finishFor, SKY } from '../fixed-finish.mjs';
+import { bracketOf, finishBar } from '../tournament.mjs';
+import { buildToolSet, ONCE_ON_B } from '../tools.mjs';
 import { MASKED_NXT_MAX, maskedGalaxyEnabled } from '../../ops/galaxy-finish.mjs';
 
 /** For every kind of target and data, not counting the user's own words. */
@@ -40,7 +40,7 @@ function task(brief, f, maxTurns) {
     lines.push(t.ranking?.length > 1
       ? `Preparation stretched the picture ${t.ranking.length} ways and a critic compared them side by side. **${won}** won${said.length ? ` (${said.join(' / ')})` : ''}. Your picture holds that stretch.`
       : `Preparation could use one stretch only, **${won}**. Your picture holds it.`);
-    const C = `**C** ${THIRD[brief.tournament?.bracket] || THIRD[TOURNAMENT_DEFAULTS.bracket]}.`;
+    const which = bracketOf(brief), C = `**C** ${which === 'between' && f.B ? 'lies halfway between A and B' : THIRD[which]}.`;
     lines.push(f.B
       ? `The user chooses between three pictures. **B** exists already: this stretch, finished with the fixed steps below. It costs the user nothing. **A** is yours. ${C} Your picture begins as B without its stars, so what you do has to make it better than B; \`finish\` sends it back when it is not.`
       : `The user chooses between three pictures. **A** is yours. **B** is ${t.runnerUp ? `the runner-up stretch (${stretchName(t, t.runnerUp)})` : 'the same stretch'}, with nothing done to it: it costs the user nothing. ${C} So A is worth your work only where it is better than B: look at the picture, decide what it needs, and do that.`);
@@ -68,12 +68,21 @@ const OWN_VIEWS = new Set(['IMG', 'STARS']);
 
 const skyText = target => `Sky to ${target}: measure it with \`check_background_floor\`. Above: \`adjust_levels\` with shadows = (sky - ${target}) / ${round(1 - target, 4)}. Below: midtones = ${round(1 - target, 4)} x sky / (${target} + ${round(1 - 2 * target, 4)} x sky). Within 0.003: leave it.`;
 
+const mixCall = (s, config) => call('sho_combine', { palette: 'hoo', hoo_o_weight: round((config?.files?.narrowband?.hooOWeight ?? 0.65) * (1 - s.redIntoGreen), 2) });
+
 /** One step in words: the tool with its settings, without the names of the views. */
 function stepText(s, config) {
   if ('sky' in s) return skyText(s.sky);
-  if ('redIntoGreen' in s) return `Put Ha into the green, which turns the reds from pink to orange: ${call('sho_combine', { palette: 'hoo', hoo_o_weight: round((config?.files?.narrowband?.hooOWeight ?? 0.65) * (1 - s.redIntoGreen), 2) })}, a new picture from the mono channels.`;
+  if ('redIntoGreen' in s) return `Put Ha into the green, which turns the reds from pink to orange: ${mixCall(s, config)}, a new picture from the mono channels.`;
   const args = Object.fromEntries(Object.entries(s.args || {}).filter(([, v]) => !OWN_VIEWS.has(v)));
   return `${call(s.tool, args)}${onStars(s) && s.tool !== 'star_protected_blend' ? ' on the star layer' : ''}`;
+}
+
+/** A step in picture B, told as something that was done: an order here was followed a second time (Rosette run c6b03385). */
+function doneText(s, config, again) {
+  if ('sky' in s) return `sky brought to ${s.sky}${again ? ' again' : ''}`;
+  if ('redIntoGreen' in s) return `Ha put into the green, which turned the reds from pink to orange (on a new picture from the mono channels: ${mixCall(s, config)})`;
+  return stepText(s, config);
 }
 
 /** The fixed steps for this target as the agent can do them, or null when there is no list for its kind. */
@@ -86,7 +95,7 @@ function stepParts(brief, config) {
   const f = facts(brief, config), own = finish.steps.some(onStars);
   const todo = [...finish.steps, ...(own || f.starless ? [] : STAR_STEPS)].filter(s => !s.tool || f.has(s.tool)), firstSky = todo.find(s => 'sky' in s);
   const say = s => ('sky' in s && s !== firstSky ? `The sky to ${s.sky} again.` : stepText(s, config));
-  return { object: todo.filter(s => !onStars(s)).map(say), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).map(s => s.tool) };
+  return { object: todo.filter(s => !onStars(s)).map(say), done: todo.filter(s => !onStars(s)).map(s => doneText(s, config, 'sky' in s && s !== firstSky)), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).map(s => s.tool) };
 }
 
 /** Where no list was tested: the order that works, with settings that did well on single targets. */
@@ -111,14 +120,16 @@ function order(f) {
 
 const TWO_VERSIONS = 'Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.';
 
-/** With picture B: what is in the picture already, what is left, and how to change something. */
+/** With picture B: what was done to the picture, what is left, and how to do a step differently. */
 function stepsAfterB(brief, config, f) {
-  const { object, stars, tools } = stepParts(brief, config), failed = f.B.failed.filter(t => tools.includes(t)), numbered = (lines, from) => lines.map((l, i) => `${from + i}. ${l}`).join('\n');
+  const { done, stars, tools } = stepParts(brief, config), { failed: broken, sky } = f.B, failed = broken.filter(t => tools.includes(t)), once = [...new Set(tools)].filter(t => ONCE_ON_B.includes(t) && t !== 'run_curves' && !failed.includes(t));
   return [
-    `These steps come from the pictures of this kind that the user picked. They are done in your picture${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}:`, numbered(object, 1),
-    ...(stars.length ? ['The stars are left. They come last; in B they were done like this:', numbered(stars, object.length + 1)] : []),
-    `A small correction goes on top of your picture. To do one of the steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them again in this order, with your change. ${TWO_VERSIONS} The noise reduction is in your picture: never a second one on top. On a copy of the untouched stretch it comes once, with that strength${f.starless ? '' : ', before the stars'}.`,
-  ].join('\n\n');
+    `Your picture has been through these steps, in this order${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}. They come from the pictures of this kind that the user picked. This is the record of what was done, not a list of things to do:`, list(done),
+    Number.isFinite(sky) && Math.abs(sky - SKY) > 0.01 && `After them the sky stands at ${round(sky, 3)}: the contrast curve darkened it. That belongs to the look of B and is no mistake: do not bring it back to ${SKY} for the number's sake.`,
+    `Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies ${[...once.map(t => `\`${t}\``), 'the curves above'].join(', ').replace(/, ([^,]*)$/, ' and $1')} are refused.`,
+    ...(stars.length ? ['The stars are left. They come last; in B they were done like this:', stars.map((l, i) => `${i + 1}. ${l}`).join('\n')] : []),
+    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. ${skyText(SKY)} ${TWO_VERSIONS}`,
+  ].filter(Boolean).join('\n\n');
 }
 
 function steps(brief, config, f) {
@@ -185,6 +196,7 @@ function target(brief, config, f) {
   return list([
     KIND[f.cls] || KIND.mixed_field,
     wish && `The run's config asks for ${wish} colours.`,
+    f.cls === 'emission_nebula' && !f.narrowband && 'Too strong a red does not look real, even where the critic praises it. In the colour pictures of this kind that the user kept, the saturation of the object (`check_saturation`, its 90th percentile) is 0.5 to 0.65; one at 0.74 they turned down as "too saturated to look realistic".',
     galaxy && !f.narrowband && f.has('masked_galaxy_finish') && `\`masked_galaxy_finish\` does lanes, disc and colour in one call. To change them, run it again ${f.B ? 'on a copy of the untouched stretch' : 'on a fresh copy'} with other settings instead of adding tools on top${maskedGalaxyEnabled(brief) ? `; more saturation, curves through a mask and a second \`run_nxt\` (or one above ${MASKED_NXT_MAX}) are refused here` : ''}. A disc that turns lilac: \`trim_disc_hue\`.`,
     f.has('run_hdrmt') && (galaxy || f.cls === 'planetary_nebula') && 'More structure in a bright core: `run_hdrmt` only through a ring mask (`create_luminance_mask`, then `mask_ops` with donut), followed by `check_ringing`. Rings are its typical damage: undo it when they show.',
     f.narrowband && `False colours: \`FILTER_Ha\`${f.ch.S ? ', `FILTER_S`' : ''} and \`FILTER_O\` are open as stretched mono pictures without stars. Colour is a choice, not a measurement, but the sky is neutral. \`suggest_narrowband_balance\` proposes how much to raise the weaker channels. OIII makes the blue parts and is the weakest: its grain shows as colour blotches at 1:1.${f.has('lrgb_combine') ? ' If the palette softens the structure: `lrgb_combine` with `FILTER_Ha` as L, lightness 0.5 at most.' : ''}`,

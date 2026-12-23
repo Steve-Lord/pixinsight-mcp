@@ -1,6 +1,6 @@
 {
  "run": "run_2026-12-11_8b431dc9",
- "_note": "The gradient came from the cache in that run, so the gradient agent makes one plain correction here. Since 2026-12-23 the agent first hands in picture B itself and is sent back; then come the recorded steps, on the untouched stretch. The verdicts about ghs-fixed are those of run 46eeb5e0 (2026-12-23): the December run knew only one GHS stretch.",
+ "_note": "The gradient came from the cache in that run, so the gradient agent makes one plain correction here. Since 2026-12-23 the agent first hands in picture B itself and is sent back; then it tries three of B's steps again, on B and on a copy, which the tools refuse; then come the recorded steps, on the untouched stretch. The verdicts about ghs-fixed are those of run 46eeb5e0 (2026-12-23): the December run knew only one GHS stretch.",
  "says": {"gradient_agent": "GRADIENT RESULT: tool=GC views=M33"},
  "agents": {
   "gradient_agent": [
@@ -22,6 +22,11 @@
    {"tool": "finish", "args": {"variant_id": "variant_b2", "view_id": "r8b4_same", "rationale": "Picture B itself, to see it sent back.", "remaining_flaws": ["it is picture B"]}},
    {"tool": "close_image", "args": {"view_id": "r8b4_same"}},
    {"tool": "close_image", "args": {"view_id": "r8b4_stars"}},
+   {"tool": "masked_galaxy_finish", "args": {"view_id": "M33"}},
+   {"tool": "run_nxt", "args": {"view_id": "M33", "denoise": 0.15}},
+   {"tool": "clone_image", "args": {"source_id": "M33", "clone_id": "r8b4_again"}},
+   {"tool": "run_curves", "args": {"view_id": "r8b4_again", "channel": "RGB", "points": [[0, 0], [0.3, 0.3], [0.6, 0.6], [0.85, 0.85], [1, 0.92]]}},
+   {"tool": "close_image", "args": {"view_id": "r8b4_again"}},
    {"tool": "save_variant", "args": {"view_id": "M33_stretch", "stage": "base", "approach": ["prep", "ghs3"]}, "was": "variant_01"},
    {"tool": "clone_image", "args": {"source_id": "M33_stretch", "clone_id": "r8b4_target"}},
    {"tool": "masked_galaxy_finish", "args": {"view_id": "r8b4_target"}},

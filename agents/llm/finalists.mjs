@@ -8,7 +8,7 @@
 // result is recorded, nothing is removed. All PixInsight work goes through `ops`, so tests run without PixInsight.
 import fs from 'node:fs';
 import path from 'node:path';
-import { TOURNAMENT_DEFAULTS, centreCropRect, rankRoundRobin } from './tournament.mjs';
+import { bracketOf, centreCropRect, rankRoundRobin } from './tournament.mjs';
 import { thumbPathFor } from './preferences.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
 import { renderOverviewJpeg } from './aesthetic-critic.mjs';
@@ -104,7 +104,7 @@ export async function saveFinalist(ctx, { label: L, how, id, defects, base, cent
  * Throws on a PixInsight error (the caller then exports the agent's finish as before); every view it opened is closed.
  */
 export async function buildFinalists(ctx, { store, brief, finalSelection, outputDir, targetName, compare, evaluateDefects, prefsDir, log = () => {}, ops = DEFAULT_OPS, addStars = null }) {
-  const t = brief._tournament, bracket = brief.tournament?.bracket || TOURNAMENT_DEFAULTS.bracket;
+  const t = brief._tournament, bracket = bracketOf(brief);
   const quick = (t.runnerUp && t.candidates[t.runnerUp]) ? { recipe: t.runnerUp, xisf: t.candidates[t.runnerUp].quickXisf } : { recipe: t.winner, xisf: t.candidates[t.winner].quickXisf };
   const centre = brief._inventory?.centre || null;
   // Files carry the run's short id so a rerun into the same outputDir never overwrites an earlier run's finalists
@@ -138,17 +138,18 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
     const defB = await defectsOf(viewId('B'));
     if (noStars) defB.push('no stars');
     finalists.push(await finish('B', made ? made.how : `quick finish (${quick.recipe})${noStars ? ', no stars' : ''}`, viewId('B'), defB));
-    if (sameJpegs(finalists[0].jpg, finalists[1].jpg)) finalists[1].how += ', the same picture as A';
+    const same = sameJpegs(finalists[0].jpg, finalists[1].jpg); if (same) finalists[1].how += ', the same picture as A';
     await closeView(viewId('B'));
-    // C: "between" = halfway between A and prep's quick finish of the winning recipe (same stretch, less of the
-    // agent's push; falls back to gentler when the two cannot be blended, e.g. a cropped finish); "bolder"/"gentler"
-    // = a global curve on A, bolder falling back to gentler when it adds clipping or oversaturation A did not have
-    let which = bracket, defC;
-    if (which === 'between' && starless(t.winner)) { log(`  [finalists] the ${t.winner} quick finish has no stars: gentler instead of between`); which = 'gentler'; }
+    // C: "between" = halfway between A and B, or where the run made no picture B, prep's quick finish of the winning recipe (same
+    // stretch, less of the agent's push; gentler when the two cannot be blended, e.g. a cropped finish, bolder when A is B);
+    // "bolder"/"gentler" = a global curve on A, bolder falling back to gentler when it adds clipping or oversaturation A did not have
+    const other = made ? { xisf: made.xisf, name: 'B', bare: noStars } : { xisf: t.candidates[t.winner].quickXisf, name: `the quick finish (${t.winner})`, bare: starless(t.winner) };
+    let which = bracket === 'between' && made && same ? 'bolder' : bracket, defC;
+    if (which === 'between' && other.bare) { log(`  [finalists] ${other.name} has no stars: gentler instead of between`); which = 'gentler'; }
     for (;;) {
       await openAs(finalists[0].starlessXisf || finalists[0].xisf, viewId('C'));   // C is built starless like A was
       if (which === 'between') {
-        try { await ops.blend(ctx, viewId('C'), t.candidates[t.winner].quickXisf, 0.5); }
+        try { await ops.blend(ctx, viewId('C'), other.xisf, 0.5); }
         catch (e) { log(`  [finalists] between bracket not possible (${e.message}): gentler instead`); await closeView(viewId('C')); which = 'gentler'; continue; }
       } else await ops.curves(ctx, viewId('C'), which);
       defC = await defectsOf(viewId('C'));
@@ -156,7 +157,7 @@ export async function buildFinalists(ctx, { store, brief, finalSelection, output
       if (which === 'bolder' && added.length) { log(`  [finalists] bolder bracket adds ${added.join(', ')}: gentler instead`); await closeView(viewId('C')); which = 'gentler'; continue; }
       break;
     }
-    finalists.push(await finish('C', which === 'between' ? `halfway between A and the quick finish (${t.winner})` : `${which} version of A`, viewId('C'), defC));
+    finalists.push(await finish('C', which === 'between' ? `halfway between A and ${other.name}` : `${which} version of A`, viewId('C'), defC));
     await closeView(viewId('C'));
   } finally {
     for (const id of [...open]) { try { await closeView(id); } catch { /* */ } }

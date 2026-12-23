@@ -35,6 +35,12 @@ test('tournament fills defaults and validates', () => {
   assert.equal(resolveDecisionMode({ decisionMode: 'tournament', tournament: { bracket: 'bolder' } }).tournament.bracket, 'bolder');
 });
 
+test('picture C without a setting: halfway to B for every kind of nebula, bolder for the rest; a setting always wins', () => {
+  const of = (classification, t = {}) => resolveDecisionMode({ tournament: t }, { classification }).tournament.bracket;
+  for (const c of ['emission_nebula', 'planetary_nebula', 'reflection_nebula', 'dark_nebula', 'supernova_remnant']) { assert.equal(of(c), 'between', c); assert.equal(of(c, { bracket: 'bolder' }), 'bolder', c); }
+  for (const c of ['galaxy_spiral', 'galaxy_cluster', 'star_cluster_open', 'mixed_field', undefined]) assert.equal(of(c), 'bolder', c);
+});
+
 test('ghsAdaptive defaults on and must be boolean', () => {
   assert.equal(resolveDecisionMode({ decisionMode: 'tournament' }).tournament.ghsAdaptive, true);
   assert.equal(resolveDecisionMode({ decisionMode: 'tournament', tournament: { ghsAdaptive: false } }).tournament.ghsAdaptive, false);

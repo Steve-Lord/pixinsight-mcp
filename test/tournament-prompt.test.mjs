@@ -38,7 +38,7 @@ function briefFor(cls, files, result = RESULT['ghs3 won'], extra = {}) {
     const names = [result.winner, result.runnerUp].filter(Boolean);
     brief._tournament = { ...result, ranking: names, baselineId: 'baseline', starsFile: brief.dataDescription.narrowband ? null : '/r/stars_linear.xisf', verdicts: names[1] ? [{ a: names[0], b: names[1], winner: names[0], confidence: 'high', reasons: ['brighter disc with stronger arms'] }] : [],
       candidates: Object.fromEntries(names.map(n => [n, { quickXisf: `/r/${n}/quick.xisf`, applied: n === result.winner && result.variant ? { variant: result.variant } : {} }])) };
-    if (pictureBFinish(brief)) brief._tournament.pictureB = { how: 'fixed finish (ghs-faint)', xisf: '/r/picture_b/picture.xisf', starless: '/r/picture_b/starless.xisf', noStars: false, failed: [] };   // as giga-run makes it
+    if (pictureBFinish(brief)) brief._tournament.pictureB = { how: 'fixed finish (ghs-faint)', xisf: '/r/picture_b/picture.xisf', starless: '/r/picture_b/starless.xisf', noStars: false, failed: [], sky: pictureBFinish(brief).kind === 'emission' ? 0.0579 : 0.0954 };   // as giga-run makes it
   }
   return { brief: Object.assign(brief, extra.brief), config };
 }
@@ -136,13 +136,30 @@ test('with picture B: the agent begins where the fixed steps end, and has to bea
   for (const [cls, data] of [['galaxy_spiral', 'colour'], ['emission_nebula', 'colour'], ['emission_nebula', 'HOO, RGB stars']]) {
     const { text } = promptFor(cls, data), part = text.slice(text.indexOf('## The fixed steps'), text.indexOf('## Limits'));
     assert.match(text, /\*\*B\*\* exists already/); assert.match(text, /begins as B without its stars/); assert.match(text, /two or three things/); assert.doesNotMatch(text, /quick finish/);
-    assert.match(part, /done in your picture/); assert.match(part, /ends in `_stretch`/); assert.match(part, /never a second one on top/); assert.doesNotMatch(part, /starting point, not your task/);
+    assert.match(part, /has been through these steps/); assert.match(part, /ends in `_stretch`/); assert.match(part, /refused/); assert.doesNotMatch(part, /starting point, not your task/);
     assert.match(text, /same as B, or when the critic does not prefer it/); assert.match(text, /at most 2 times/); assert.match(text, /not before it is better than B/);
   }
   const { brief, text } = promptFor('galaxy_spiral', 'colour'), left = text.indexOf('The stars are left');
   assert.ok(left > text.indexOf('`masked_galaxy_finish` {') && left < text.indexOf('`stretch_stars` {'), 'done and left are told apart'); assert.match(text, /on a copy of the untouched stretch/);
   assert.doesNotMatch(promptFor('emission_nebula', 'HOO, RGB stars').text, /The stars are left/);
-  brief._tournament.pictureB.failed = ['run_nxt', 'star_protected_blend']; assert.match(buildTournamentPrompt(brief, { files: RGB }, { maxTurns: 300 }), /done in your picture, except `run_nxt`, which failed:/);
+  brief._tournament.pictureB.failed = ['run_nxt', 'star_protected_blend']; assert.match(buildTournamentPrompt(brief, { files: RGB }, { maxTurns: 300 }), /has been through these steps[^\n]*, except `run_nxt`, which failed/);
+});
+
+// Rosette run c6b03385: "Sky to 0.095: measure it ... Below: midtones = ..." read like an order; the agent measured 0.058, which is
+// what the contrast curve leaves, and worked its way down the list a second time.
+test('with picture B the finished steps are a record, not a list to work through', () => {
+  for (const [cls, data] of [['galaxy_spiral', 'colour'], ['emission_nebula', 'colour'], ['emission_nebula', 'HOO, RGB stars']]) {
+    const { text } = promptFor(cls, data), part = text.slice(text.indexOf('## The fixed steps'), text.indexOf('## Limits')), split = part.indexOf('The stars are left'), record = part.slice(0, part.indexOf('To do one of these steps differently'));
+    assert.match(record, /not a list of things to do/); assert.doesNotMatch(split > 0 ? record.slice(0, split) : record, /^\d+\. /m, 'no numbers on what is done');
+    assert.doesNotMatch(record, /measure it with|midtones = |shadows = /, 'how to set the sky is told where a copy of the stretch is'); assert.match(part.slice(record.length), /midtones = /); assert.match(record, /sky brought to 0\.095/);
+  }
+  const emission = promptFor('emission_nebula', 'colour').text; assert.match(emission, /sky stands at 0\.058/); assert.match(emission, /do not bring it back to 0\.095/);
+  assert.doesNotMatch(promptFor('galaxy_spiral', 'colour').text, /do not bring it back/, 'where the sky stayed there is nothing to say');
+});
+
+test('colour nebulae: how strong the red was in the pictures the user kept', () => {
+  assert.match(promptFor('emission_nebula', 'colour').text, /0\.5 to 0\.65/); assert.match(promptFor('emission_nebula', 'colour').text, /`check_saturation`/);
+  for (const [cls, data] of [['emission_nebula', 'HOO, RGB stars'], ['galaxy_spiral', 'colour']]) assert.doesNotMatch(promptFor(cls, data).text, /0\.5 to 0\.65/);
 });
 
 test('without picture B: what B is instead, and the steps are still to be done', () => {
@@ -162,7 +179,8 @@ test('what the critic said is quoted in whole words, and picture C is described 
   const { brief, config } = briefFor('galaxy_spiral', RGB); brief._tournament.verdicts[0].reasons = [`${'long '.repeat(60)}end`, 'second'];
   assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /long …\)/);
   assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* is a bolder version of A\./);
-  brief.tournament.bracket = 'between'; assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* lies halfway/);
+  brief.tournament.bracket = 'between'; assert.match(buildTournamentPrompt(brief, config, { maxTurns: 300 }), /\*\*C\*\* lies halfway between A and B\./);
+  assert.match(promptFor('emission_nebula', 'colour').text, /\*\*C\*\* lies halfway between A and B\./); assert.match(withoutB('reflection_nebula', 'colour'), /\*\*C\*\* lies halfway between A and the winning stretch with nothing done to it\./);
 });
 
 test('stars: blended last, or the way to the end phase without them', () => {
