@@ -8,9 +8,11 @@ import { readPicture } from '../agents/ops/finish-field.mjs';
 
 const SOLVED = '<Property id="PCL:AstrometricSolution:ProjectionSystem" type="String">Gnomonic</Property>';
 const save = (f, p, extra = SOLVED) => { fs.mkdirSync(path.dirname(f), { recursive: true }); writeXisf(f, p.W, p.H, 3, p.ch, extra); };
+const made = []; test.after(() => made.forEach(d => fs.rmSync(d, { recursive: true, force: true })));   // 27 MB of images each
 /** A folder with panel masters, a plan, and stand-ins for everything PixInsight does. */
 function bench({ panels = chain().slice(0, 3), plan = {}, more = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'widefield-')), out = path.join(dir, 'out'), calls = [], byId = Object.fromEntries(panels.map(p => [p.id, p]));
+  made.push(dir);
   for (const p of panels) save(path.join(dir, `${p.id}.xisf`), p);
   const file = path.join(dir, 'plan.json'), set = (x = {}) => fs.writeFileSync(file, JSON.stringify({ name: 'Test_Mosaic', outDir: 'out', scale: 90, panels: panels.map(p => ({ id: p.id, master: `${p.id}.xisf`, filterSet: 'Set', ...(more[p.id] || {}) })), ...plan, ...x })); set();
   const idOf = f => path.basename(f, '.xisf').replace(/\.part$/, '');
