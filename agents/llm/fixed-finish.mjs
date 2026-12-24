@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import { TOOL_CATALOG } from './tools.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
+import { LOOKS } from './stretch-plan.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
 import { mixRedIntoGreen } from '../ops/sho-palette.mjs';
@@ -22,18 +23,18 @@ const stars = blend => [
   { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, ...blend } },
 ];
 
-/** `first`: the stretch whose picture is A. */
+/** `first`: the stretch whose picture is A. `level`: the step sets the brightness, see finishAfter. */
 export const FIXED_FINISHES = {
-  galaxy: { kind: 'galaxy', first: 'ghs-fixed', steps: [
+  galaxy: { kind: 'galaxy', first: 'ghs-middle', steps: [
     { tool: 'masked_galaxy_finish', args: { view_id: IMG, core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80, 0.34, 1.9], [180, 0.12, 1.5]], core_saturation: 0.5 } },
-    { sky: SKY },
+    { sky: SKY, level: true },
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.15 } },
     curve(IMG, [[0, 0], [0.3, 0.3], [0.6, 0.6], [0.85, 0.85], [1, 0.92]]),
     ...stars({ strength: 0.85, reduction: 2.5 }),
   ] },
-  emission: { kind: 'emission', first: 'ghs-faint', steps: [
-    { sky: SKY },
-    curve(IMG, [[0, 0], [0.08, 0.05], [0.12, 0.085], [0.2, 0.17], [0.4, 0.4], [0.7, 0.72], [1, 1]]),
+  emission: { kind: 'emission', first: 'ghs-middle', steps: [
+    { sky: SKY, level: true },
+    { ...curve(IMG, [[0, 0], [0.08, 0.05], [0.12, 0.085], [0.2, 0.17], [0.4, 0.4], [0.7, 0.72], [1, 1]]), level: true },
     { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1, large_amount: 0.5 } },
     curve(IMG, [[0, 0], [0.3, 0.38], [0.6, 0.7], [1, 1]], 'S'),
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.25, detail: 0.15, color_separation: true, denoise_color: 0.95 } },
@@ -42,15 +43,18 @@ export const FIXED_FINISHES = {
   hoo: { kind: 'hoo', first: 'seti', steps: [   // the RGB stars are added after it
     { redIntoGreen: 0.3 },
     { tool: 'neutralize_palette_background', args: { view_id: IMG } },
-    { sky: SKY },
-    curve(IMG, [[0, 0], [0.08, 0.06], [0.12, 0.1], [0.26, 0.34], [0.45, 0.62], [0.7, 0.83], [1, 0.97]]),
+    { sky: SKY, level: true },
+    { ...curve(IMG, [[0, 0], [0.08, 0.06], [0.12, 0.1], [0.26, 0.34], [0.45, 0.62], [0.7, 0.83], [1, 0.97]]), level: true },
     { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1.4, large_amount: 0.7 } },
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.1, color_separation: true, denoise_color: 0.95 } },
     { tool: 'neutralize_palette_background', args: { view_id: IMG } },
-    { sky: SKY },
+    { sky: SKY, level: true },
     { tool: 'chroma_smooth', args: { view_id: IMG, sigma: 7 } },
   ] },
 };
+
+/** The list as it runs after `stretch`: one worked out from the image has its brightness already, so the steps that set it are left out. */
+export const finishAfter = (finish, stretch) => finish && LOOKS.includes(stretch) ? { ...finish, steps: finish.steps.filter(s => !s.level) } : finish;
 
 const isStarStep = s => Object.values(s.args || {}).includes(STARS);
 /** Only the star steps of a list, for a picture that has its other steps already. */
@@ -83,7 +87,7 @@ export function finishName(stretch, { finished = true, as = null, unused = [], s
 
 /** The stretch to show first: the list's own, else the one the target's profile names. */
 export function firstStretch(brief) {
-  const r = defaultRecipeFor(brief?.processingProfile?.stretch); return finishFor(brief)?.first ?? (r === 'ghs3' ? 'ghs-fixed' : r);
+  const r = defaultRecipeFor(brief?.processingProfile?.stretch); return finishFor(brief)?.first ?? (r === 'ghs3' ? 'ghs-middle' : r);
 }
 
 /** Levels that move the sky from `sky` to `target`; null when it is there already, or was not measured. */
@@ -93,7 +97,7 @@ export function skyStep(sky, target = SKY) {
   return { midtones: +(sky * (target - 1) / (2 * sky * target - target - sky)).toFixed(4) };
 }
 
-const ORDER = ['ghs-fixed', 'ghs-faint', 'seti', 'mas', 'ghs-body', 'ghs3'];
+const ORDER = ['ghs-middle', 'ghs-bold', 'ghs-calm', 'seti', 'mas', 'ghs3'];
 /** The stretches in the order they are shown: the one that suits the target, then a fixed order. */
 export const orderStretches = (names, first) => [first, ...ORDER.filter(n => n !== first)].filter(n => names.includes(n));
 

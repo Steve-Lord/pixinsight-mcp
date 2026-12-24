@@ -1,0 +1,127 @@
+// Stretches worked out from the image itself (docs/superpowers/specs/2026-12-23-stretch-from-data-design.md).
+// Fixed is only the wanted result: how bright sky, faint, middle, bright and brightest parts of the object end up. The black
+// point and one to three GHS passes, each aimed at its own brightness range, are searched for every image. Pure arithmetic on a
+// table of block medians; the PixInsight side is agents/ops/stretch-sequence.mjs.
+import { computeGHSCoefficients, ghsValue } from '../ops/stretch.mjs';
+
+export const LOOKS = Object.freeze(['ghs-calm', 'ghs-middle', 'ghs-bold']);
+const want = (sky, faint, middle, bright, brightest) => Object.freeze({ sky, faint, middle, bright, brightest });
+/** Levels of the STRONGEST colour channel in blocks without stars (25, 60, 95 and 99.5 % of the object): the range of the user's
+ *  own pictures (nebulae: bright 0.33-0.70, brightest 0.60-0.85; galaxies 0.60-0.80 and 0.69-0.95; sky 0.047-0.094). */
+export const WANTED = Object.freeze({
+  nebula: Object.freeze({ 'ghs-calm': want(0.070, 0.12, 0.17, 0.42, 0.64), 'ghs-middle': want(0.072, 0.14, 0.24, 0.54, 0.74), 'ghs-bold': want(0.075, 0.17, 0.32, 0.64, 0.82) }),
+  galaxy: Object.freeze({ 'ghs-calm': want(0.070, 0.12, 0.20, 0.56, 0.74), 'ghs-middle': want(0.072, 0.13, 0.25, 0.66, 0.85), 'ghs-bold': want(0.075, 0.14, 0.32, 0.76, 0.92) }),
+});
+const PARTS = ['sky', 'faint', 'middle', 'bright', 'brightest'], WEIGHT = [3, 0.5, 0.8, 2, 3];   // sky and brightest are what the eye calls too dark, grey or burnt out
+/** Finest grain of a finished picture that still looks like the user's own (theirs: 0.003-0.022). */
+export const GRAIN = 0.018;
+/** The strongest colour above this counts as full. */
+export const FULL = 0.88;
+/** Strengths tried in turn when the grain keeps the stretch from the wanted levels. */
+export const CLEANING = Object.freeze([0, 0.6, 0.9]);
+const LUMA = [0.2126, 0.7152, 0.0722], clip = (x, a, b) => x < a ? a : x > b ? b : x;
+const pct = (sorted, p) => { const i = (sorted.length - 1) * p / 100, k = Math.floor(i); return k + 1 < sorted.length ? sorted[k] + (sorted[k + 1] - sorted[k]) * (i - k) : sorted[k]; };
+const up = (a) => Float64Array.from(a).sort(), med = (a) => pct(up(a), 50), lum = (r) => r.length > 3 ? LUMA[0] * r[0] + LUMA[1] * r[1] + LUMA[2] * r[2] : r[0];
+
+/**
+ * What the picture holds, from its blocks: rows [r, g, b, spread, grain] or, for one channel, [value, spread, grain].
+ * sky = middle of the darkest fifth; the object = blocks clearly above it, marked once, before any cleaning.
+ * shift = offset per channel that makes the sky neutral at the same brightness; uneven = how much its colour varies.
+ */
+export function sceneOf(rows) {
+  const ok = rows.map(r => ({ r, L: lum(r) })).filter(o => o.L > 0 && Number.isFinite(o.L)).sort((a, b) => a.L - b.L); if (ok.length < 100) throw new Error(`no usable blocks (${ok.length})`);
+  const mono = ok[0].r.length === 3, dark = ok.slice(0, Math.floor(ok.length / 5)), sky = med(dark.map(o => o.L)), sigma = med(dark.map(o => o.r[mono ? 1 : 3])), waves = 1.4826 * med(dark.map(o => Math.abs(o.L - sky)));
+  const obj = ok.filter(o => o.L > sky + Math.max(5 * waves, 0.6 * sigma)).map(o => o.L); if (obj.length < Math.max(12, 0.002 * ok.length)) throw new Error('no object above the sky');
+  let shift = [0], uneven = 0;
+  if (!mono) {
+    const c = [0, 1, 2].map(k => med(dark.map(o => o.r[k]))), l = lum([...c, 0]); shift = c.map(x => x - l);
+    const off = dark.map(o => { const m = (o.r[0] + o.r[1] + o.r[2]) / 3; return [o.r[0] - m, o.r[1] - m, o.r[2] - m]; }), mid = [0, 1, 2].map(k => med(off.map(x => x[k]))); uneven = off.reduce((s, x) => s + Math.max(...x.map((v, k) => Math.abs(v - mid[k]))), 0) / off.length;
+  }
+  const at = [5, 15, 25, 40, 60, 75, 85, 92, 97].map(p => pct(obj, p));
+  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts: [25, 60, 95, 99.5].map(p => pct(obj, p)), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
+}
+
+/** The blocks of an image (raw or cleaned) as the search needs them: brightness, how far the strongest colour lies above it, grain at scene.at. */
+export function tableOf(rows, scene, max = 1500) {
+  const all = rows.map(r => ({ L: lum(r), x: scene.mono ? 0 : Math.max(...scene.shift.map((s, k) => r[k] - s)) - lum(r), g: r[r.length - 1] })).filter(o => o.L > 0 && Number.isFinite(o.L)).sort((a, b) => a.L - b.L);
+  const K = Math.max(10, Math.floor(all.length / 120)), grain = scene.at.map(v => { let a = 0, z = all.length; while (a < z) { const m = (a + z) >> 1; if (all[m].L < v) a = m + 1; else z = m; } const i = clip(a, K, all.length - K); return med(all.slice(i - K, i + K).map(o => o.g)); });
+  const step = Math.max(1, all.length / max), use = []; for (let i = step / 2; i < all.length; i += step) use.push(all[Math.floor(i)]);
+  return { L: Float64Array.from(use, o => o.L), extra: Float64Array.from(use, o => Math.max(0, o.x)), grain };
+}
+
+/** The curve of a plan { blackPoint, passes: [{ D, b, SP, HP }] }: linear brightness in, finished brightness out. */
+export function curveOf(plan) {
+  const cs = plan.passes.map(p => computeGHSCoefficients(p.D, p.b, p.SP, 0, p.HP)), bp = plan.blackPoint;
+  return (x) => { let y = Math.max(0, (x - bp) / (1 - bp)); for (const c of cs) y = ghsValue(c, Math.min(1, y)); return clip(y, 0, 1); };
+}
+
+const HI = [Math.log(120), 11, 2.7, 1, 1], REACH = [[0, 0.35], [0.25, 0.7], [0.6, 1]];   // pass 1 aims between sky and faint, 2 at the body, 3 at the bright parts
+/** Search point -> plan: v = [log black point distance in noise units, then per pass D, log b, aim (0 sky .. 1 brightest), HP]. Each pass is aimed at the levels the one before left. */
+function decode(v, passes, scene) {
+  const blackPoint = Math.max(0, scene.sky - Math.exp(clip(v[0], Math.log(1.5), HI[0])) * scene.sigma), out = []; let lv = [scene.sky, ...scene.parts].map(x => (x - blackPoint) / (1 - blackPoint));
+  for (let i = 0; i < passes; i++) {
+    const o = 1 + 4 * i, D = clip(v[o], i ? 0 : 0.5, HI[1]); if (D <= 0.02) continue;
+    const w = clip(v[o + 2], ...REACH[i]) * 4, j = Math.min(3, Math.floor(w)), SP = clip(lv[j] + (lv[j + 1] - lv[j]) * (w - j), 1e-6, 0.9), p = { D, b: Math.exp(clip(v[o + 1], -1.5, HI[2])), SP, HP: clip(v[o + 3], Math.max(SP + 0.05, 0.55), 1) };
+    const c = computeGHSCoefficients(p.D, p.b, p.SP, 0, p.HP); lv = lv.map(x => ghsValue(c, x)); out.push(p);
+  }
+  return { blackPoint, passes: out };
+}
+
+/** How far a plan is from the wanted levels, and what the picture would look like. The strongest colour is worked out the way agents/ops/stretch-sequence.mjs renders it. */
+function judge(plan, scene, t, goal, nebula) {
+  const f = curveOf(plan), n = t.L.length, y = new Float64Array(n), ySky = f(scene.sky), dark = Math.max(1, Math.floor(n / 5)); for (let i = 0; i < n; i++) y[i] = f(t.L[i]);
+  const s0 = y[dark >> 1], dev = med(y.slice(0, dark).map(v => Math.abs(v - s0))) * 1.4826, over = s0 * 1.25 + 3 * dev; let a = n; while (a > 0 && y[a - 1] > over) a--;   // the curve only rises, so y is in order
+  const z = new Float64Array(n - a); let full = 0;
+  for (let i = a; i < n; i++) {
+    const d = t.L[i] - scene.sky, gain = Math.abs(d) > scene.sigma * 0.3 ? Math.max(0, (y[i] - ySky) / d) : 0; z[i - a] = Math.min(1, y[i] + t.extra[i] * gain * colourShare(d, scene.uneven) * (nebula ? paler(y[i]) : 1)); if (z[i - a] > FULL) full++;
+  }
+  z.sort(); const o = n - a > 8 ? [25, 60, 95, 99.5].map(p => pct(z, p)) : [0.01, 0.01, 0.01, 0.01], levels = Object.fromEntries([s0, ...o].map((v, i) => [PARTS[i], v]));
+  let grain = 0; scene.at.forEach((x, i) => { const e = Math.max(x * 1e-3, 1e-7); grain = Math.max(grain, (f(x + e) - f(x - e)) / (2 * e) * t.grain[i]); });
+  const miss = PARTS.reduce((s, k, i) => s + WEIGHT[i] * Math.log(Math.max(levels[k], 1e-4) / goal[k]) ** 2, 0); full /= n;
+  return { levels, grain, full, miss, area: (n - a) / n, cost: miss + 8 * Math.max(0, 0.4 * scene.area - (n - a) / n) + 40 * Math.max(0, grain - GRAIN) + full * (nebula ? 60 : 8) };
+}
+/** Share of its colour a part keeps, by how far it lies above the sky: near the sky level colour is mostly uneven sky. */
+export const colourShare = (d, uneven) => 0.3 + 0.7 * clip(d / (5 * uneven + 1e-9), 0, 1);
+/** Cores of nebulae ease towards pale, as in the user's pictures. */
+export const paler = (y) => 1 - 0.45 * clip((y - 0.35) / 0.45, 0, 1);
+
+function random(seed) { let s = seed >>> 0; const u = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; return { u, n: () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u()) }; }
+const START = [Math.log(6), 5, 0.3, 0.1, 0.9, 1, 0.8, 0.5, 0.95, 0.5, 0.5, 0.85, 1], SPREAD = [0.8, 1.2, 0.7, 0.12, 0.12, 0.6, 0.6, 0.15, 0.12, 0.6, 0.6, 0.15, 0.12];
+
+function search(passes, before, cost) {
+  const r = random(passes), len = 1 + 4 * passes, base = START.slice(0, len), pool = [base]; let best = null;
+  if (before) { const v = [...before, ...base.slice(before.length)]; v[len - 4] = 0; pool.push(v); }       // the shorter sequence, the new pass doing nothing yet
+  for (let i = 0; i < 60; i++) pool.push(base.map((x, k) => x + SPREAD[k] * 1.5 * r.n()));
+  for (const { v: first, c: c0 } of pool.map(v => ({ v, c: cost(v) })).sort((a, b) => a.c - b.c).slice(0, 3)) {
+    let v = first, c = c0, s = 1;
+    for (let t = 0; t < 450; t++) { const u = v.map((x, k) => r.u() < 0.5 ? x + SPREAD[k] * s * r.n() : x), cu = cost(u); if (cu < c) { v = u; c = cu; s = Math.min(1.5, s * 1.15); } else s = Math.max(0.02, s * 0.985); }
+    if (!best || c < best.c) best = { v, c };
+  }
+  return best;
+}
+
+/**
+ * Black point and GHS passes for the wanted levels `goal`: { blackPoint, passes, levels, grain, full, miss, cost }.
+ * One pass, unless a second or third brings the result clearly nearer. The same data always give the same plan.
+ */
+export function planStretch(scene, table, goal, { nebula = true } = {}) {
+  let use = null, before = null;
+  for (const n of [1, 2, 3]) { const got = search(n, before, v => judge(decode(v, n, scene), scene, table, goal, nebula).cost); before = got.v; if (!use || got.c < use.c * 0.85 - 0.002) use = { ...got, n }; }
+  const plan = decode(use.v, use.n, scene); return { ...plan, ...judge(plan, scene, table, goal, nebula) };
+}
+
+/** Which cleaning to use, tries = [{ clean, cost }] in rising strength: the first that reaches the wanted levels, else the weakest that does about as well as the best. */
+export function chooseCleaning(tries) { const low = Math.min(...tries.map(t => t.cost)); return tries.find(t => t.cost <= REACHED) || tries.find(t => t.cost <= low * 1.25 + 0.01); }
+export const REACHED = 0.02;
+/** Would stronger cleaning help? Not when the levels are reached, nor when it is not the grain that keeps the plan from them. */
+export const needsCleaning = (plan) => plan.cost > REACHED && plan.grain > 0.9 * GRAIN;
+
+/** Why a planned version is not worth making, { kind, text } (null: make it). before = the levels of the calmer version. */
+export function whyNot({ levels: l, grain, full }, goal, { nebula = true, before = null } = {}) {
+  if (!(l.sky >= 0.055 && l.sky <= 0.095)) return { kind: 'sky', text: `sky at ${l.sky.toFixed(3)}, wanted ${goal.sky}` };
+  if (nebula && (l.brightest > FULL || full > 0.004)) return { kind: 'burnt', text: `brightest parts burnt out (${l.brightest.toFixed(2)})` };
+  if (l.bright < 0.7 * goal.bright) return { kind: 'dim', text: `object stays too dim (${l.bright.toFixed(2)}, wanted ${goal.bright})` };
+  if (grain > 2 * GRAIN) return { kind: 'grain', text: `too much grain (${grain.toFixed(3)})` };
+  if (before && l.bright < 1.1 * before.bright && l.middle < 1.1 * before.middle) return { kind: 'same', text: 'same as the version before' };
+  return null;
+}

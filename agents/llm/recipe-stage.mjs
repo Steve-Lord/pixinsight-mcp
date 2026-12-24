@@ -89,14 +89,12 @@ export const DEFAULT_OPS = {
  * @returns {Promise<{winner, runnerUp, ranking, wins, verdicts, failed, cropRect, defaultRecipe, candidates, subRounds}>}
  * Throws RecipeStageEmpty when no recipe survives (the linear target is then untouched).
  *
- * subRounds (adaptive GHS, 2026-12-15): { ghs3: { variants: [...], defaultVariant } } prepares each variant like a
- * recipe (its stretcher under the variant name in `stretchers`), judges the variants round robin and hands the winner
- * on under the recipe name. A variant stretcher throwing VariantSkipped is listed, not judged. noiseCheck(viewId,
- * name) runs after postStretch; a retryable(name) candidate above noiseGoal is stretched once more with
- * { attempt: 1 }.
+ * subRounds: { ghs3: { variants: [...], defaultVariant } } prepares each variant like a recipe (its stretcher under the
+ * variant name in `stretchers`), judges the variants round robin and hands the winner on under the recipe name. A variant
+ * stretcher throwing VariantSkipped (planned-stretch.mjs) is listed, not judged.
  */
 export async function runRecipeStage(ctx, { targetName, starsId, brief, recipes, outDir, stretchers, postStretch, compare, defaultRecipe, log = () => {}, ops = DEFAULT_OPS,
-  subRounds = {}, noiseCheck = null, noiseGoal = 0.015, retryable = () => false }) {
+  subRounds = {} }) {
   fs.mkdirSync(outDir, { recursive: true });
   const { w, h } = await ops.dims(ctx, targetName);
   const cropRect = centreCropRect(w, h);
@@ -105,32 +103,16 @@ export async function runRecipeStage(ctx, { targetName, starsId, brief, recipes,
   const candidates = {}, failed = [], subOut = {};
   let starsReady = false;
   const cand = (pool, n) => ({ id: n, overview: pool[n].overview, crop: pool[n].crop, rect: cropRect });
-  const measure = async (id, name) => {
-    if (!noiseCheck) return null;
-    try { const v = await noiseCheck(id, name); return typeof v === 'number' && Number.isFinite(v) ? v : null; } catch (e) {
-      log(`  [recipes] ${name}: noise check failed (${e.message})`); return null;
-    }
-  };
 
-  // clone -> stretch -> post-stretch NXT (-> noise check, one retry) -> save -> quick finish -> save -> render
+  // clone -> stretch -> post-stretch NXT -> save -> quick finish -> save -> render
   async function prepareCandidate(name, stretcher) {
     const safe = name.replace(/[^A-Za-z0-9_]/g, '_');
     const rId = `${targetName}__r_${safe}`, qId = `${targetName}__q_${safe}`, dir = path.join(outDir, name);
     try {
       if (typeof stretcher !== 'function') throw new Error(`no stretcher for recipe ${name}`);
       await ops.clone(ctx, targetName, rId);
-      let info = await stretcher(rId, { attempt: 0 });
+      const info = await stretcher(rId);
       await postStretch(rId);
-      let noise = await measure(rId, name), attempt = 0, firstNoise = null;
-      if (noise != null && noise > noiseGoal && retryable(name)) {
-        log(`  [recipes] ${name}: bgNoise ${noise.toFixed(4)} > ${noiseGoal}: one softer retry`);
-        firstNoise = noise; attempt = 1;
-        await ops.close(ctx, rId);
-        await ops.clone(ctx, targetName, rId);
-        info = await stretcher(rId, { attempt: 1 });
-        await postStretch(rId);
-        noise = await measure(rId, name);
-      }
       const stretchedXisf = path.join(dir, 'stretched.xisf');
       await ops.save(ctx, rId, stretchedXisf);
       await ops.clone(ctx, rId, qId);
@@ -144,9 +126,9 @@ export async function runRecipeStage(ctx, { targetName, starsId, brief, recipes,
       const quickXisf = path.join(dir, 'quick.xisf');
       await ops.save(ctx, qId, quickXisf);
       const c = await ops.render(ctx, qId, dir, name, { rect: cropRect });
-      log(`  [recipes] ${name}: stretched and quick-finished${starsBlended ? '' : ' (no stars)'}${noise != null ? `, bgNoise ${noise.toFixed(4)}` : ''}`);
+      log(`  [recipes] ${name}: stretched and quick-finished${starsBlended ? '' : ' (no stars)'}`);
       return { stretchedXisf, quickXisf, overview: c.overview, crop: c.crop, applied: { stretch: info ?? null, starsBlended,
-        ...(blendNote ? { blendNote } : {}), ...(noise != null ? { noise } : {}), ...(attempt ? { attempt, firstNoise } : {}) } };
+        ...(blendNote ? { blendNote } : {}) } };
     } finally {
       for (const id of [rId, qId]) { try { await ops.close(ctx, id); } catch { /* already closed */ } }
     }

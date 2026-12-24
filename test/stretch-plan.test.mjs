@@ -1,0 +1,73 @@
+// The stretch planner: wanted levels in, black point and GHS passes out. Pure arithmetic on block tables.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LOOKS, WANTED, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf } from '../agents/llm/stretch-plan.mjs';
+
+/** Blocks of a made-up picture: [r, g, b, spread, grain] per block. `bright` scales the raw data, `red` colours the object. */
+function field({ n = 3000, sky = 0.0005, bright = 1, noise = 0.06, share = 0.4, reach = 3, red = 0.5, mono = false, tint = [0, 0, 0] } = {}) {
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const u = (i * 0.6180339887) % 1, w = ((i * 0.7548776662) % 1 - 0.5) * 0.3 * noise, obj = i < n * share ? sky * (0.15 + reach * (0.02 * u + 0.3 * u ** 4 + 0.7 * u ** 20)) : 0;   // many faint blocks, few bright ones, as in a nebula
+   
+    const L = (sky * (1 + w) + obj) * bright, c = obj * bright * red, s = sky * noise * bright, g = 0.3 * s * Math.sqrt(L / (sky * bright));
+    rows.push(mono ? [L, s, g] : [L + c + tint[0] * bright, L - c * 0.25 + tint[1] * bright, L - c * 0.47 + tint[2] * bright, s, g]);
+  }
+  return rows;
+}
+const made = (o, look = 'ghs-middle', kind = 'nebula') => { const rows = field(o), scene = sceneOf(rows); return { scene, plan: planStretch(scene, tableOf(rows, scene), WANTED[kind][look], { nebula: kind === 'nebula' }) }; };
+const near = (a, b, f) => a > b / f && a < b * f;
+
+test('raw data of very different brightness end at the same wanted levels', () => {
+  for (const bright of [1, 6, 36]) {
+    const { plan } = made({ bright }), g = WANTED.nebula['ghs-middle'];
+    assert.ok(near(plan.levels.sky, g.sky, 1.12), `sky ${plan.levels.sky} at x${bright}`); assert.ok(near(plan.levels.bright, g.bright, 1.2), `bright ${plan.levels.bright} at x${bright}`); assert.ok(near(plan.levels.brightest, g.brightest, 1.2), `brightest ${plan.levels.brightest} at x${bright}`);
+    assert.ok(plan.passes.length >= 1 && plan.passes.length <= 3); for (const p of plan.passes) assert.ok(p.HP > p.SP && p.SP > 0 && p.HP <= 1 && p.D > 0 && Number.isFinite(p.b));
+  }
+});
+
+test('the three versions rise in brightness, in nebulae and galaxies', () => {
+  assert.deepEqual(LOOKS, ['ghs-calm', 'ghs-middle', 'ghs-bold']);
+  for (const kind of ['nebula', 'galaxy']) { const b = LOOKS.map(l => made({}, l, kind).plan.levels.bright); assert.ok(b[0] * 1.1 < b[1] && b[1] * 1.1 < b[2], `${kind} ${b}`); }
+});
+
+test('the strongest colour sets the level: a red nebula is not driven into full red', () => {
+  const { scene, plan } = made({ red: 1.6 }, 'ghs-bold'), rows = field({ red: 1.6 }), y = curveOf(plan);
+  assert.ok(plan.levels.brightest < 0.88); assert.ok(plan.full < 0.004);
+  const top = Math.max(...rows.map(r => 0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2])); assert.ok(y(top) < plan.levels.brightest, 'the brightness itself stays well below the red'); assert.ok(scene.area > 0.3);
+});
+
+test('grain: noisy data are not pulled up as far, and cleaned data reach further', () => {
+  const rows = field({ noise: 0.2, reach: 1.5 }), scene = sceneOf(rows), clean = rows.map(r => [...r.slice(0, 4), r[4] * 0.15]), g = WANTED.nebula['ghs-bold'], o = { nebula: true };
+  const raw = planStretch(scene, tableOf(rows, scene), g, o), smooth = planStretch(scene, tableOf(clean, scene), g, o);
+  assert.ok(raw.grain < GRAIN * 2, `grain ${raw.grain}`); assert.ok(smooth.cost < raw.cost); assert.ok(smooth.grain < GRAIN * 1.2);
+});
+
+test('the same data give the same plan', () => { assert.deepEqual(made({}).plan, made({}).plan); });
+
+test('one channel (narrowband, L): no colour, the same wanted levels', () => {
+  const { scene, plan } = made({ mono: true }); assert.equal(scene.mono, true); assert.deepEqual(scene.shift, [0]); assert.ok(near(plan.levels.bright, WANTED.nebula['ghs-middle'].bright, 1.2));
+});
+
+test('a coloured sky is evened out: the offsets keep the brightness', () => {
+  const s = sceneOf(field({ tint: [0.0001, 0, -0.00004] })), t = s.shift; assert.ok(near(t[0] - t[1], 0.0001, 1.1), `${t}`); assert.ok(near(t[1] - t[2], 0.00004, 1.1));
+  assert.ok(Math.abs(0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]) < 1e-9);
+});
+
+test('cleaning: none when the wanted levels are reached, else the weakest that does about as well', () => {
+  const t = (...c) => c.map((cost, i) => ({ clean: [0, 0.6, 0.9][i], cost }));
+  assert.equal(chooseCleaning(t(0.015)).clean, 0); assert.equal(chooseCleaning(t(0.5, 0.1, 0.095)).clean, 0.6); assert.equal(chooseCleaning(t(0.5, 0.3, 0.1)).clean, 0.9); assert.equal(chooseCleaning(t(0.10, 0.09, 0.095)).clean, 0);
+  assert.deepEqual([needsCleaning({ cost: 0.01, grain: 0.02 }), needsCleaning({ cost: 0.3, grain: 0.018 }), needsCleaning({ cost: 0.3, grain: 0.005 })], [false, true, false], 'the grain has to be what holds it back');
+});
+
+test('versions that are not made, and why', () => {
+  const g = WANTED.nebula['ghs-bold'], ok = { levels: { sky: 0.074, faint: 0.17, middle: 0.3, bright: 0.63, brightest: 0.8 }, grain: 0.01, full: 0 }, w = (more, o = {}) => whyNot({ ...ok, ...more, levels: { ...ok.levels, ...more.levels } }, g, { nebula: true, ...o });
+  const is = (r, kind, text) => { assert.equal(r?.kind, kind); assert.match(r.text, text); };
+  assert.equal(w({}), null); is(w({ levels: { sky: 0.12 } }), 'sky', /0\.120/); is(w({ levels: { bright: 0.3 } }), 'dim', /too dim/); is(w({ grain: 0.05 }), 'grain', /grain/);
+  is(w({ levels: { brightest: 0.93 } }), 'burnt', /burnt out/); is(w({ full: 0.01 }), 'burnt', /burnt out/); assert.equal(w({ levels: { brightest: 0.93 } }, { nebula: false }), null, 'a galaxy core may be bright');
+  const like = (bright, middle) => ({ before: { ...ok.levels, bright, middle } });
+  is(w({}, like(0.6, 0.29)), 'same', /same as/); assert.equal(w({}, like(0.5, 0.29)), null); assert.equal(w({}, like(0.6, 0.22)), null, 'the body may differ while the bright parts are the same');
+});
+
+test('data without an object, or empty data, are refused with a reason', () => {
+  assert.throws(() => sceneOf([]), /no usable blocks/); assert.throws(() => sceneOf(field({ share: 0 })), /no object/);
+});

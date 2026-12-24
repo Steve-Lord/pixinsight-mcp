@@ -40,7 +40,8 @@ import { SEED_FN } from '../ops/solver-seed.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
 import { runRecipeStage, ghs3Params, saveView } from './recipe-stage.mjs';
-import { createAdaptiveGhs, resolveAdaptiveCfg, stretchLWithVariant } from './ghs-adaptive.mjs';
+import { createPlannedStretch } from './planned-stretch.mjs';
+import { LOOKS } from './stretch-plan.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1422,7 +1423,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Recipe tournament (decisionMode "tournament", 2026-12-10, agents/llm/recipe-stage.mjs): stretch the starless image
   // several ways (each with post-stretch NXT and a quick star finish), judge the quick finishes side by side and keep
   // the winner in place. Any failure (or no surviving recipe) falls back to the classic single stretch below.
-  let tournamentStretch = null, adaptiveGhs = null;
+  let tournamentStretch = null;
   if (isTournament(brief)) {
     try {
       const { coreCfg, colourCore } = coreGuardSettings(brief);
@@ -1440,31 +1441,20 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
         await afterStretch(v);
       };
       const runDir = opts.runDir || outputDir;
-      // Adaptive GHS (2026-12-15, agents/llm/ghs-adaptive.mjs): ghs3 becomes a round of ghs-fixed (today's numbers, run
-      // first: its measured noise calibrates the brake), ghs-faint and ghs-body (aimed from the scene's own levels).
-      let subRounds = {}, noiseCheck = null, retryable = () => false, noiseGoal = 0.015;
+      // ghs3 is a round of three stretches worked out from this image (planned-stretch.mjs); without an object to aim at, or with
+      // tournament.ghsAdaptive false, it is the plain three-pass recipe.
+      let subRounds = {};
       if (brief.tournament.ghsAdaptive !== false && brief.tournament.recipes.includes('ghs3')) {
         try {
-          const cfg = resolveAdaptiveCfg(profileStretch);
-          const ga = createAdaptiveGhs({ ctx, targetSky: rgbTarget, headroom, cfg, fixedParams: ghs3Params(profileStretch), log });
-          await ga.measure(targetName);
-          for (const v of ['ghs-fixed', 'ghs-faint', 'ghs-body']) stretchers[v] = ga.stretcher(v);
-          subRounds = { ghs3: { variants: ['ghs-fixed', 'ghs-faint', 'ghs-body'], defaultVariant: 'ghs-fixed' } };
-          noiseGoal = cfg.noiseGoal;
-          noiseCheck = async (v, name) => {
-            const r = await measureBackgroundNoise(ctx, v, { profile: brief.processingProfile });
-            const n = r?.error || !(r?.bgNoise > 0) ? null : r.bgNoise;
-            ga.recordNoise(name, n);
-            return n;
-          };
-          retryable = (n) => ga.retryable(n);
-          adaptiveGhs = { ga, cfg };
-        } catch (e) { log(`  Adaptive GHS unavailable (${e.message}): plain ghs3 recipe`); }
+          const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), log }); await planned.measure(targetName);
+          for (const v of LOOKS) stretchers[v] = planned.stretcher(v);
+          subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } };
+        } catch (e) { log(`  No stretches from the data (${e.message}): plain ghs3 recipe`); }
       }
-      log(`  Recipe tournament: ${brief.tournament.recipes.join(', ')}${subRounds.ghs3 ? ' (ghs3 = round of ghs-fixed, ghs-faint, ghs-body)' : ''} (NXT post-stretch ${nxtPost} each)...`);
+      log(`  Recipe tournament: ${brief.tournament.recipes.join(', ')}${subRounds.ghs3 ? ` (ghs3 = round of ${LOOKS.join(', ')})` : ''} (NXT post-stretch ${nxtPost} each)...`);
       tournamentStretch = await runRecipeStage(ctx, { targetName, starsId: result.views.stars || null, brief, recipes: brief.tournament.recipes,
         outDir: path.join(runDir, 'prep', 'recipes'), stretchers, postStretch, compare: opts.compare || createRunComparator(brief, { baseDir: runDir, log }),
-        defaultRecipe: defaultRecipeFor(profileStretch), log, subRounds, noiseCheck, noiseGoal, retryable });
+        defaultRecipe: defaultRecipeFor(profileStretch), log, subRounds });
     } catch (e) { log(`  Recipe tournament failed (${e.message}): classic single stretch`); tournamentStretch = null; }
   }
   if (tournamentStretch) {
@@ -1479,8 +1469,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     }
     if (t.winner === 'seti') result.coreGuard = { rgb: info };
     noteApplied('Recipe tournament', targetName, { winner: t.winner, ranking: t.ranking, failed: t.failed, verdicts: t.verdicts.map(v => ({ a: v.a, b: v.b, winner: v.winner, confidence: v.confidence })),
-      ...(t.subRounds?.ghs3 ? { ghsRound: { winner: t.subRounds.ghs3.winner, ranking: t.subRounds.ghs3.ranking, skipped: t.subRounds.ghs3.skipped, failed: t.subRounds.ghs3.failed,
-        noise: Object.fromEntries(Object.entries(t.subRounds.ghs3.candidates).map(([k, c]) => [k, c.applied.noise ?? null])) } } : {}) });
+      ...(t.subRounds?.ghs3 ? { ghsRound: { winner: t.subRounds.ghs3.winner, ranking: t.subRounds.ghs3.ranking, skipped: t.subRounds.ghs3.skipped, failed: t.subRounds.ghs3.failed } } : {}) });
   } else {
     // Seti stretch RGB (target from processing profile)
     if (profileStretch.method !== 'ghs2' && profileStretch.method !== 'mas') log(`  Seti stretch RGB (target=${rgbTarget}, headroom=${headroom})...`);
@@ -1586,11 +1575,14 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log(`  Seti stretch L (target=${lTarget.toFixed(2)}, headroom=${Math.max(headroom, 0.05).toFixed(2)})...`);
     const tWin = result.tournament?.winner;   // tournament: L gets the winning recipe
     const ghsVariant = result.tournament?.subRounds?.ghs3?.winner;
-    if (tWin === 'ghs3' && adaptiveGhs && ghsVariant && ghsVariant !== 'ghs-fixed') {
-      // L gets the winning variant's rule, planned on L's own levels and the L target (fixed recipe if that fails)
-      const g = await stretchLWithVariant({ ga: adaptiveGhs.ga, variant: ghsVariant, viewId: 'FILTER_L', targetSky: lTarget, cfg: adaptiveGhs.cfg, log });
-      noteApplied(`GHS ${g.variant} (tournament)`, 'FILTER_L', g.fallback ? { fallback: g.error, ...(g.params || {}) } : { passes: g.plan.passes, predicted: g.plan.predicted, stop: g.plan.stop, scene: g.scene });
-    } else if (tWin === 'ghs3') {
+    let lDone = false;
+    if (tWin === 'ghs3' && ghsVariant) {   // the winning version, worked out on L's own levels
+      try {
+        const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), looks: [ghsVariant], log }); await planned.measure('FILTER_L');
+        noteApplied(`GHS ${ghsVariant} (tournament)`, 'FILTER_L', await planned.stretcher(ghsVariant, { always: true })('FILTER_L')); lDone = true;
+      } catch (e) { log(`  L: no stretch from the data (${e.message}): plain ghs3 recipe`); }
+    }
+    if (lDone) { /* stretched above */ } else if (tWin === 'ghs3') {
       const g = await ghsTwoPassStretch(ctx, 'FILTER_L', { ...ghs3Params(profileStretch), colour: 'channels' });
       log(`  GHS three-pass L (tournament): SP1=${g.sp1.toExponential(3)} -> sky ${(g.sky3 ?? g.sky2).toFixed(4)}`);
       noteApplied('GHS three-pass (tournament)', 'FILTER_L', { ...g.params, sp1: +g.sp1.toExponential(4) });

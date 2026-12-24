@@ -1,7 +1,7 @@
 // Picture B of a run with an agent: the winning stretch with the fixed steps, as a run without AI makes it. It is made before the
 // agent starts. The agent begins with B without its stars and has to end with a picture the critic prefers to B (tournament-agent.mjs).
 import path from 'node:path';
-import { runFixedFinish, pictureBFinish, finishName, doneSteps } from './fixed-finish.mjs';
+import { runFixedFinish, pictureBFinish, finishAfter, finishName, doneSteps } from './fixed-finish.mjs';
 import { markPictureB } from './tools.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
 import { saveView } from './recipe-stage.mjs';
@@ -22,14 +22,14 @@ async function closeNew(ctx, ops, before) { for (const id of await ops.list(ctx)
  * target has no fixed steps, the run has no star layer, or the steps break. An HOO picture gets its stars later: xisf is starless.
  */
 export async function makePictureB(ctx, { store, brief, finishWith = runFixedFinish, ops = DEFAULT_OPS, log = () => {} }) {
-  const t = brief._tournament, steps = pictureBFinish(brief), won = t?.candidates?.[t.winner]; if (!steps || !won?.stretchedXisf) return null;
+  const t = brief._tournament, won = t?.candidates?.[t.winner], stretch = won?.applied?.variant || t?.winner, steps = finishAfter(pictureBFinish(brief), stretch); if (!steps || !won?.stretchedXisf) return null;
   const { starless: starsLater, narrowband, channels = {} } = brief.dataDescription, dir = path.join(store.baseDir, 'prep', 'picture_b'), view = 'PICTURE_B', starless = path.join(dir, 'starless.xisf'), before = await ops.list(ctx);
   try {
     await ops.open(ctx, won.stretchedXisf, view);
     const result = await finishWith(ctx, { finish: steps, brief, store, view, starsFile: t.starsFile || null, onStarless: () => ops.save(ctx, view, starless), log }), xisf = result.starsBlended ? path.join(dir, 'picture.xisf') : starless;
     if (result.starsBlended) await ops.save(ctx, view, xisf);
     const { overview, crop, rect } = await ops.render(ctx, view, dir, 'picture_b', { centre: brief._inventory?.centre || null });
-    const how = finishName(won.applied?.variant || t.winner, { unused: narrowband ? [] : ['L', 'Ha'].filter(c => channels[c]), starless: starsLater, result });
+    const how = finishName(stretch, { unused: narrowband ? [] : ['L', 'Ha'].filter(c => channels[c]), starless: starsLater, result });
     return { how, xisf, starless, noStars: !starsLater && !result.starsBlended, failed: result.failed, steps: doneSteps(steps, result.failed), sky: result.sky, overview, crop, rect };
   } catch (e) { log(`  [picture B] not made (${e.message})`); return null; }
   finally { await closeNew(ctx, ops, before); }

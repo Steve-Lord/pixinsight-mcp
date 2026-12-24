@@ -21,11 +21,10 @@ import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 import { getStats } from '../ops/stats.mjs';
-import { measureBackgroundNoise } from '../ops/subject-metrics.mjs';
-import { createAdaptiveGhs, resolveAdaptiveCfg, VariantSkipped } from './ghs-adaptive.mjs';
+import { createPlannedStretch, VariantSkipped } from './planned-stretch.mjs';
+import { LOOKS } from './stretch-plan.mjs';
 
 export const NB_CHANNEL_IDS = Object.freeze({ H: 'FILTER_Ha', O: 'FILTER_O', S: 'FILTER_S' });
-const GHS_VARIANTS = ['ghs-fixed', 'ghs-faint', 'ghs-body'];
 
 const q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 async function pjsrOrThrow(ctx, script, what) {
@@ -52,7 +51,7 @@ export const DEFAULT_NB_OPS = {
   hueShift: (ctx, id, hs) => shoHueShift(ctx, id, hs),
   scnr: (ctx, id, s) => runSCNR(ctx, id, s),
   neutralize: (ctx, id) => neutralizeSky(ctx, id, { taper: 'auto' }),
-  adaptive: (opts) => createAdaptiveGhs(opts),
+  planned: (opts) => createPlannedStretch(opts),
 };
 
 /** postStretch for the narrowband round: NXT already ran per channel, so only the empty-sky neutralisation remains. */
@@ -60,15 +59,14 @@ export const nbPostStretch = (ctx, ops = DEFAULT_NB_OPS) => async (id) => { awai
 
 /**
  * @param channels { H: linearPath, O: linearPath, S?: linearPath } (the linear starless snapshots)
- * @returns { stretchers, subRounds, prepareAdaptive, noiseRecorder, retryable, channelFiles }
+ * @returns { stretchers, subRounds, planGhs, channelFiles }
  */
-export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, log = () => {}, ops = DEFAULT_NB_OPS }) {
+export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, nebula = true, log = () => {}, ops = DEFAULT_NB_OPS }) {
   const keys = Object.keys(channels);
   const tmp = (k) => `__nb_${k}`;
   // mono channels: GHS in channels mode (the luminance formula reads $T[1]/$T[2], which a mono channel lacks)
   const fixedParams = { ...ghs3Params(profileStretch), colour: 'channels' };
-  const adaptive = {};   // key -> createAdaptiveGhs instance, one per channel
-  let adaptiveOn = false;
+  const planned = {};   // key -> createPlannedStretch instance, one per channel
   const channelFiles = (recipe) => Object.fromEntries(keys.map(k => [k, path.join(outDir, recipe, `FILTER_${k}.xisf`)]));
 
   // open every channel, stretch each with stretchOne(key, id), NXT + repair, save, composite into rId
@@ -104,15 +102,13 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     mas: (rId) => build('mas', rId, (k, id) => ops.mas(ctx, id, { targetBackground: target, ...(profileStretch.mas || {}) })),
     ghs3: (rId) => build('ghs3', rId, (k, id) => ops.ghsFixed(ctx, id, fixedParams)),
   };
-  for (const v of GHS_VARIANTS) {
-    stretchers[v] = (rId, { attempt = 0 } = {}) => {
-      if (!adaptiveOn) return Promise.reject(new Error(`adaptive GHS not prepared for ${v}`));
-      return build(v, rId, async (k, id) => {
-        try { return await adaptive[k].stretcher(v)(id, { attempt }); } catch (e) {
-          if (e && e.name === 'VariantSkipped') throw new VariantSkipped(`${k}: ${e.message}`);
-          throw e;
-        }
-      });
+  // A version burnt out or too grainy in one channel is not made; a weak channel alone is no reason, it stays weak.
+  const against = (v) => { const all = keys.map(k => ({ k, why: planned[k].plans[v].why })), bad = all.find(x => ['burnt', 'grain'].includes(x.why?.kind)) || (all.every(x => x.why) ? all[0] : null); return bad && `${bad.k}: ${bad.why.text}`; };
+  for (const v of LOOKS) {
+    stretchers[v] = async (rId) => {
+      if (keys.some(k => !planned[k])) throw new Error(`${v} is not planned`);
+      const why = against(v); if (why) throw new VariantSkipped(why);
+      return build(v, rId, (k, id) => planned[k].stretcher(v, { always: true })(id));
     };
   }
 
@@ -120,29 +116,16 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     stretchers,
     subRounds: {},
     channelFiles,
-    /** Measure every channel for the adaptive GHS round; on any failure the round keeps the plain ghs3 recipe. */
-    async prepareAdaptive() {
-      if (profileStretch.ghsAdaptive === false) return;
-      const cfg = resolveAdaptiveCfg(profileStretch);
+    /** Plans the three versions on every channel's own levels; when a channel gives nothing to aim at, ghs3 stays the plain recipe. */
+    async planGhs() {
       try {
         for (const k of keys) {
-          const id = `__nb_m_${k}`;
-          await ops.open(ctx, channels[k], id);
-          try {
-            adaptive[k] = ops.adaptive({ ctx, targetSky: target, headroom, cfg, fixedParams, colour: 'channels', log });
-            await adaptive[k].measure(id);
-          } finally { try { await ops.close(ctx, id); } catch { /* */ } }
+          const id = `__nb_m_${k}`, p = ops.planned({ ctx, nebula, log }); await ops.open(ctx, channels[k], id);
+          try { await p.measure(id); planned[k] = p; } finally { try { await ops.close(ctx, id); } catch { /* */ } }
         }
-        adaptiveOn = true;
-        out.subRounds = { ghs3: { variants: [...GHS_VARIANTS], defaultVariant: 'ghs-fixed' } };
-      } catch (e) {
-        log(`  [nb-recipes] adaptive GHS unavailable (${e.message}): plain ghs3 recipe per channel`);
-        adaptiveOn = false;
-        out.subRounds = {};
-      }
+        out.subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } };
+      } catch (e) { log(`  [nb-recipes] no stretches from the data (${e.message}): plain ghs3 recipe per channel`); out.subRounds = {}; }
     },
-    noiseRecorder(name, value) { if (adaptiveOn) for (const k of keys) adaptive[k].recordNoise(name, value); },
-    retryable: (name) => adaptiveOn && (name === 'ghs-faint' || name === 'ghs-body'),
   };
   return out;
 }
@@ -165,7 +148,7 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
   if (!isTournament(brief)) return null;
   const d = {
     exists: fs.existsSync, createNbStretchers, runRecipeStage, reloadChannel: reloadChannelDefault, stats: getStats,
-    compare: null, noise: async (c, id) => { const r = await measureBackgroundNoise(c, id, { profile: brief.processingProfile }); return r?.error || !(r?.bgNoise > 0) ? null : r.bgNoise; },
+    compare: null,
     ...deps,
   };
   const keys = workflow === 'SHO' ? ['H', 'O', 'S'] : ['H', 'O'];
@@ -176,15 +159,13 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
   const outDir = path.join(runDir, 'prep', 'recipes');
   try {
     const nbs = d.createNbStretchers({ ctx, channels: Object.fromEntries(keys.map(k => [k, lin[k]])), workflow, nb, target, headroom, profileStretch, outDir,
-      starLayers: result.narrowband.starLayers || {}, log });
-    if (brief.tournament?.ghsAdaptive !== false) await nbs.prepareAdaptive();
-    const cfg = resolveAdaptiveCfg(profileStretch);
-    log(`  Recipe tournament (narrowband ${workflow}): ${brief.tournament.recipes.join(', ')}, each channel stretched on its own${nbs.subRounds.ghs3 ? ' (ghs3 = round of ghs-fixed, ghs-faint, ghs-body)' : ''}...`);
+      starLayers: result.narrowband.starLayers || {}, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), log });
+    if (brief.tournament?.ghsAdaptive !== false) await nbs.planGhs();
+    log(`  Recipe tournament (narrowband ${workflow}): ${brief.tournament.recipes.join(', ')}, each channel stretched on its own${nbs.subRounds.ghs3 ? ` (ghs3 = round of ${LOOKS.join(', ')})` : ''}...`);
     const t = await d.runRecipeStage(ctx, {
       targetName, starsId: null, brief, recipes: brief.tournament.recipes, outDir, stretchers: nbs.stretchers, postStretch: nbPostStretch(ctx),
       compare: d.compare || createRunComparator(brief, { baseDir: runDir, log }), defaultRecipe: defaultRecipeFor(profileStretch), log,
-      subRounds: nbs.subRounds, noiseGoal: cfg.noiseGoal, retryable: nbs.retryable,
-      noiseCheck: async (id, name) => { const n = await d.noise(ctx, id); nbs.noiseRecorder(name, n); return n; },
+      subRounds: nbs.subRounds,
     });
     const files = nbs.channelFiles(t.subRounds?.ghs3?.winner && t.winner === 'ghs3' ? t.subRounds.ghs3.winner : t.winner);
     for (const k of keys) await d.reloadChannel(ctx, files[k], NB_CHANNEL_IDS[k]);

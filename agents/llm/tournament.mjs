@@ -12,7 +12,7 @@ export const TOURNAMENT_DEFAULTS = Object.freeze({
   bracket: 'bolder',    // for nebulae "between", see bracketOf
   maxFinishRejections: 2,
   maxAgentComparisons: 6,
-  ghsAdaptive: true,    // 2026-12-15: ghs3 is a round of ghs-fixed / ghs-faint / ghs-body (agents/llm/ghs-adaptive.mjs)
+  ghsAdaptive: true,    // ghs3 is a round of three stretches worked out from the image (planned-stretch.mjs); false: the plain three-pass recipe
 });
 
 /**

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { FIXED_FINISHES, SKY, finishFor, orderStretches, runFixedFinish, skyStep, starSteps } from '../agents/llm/fixed-finish.mjs';
+import { FIXED_FINISHES, SKY, doneSteps, finishAfter, finishFor, orderStretches, runFixedFinish, skyStep, starSteps } from '../agents/llm/fixed-finish.mjs';
 import { TOOL_CATALOG } from '../agents/llm/tools.mjs';
 import { mtf } from '../agents/ops/stats.mjs';
 import { mixRedIntoGreen } from '../agents/ops/sho-palette.mjs';
@@ -12,8 +12,15 @@ const brief = (classification, dataDescription = { workflow: 'RGB' }) => ({ targ
 
 test('each kind of target has its list and the stretch that comes first', () => {
   assert.deepEqual([finishFor(brief('galaxy_spiral')), finishFor(brief('galaxy_edge_on')), finishFor(brief('emission_nebula')), finishFor(brief('emission_nebula', HOO))].map(f => [f.kind, f.first]),
-    [['galaxy', 'ghs-fixed'], ['galaxy', 'ghs-fixed'], ['emission', 'ghs-faint'], ['hoo', 'seti']]);
+    [['galaxy', 'ghs-middle'], ['galaxy', 'ghs-middle'], ['emission', 'ghs-middle'], ['hoo', 'seti']]);
   for (const b of [brief('emission_nebula', { workflow: 'SHO', narrowband: true }), brief('reflection_nebula'), brief('supernova_remnant'), brief('star_cluster'), brief('supernova_remnant', HOO), brief('galaxy_spiral', HOO)]) assert.equal(finishFor(b), null);
+});
+
+test('a stretch worked out from the image has its brightness already: the steps that set it are left out', () => {
+  const kinds = f => f.steps.map(s => s.tool || Object.keys(s).find(k => k !== 'level')), e = FIXED_FINISHES.emission, g = FIXED_FINISHES.galaxy, h = FIXED_FINISHES.hoo;
+  for (const f of [e, g, h]) { for (const old of ['seti', 'mas', 'ghs3', 'ghs-fixed']) assert.equal(finishAfter(f, old), f, 'the others keep every step'); assert.ok(!kinds(finishAfter(f, 'ghs-bold')).includes('sky')); assert.equal(finishAfter(f, 'ghs-calm').kind, f.kind); }
+  assert.deepEqual(kinds(finishAfter(e, 'ghs-middle')), ['shell_detail_enhance', 'run_curves', 'run_nxt', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.equal(finishAfter(e, 'ghs-middle').steps[1].args.channel, 'S', 'colour stays');
+  assert.equal(doneSteps(e).length, 4); assert.equal(doneSteps(finishAfter(e, 'ghs-middle')).length, 3); assert.equal(finishAfter(null, 'ghs-middle'), null);
 });
 
 test('the sky goes to one level, from above by the black point, from below by the midtones', () => {
@@ -30,8 +37,8 @@ test('every step is a tool that exists, with arguments the tool knows', () => {
 });
 
 test('the stretch that suits the target comes first; without it, the next in a fixed order', () => {
-  assert.deepEqual(orderStretches(['seti', 'mas', 'ghs-fixed', 'ghs-faint', 'ghs-body'], 'ghs-faint'), ['ghs-faint', 'ghs-fixed', 'seti', 'mas', 'ghs-body']);
-  assert.deepEqual(orderStretches(['mas', 'seti'], 'ghs-fixed'), ['seti', 'mas']); assert.deepEqual(orderStretches(['ghs3', 'seti'], 'ghs-faint'), ['seti', 'ghs3']); assert.deepEqual(orderStretches([], 'seti'), []);
+  assert.deepEqual(orderStretches(['seti', 'mas', 'ghs-bold', 'ghs-middle', 'ghs-calm'], 'ghs-middle'), ['ghs-middle', 'ghs-bold', 'ghs-calm', 'seti', 'mas']);
+  assert.deepEqual(orderStretches(['mas', 'seti'], 'ghs-bold'), ['seti', 'mas']); assert.deepEqual(orderStretches(['ghs3', 'seti'], 'ghs-middle'), ['seti', 'ghs3']); assert.deepEqual(orderStretches([], 'seti'), []);
 });
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fixed-')); test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
