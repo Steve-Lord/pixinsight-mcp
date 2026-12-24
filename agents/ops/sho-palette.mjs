@@ -375,7 +375,8 @@ export async function measurePaletteBalancePjsr(ctx, viewId, opts = {}) {
  * is protected, and the spots end up under the RGB stars added later anyway.
  * opts: { threshold (6e-5), reach (px, default 40), scale (48), k1 (2), k2 (4),
  *         protect_view (default views[0]), protect_scale (128),
- *         protect_above (stretched units above median, default 0.015), feather (4), mask_id }
+ *         protect_above (stretched units above median, default 0.015), feather (4), mask_id,
+ *         keep (boxes [x0, y0, x1, y1] left alone: nebulae put back from the star layer) }
  */
 export async function repairStarResiduals(ctx, viewIds, starLayerPaths, opts = {}) {
   const thr = opts.threshold ?? 6e-5;
@@ -386,7 +387,7 @@ export async function repairStarResiduals(ctx, viewIds, starLayerPaths, opts = {
   const protView = opts.protect_view || viewIds[0];
   const protScale = opts.protect_scale ?? 128;
   const feather = opts.feather ?? 4;
-  const keepMask = !!opts.mask_id;
+  const keepMask = !!opts.mask_id, keep = opts.keep?.length ? opts.keep : null;
   const esc = p => p.replace(/'/g, "\\'");
   const r = await ctx.pjsr(`
     function pm(expr, target, newId) {
@@ -428,7 +429,13 @@ export async function repairStarResiduals(ctx, viewIds, starLayerPaths, opts = {
     }
     gauss(near, ${reach} / 2);
     pm('iif($T > 0.02, 1, $T/0.02)', near);
-    var out = [];
+${keep ? `    // 16 px around each box: the weight below is widened by about 12
+    (function keepClear(near, boxes) {
+      var im = near.mainView.image, W = im.width, H = im.height, rc = new Rect(0, 0, W, H), a = new Float32Array(W * H); im.getSamples(a, rc, 0);
+      boxes.forEach(function (b) { for (var y = Math.max(0, b[1] - 16); y <= Math.min(H - 1, b[3] + 16); y++) for (var x = Math.max(0, b[0] - 16); x <= Math.min(W - 1, b[2] + 16); x++) a[y * W + x] = 0; });
+      near.mainView.beginProcess(); im.setSamples(a, rc, 0); near.mainView.endProcess();
+    })(near, ${JSON.stringify(keep)});
+` : ''}    var out = [];
     for (var v = 0; v < views.length; v++) {
       var src = ImageWindow.windowById(views[v]);
       var img = src.mainView.image, W = img.width, H = img.height;

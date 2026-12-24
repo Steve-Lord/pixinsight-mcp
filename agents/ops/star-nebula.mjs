@@ -31,7 +31,7 @@
 //    and more, real finds at 0.18 or less.
 // ============================================================================
 import { connectedParts, measurePart, coveredShare, brightLevel, softWeight, fillUnderStars, starLayerPartsPjsr } from './star-layer-parts.mjs';
-import { findNebulaeByCatalogue, STAR_CATALOGUE_DEFAULTS } from './star-catalogue.mjs';
+import { findNebulaeByCatalogue, findNebulaeTogether, STAR_CATALOGUE_DEFAULTS } from './star-catalogue.mjs';
 
 export const STAR_NEBULA_DEFAULTS = {
   noiseK: [4, 5.6, 8],  // a part of the star layer = connected pixels above noiseK x the starless noise ... Low limits hold a
@@ -158,9 +158,7 @@ for (__c = 0; __c < __n; __c++) {
   __si.getSamples(__S[__c], __rc, __c); __bi.getSamples(__B[__c], __rc, __c);
   for (__i = 0; __i < __L.length; __i++) { __L[__i] += __S[__c][__i] / __n; __M[__i] += __B[__c][__i] / __n; }
 }
-// pixel noise of the starless layer: each 4th pixel against the mean of its left and right neighbour
-var __d = []; for (var __y = 1; __y < __H - 1; __y += 4) for (var __x = 1; __x < __W - 1; __x += 4) { __i = __y * __W + __x; __d.push(Math.abs(__M[__i] - (__M[__i - 1] + __M[__i + 1]) / 2)); }
-var __ds = Float32Array.from(__d).sort(), __noise = 1.4826 * __ds[__ds.length >> 1], __r = null, __by = 'catalogue', __why = ${JSON.stringify(catOpts === false ? 'switched off' : catalogue?.reason || 'no star list')};
+var __noise = layerNoise(__M, __W, __H), __r = null, __by = 'catalogue', __why = ${JSON.stringify(catOpts === false ? 'switched off' : catalogue?.reason || 'no star list')};
 var __file = ${use ? JSON.stringify(catalogue.file) : 'null'};
 if (__file) {
   try {
@@ -192,4 +190,52 @@ export function restoreNebulaeReport(id, r) {
   const how = r?.by === 'catalogue' ? ` (compared with ${r.matched} Gaia stars)` : r?.by === 'shape' ? ` (by shape: ${r.catalogueReason})` : '';
   if (!r?.applied) return `  Nebulae in the star layer ${id}: none${how}${r?.reason ? ` (${r.reason})` : ''}`;
   return `  Nebulae in the star layer ${id}: ${r.parts.length} put back into the starless image, at ${r.parts.slice(0, 5).map(p => `(${p.x}, ${p.y}) ${p.area} px`).join('; ')}${r.parts.length > 5 ? '; ...' : ''}${how}`;
+}
+
+/**
+ * PJSR: the same on several linear mono channels that lie on each other, pairs = [[starless view, star view], ...]: what one channel finds
+ * goes back in all of them. By catalogue only: by shape, a double star in the OIII of the Rosette counted as a nebula.
+ */
+export function restoreNebulaeTogetherPjsr(pairs, opts = {}, catalogue) {
+  const o = { ...STAR_CATALOGUE_DEFAULTS, exclude: opts.exclude || [], ...(opts.catalogue || {}) };
+  return `
+${starLayerPartsPjsr()}
+${findNebulaeByCatalogue.toString()}
+${findNebulaeTogether.toString()}
+${moveNebulae.toString()}
+(function () {
+var pairs = ${JSON.stringify(pairs)}, W = 0, H = 0, rc;
+var layers = pairs.map(function (p) {
+  var v = p.map(function (id) { var w = ImageWindow.windowById(id); if (w.isNull) throw new Error('star-layer nebulae: view not found: ' + id); return w.mainView; });
+  v.forEach(function (e) { var i = e.image; if (!W) { W = i.width; H = i.height; rc = new Rect(0, 0, W, H); } if (i.width !== W || i.height !== H || i.numberOfChannels !== 1) throw new Error('star-layer nebulae: ' + e.id + ' differs in size or is no mono image'); });
+  var B = new Float32Array(W * H), L = new Float32Array(W * H); v[0].image.getSamples(B, rc, 0); v[1].image.getSamples(L, rc, 0);
+  return { starless: v[0], stars: v[1], B: B, L: L, noise: layerNoise(B, W, H) };
+});
+var list = JSON.parse(File.readTextFile(${JSON.stringify(catalogue.file)})).stars.map(function (s) { return [s[0] - ${Number(catalogue.x0) || 0}, s[1] - ${Number(catalogue.y0) || 0}, s[2]]; });
+var r = findNebulaeTogether(layers, W, H, list, ${JSON.stringify(o)}), out = { applied: false, boxes: r.boxes, layers: [] };
+r.layers.forEach(function (f, n) {
+  var l = layers[n], moved = 0;
+  if (f.weight) {
+    moved = moveNebulae(l.L, l.B, f.weight); out.applied = true;
+    [[l.starless, l.B], [l.stars, l.L]].forEach(function (e) { e[0].beginProcess(); e[0].image.setSamples(e[1], rc, 0); e[0].endProcess(); });
+  }
+  out.layers.push({ parts: f.parts.length, matched: f.matched, reason: f.reason, moved: moved });
+});
+return JSON.stringify(out);
+})();
+`;
+}
+
+export async function restoreNebulaeTogether(ctx, pairs, opts, catalogue) {
+  if (!catalogue?.file) return { applied: false, boxes: [], reason: catalogue?.reason || 'no star list' };
+  const r = await ctx.pjsr(restoreNebulaeTogetherPjsr(pairs, opts, catalogue));
+  if (r.status === 'error') throw new Error(`restoreNebulaeTogether: ${r.error?.message}`);
+  return JSON.parse(r.outputs?.consoleOutput || '{"boxes":[]}');
+}
+
+export function restoreNebulaeTogetherReport(names, r) {
+  if (r.reason) return `  Nebulae in the star layers: not looked for (${r.reason})`;
+  const found = names.map((n, i) => `${n} ${r.layers[i].parts}`).join(', '), left = names.flatMap((n, i) => (r.layers[i].reason ? [`${n}: ${r.layers[i].reason}`] : []));
+  const at = r.boxes.slice(0, 5).map(b => `(${Math.round((b[0] + b[2]) / 2)}, ${Math.round((b[1] + b[3]) / 2)})`).join('; ');
+  return `  Nebulae in the star layers: ${r.applied ? `${r.boxes.length} put back in every channel, at ${at}${r.boxes.length > 5 ? '; ...' : ''} (found: ${found})` : 'none'}${left.length ? `. Not compared, ${left.join('; ')}` : ''}`;
 }

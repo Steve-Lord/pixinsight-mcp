@@ -29,6 +29,7 @@ export const STAR_CATALOGUE_DEFAULTS = {
   minFit: 0.8,      // share of the brighter catalogue stars that must stand on light
   margin: 6,        // px, soft edge around a find
   exclude: [],      // boxes [x0, y0, x1, y1] in which nothing is looked for (a burnt-out core distorts its stars)
+  known: null,      // what another channel found (findNebulaeTogether): { ground: 1 per pixel, stars: catalogue entries that are no stars }
 };
 
 /** Faintest G asked for. The first Gaia file (gdr3 01) ends about here; with more files installed the finds stay the same this way. */
@@ -37,11 +38,12 @@ export const CATALOGUE_MAX_G = 17;
 /**
  * L = luminance of the linear star layer (row by row), noise = pixel noise of the starless layer, stars = [[x, y, G], ...] in pixels of
  * this layer, o = all of STAR_CATALOGUE_DEFAULTS. Returns { parts: [{x, y, area, peak, light, share, contrast, stars}], matched, offset, stars,
- * threshold, level, weight, reason? }: weight as in findNebulaeInStars; reason = the catalogue cannot be used here.
+ * threshold, level, weight, pixels, noStars, reason? }: weight as in findNebulaeInStars; pixels = those of each find; noStars = catalogue entries
+ * that are a part of a nebula; reason = the catalogue cannot be used here.
  * Runs in Node and, with star-layer-parts.mjs, as text in PixInsight.
  */
 export function findNebulaeByCatalogue(L, W, H, noise, stars, o) {
-  var T = Math.max(o.noiseK * noise, o.minLevel), out = { parts: [], stars: 0, matched: 0, offset: [0, 0], threshold: T, level: 0, weight: null };
+  var T = Math.max(o.noiseK * noise, o.minLevel), out = { parts: [], stars: 0, matched: 0, offset: [0, 0], threshold: T, level: 0, weight: null, pixels: [], noStars: [] }, known = o.known;
   function up(a, b) { return a - b; }
   function middle(v) { return v.slice().sort(up)[v.length >> 1]; }
   // line up: the shift of up to 4 px that puts most of the brighter stars on light
@@ -62,7 +64,7 @@ export function findNebulaeByCatalogue(L, W, H, noise, stars, o) {
   stars.forEach(function (s) {
     var X = Math.round(s[0] - best.dx), Y = Math.round(s[1] - best.dy), t = 0;
     for (var d = 0; d < 3 && !t; d++) for (var j = -d; j <= d && !t; j++) for (var i = -d; i <= d && !t; i++) if (X + i >= 0 && Y + j >= 0 && X + i < W && Y + j < H) t = parts.lab[(Y + j) * W + X + i];
-    if (t && byId[t]) byId[t].on.push([X, Y, s[2]]);
+    if (t && byId[t]) byId[t].on.push([X, Y, s[2], s]);
   });
   // what a star of a given G has here: medians over the 51 single stars nearest in G
   var one = P.filter(function (p) { return p.on.length === 1 && !p.edge; }).map(function (p) { return { G: p.on[0][2], light: p.light, area: p.area }; }).sort(function (a, b) { return a.G - b.G; });
@@ -78,37 +80,71 @@ export function findNebulaeByCatalogue(L, W, H, noise, stars, o) {
 
   var finds = [], cut = [];
   P.forEach(function (p) {
-    if (p.edge || p.area < o.minArea) return;
-    var known = 0, discs = p.on.map(function (s) { known += starLight(s[2]); return [s[0], s[1], Math.pow(Math.sqrt(like(s[2], 'area') / Math.PI) + 1.5, 2), starLight(s[2])]; });
-    var left = {}, n = 0, hit = false;
+    var whole = p.on.map(function (s) { return !!known && known.stars.indexOf(s[3]) >= 0; }), hit = whole.indexOf(true) >= 0;
+    var seen = hit || (!!known && parts.px[p.id].some(function (i) { return known.ground[i]; }));
+    if ((p.edge || p.area < o.minArea) && !seen) return;
+    var listed = 0, discs = p.on.map(function (s, k) { listed += starLight(s[2]); return [s[0], s[1], Math.pow(Math.sqrt(like(s[2], 'area') / Math.PI) + 1.5, 2), starLight(s[2]), whole[k], s[3]]; });
+    var left = {}, n = 0;
     parts.px[p.id].forEach(function (i) {
       var x = i % W, y = (i - x) / W;
       for (var k = 0; k < discs.length; k++) if ((x - discs[k][0]) * (x - discs[k][0]) + (y - discs[k][1]) * (y - discs[k][1]) <= discs[k][2]) return;
       left[i] = true; n++;
     });
-    if (n < o.minArea) return;
+    if (n < o.minArea && !seen) return;
     for (var first in left) {   // the connected pieces of what is left
       if (!left[first]) continue;
       var q = [], todo = [+first]; left[first] = false;
       while (todo.length) { var i = todo.pop(); q.push(i); [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1].forEach(function (d) { if (left[i + d]) { left[i + d] = false; todo.push(i + d); } }); }
-      if (q.length < o.minArea) continue;
+      if (q.length < o.minArea && !seen) continue;
       var h = measurePart(L, W, H, q), X = Math.round(h.x), Y = Math.round(h.y);
-      h.share = known ? h.light / known : null;
-      if (h.light < o.minLight * faint || (known && h.share < o.minShare) || h.peak > o.maxPeak * out.level) continue;
-      if (o.exclude.some(function (e) { return X >= e[0] && Y >= e[1] && X <= e[2] && Y <= e[3]; })) continue;
-      h.contrast = coveredShare(L, W, H, T, X, Y, 0, 10) / Math.max(coveredShare(L, W, H, T, X, Y, 20, 45), 1e-6);
-      if (h.contrast < o.minContrast) continue;
+      h.share = listed ? h.light / listed : null;
+      if (h.peak > o.maxPeak * out.level || o.exclude.some(function (e) { return X >= e[0] && Y >= e[1] && X <= e[2] && Y <= e[3]; })) continue;
+      var find = !p.edge && q.length >= o.minArea && h.light >= o.minLight * faint && !(listed && h.share < o.minShare);
+      if (find) {
+        h.contrast = coveredShare(L, W, H, T, X, Y, 0, 10) / Math.max(coveredShare(L, W, H, T, X, Y, 20, 45), 1e-6);
+        find = h.contrast >= o.minContrast;
+      }
+      if (!find) {   // no find by itself: only its share of the known ground, so that no star's halo comes along
+        if (seen) q = q.filter(function (i) { return known.ground[i]; });
+        if (!seen || !q.length) continue;
+      }
       h.own = q; h.id = p.id; finds.push(h); hit = true;
+      if (!find) continue;
+      out.pixels.push(q);
       out.parts.push({ x: X, y: Y, area: h.area, peak: h.peak, light: h.light / faint, share: h.share, contrast: h.contrast, stars: discs.length });
     }
     if (hit) cut = cut.concat(discs);
   });
-  if (!finds.length) return out;
+  if (!finds.length && !cut.length) return out;
   out.weight = new Float32Array(W * H);
   softWeight(out.weight, W, H, finds, parts, o.margin, o.minStarArea);
-  fillUnderStars(out.weight, L, W, H, cut);
+  fillUnderStars(out.weight, L, W, H, cut).forEach(function (yes, k) { if (yes) out.noStars.push(cut[k][5]); });
   out.parts.sort(function (a, b) { return b.light - a.light; });
   return out;
+}
+
+/**
+ * The same for the star layers of several channels that lie on each other (narrowband): layers = [{ L, noise }, ...]. An object is often
+ * found in one channel only (M33 split into two: 11 finds and 40); put back there alone it would come back in the wrong colour. So what
+ * one channel finds is known ground in all of them, also where the object touches the frame, and what one channel tells to be no star is none
+ * in any. Each channel keeps its other stars. Returns { layers: [as above, ...], boxes: [[x0, y0,
+ * x1, y1], ...] around each object }. A channel the catalogue cannot be used in has a reason and no weight.
+ */
+export function findNebulaeTogether(layers, W, H, stars, o) {
+  var known = null, boxes = [], res = layers.map(function (l) { return findNebulaeByCatalogue(l.L, W, H, l.noise, stars, Object.assign({}, o, { known: null })); });
+  res.forEach(function (r) { r.pixels.forEach(function (q) {
+    if (!known) known = new Uint8Array(W * H);
+    var b = [W, H, 0, 0]; q.forEach(function (i) { var x = i % W, y = (i - x) / W; known[i] = 1; b = [Math.min(b[0], x), Math.min(b[1], y), Math.max(b[2], x), Math.max(b[3], y)]; });
+    for (var k = boxes.length - 1; k >= 0; k--) { var c = boxes[k]; if (c[0] <= b[2] && c[2] >= b[0] && c[1] <= b[3] && c[3] >= b[1]) { b = [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[2]), Math.max(b[3], c[3])]; boxes.splice(k, 1); k = boxes.length; } }
+    boxes.push(b);
+  }); });
+  var noStars = []; res.forEach(function (r) { noStars = noStars.concat(r.noStars); });
+  if (known && layers.length > 1) res = res.map(function (r, n) {
+    if (r.reason) return r;
+    var again = findNebulaeByCatalogue(layers[n].L, W, H, layers[n].noise, stars, Object.assign({}, o, { known: { ground: known, stars: noStars } }));
+    r.weight = again.weight; return r;
+  });
+  return { layers: res, boxes: boxes };
 }
 
 /** PJSR: write { stars: [[x, y, G], ...] } for the plate-solved view `viewId` to `file`; prints { stars: n } or { reason }. */

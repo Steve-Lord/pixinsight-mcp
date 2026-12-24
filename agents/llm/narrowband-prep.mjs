@@ -33,12 +33,14 @@ import { setiStretch } from '../ops/stretch.mjs';
 import { shoCombine, shoHueShift, measurePaletteBalance, repairStarResiduals } from '../ops/sho-palette.mjs';
 import { runGC, runSCNR } from '../ops/gradient.mjs';
 import { runNbTournament } from './nb-recipes.mjs';
+import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
+import { restoreNebulaeTogether, restoreNebulaeTogetherReport } from '../ops/star-nebula.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SHO_PALETTE_PATH = path.join(path.dirname(__filename), '..', 'ops', 'sho-palette.mjs');
 
 /** Channel-affecting nb options: ONLY these enter the cache key (palette/hGain/hueShift/scnr only drive the cheap composite). */
-export const NB_CHANNEL_OPTION_KEYS = ['nxtLinear', 'nxtPost', 'bxtNonstellar', 'gradientEdgeSigma', 'repairStarResiduals', 'forceAlign', 'stretchTarget', 'bxtEnlarged'];
+export const NB_CHANNEL_OPTION_KEYS = ['nxtLinear', 'nxtPost', 'bxtNonstellar', 'gradientEdgeSigma', 'repairStarResiduals', 'forceAlign', 'stretchTarget', 'bxtEnlarged', 'starNebulae', 'starNebulaeOptions'];
 
 /**
  * Cache key of the narrowband channel chain (pure; no PixInsight).
@@ -49,6 +51,7 @@ export function computeNbCacheKey(F, nb, target, headroom) {
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(__filename, 'utf-8'));
   try { hash.update(fs.readFileSync(SHO_PALETTE_PATH, 'utf-8')); } catch { hash.update('no-sho-palette'); }
+  for (const f of ['star-nebula', 'star-catalogue', 'star-layer-parts']) hash.update(fs.readFileSync(new URL(`../ops/${f}.mjs`, import.meta.url), 'utf-8'));
   hash.update(`S:${fileFingerprint(F.S)}|Ha:${fileFingerprint(F.Ha || F.H)}|O:${fileFingerprint(F.O)}|`);
   hash.update(`starless:${F.starless !== false}|target:${target}|headroom:${headroom}|`);
   const opt = {};
@@ -119,6 +122,8 @@ export function resolveNbOptions(F, brief, workflow, prep = {}) {
     repairStarResiduals: true,  // flatten SXT wing residuals outside the nebula envelope
     bxtNonstellar: 0.60,
     bxtEnlarged: prep?.bxtEnlarged === true,   // config.prep.bxtEnlarged: every BXT pass on a 2x enlarged copy
+    starNebulae: prep?.starNebulae !== false,   // nebulae StarXTerminator took for stars go back; config.prep.starNebulae / starNebulaeOptions as for colour
+    starNebulaeOptions: prep?.starNebulaeOptions || null,
   }, F.narrowband || {});
 
   const pStretch = brief?.processingProfile?.stretch || {};
@@ -191,7 +196,7 @@ async function saveNbCache(ctx, cacheDir, masters, result, workflow, log) {
   for (const [k, p] of Object.entries(result.narrowband.linearStarless || {})) {
     if (fs.existsSync(p)) linkOrCopy(p, path.join(cacheDir, `FILTER_${k}_linear_starless.xisf`));
   }
-  const nbSave = { workflow, starLayers: result.narrowband.starLayers, gradient: result.narrowband.gradient, residualRepair: result.narrowband.residualRepair, linearStarless: result.narrowband.linearStarless };
+  const nbSave = { workflow, starLayers: result.narrowband.starLayers, gradient: result.narrowband.gradient, residualRepair: result.narrowband.residualRepair, nebulae: result.narrowband.nebulae, linearStarless: result.narrowband.linearStarless };
   const stats = Object.assign({}, result.stats); delete stats.stars; delete stats.rgb;
   fs.writeFileSync(path.join(cacheDir, 'meta.json'), JSON.stringify({
     cachedAt: new Date().toISOString(), workflow, files,
@@ -293,9 +298,17 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
     }
   }
 
+  // The Gaia stars of the field, for the nebulae in the star layers below: asked for while Ha has its coordinates
+  let catalogueStars = { reason: 'switched off' };
+  if (nb.starNebulae && nb.starNebulaeOptions?.catalogue !== false) {
+    try { catalogueStars = await saveCatalogueStars(ctx, 'FILTER_Ha', path.join(opts.runDir || outputDir, 'catalogue-stars.json')); } catch (e) { catalogueStars = { reason: e.message }; }
+    log(`  Gaia stars of the field: ${catalogueStars.reason ? `none (${catalogueStars.reason})` : catalogueStars.stars}`);
+  }
+
   // --------------------------------------------------------------------------
   // Per-channel linear processing
   // --------------------------------------------------------------------------
+  const starViews = {};
   for (const m of masters) {
     log(`\n[NB-PREP] Linear processing ${m.key} (${m.id})...`);
 
@@ -322,6 +335,22 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
     const before = (await ctx.listImages()).map(i => i.id);
     await pjsrOrDie(`var P=new StarXTerminator;P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;${rcExec(`ImageWindow.windowById('${m.id}').mainView`, `SXT on ${m.id}`)}`, `SXT ${m.key}`);
     const starV = (await ctx.listImages()).find(i => !before.includes(i.id));
+    if (starV) starViews[m.key] = starV.id;
+  }
+
+  // SXT takes compact nebulae and small galaxies for stars; without stars in the picture they would be gone. What one channel finds goes
+  // back in all of them, while every layer is linear (agents/ops/star-nebula.mjs).
+  const withStars = masters.filter(m => starViews[m.key]);
+  if (nb.starNebulae && withStars.length) {
+    try {
+      const r = await restoreNebulaeTogether(ctx, withStars.map(m => [m.id, starViews[m.key]]), nb.starNebulaeOptions || {}, catalogueStars);
+      log(restoreNebulaeTogetherReport(withStars.map(m => m.key), r));
+      if (r.applied) result.narrowband.nebulae = { boxes: r.boxes, found: Object.fromEntries(withStars.map((m, i) => [m.key, r.layers[i].parts])) };
+    } catch (e) { log(`  Nebulae in the star layers: skipped (${e.message})`); }
+  }
+
+  for (const m of masters) {
+    const starV = starViews[m.key] && { id: starViews[m.key] };
     if (starV) {
       const starPath = path.join(outputDir, `stars_linear_${m.key}.xisf`);
       await ctx.pjsr(`var w=ImageWindow.windowById('${starV.id}');w.saveAs('${starPath.replace(/'/g, "\\'")}',false,false,false,false);w.mainView.id='stars_${m.key}';`);
@@ -364,7 +393,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
   // (fast reducers on full-frame sensors). Only acts near stars OUTSIDE the Ha
   // envelope — the nebula / center is never touched.
   if (nb.repairStarResiduals && Object.keys(result.narrowband.starLayers).length) {
-    const rep = await repairStarResiduals(ctx, masters.map(m => m.id), Object.values(result.narrowband.starLayers), { protect_view: 'FILTER_Ha' });
+    const rep = await repairStarResiduals(ctx, masters.map(m => m.id), Object.values(result.narrowband.starLayers), { protect_view: 'FILTER_Ha', keep: result.narrowband.nebulae?.boxes });
     log(`  Star-residual repair: ${rep.map(x => `${x.view} ${(x.weightMean * 100).toFixed(2)}%`).join(', ')} of pixels (outside nebula only)`);
     result.narrowband.residualRepair = rep;
   }
@@ -388,7 +417,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
     hueShift: nb.hueShift, scnr: nb.scnr, hGain: nb.hGain, bxtNonstellar: nb.bxtNonstellar,
   };
   try { fs.writeFileSync(path.join(outputDir, 'nb-prep.json'), JSON.stringify({ narrowband: result.narrowband, stats: { s: result.stats.s, ha: result.stats.ha, o: result.stats.o } }, null, 2)); } catch { /* */ }
-  if (opts.brief) opts.brief._nbPrep = { linearStarless: result.narrowband.linearStarless, prepParams: result.narrowband.prepParams, prepDir: outputDir };
+  if (opts.brief) opts.brief._nbPrep = { linearStarless: result.narrowband.linearStarless, nebulae: result.narrowband.nebulae, prepParams: result.narrowband.prepParams, prepDir: outputDir };
 
   result.views.ha = 'FILTER_Ha';
   result.views.o = 'FILTER_O';

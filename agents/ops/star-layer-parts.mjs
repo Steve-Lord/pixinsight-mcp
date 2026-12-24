@@ -18,6 +18,12 @@ export function connectedParts(L, W, H, T) {
   return { lab: lab, px: px };
 }
 
+/** Pixel noise of a layer: each 4th pixel against the mean of its left and right neighbour. */
+export function layerNoise(M, W, H) {
+  var d = []; for (var y = 1; y < H - 1; y += 4) for (var x = 1; x < W - 1; x += 4) { var i = y * W + x; d.push(Math.abs(M[i] - (M[i - 1] + M[i + 1]) / 2)); }
+  var s = Float32Array.from(d).sort(); return 1.4826 * s[s.length >> 1];
+}
+
 /** Centre of light, area, peak and light of a set of pixels; edge = it touches the frame. */
 export function measurePart(L, W, H, q) {
   var m = { x: 0, y: 0, area: q.length, peak: 0, light: 0, top: q[0], edge: false };
@@ -67,11 +73,12 @@ export function softWeight(w, W, H, finds, parts, margin, minStarArea) {
 /**
  * Under stars left out of a nebula ([x, y, R2, light]; light = what the star itself has, or 0 = not known): the nebula's level around
  * the star is carried on inwards, the rest is the star. A rest with more than twice the star's light is a part of the nebula that the
- * catalogue lists as a star (NGC 604's knots, IC 135's centre; single stars reach 1.9 x): it goes along whole.
+ * catalogue lists as a star (NGC 604's knots, IC 135's centre; single stars reach 1.9 x): it goes along whole. So does one with a true fifth
+ * entry (another channel found that out). Returns for each star whether it went along whole.
  */
 export function fillUnderStars(w, L, W, H, stars) {
   var inside = {}, cells = stars.map(function (s) {
-    var R = Math.sqrt(s[2]), B = Math.ceil(R) + 2, c = { ring: [], inner: [], light: s[3] };
+    var R = Math.sqrt(s[2]), B = Math.ceil(R) + 2, c = { ring: [], inner: [], light: s[3], whole: s[4] };
     for (var dy = -B; dy <= B; dy++) for (var dx = -B; dx <= B; dx++) {
       var X = s[0] + dx, Y = s[1] + dy, r = Math.sqrt(dx * dx + dy * dy), at = Y * W + X; if (X < 0 || Y < 0 || X >= W || Y >= H || r > R + 2) continue;
       if (r > R) c.ring.push([X, Y, at]); else if (!inside[at]) { inside[at] = true; c.inner.push([X, Y, at]); }
@@ -86,12 +93,13 @@ export function fillUnderStars(w, L, W, H, stars) {
     });
     c.around = ring.length ? ring.reduce(function (a, e) { return a + w[e[2]]; }, 0) / ring.length : 0;
   });
-  cells.forEach(function (c) {
+  return cells.map(function (c) {
     var rest = 0; c.inner.forEach(function (p, n) { rest += Math.max(0, L[p[2]] - c.level[n]); });
-    var nebula = c.light && c.around > 0.5 && rest > 2 * c.light;
+    var nebula = !!c.whole || (c.light > 0 && c.around > 0.5 && rest > 2 * c.light);
     c.inner.forEach(function (p, n) { var v = c.level[n], l = L[p[2]]; w[p[2]] = l > v && !nebula ? v / l : 1; });
+    return nebula;
   });
 }
 
 /** All of the above as text for PixInsight. */
-export const starLayerPartsPjsr = () => [connectedParts, measurePart, coveredShare, brightLevel, softWeight, fillUnderStars].map(f => f.toString()).join('\n');
+export const starLayerPartsPjsr = () => [connectedParts, layerNoise, measurePart, coveredShare, brightLevel, softWeight, fillUnderStars].map(f => f.toString()).join('\n');

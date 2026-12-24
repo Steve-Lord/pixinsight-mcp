@@ -61,7 +61,7 @@ export const nbPostStretch = (ctx, ops = DEFAULT_NB_OPS) => async (id) => { awai
  * @param channels { H: linearPath, O: linearPath, S?: linearPath } (the linear starless snapshots)
  * @returns { stretchers, subRounds, planGhs, channelFiles }
  */
-export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, nebula = true, log = () => {}, ops = DEFAULT_NB_OPS }) {
+export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, keep, nebula = true, log = () => {}, ops = DEFAULT_NB_OPS }) {
   const keys = Object.keys(channels);
   const tmp = (k) => `__nb_${k}`;
   // mono channels: GHS in channels mode (the luminance formula reads $T[1]/$T[2], which a mono channel lacks)
@@ -78,7 +78,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
       for (const k of keys) info[k] = await stretchOne(k, tmp(k));
       for (const k of keys) { const dn = nb.nxtPost?.[k]; if (dn) await ops.nxt(ctx, tmp(k), dn); }
       const layers = Object.values(starLayers || {});
-      if (nb.repairStarResiduals && layers.length) await ops.repair(ctx, keys.map(tmp), layers, { protect_view: tmp('H') });
+      if (nb.repairStarResiduals && layers.length) await ops.repair(ctx, keys.map(tmp), layers, { protect_view: tmp('H'), keep });
       const files = channelFiles(recipe);
       for (const k of keys) await ops.save(ctx, tmp(k), files[k]);
       opened.push(comp);
@@ -159,7 +159,7 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
   const outDir = path.join(runDir, 'prep', 'recipes');
   try {
     const nbs = d.createNbStretchers({ ctx, channels: Object.fromEntries(keys.map(k => [k, lin[k]])), workflow, nb, target, headroom, profileStretch, outDir,
-      starLayers: result.narrowband.starLayers || {}, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), log });
+      starLayers: result.narrowband.starLayers || {}, keep: result.narrowband.nebulae?.boxes, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), log });
     if (brief.tournament?.ghsAdaptive !== false) await nbs.planGhs();
     log(`  Recipe tournament (narrowband ${workflow}): ${brief.tournament.recipes.join(', ')}, each channel stretched on its own${nbs.subRounds.ghs3 ? ` (ghs3 = round of ${LOOKS.join(', ')})` : ''}...`);
     const t = await d.runRecipeStage(ctx, {
