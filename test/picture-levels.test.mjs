@@ -37,7 +37,8 @@ const nebula = (sat, top = 0.7) => Array.from({ length: 2000 }, (_, i) => { cons
 
 test('colour: one wanted strength, reached from below and from above; what fits is left alone; weak colour is not forced', async () => {
   assert.ok(Math.abs(pictureColour(nebula(0.8)) - 0.8) < 0.01); assert.equal(pictureColour(many(500, 0.07)), null);
-  for (const from of [0.85, 0.52]) { const p = picture(nebula(from)), r = await settleColour({}, 'V', 0.64, { ops: p }); assert.ok(Math.abs(pictureColour(p.rows) - 0.64) < 0.035, `${from} -> ${pictureColour(p.rows)}`); assert.ok(p.curves.every(c => c[0] === 'S')); assert.ok(Math.abs(r.after - 0.64) < 0.035 && Math.abs(r.before - from) < 0.01); }
+  for (const from of [0.85, 0.52]) { const p = picture(nebula(from)), r = await settleColour({}, 'V', 0.64, { ops: p }); assert.ok(Math.abs(pictureColour(p.rows) - 0.64) < 0.02, `${from} -> ${pictureColour(p.rows)}`); assert.ok(p.curves.every(c => c[0] === 'S')); assert.ok(Math.abs(r.after - 0.64) < 0.035 && Math.abs(r.before - from) < 0.01); }
+  const nearly = picture(nebula(0.612)); await settleColour({}, 'V', 0.64, { ops: nearly }); assert.ok(pictureColour(nearly.rows) > 0.625, `the paid Rosette stopped at 0.61: ${pictureColour(nearly.rows)}`);
   const fits = picture(nebula(0.63)); await settleColour({}, 'V', 0.64, { ops: fits }); assert.deepEqual(fits.curves, []);
   const weak = picture(nebula(0.2)); await settleColour({}, 'V', 0.64, { ops: weak }); assert.ok(pictureColour(weak.rows) < 0.3, 'colour that is hardly there stays weak'); const none = picture(many(500, 0.07)); await settleColour({}, 'V', 0.64, { ops: none }); assert.deepEqual(none.curves, []);
 });

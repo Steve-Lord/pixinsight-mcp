@@ -1,7 +1,7 @@
 // The stretch planner: wanted levels in, black point and GHS passes out. Pure arithmetic on block tables.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOKS, WANTED, goalOf, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf } from '../agents/llm/stretch-plan.mjs';
+import { LOOKS, WANTED, goalOf, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf, paler } from '../agents/llm/stretch-plan.mjs';
 
 /** Blocks of a made-up picture: [r, g, b, spread, grain] per block. `bright` scales the raw data, `red` colours the object. */
 function field({ n = 3000, sky = 0.0005, bright = 1, noise = 0.06, share = 0.4, reach = 3, red = 0.5, mono = false, tint = [0, 0, 0] } = {}) {
@@ -95,4 +95,28 @@ test('a constant added to the raw data changes nothing about how full the body g
   const s = { sky: 0.001, sigma: 0.0001, parts: [0.0012, 0.0018, 0.0029, 0.0036] }, on = { ...s, sky: s.sky + 0.033, parts: s.parts.map(x => x + 0.033) };
   const a = goalOf(s, 'ghs-middle', { nebula: true }), b = goalOf(on, 'ghs-middle', { nebula: true }); for (const k of Object.keys(a)) assert.ok(Math.abs(a[k] - b[k]) < 1e-9, `${k} ${a[k]} ${b[k]}`);
   const weak = goalOf({ ...s, sigma: 0.0006 }, 'ghs-middle', { nebula: true }); assert.ok(weak.middle < a.middle * 0.8, 'close to the noise: held back');
+});
+
+// Rosette, 2026-12-24 (paid run aba957f6): its brightest parts stand only 1.4 times as far above the sky as its bright ones, yet were
+// wanted 1.4 times as far in the picture too. The curve had to bend upwards for that, and the outer shell came out 20-25 % too dim.
+test('how far the brightest parts stand out comes from the data too: the curve flattens towards the top', () => {
+  const scene = (noise, ...parts) => ({ sky: 0.001, sigma: 0.001 / noise, parts: parts.map(x => 0.001 + 0.001 * x) }), over = (s, look = 'ghs-middle') => { const g = goalOf(s, look, { nebula: true }); return (g.brightest - g.sky) / (g.bright - g.sky); };
+  const rosette = scene(27, 0.118, 0.415, 1, 1.403), ngc7000 = scene(10, 0.262, 0.498, 1, 1.308), m8 = scene(26, 0.043, 0.093, 1, 2.74);   // the user's pictures: 1.10, 1.25, 1.30
+  assert.ok(over(rosette) > 1.08 && over(rosette) < 1.2, `Rosette ${over(rosette)}`); assert.ok(over(ngc7000) > 1.08 && over(ngc7000) < 1.27, `NGC 7000 ${over(ngc7000)}`); assert.equal(goalOf(m8, 'ghs-middle', { nebula: true }).brightest, WANTED.nebula['ghs-middle'].brightest, 'a real core may use all the room');
+  for (const s of [rosette, ngc7000, m8]) for (const nebula of [true, false]) { const b = LOOKS.map(l => goalOf(s, l, { nebula })); assert.ok(b.every(g => g.brightest > g.bright)); assert.ok(b[0].brightest < b[1].brightest && b[1].brightest < b[2].brightest); }
+  assert.ok(goalOf(scene(10, 0.3, 1, 1, 1), 'ghs-middle', { nebula: true }).brightest >= 0.54, 'no top at all: still usable');
+});
+
+test('a shell without a brighter core: the curve through its body does not bend upwards', () => {
+  const rows = Array.from({ length: 6000 }, (_, i) => { const u = (i * 0.6180339887) % 1, w = ((i * 0.7548776662) % 1 - 0.5) * 0.02, o = i < 3600 ? 0.0009 * (0.03 + 0.1 * u + 0.95 * u ** 2.2) * (u > 0.97 ? 1 + 6 * (u - 0.97) : 1) : 0, L = 0.0005 * (1 + w) + o; return [L + o * 0.9, L - o * 0.2, L - o * 0.67, 3.3e-5, 4e-6]; });
+  const s = sceneOf(rows), plan = planStretch(s, tableOf(rows, s), goalOf(s, 'ghs-middle', { nebula: true }), { nebula: true }), f = curveOf(plan), span = s.parts[2] - s.sky, y = (h) => f(s.sky + h * span), slope = [0.3, 0.45, 0.6, 0.75, 0.9, 1.05].map(h => (y(h + 0.07) - y(h - 0.07)) / 0.14);
+  assert.ok(slope.every((v, i) => !i || v < slope[i - 1] * 1.05), `slopes ${slope.map(v => v.toFixed(3))}`);
+});
+
+// By rank of brightness the user's M8, M17, IC1805 and NGC281 lose about half their colour in the core; its top stands 2.2-4.4 times as
+// high as the bright parts. In Rosette (1.4) and NGC7000 (1.3) nothing stands out like that, and they keep their colour to the very top.
+test('only a real core eases towards pale: by its height in the data, not by how bright the picture is', () => {
+  const m8 = 2.74, rosette = 1.40, ic1396 = 1.49;
+  assert.equal(paler(0.3, m8), 1); assert.equal(paler(1, m8), 1); assert.ok(paler(1.2, m8) > 0.82); assert.ok(paler(1.8, m8) < 0.65 && paler(1.8, m8) > 0.5); assert.ok(Math.abs(paler(2.5, m8) - 0.5) < 1e-9); assert.equal(paler(2.5, m8), paler(5, m8));
+  assert.equal(paler(1.4, rosette), 1, 'the bright inner shell of the Rosette keeps its colour'); assert.equal(paler(3, 1.31), 1); assert.ok(paler(1.49, ic1396) > 0.95 && paler(1.49, ic1396) < 1, 'and it sets in gradually'); assert.ok(paler(1.8, 1.8) > paler(1.8, 2.2));
 });

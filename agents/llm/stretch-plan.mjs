@@ -13,6 +13,8 @@ export const WANTED = Object.freeze({
   nebula: Object.freeze({ 'ghs-calm': want(0.070, 0.42, 0.64, 1.15), 'ghs-middle': want(0.072, 0.54, 0.74, 1), 'ghs-bold': want(0.075, 0.64, 0.82, 0.8) }),
   galaxy: Object.freeze({ 'ghs-calm': want(0.070, 0.56, 0.74, 1.15), 'ghs-middle': want(0.072, 0.66, 0.85, 1), 'ghs-bold': want(0.075, 0.76, 0.92, 0.8) }),
 });
+/** Steepness above the bright parts against that below them. In the user's Rosette, IC1396 and NGC7000, which have no core: 0.34, 0.44, 0.62. */
+const FLATTER = 0.45;
 const PARTS = ['sky', 'faint', 'middle', 'bright', 'brightest'], WEIGHT = [3, 0.5, 0.8, 2, 3];   // sky and brightest are what the eye calls too dark, grey or burnt out
 /** Finest grain of a finished picture that still looks like the user's own (theirs: 0.003-0.022). */
 export const GRAIN = 0.018;
@@ -49,10 +51,13 @@ export function sceneOf(rows) {
  * they lie between sky and bright parts in the data. That position, to a power: 0.7 for an object that stands 28 times the noise
  * above the sky (its body is lifted), 1.6 for one at 4 times (held back), as in the user's own pictures of 13 targets. Noise and not
  * the sky level is the measure: a narrowband channel can sit on any base.
+ * The brightest parts go no further above the bright ones than a curve that flattens towards the top takes them: about half as steep
+ * as between middle and bright parts. A shell without a core (Rosette: 1.1 times, not the 1.4 of WANTED) is left room for its body.
  */
 export function goalOf(scene, look, { nebula }) {
-  const w = WANTED[nebula ? 'nebula' : 'galaxy'][look], [faint, middle, bright] = scene.parts, span = bright - scene.sky, power = w.lift * clip(2.2 - 0.45 * Math.log(Math.max(span / Math.max(scene.sigma, 1e-9), 1e-3)), 0.65, 1.6);
-  const level = (x, least) => w.sky + (w.bright - w.sky) * Math.max(least / w.lift, clip((x - scene.sky) / span, 0, 1) ** power); return { sky: w.sky, faint: level(faint, 0.07), middle: level(middle, 0.14), bright: w.bright, brightest: w.brightest };
+  const w = WANTED[nebula ? 'nebula' : 'galaxy'][look], [faint, middle, bright, brightest] = scene.parts, span = bright - scene.sky, power = w.lift * clip(2.2 - 0.45 * Math.log(Math.max(span / Math.max(scene.sigma, 1e-9), 1e-3)), 0.65, 1.6);
+  const level = (x, least) => w.sky + (w.bright - w.sky) * Math.max(least / w.lift, clip((x - scene.sky) / span, 0, 1) ** power); const mid = level(middle, 0.14), slope = (w.bright - mid) / Math.max(bright - middle, 0.1 * span);
+  return { sky: w.sky, faint: level(faint, 0.07), middle: mid, bright: w.bright, brightest: Math.min(w.brightest, w.bright + Math.max(FLATTER * slope * (brightest - bright), 0.04 * w.bright)) };
 }
 
 /** The blocks of an image (raw or cleaned) as the search needs them: brightness, how far the strongest colour lies above it, grain at scene.at. */
@@ -83,11 +88,11 @@ function decode(v, passes, scene) {
 
 /** How far a plan is from the wanted levels, and what the picture would look like. The strongest colour is worked out the way agents/ops/stretch-sequence.mjs renders it. */
 function judge(plan, scene, t, goal, nebula) {
-  const f = curveOf(plan), n = t.L.length, y = new Float64Array(n), ySky = f(scene.sky), dark = Math.max(1, Math.floor(n / 5)); for (let i = 0; i < n; i++) y[i] = f(t.L[i]);
+  const f = curveOf(plan), span = scene.parts[2] - scene.sky, top = (scene.parts[3] - scene.sky) / span, n = t.L.length, y = new Float64Array(n), ySky = f(scene.sky), dark = Math.max(1, Math.floor(n / 5)); for (let i = 0; i < n; i++) y[i] = f(t.L[i]);
   const s0 = y[dark >> 1], dev = med(y.slice(0, dark).map(v => Math.abs(v - s0))) * 1.4826, over = s0 * 1.25 + 3 * dev, low = y[Math.floor(n * 0.02)] / Math.max(s0, 1e-6); let a = n; while (a > 0 && y[a - 1] > over) a--;   // the curve only rises, so y is in order
   const z = new Float64Array(n - a); let full = 0;
   for (let i = a; i < n; i++) {
-    const d = t.L[i] - scene.sky, gain = Math.abs(d) > scene.sigma * 0.3 ? Math.max(0, (y[i] - ySky) / d) : 0; z[i - a] = Math.min(1, y[i] + t.extra[i] * gain * colourShare(d, scene.uneven) * (nebula ? paler(y[i]) : 1)); if (z[i - a] > FULL) full++;
+    const d = t.L[i] - scene.sky, gain = Math.abs(d) > scene.sigma * 0.3 ? Math.max(0, (y[i] - ySky) / d) : 0; z[i - a] = Math.min(1, y[i] + t.extra[i] * gain * colourShare(d, scene.uneven) * (nebula ? paler(d / span, top) : 1)); if (z[i - a] > FULL) full++;
   }
   z.sort(); const o = n - a > 8 ? [25, 60, 95, 99.5].map(p => pct(z, p)) : [0.01, 0.01, 0.01, 0.01], levels = Object.fromEntries([s0, ...o].map((v, i) => [PARTS[i], v]));
   let grain = 0; scene.at.forEach((x, i) => { const e = Math.max(x * 1e-3, 1e-7); grain = Math.max(grain, (f(x + e) - f(x - e)) / (2 * e) * t.grain[i]); });
@@ -96,8 +101,13 @@ function judge(plan, scene, t, goal, nebula) {
 }
 /** Share of its colour a part keeps, by how far it lies above the sky: near the sky level colour is mostly uneven sky. */
 export const colourShare = (d, uneven) => 0.3 + 0.7 * clip(d / (5 * uneven + 1e-9), 0, 1);
-/** Cores of nebulae ease towards pale, as in the user's pictures. */
-export const paler = (y) => 1 - 0.45 * clip((y - 0.35) / 0.45, 0, 1);
+/**
+ * A real core of a nebula eases towards pale: half its colour where it stands twice as high above the sky as the bright parts (h = 1),
+ * as in the user's M8, M17, IC1805 and NGC281 (their Bubble keeps more). Whether there is one says `top`, the height of the brightest
+ * parts: none up to 1.4 (Rosette, NGC7000: colour kept to the very top), a full one from 2.2.
+ */
+export const paler = (h, top) => 1 - coreShare(top) * clip(Math.log(Math.max(h, 1)) / Math.LN2, 0, 1);
+export const coreShare = (top) => 0.5 * clip((top - 1.4) / 0.8, 0, 1);
 
 function random(seed) { let s = seed >>> 0; const u = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; return { u, n: () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u()) }; }
 const START = [Math.log(6), 5, 0.3, 0.1, 0.9, 1, 0.8, 0.5, 0.95, 0.5, 0.5, 0.85, 1], SPREAD = [0.8, 1.2, 0.7, 0.12, 0.12, 0.6, 0.6, 0.15, 0.12, 0.6, 0.6, 0.15, 0.12];

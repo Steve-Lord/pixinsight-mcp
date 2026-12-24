@@ -40,7 +40,7 @@ export function pictureColour(rows) {
 
 const curve = (ctx, viewId, channel, points) => run(ctx, `var P = new CurvesTransformation; P.${channel} = ${JSON.stringify(points)}; if (!P.executeOn(ImageWindow.windowById('${viewId}').mainView)) throw new Error('curve failed'); 'ok';`, `${channel} curve on ${viewId}`);
 export const SETTLE_OPS = { measure: measureBlocks, spot: measureSpot, curve };
-const CLOSE = 0.03, MOST = 1.35, LEAST = 0.5;
+const CLOSE = 0.015, MOST = 1.35, LEAST = 0.5;
 
 /** Brings the colour strength of a starless picture to `wanted`, up by a third at most (more would only colour the noise). */
 export async function settleColour(ctx, viewId, wanted, { ops = SETTLE_OPS, log = () => {} } = {}) {
