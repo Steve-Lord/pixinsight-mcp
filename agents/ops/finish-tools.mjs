@@ -6,7 +6,7 @@
 import fs from 'fs';
 import { nxtSettings, bxtSettings } from './rc-astro.mjs';
 import path from 'path';
-import { SEED_FN } from './solver-seed.mjs';
+import { SOLVE_FN } from './plate-solve.mjs';
 
 const q = s => JSON.stringify(String(s));
 const num = (v, name) => { const n = Number(v); if (!Number.isFinite(n)) throw new Error(`${name} must be a number (got ${v})`); return n; };
@@ -33,14 +33,14 @@ function mustExist(...files) {
 // ----------------------------------------------------------------------------
 // Crop + re-solve. PixInsight's Crop drops the astrometric solution; re-solve with ImageSolver
 // using the crop centre (from the input's solution, or --ra/--dec) as the hint. With no solution and no
-// hint the solve is blind (needs the Gaia astrometric index, see solver-seed.mjs).
+// hint the solve is blind (needs the Gaia astrometric index, see plate-solve.mjs).
 // Margins are the pixels to REMOVE from each side.
 // ----------------------------------------------------------------------------
 export function cropSolveCode({ input, output, left = 0, top = 0, right = 0, bottom = 0, ra, dec, scale }) {
   const [l, t, r, b] = [left, top, right, bottom].map((v, i) => num(v, ['left', 'top', 'right', 'bottom'][i]));
   if ([l, t, r, b].some(v => v < 0)) throw new Error('crop margins are pixels to remove and must be >= 0');
   const hint = ra != null && dec != null ? `{ x: ${num(ra, 'ra')}, y: ${num(dec, 'dec')} }` : 'null';
-  return `${OPEN_FN}${SEED_FN}
+  return `${OPEN_FN}${SOLVE_FN}
 var w = __open(${q(input)}, 'CS_IN'), W = w.mainView.image.width, H = w.mainView.image.height;
 var nw = W - ${l} - ${r}, nh = H - ${t} - ${b}; if (nw < 64 || nh < 64) throw new Error('crop leaves ' + nw + 'x' + nh);
 var cc = ${hint}, sc = ${scale != null ? num(scale, 'scale') : 'null'};
@@ -58,16 +58,11 @@ C.executeOn(w.mainView);
 var kw = w.keywords, nk = []; for (var i = 0; i < kw.length; i++) { var n = kw[i].name; if (n != 'RA' && n != 'DEC' && n != 'OBJCTRA' && n != 'OBJCTDEC') nk.push(kw[i]); }
 if (cc) { nk.push(new FITSKeyword('RA', String(cc.x), 'crop centre')); nk.push(new FITSKeyword('DEC', String(cc.y), 'crop centre')); }
 nk.push(new FITSKeyword('HISTORY', '', 'Cropped L${l} T${t} R${r} B${b} px and re-solved')); w.keywords = nk;
-var seeds = sc ? [sc, sc * 1.02, sc * 0.98] : [null], err = '';
-for (var k = 0; k < seeds.length && !w.hasAstrometricSolution; k++) { var P = new ImageSolver;
-  try { P.initialize(w); __seedSolver(P, cc ? cc.x : null, cc ? cc.y : null, seeds[k]);
-    try { P.solverCfg.catalogMode = 2; P.solverCfg.autoMagnitude = true; P.solverCfg.distortionCorrection = true; } catch (e) {}
-    try { P.solverCfg.showStars = false; P.solverCfg.generateErrorImg = false; P.solverCfg.showDistortion = false; P.solverCfg.showSimplifiedSurfaces = false; } catch (e) {}
-    P.solveImage(w); } catch (e) { err = String(e); } }
-var res = { width: w.mainView.image.width, height: w.mainView.image.height, hint: cc ? [cc.x, cc.y] : null, scale: sc, blind: !cc || !sc, solved: w.hasAstrometricSolution };
+var s = __solve(w, { ra: cc ? cc.x : null, dec: cc ? cc.y : null, scale: sc }, [1.02, 0.98]);
+var res = { width: w.mainView.image.width, height: w.mainView.image.height, hint: cc ? [cc.x, cc.y] : null, scale: sc, blind: !cc || !sc, solved: s.solved };
 if (res.solved) { var cs = w.imageToCelestial(new Point(res.width / 2, res.height / 2)); res.centre = [cs.x, cs.y]; }
 if (res.solved) { var m = w.astrometricSolutionSummary().match(/Resolution[ .]*([0-9.]+) arcsec/); if (m) res.solvedScale = +m[1]; }
-else res.error = err || 'ImageSolver found no solution';
+else res.error = s.error;
 __save(w, ${q(output)}); res.saved = ${q(output)}; w.forceClose();
 JSON.stringify(res);`;
 }

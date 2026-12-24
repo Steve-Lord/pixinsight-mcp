@@ -390,7 +390,7 @@ Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/
 - **Magenta/purple background**: SPCC issue — check sensor QE and filter profiles
 - **Everything takes 5 times longer**: is the screen locked? See pjsr-gotchas.md, "slower while the screen is locked".
 - **PixInsight crash**: Check memory (warn at 8GB). Close intermediate images aggressively.
-- **ImageSolver not defined**: Known — `#include` doesn't work in eval. SPCC still works without plate solve if image has WCS.
+- **"the ImageSolver library is not compiled into the watcher"**: run `node scripts/setup-watcher.mjs` (writes the paths of PixInsight's ImageSolver scripts) and restart PixInsight. All plate solving goes through `agents/ops/plate-solve.mjs`. SPCC needs no solve if the image has a WCS.
 
 ## Stars
 
