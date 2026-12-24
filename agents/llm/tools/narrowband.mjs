@@ -384,7 +384,7 @@ export const TOOLS = {
     },
     handler: async (ctx, _store, _brief, input) => {
       const views = input.view_ids || (nbWorkflow(_brief) === 'HOO' ? ['FILTER_Ha', 'FILTER_O'] : ['FILTER_Ha', 'FILTER_O', 'FILTER_S']);
-      const r = await repairStarResiduals(ctx, views, input.star_layer_paths, { reach: input.reach, protect_above: input.protect_above, protect_view: 'FILTER_Ha' });
+      const r = await repairStarResiduals(ctx, views, input.star_layer_paths, { reach: input.reach, protect_above: input.protect_above, protect_view: 'FILTER_Ha', keep: _brief?._nbPrep?.nebulae?.boxes });
       return { type: 'text', text: `Residual repair: ${r.map(x => `${x.view} ${(x.weightMean * 100).toFixed(2)}%`).join(', ')} of pixels changed (outer field only).` };
     }
   },

@@ -244,7 +244,7 @@ async function main() {
   }
   // Prep's sensor-clipped-core flag edits brief.processingProfile.core_burn: persist it so --resume-agent keeps it.
   if (brief.sensorClippedCore || brief.hdrMergedCore) { try { store.saveBrief(brief); } catch { /* */ } }
-  if (prepResult.narrowband) brief._nbPrep = { linearStarless: prepResult.narrowband.linearStarless || {}, prepParams: prepResult.narrowband.prepParams || {}, prepDir: prepResult.narrowbandPrepDir || path.join(store.baseDir, 'prep') };
+  if (prepResult.narrowband) brief._nbPrep = { linearStarless: prepResult.narrowband.linearStarless || {}, nebulae: prepResult.narrowband.nebulae, prepParams: prepResult.narrowband.prepParams || {}, prepDir: prepResult.narrowbandPrepDir || path.join(store.baseDir, 'prep') };
   if (opts.noAi && !opts.prepOnly) {
     const targetName = config.files?.targetName || 'Target';
     await finishWithoutAi({ ctx, config, store, brief, prepResult, outputDir: outputFolder({ config, store, home }), targetName, prefsDir: preferencesDir(), opts, configPath, first, starsPlan, startWindowIds, startedAt });

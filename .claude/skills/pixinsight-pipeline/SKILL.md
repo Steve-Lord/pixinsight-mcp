@@ -215,7 +215,8 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   SPCC, before the crops drop the coordinates (`catalogue-stars.json` in the run folder: x, y, G on the uncropped picture, about 1.5 s).
   Without a plate solution or catalogue the older rule by shape is used; the log says which, and why.
   Opt out with `config.prep.starNebulae = false`; `config.prep.starNebulaeOptions = { catalogue: {...} | false, ...limits by shape }`.
-  Narrowband preparation does not do it.
+  Narrowband preparation does it too (2026-12-24), by catalogue only: what one channel finds goes back in every channel, so its colour stays
+  right (reference/narrowband-sho.md, "Nebulae back from the star layers").
 - **Per-target tool scoping** (`agents/llm/tool-scope.mjs`, 2026-11-23): the giga agent only gets tools that can apply to the
   brief (no L -> no lrgb/L-injection/IFN-from-L tools; no Ha -> no Ha injection; non-galaxy -> no masked_galaxy_finish;
   broadband -> no palette-finish tools; starless -> no star tools). The prompt and repair guidance read the same list
