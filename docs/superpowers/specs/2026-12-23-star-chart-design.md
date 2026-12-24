@@ -92,7 +92,8 @@ node scripts/astro-tools.mjs names --in M33_giga.xisf --master <its master>.xisf
    are parts of it and get no name.
 3. **Main object:** the run's name, looked up in the lists, if that object lies in the picture. If not, a Messier or nicknamed
    object that covers the middle of the picture. Otherwise there is none, and all names have the same size.
-4. **Order of the others:** Messier, then nickname, then NGC before IC, then bright and large.
+4. **Order of the others:** Messier, then nickname, then NGC before IC, then bright and large. In fields wider than 10 degrees
+   nebulae with a nickname rank with the Messier objects, and size counts more (added after the user saw the mosaic).
 5. **Left out:** objects in the empty border of a mosaic, and entries without a known size, unless they are NGC objects inside
    the main object (NGC 206 in M31).
 6. **How many:** 10. Fields wider than 10 degrees: 25. The main object counts as one; `add` always gets in.

@@ -82,6 +82,20 @@ test('chooseNames: a mosaic gets 25, none in its empty border', () => {
   for (const o of chosen) assert.ok(f.level(o.x, o.y) > 0, `${o.no} lies in the border`);
 });
 
+test('chooseNames: in a wide field a large nebula with a nickname counts as much as a Messier object', () => {
+  const { chosen } = choose('mosaic'), has = n => nos(chosen).includes(n);
+  for (const n of ['NGC 7000', 'IC 5070', 'NGC 6960', 'NGC 6992', 'NGC 6888']) assert.ok(has(n), `${n} is missing`);
+  for (const n of ['M8', 'M11', 'M16', 'M17', 'M20', 'M22', 'M24', 'M25', 'M27', 'M39', 'M57']) assert.ok(has(n), `${n} lost its place`);
+  for (const n of ['IC 4703', 'NGC 6818', 'NGC 6826', 'NGC 6741']) assert.ok(!has(n), `${n} is only a speck here`);
+});
+
+test('chooseNames: the order for wide fields starts above 10 degrees', () => {
+  const o = (no, x, more) => ({ no, name: '', ids: [no.replace(' ', '')], type: 'Globular cluster', mag: 8, d: 6, x, y: 500, messier: no[0] === 'M', ...more });
+  const all = [o('M69', 200), o('NGC 7000', 800, { name: 'North America Nebula', type: 'HII region', mag: 4, d: 100 })];
+  const first = scale => chooseNames(all, { runName: 'Test', width: 1000, height: 1000, scale, level: () => 0.5, options: { max: 1 } }).chosen[0].no;
+  assert.equal(first(30), 'M69', '8 degrees'); assert.equal(first(40), 'NGC 7000', '11 degrees');
+});
+
 test('chooseNames: max, skip and add from the settings', () => {
   assert.equal(choose('m33', { max: 6 }).chosen.length, 6); assert.ok(!nos(choose('m33', { skip: ['ngc604'] }).chosen).includes('NGC 604'));
   for (const add of [['IC 137'], ['IC137'], 'IC 137']) { const r = choose('m33', { add }); assert.ok(nos(r.chosen).includes('IC 137')); assert.equal(r.chosen.length, 10); }
