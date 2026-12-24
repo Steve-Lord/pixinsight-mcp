@@ -1398,6 +1398,8 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **How full the body is comes from the data.** Its place between sky and bright parts, raw against finished, follows a power: 0.64-0.71 where
   the bright parts are three times the sky (Rosette, M31), 0.8-1.1 at about twice (M33, M8), 1.3-2.2 where they are only a fifth brighter
   (IC1396, Crescent, Bubble). One fixed level for all made the Rosette thin.
+- **Dark lanes must stay dark sky.** A steep curve with the black point close to the sky reached every wanted level on IC1396 and still looked torn:
+  its darkest 2 % were at 38 % of the sky level. In the user's 13 pictures they are at 79-97 %. This one number tells the two apart.
 - **Noise reduction before the stretch, only as far as needed.** Deep stretches of faint Canon data are limited by grain: NXT 0.6 or 0.9 on the
   linear image lets the same levels be reached with a third of it.
 - **Fixed amounts in the finishing steps are the same mistake.** The saturation curve that suits the Rosette took the Bubble's core to 0.82
