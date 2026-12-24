@@ -52,25 +52,29 @@ PixelMath has no `pow()`, so write `x^y` as `exp(y*ln(max(x,1e-5)))`.
 - `measure_palette_balance`: hue-family fractions on subject pixels.
   The finish gate (Gate 1b) blocks when green > 10%, magenta > 8%, or cyan+blue < 5% (profile `narrowband_palette.palette`).
 
-## Star residuals on aberrated fields (`repairStarResiduals`)
+## Leftovers beside distorted stars (`repairStarResiduals`, `agents/ops/star-leftovers.mjs`)
 On fast reducers with full-frame sensors (PACMAN: Starizona 0.63× on a 2300 mm SCT, ASI6200), the stars outside the corrected circle are comatic.
 SXT removes the core but leaves the **wing 30–50 px beside the star**, at a spot where the star layer is ~0.
 So a star-layer mask (even a dilated one) misses the wing, and a second SXT pass on stretched data doesn't help either.
 
-The repair works like this:
-- **Near-star zone:** the saved linear star layers (> 6e-5, about 5σ of the linear sky), reach 40 px.
-- **Protection:** subtract the Hα nebula **envelope**, i.e. the 128× median of Hα more than 0.015 above sky. The whole nebula, dark lanes included, is never touched.
-- **Replacement:** inside what's left, replace pixels whose σ-3-blurred value deviates from the 48× median background by more than 2–4 noise units.
-- **Result on PACMAN:** 0.3–0.8% of pixels changed, all in the outer field.
+**It measures first** (since 2026-12-24) and changes nothing unless the same spot shows up beside the stars again and again:
+- **Stars:** the brightest 1 % of the star layers' pixels, joined into stars and sorted by light. The picture is divided into regions of 600 px or more.
+- **Pattern:** the median of (picture blurred by sigma 3 − its 48× median ground) at each offset up to 60 px from the 40 brightest stars of a region.
+  Once with fixed offsets (tilt) and once turned outwards from the picture's centre (coma). Nebula lies anywhere around stars and averages out.
+- **Comparison:** the same around the same positions shifted by 150 px in 8 directions. That is what this region's nebula and noise give by chance.
+- **Leftovers** exist only where the pattern is above 1/255 and 1.5× the strongest comparison, at 4 offsets or more. Then only the pattern is
+  subtracted, fitted to each star; stars whose surroundings have another shape (correlation below 0.8) are left alone. Nebula texture stays.
+- A region with fewer than 20 stars says nothing, so nothing is done there.
 
-Using the channel's own background as protection was wrong: in OIII the dust lane looks like sky, and its bright rim got flattened.
+Checked on eight real fields (Rosette, a 1200 px piece of it, M33, NGC 281, NGC 7000, IC 1396, Veil, M8): none has leftovers, and not a pixel changes.
+With leftovers added to the outer stars, strong ones (0.05) go down to about a third in most fields, to a half or more where fewer stars are bright (Rosette, M33),
+faint ones (0.02) only in part. **The PACMAN data it was first made for was not at hand**, so real leftovers have not been cleaned with it yet.
+A glow around a single star (NGC 281's OIII at two bright stars) is no pattern and stays; the old way dimmed it a little there.
 
-What came back from the star layers (next section) lies beside star light and often outside the envelope, so it would be flattened again. Its
-boxes are left out (`keep`, 16 px around each; every caller passes them: preparation, recipe rounds, the agent's tool, warm start).
-
-**Open: a frame filled with nebula** (seen 2026-12-24 in the image check's `mono:sho`, a 1200 px piece of the Rosette with a made-up SII). The
-protection counts from the median of Hα, which is nebula there, so its darker half passes for sky: 10-13 % of the pixels were changed and real
-filaments smoothed away. On the whole Rosette it is 0.02-0.03 %. Until that is mended, use `files.narrowband.repairStarResiduals: false` on such frames.
+**Why not the old way:** until 2026-12-24 everything that stood out within 40 px of a star and outside an "envelope" of the Hα was replaced by the smooth
+background. In a rich field every pixel is that near to a star, and the envelope counted from the median of Hα, which is nebula when nebula fills the frame.
+It filled a dark globule in IC 1396, dimmed the Veil and M8's rim, removed a small object beside NGC 281, and changed 13-21 % of the Rosette piece.
+The inputs `protect_view`, `protect_above` and `keep` went with it.
 
 ## Nebulae back from the star layers (2026-12-24, `restoreNebulaeTogether` in `agents/ops/star-nebula.mjs`)
 SXT takes compact nebulae and small galaxies for stars in narrowband too. The Gaia rule of the colour preparation decides
@@ -190,8 +194,8 @@ The broadband sections that do not apply are removed when `brief.dataDescription
 
 ## Narrowband prep cache, linear snapshots, warm start (WI-12)
 **NB result cache** (`narrowband-prep.mjs`, dir `~/.pixinsight-mcp/prep-cache/<key>_nb/`):
-- Key = sha256(narrowband-prep.mjs + ops/sho-palette.mjs + ops/star-nebula, star-catalogue, star-layer-parts.mjs + fingerprints of S/Ha/O + `files.starless` + resolved stretch target/headroom + ONLY the channel-affecting options `nxtLinear, nxtPost, bxtNonstellar, gradientEdgeSigma, repairStarResiduals, forceAlign, stretchTarget, bxtEnlarged, starNebulae, starNebulaeOptions`). `computeNbCacheKey(F, nb, target, headroom)` (pure; unit-tested in `test/nb-prep-cache.test.mjs`). `palette / hGain / hueShift / scnr` are NOT in the key: they only drive the cheap initial composite, rebuilt on every hit.
-- Invalidation: editing narrowband-prep.mjs or sho-palette.mjs, changing a master (size/mtime/head/tail), the stretch profile, or the profile NXT values (`narrowband_palette.tools.NXT`) gives a new key. `nb.noCache` / `opts.noCache` forces a miss.
+- Key = sha256(narrowband-prep.mjs + ops/sho-palette.mjs + ops/star-nebula, star-catalogue, star-layer-parts, star-leftovers.mjs + fingerprints of S/Ha/O + `files.starless` + resolved stretch target/headroom + ONLY the channel-affecting options `nxtLinear, nxtPost, bxtNonstellar, gradientEdgeSigma, repairStarResiduals, forceAlign, stretchTarget, bxtEnlarged, starNebulae, starNebulaeOptions`). `computeNbCacheKey(F, nb, target, headroom)` (pure; unit-tested in `test/nb-prep-cache.test.mjs`). `palette / hGain / hueShift / scnr` are NOT in the key: they only drive the cheap initial composite, rebuilt on every hit.
+- Invalidation: editing narrowband-prep.mjs or one of those ops files, changing a master (size/mtime/head/tail), the stretch profile, or the profile NXT values (`narrowband_palette.tools.NXT`) gives a new key. `nb.noCache` / `opts.noCache` forces a miss.
 - Miss: chain runs (align, BXT, linear NXT, SXT, stretch, NXT post, residual repair), then the stretched starless FILTER_S/Ha/O are saved with meta.json (stats, starLayers, gradient, residualRepair, linear snapshot paths, prepSeconds). Star layers and linear snapshots are hard-linked into the cache dir (no extra disk). Log: `NB cache MISS (<key>)` then `channel chain took Ns` (this is the measured prep duration; the earlier "30+ min" figure was never measured).
 - Hit: existing FILTER_*/target windows are force-closed, the XISFs reopened (crop_mask closed, renamed), stats/narrowband restored, files hard-linked into `<runDir>/prep/` so the run is self-contained. Log: `NB cache HIT`. A missing cached file is a miss. The palette tail (shoCombine, hue shift, SCNR, balance, detail baseline) always runs.
 

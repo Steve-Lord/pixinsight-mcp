@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { findNebulaeTogether, STAR_CATALOGUE_DEFAULTS as D } from '../agents/ops/star-catalogue.mjs';
 import { restoreNebulaeTogetherPjsr, restoreNebulaeTogetherReport, moveNebulae } from '../agents/ops/star-nebula.mjs';
-import { repairStarResiduals } from '../agents/ops/sho-palette.mjs';
 import { computeNbCacheKey, resolveNbOptions } from '../agents/llm/narrowband-prep.mjs';
 
 const W = 600, H = 500, NOISE = 5e-5, at = (x, y) => y * W + x;
@@ -85,14 +84,6 @@ test('report', () => {
   assert.match(restoreNebulaeTogetherReport(['H'], { reason: 'no plate solution' }), /not looked for \(no plate solution\)/);
 });
 
-test('the clean-up around stars leaves what was put back alone', async () => {
-  let code; const ctx = { pjsr: async c => { code = c; return { status: 'ok', outputs: { consoleOutput: '[]' } }; } };
-  await repairStarResiduals(ctx, ['FILTER_Ha'], ['/x/stars.xisf'], { keep: [[10, 20, 30, 40]] });
-  assert.doesNotThrow(() => new Function(code)); assert.ok(code.includes('[[10,20,30,40]]'));
-  assert.ok(code.indexOf('keepClear(near') > code.indexOf("pm('iif($T > 0.02, 1, $T/0.02)', near)") && code.indexOf('keepClear(near') < code.indexOf("'__sr_near * (1 - __sr_prot)"), 'after the zone around the stars is made, before it is used');
-  await repairStarResiduals(ctx, ['FILTER_Ha'], ['/x/stars.xisf']); assert.ok(!code.includes('keepClear('), 'nothing to keep: the script as before');
-});
-
 test('the option and its limits are in the cache key, on by default', () => {
   const dir = fs.mkdtempSync('/tmp/nbk-'), F = { Ha: `${dir}/h`, O: `${dir}/o` }; fs.writeFileSync(F.Ha, 'h'); fs.writeFileSync(F.O, 'o');
   const key = prep => { const { nb, target, headroom } = resolveNbOptions(F, {}, 'HOO', prep); return computeNbCacheKey(F, nb, target, headroom); };
@@ -100,12 +91,10 @@ test('the option and its limits are in the cache key, on by default', () => {
   finally { fs.rmSync(dir, { recursive: true }); }
 });
 
-test('the narrowband preparation does it on the linear layers, before they are saved, and hands the places on', () => {
+test('the narrowband preparation does it on the linear layers, before they are saved', () => {
   const src = fs.readFileSync(new URL('../agents/llm/narrowband-prep.mjs', import.meta.url), 'utf8'), pos = s => { const i = src.indexOf(s); assert.ok(i >= 0, s); return i; };
   assert.ok(pos('saveCatalogueStars(ctx') > pos('StarAlignment ${m.key}') && pos('saveCatalogueStars(ctx') < pos('BXT correct ${m.key}'), 'Gaia is asked while the picture has its coordinates');
   assert.ok(pos('restoreNebulaeTogether(ctx') > pos('SXT ${m.key}'));
   assert.ok(pos('restoreNebulaeTogether(ctx') < pos('stars_linear_${m.key}.xisf') && pos('restoreNebulaeTogether(ctx') < pos('linear snapshot ${m.key}'));
-  assert.match(src, /protect_view: 'FILTER_Ha', keep: /); assert.match(src, /nbSave = \{[^\n]*nebulae: /);
-  assert.match(fs.readFileSync(new URL('../agents/llm/nb-recipes.mjs', import.meta.url), 'utf8'), /protect_view: tmp\('H'\), keep/);
-  assert.match(fs.readFileSync(new URL('../agents/llm/tools/narrowband.mjs', import.meta.url), 'utf8'), /protect_view: 'FILTER_Ha', keep: /);
+  assert.match(src, /nbSave = \{[^\n]*nebulae: /);
 });
