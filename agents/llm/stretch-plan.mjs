@@ -1,16 +1,17 @@
 // Stretches worked out from the image itself (docs/superpowers/specs/2026-12-23-stretch-from-data-design.md).
-// Fixed is only the wanted result: how bright sky, faint, middle, bright and brightest parts of the object end up. The black
+// Fixed is only the wanted result: how bright sky, bright and brightest parts of the object end up. How full its body gets
+// follows from the data (goalOf). The black
 // point and one to three GHS passes, each aimed at its own brightness range, are searched for every image. Pure arithmetic on a
 // table of block medians; the PixInsight side is agents/ops/stretch-sequence.mjs.
 import { computeGHSCoefficients, ghsValue } from '../ops/stretch.mjs';
 
 export const LOOKS = Object.freeze(['ghs-calm', 'ghs-middle', 'ghs-bold']);
-const want = (sky, faint, middle, bright, brightest) => Object.freeze({ sky, faint, middle, bright, brightest });
-/** Levels of the STRONGEST colour channel in blocks without stars (25, 60, 95 and 99.5 % of the object): the range of the user's
+const want = (sky, bright, brightest, lift) => Object.freeze({ sky, bright, brightest, lift });
+/** Levels of the STRONGEST colour channel in blocks without stars (95 and 99.5 % of the object); lift = how much fuller or thinner the body than goalOf says: the range of the user's
  *  own pictures (nebulae: bright 0.33-0.70, brightest 0.60-0.85; galaxies 0.60-0.80 and 0.69-0.95; sky 0.047-0.094). */
 export const WANTED = Object.freeze({
-  nebula: Object.freeze({ 'ghs-calm': want(0.070, 0.12, 0.17, 0.42, 0.64), 'ghs-middle': want(0.072, 0.14, 0.24, 0.54, 0.74), 'ghs-bold': want(0.075, 0.17, 0.32, 0.64, 0.82) }),
-  galaxy: Object.freeze({ 'ghs-calm': want(0.070, 0.12, 0.20, 0.56, 0.74), 'ghs-middle': want(0.072, 0.13, 0.25, 0.66, 0.85), 'ghs-bold': want(0.075, 0.14, 0.32, 0.76, 0.92) }),
+  nebula: Object.freeze({ 'ghs-calm': want(0.070, 0.42, 0.64, 1.15), 'ghs-middle': want(0.072, 0.54, 0.74, 1), 'ghs-bold': want(0.075, 0.64, 0.82, 0.8) }),
+  galaxy: Object.freeze({ 'ghs-calm': want(0.070, 0.56, 0.74, 1.15), 'ghs-middle': want(0.072, 0.66, 0.85, 1), 'ghs-bold': want(0.075, 0.76, 0.92, 0.8) }),
 });
 const PARTS = ['sky', 'faint', 'middle', 'bright', 'brightest'], WEIGHT = [3, 0.5, 0.8, 2, 3];   // sky and brightest are what the eye calls too dark, grey or burnt out
 /** Finest grain of a finished picture that still looks like the user's own (theirs: 0.003-0.022). */
@@ -39,6 +40,16 @@ export function sceneOf(rows) {
   }
   const at = [5, 15, 25, 40, 60, 75, 85, 92, 97].map(p => pct(obj, p));
   return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts: [25, 60, 95, 99.5].map(p => pct(obj, p)), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
+}
+
+/**
+ * The wanted levels for this image: sky, bright and brightest from WANTED, faint (25 %) and middle (60 % of the object) from where
+ * they lie between sky and bright parts in the data. That position, to a power: 0.7 for an object three times as bright as the sky
+ * (its body is lifted), 1.6 for one a fifth brighter (held back), as in the user's own pictures of 13 targets.
+ */
+export function goalOf(scene, look, { nebula }) {
+  const w = WANTED[nebula ? 'nebula' : 'galaxy'][look], [faint, middle, bright] = scene.parts, span = bright - scene.sky, power = w.lift * clip(1 - 0.4 * Math.log(Math.max(span / scene.sky, 1e-3)), 0.65, 1.6);
+  const level = (x, least) => w.sky + (w.bright - w.sky) * Math.max(least / w.lift, clip((x - scene.sky) / span, 0, 1) ** power); return { sky: w.sky, faint: level(faint, 0.07), middle: level(middle, 0.14), bright: w.bright, brightest: w.brightest };
 }
 
 /** The blocks of an image (raw or cleaned) as the search needs them: brightness, how far the strongest colour lies above it, grain at scene.at. */
@@ -77,7 +88,7 @@ function judge(plan, scene, t, goal, nebula) {
   }
   z.sort(); const o = n - a > 8 ? [25, 60, 95, 99.5].map(p => pct(z, p)) : [0.01, 0.01, 0.01, 0.01], levels = Object.fromEntries([s0, ...o].map((v, i) => [PARTS[i], v]));
   let grain = 0; scene.at.forEach((x, i) => { const e = Math.max(x * 1e-3, 1e-7); grain = Math.max(grain, (f(x + e) - f(x - e)) / (2 * e) * t.grain[i]); });
-  const miss = PARTS.reduce((s, k, i) => s + WEIGHT[i] * Math.log(Math.max(levels[k], 1e-4) / goal[k]) ** 2, 0); full /= n;
+  const miss = PARTS.reduce((s, k, i) => s + WEIGHT[i] * ((k === 'faint' || k === 'middle') && levels[k] > goal[k] ? 0.4 : 1) * Math.log(Math.max(levels[k], 1e-4) / goal[k]) ** 2, 0); full /= n;   // a body fuller than wanted matters less than a thin one
   return { levels, grain, full, miss, area: (n - a) / n, cost: miss + 8 * Math.max(0, 0.4 * scene.area - (n - a) / n) + 40 * Math.max(0, grain - GRAIN) + full * (nebula ? 60 : 8) };
 }
 /** Share of its colour a part keeps, by how far it lies above the sky: near the sky level colour is mostly uneven sky. */

@@ -29,7 +29,7 @@ export const BLOCK_ROWS = `function blockRows(read, w, h, channels, max) {
   return out;
 }`;
 
-async function run(ctx, code, what) { const r = await ctx.pjsr(code); if (r.status === 'error') throw new Error(`${what}: ${r.error?.message || 'PJSR error'}`); return (r.outputs?.consoleOutput || '').trim(); }
+export async function run(ctx, code, what) { const r = await ctx.pjsr(code); if (r.status === 'error') throw new Error(`${what}: ${r.error?.message || 'PJSR error'}`); return (r.outputs?.consoleOutput || '').trim(); }
 
 /** The blocks of an open view (see BLOCK_ROWS). */
 export async function measureBlocks(ctx, viewId, max = 8000) {

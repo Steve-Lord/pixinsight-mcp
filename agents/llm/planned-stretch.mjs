@@ -1,6 +1,6 @@
 // The GHS round of a run: `ghs-calm`, `ghs-middle` and `ghs-bold`, each worked out from the image (stretch-plan.mjs) and made on
 // its own copy (agents/ops/stretch-sequence.mjs). One instance per image: colour, L, or one narrowband channel.
-import { LOOKS, WANTED, CLEANING, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot } from './stretch-plan.mjs';
+import { LOOKS, goalOf, CLEANING, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot } from './stretch-plan.mjs';
 import { pictureLevels } from '../ops/picture-levels.mjs';
 import { measureBlocks, cleanLinear, applySequence } from '../ops/stretch-sequence.mjs';
 import { cloneImage, closeImage } from '../ops/image-mgmt.mjs';
@@ -20,11 +20,11 @@ export const plannedInfo = (p) => `${p.passes.length} ${p.passes.length === 1 ? 
  * per look, when they are not the usual ones.
  */
 export function createPlannedStretch({ ctx, nebula, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
-  const plans = {}, wanted = goals || WANTED[nebula ? 'nebula' : 'galaxy']; let scene = null;
+  const plans = {}; let scene = null;
   return {
     plans, get scene() { return scene; },
     async measure(viewId) {
-      const rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
+      const rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const wanted = goals || Object.fromEntries(looks.map(l => [l, goalOf(scene, l, { nebula })])), tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
       const add = (clean, r) => { const t = tableOf(r, scene); for (const l of open()) tries[l].push({ clean, ...planStretch(scene, t, wanted[l], { nebula }) }); };
       add(0, rows);
       for (const s of CLEANING.slice(1)) {

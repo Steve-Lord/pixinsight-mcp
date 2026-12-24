@@ -76,6 +76,8 @@ const haText = s => haCalls(s.ha).map(c => call(c.tool, c.args)).join(', ');
 function stepText(s, config) {
   if ('sky' in s) return skyText(s.sky);
   if ('ha' in s) return `Put the Ha image in, once it is about as bright as the red of the picture: ${haText(s)}.`;
+  if ('colour' in s) return `Colour strength of the object to about ${s.colour}, up or down: one \`run_curves\` on channel S, then \`check_saturation\` (its 90th percentile).`;
+  if ('top' in s) return `Where the brightest parts of the object pass ${s.top}: one \`run_curves\` that is straight up to ${0.55} and rises more slowly above.`;
   if ('redIntoGreen' in s) return `Put Ha into the green, which turns the reds from pink to orange: ${mixCall(s, config)}, a new picture from the mono channels.`;
   const args = Object.fromEntries(Object.entries(s.args || {}).filter(([, v]) => !OWN_VIEWS.has(v)));
   return `${call(s.tool, args)}${onStars(s) && s.tool !== 'star_protected_blend' ? ' on the star layer' : ''}`;
@@ -85,6 +87,8 @@ function stepText(s, config) {
 function doneText(s, config, again) {
   if ('sky' in s) return `sky brought to ${s.sky}${again ? ' again' : ''}`;
   if ('ha' in s) return `the Ha image, stretched to match the red of the picture, put into red and brightness (${haText(s)})`;
+  if ('colour' in s) return `colour strength of the object brought to about ${s.colour}, up or down`;
+  if ('top' in s) return `brightest parts eased back to ${s.top} where they passed it`;
   if ('redIntoGreen' in s) return `Ha put into the green, which turned the reds from pink to orange (on a new picture from the mono channels: ${mixCall(s, config)})`;
   return stepText(s, config);
 }

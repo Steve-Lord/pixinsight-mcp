@@ -15,7 +15,7 @@ function brief(kind = 'emission', failed = []) {
 const argsOf = (kind, tool, channel) => { const { view_id, ...args } = FIXED_FINISHES[kind].steps.find(s => s.tool === tool && (!channel || s.args.channel === channel)).args; return args; };
 
 test('what the Rosette agent did a second time is refused on B, and nothing is run', async () => {
-  for (const [tool, channel] of [['run_curves', 'RGB'], ['shell_detail_enhance'], ['run_curves', 'S'], ['run_nxt']]) {
+  for (const [tool, channel] of [['run_curves', 'RGB'], ['shell_detail_enhance'], ['run_nxt']]) {
     const c = ctx(), r = await T[tool].handler(c, null, brief(), { view_id: 'R', ...argsOf('emission', tool, channel) }, 'giga_orchestrator');
     assert.match(r.text, /^REFUSED: "R" holds picture B/, `${tool} ${channel || ''}`); assert.match(r.text, /_stretch/, 'and says how to do it differently'); assert.equal(c.codes.length, 0);
   }
@@ -25,7 +25,7 @@ test('what the Rosette agent did a second time is refused on B, and nothing is r
 test('detail and noise reduction are refused with other settings too; a curve only when it is the same one', () => {
   const b = brief(), no = (tool, args) => assert.match(fixedStepRefusal(tool, { view_id: 'R', ...args }, b) || '', /^REFUSED/), yes = (tool, args) => assert.equal(fixedStepRefusal(tool, { view_id: 'R', ...args }, b), null);
   no('run_nxt', { denoise: 0.1 }); no('shell_detail_enhance', { medium_amount: 0.4 });
-  const [zero, first, ...rest] = argsOf('emission', 'run_curves', 'RGB').points; no('run_curves', { channel: 'RGB', points: [zero, [first[0] / 2, first[1] / 2], first, ...rest] }); no('run_curves', { channel: 'S', points: [[0, 0], [0.3, 0.382], [0.6, 0.702], [1, 1]] });
+  const [zero, first, ...rest] = argsOf('emission', 'run_curves', 'RGB').points; no('run_curves', { channel: 'RGB', points: [zero, [first[0] / 2, first[1] / 2], first, ...rest] });
   yes('run_curves', { channel: 'S', points: [[0, 0], [0.5, 0.46], [1, 1]] }); yes('run_curves', { channel: 'RGB', points: [[0, 0], [0.12, 0.11], [0.3, 0.26], [1, 0.95]] }); yes('run_curves', { channel: 'G', points: argsOf('emission', 'run_curves', 'RGB').points });
   yes('adjust_levels', { midtones: 0.45 }); yes('multi_scale_enhance', {}); yes('chroma_smooth', { sigma: 6 });
 });
@@ -43,8 +43,8 @@ test('a step B could not do is open; other pictures and runs without B are free'
 });
 
 test('the steps of B are kept without its star steps and without what failed', () => {
-  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, []).map(s => s.tool), ['run_curves', 'shell_detail_enhance', 'run_curves', 'run_nxt']);
-  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, ['shell_detail_enhance']).map(s => s.tool), ['run_curves', 'run_curves', 'run_nxt']);
+  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, []).map(s => s.tool), ['run_curves', 'shell_detail_enhance', 'run_nxt']);
+  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, ['shell_detail_enhance']).map(s => s.tool), ['run_curves', 'run_nxt']);
   assert.ok(doneSteps(FIXED_FINISHES.emission, []).every(s => !('view_id' in s.args)));
 });
 

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { measurePicture, pictureFault } from '../../ops/picture-levels.mjs';
 import { closeRunWindows } from '../../ops/run-windows.mjs';
-import { finishAfter, finishFor, finishName, orderStretches, runFixedFinish, STARS_ONLY, starSteps } from '../fixed-finish.mjs';
+import { finishAfter, finishFor, finishName, orderStretches, runFixedFinish, STARS_ONLY, bolderSteps } from '../fixed-finish.mjs';
 import { DEFAULT_OPS, finalistsRecord, saveFinalist } from '../finalists.mjs';
 import { refusedCalls } from '../no-ai.mjs';
 import { appendRunIndex } from '../preferences.mjs';
@@ -42,10 +42,10 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
   const make = async (job, anyway = false) => {
     const { name, bolder, list, file, hasStars, called } = job, label = String.fromCharCode(65 + made.length), id = `${targetName}_fin_${label}`, stretch = bolder ? made[0].stretch : name, open = new Set(); let fault = null;
     const check = async () => { try { fault = pictureFault(await levels(ctx, id), { nebula }); } catch (e) { log(`  [without AI] ${name}: not measured (${e.message})`); } if (fault && !anyway) throw new NotOffered(fault.text); };
-    const onStarless = async () => { if (bolder) await ops.curves(ctx, id, 'bolder'); else if (finish && !made.length) await ops.save(ctx, id, starlessA); await check(); };
+    const onStarless = async () => { if (finish && !bolder && !made.length) await ops.save(ctx, id, starlessA); await check(); };
     const openAs = async (file, v) => { await ops.open(ctx, file, v); open.add(v); }, closeView = async v => { if (open.delete(v)) await ops.close(ctx, v); };
     try {
-      log(`  [without AI] ${label}: ${name}`); await openAs(file, id); if (!list) await check();
+      log(`  [without AI] ${label}: ${name}`); await openAs(file, id); if (bolder) await ops.curves(ctx, id, 'bolder'); if (!list) await check();
       const r = list ? await finishWith(ctx, { finish: list, brief, store, view: id, starsFile, haFile: prepResult.haFile || null, onStarless, log }) : { failed: [], starsBlended: hasStars }, how = `${finishName(name, { ...called, starless: data.starless, result: r })}${fault ? `, ${fault.text}` : ''}`;
       let defects; try { defects = await evaluateDefects(ctx, id); } catch (e) { defects = [`defect check failed: ${e.message}`]; }
       made.push({ stretch, finished: !!finish, ...await saveFinalist(ctx, { label, how, id, defects, base: pictureBase({ outputDir, targetName, store }, label), centre: brief._inventory?.centre || null, prefsDir, addStars, ops, log, openAs, closeView }) });
@@ -55,7 +55,7 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
   };
   for (const job of jobs) await make(job);
   if (!made.length && rejected.length) { log('  [without AI] none of the pictures is good: the least bad one is shown'); await make(rejected.splice(rejected.indexOf(rejected.reduce((a, b) => (b.fault.by < a.fault.by ? b : a))), 1)[0].job, true); }
-  if (finish && made.length) await make({ name: BOLDER, bolder: true, list: starSteps(finish), file: starlessA, called: { as: BOLDER } });
+  if (finish && made.length) await make({ name: BOLDER, bolder: true, list: bolderSteps(finishAfter(finish, made[0].stretch)), file: starlessA, called: { as: BOLDER } });
   fs.rmSync(starlessA, { force: true });
   if (!made.length) throw new Error(`no picture could be made (${problems.join('; ')})`);
   const finalists = made.map(({ coreRect, ...f }) => f), starsReg = addStars?.registration?.(), notOffered = rejected.map(x => `${x.job.name}: ${x.fault.text}`);

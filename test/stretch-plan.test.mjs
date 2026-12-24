@@ -1,7 +1,7 @@
 // The stretch planner: wanted levels in, black point and GHS passes out. Pure arithmetic on block tables.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOKS, WANTED, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf } from '../agents/llm/stretch-plan.mjs';
+import { LOOKS, WANTED, goalOf, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf } from '../agents/llm/stretch-plan.mjs';
 
 /** Blocks of a made-up picture: [r, g, b, spread, grain] per block. `bright` scales the raw data, `red` colours the object. */
 function field({ n = 3000, sky = 0.0005, bright = 1, noise = 0.06, share = 0.4, reach = 3, red = 0.5, mono = false, tint = [0, 0, 0] } = {}) {
@@ -14,12 +14,12 @@ function field({ n = 3000, sky = 0.0005, bright = 1, noise = 0.06, share = 0.4, 
   }
   return rows;
 }
-const made = (o, look = 'ghs-middle', kind = 'nebula') => { const rows = field(o), scene = sceneOf(rows); return { scene, plan: planStretch(scene, tableOf(rows, scene), WANTED[kind][look], { nebula: kind === 'nebula' }) }; };
+const made = (o, look = 'ghs-middle', kind = 'nebula') => { const rows = field(o), scene = sceneOf(rows); return { scene, plan: planStretch(scene, tableOf(rows, scene), goalOf(scene, look, { nebula: kind === 'nebula' }), { nebula: kind === 'nebula' }) }; };
 const near = (a, b, f) => a > b / f && a < b * f;
 
 test('raw data of very different brightness end at the same wanted levels', () => {
   for (const bright of [1, 6, 36]) {
-    const { plan } = made({ bright }), g = WANTED.nebula['ghs-middle'];
+    const { plan, scene } = made({ bright }), g = goalOf(scene, 'ghs-middle', { nebula: true });
     assert.ok(near(plan.levels.sky, g.sky, 1.12), `sky ${plan.levels.sky} at x${bright}`); assert.ok(near(plan.levels.bright, g.bright, 1.2), `bright ${plan.levels.bright} at x${bright}`); assert.ok(near(plan.levels.brightest, g.brightest, 1.2), `brightest ${plan.levels.brightest} at x${bright}`);
     assert.ok(plan.passes.length >= 1 && plan.passes.length <= 3); for (const p of plan.passes) assert.ok(p.HP > p.SP && p.SP > 0 && p.HP <= 1 && p.D > 0 && Number.isFinite(p.b));
   }
@@ -37,7 +37,7 @@ test('the strongest colour sets the level: a red nebula is not driven into full 
 });
 
 test('grain: noisy data are not pulled up as far, and cleaned data reach further', () => {
-  const rows = field({ noise: 0.2, reach: 1.5 }), scene = sceneOf(rows), clean = rows.map(r => [...r.slice(0, 4), r[4] * 0.15]), g = WANTED.nebula['ghs-bold'], o = { nebula: true };
+  const rows = field({ noise: 0.2, reach: 1.5 }), scene = sceneOf(rows), clean = rows.map(r => [...r.slice(0, 4), r[4] * 0.15]), o = { nebula: true }, g = goalOf(scene, 'ghs-bold', o);
   const raw = planStretch(scene, tableOf(rows, scene), g, o), smooth = planStretch(scene, tableOf(clean, scene), g, o);
   assert.ok(raw.grain < GRAIN * 2, `grain ${raw.grain}`); assert.ok(smooth.cost < raw.cost); assert.ok(smooth.grain < GRAIN * 1.2);
 });
@@ -60,7 +60,7 @@ test('cleaning: none when the wanted levels are reached, else the weakest that d
 });
 
 test('versions that are not made, and why', () => {
-  const g = WANTED.nebula['ghs-bold'], ok = { levels: { sky: 0.074, faint: 0.17, middle: 0.3, bright: 0.63, brightest: 0.8 }, grain: 0.01, full: 0 }, w = (more, o = {}) => whyNot({ ...ok, ...more, levels: { ...ok.levels, ...more.levels } }, g, { nebula: true, ...o });
+  const g = { ...WANTED.nebula['ghs-bold'], faint: 0.17, middle: 0.32 }, ok = { levels: { sky: 0.074, faint: 0.17, middle: 0.3, bright: 0.63, brightest: 0.8 }, grain: 0.01, full: 0 }, w = (more, o = {}) => whyNot({ ...ok, ...more, levels: { ...ok.levels, ...more.levels } }, g, { nebula: true, ...o });
   const is = (r, kind, text) => { assert.equal(r?.kind, kind); assert.match(r.text, text); };
   assert.equal(w({}), null); is(w({ levels: { sky: 0.12 } }), 'sky', /0\.120/); is(w({ levels: { bright: 0.3 } }), 'dim', /too dim/); is(w({ grain: 0.05 }), 'grain', /grain/);
   is(w({ levels: { brightest: 0.93 } }), 'burnt', /burnt out/); is(w({ full: 0.01 }), 'burnt', /burnt out/); assert.equal(w({ levels: { brightest: 0.93 } }, { nebula: false }), null, 'a galaxy core may be bright');
@@ -70,4 +70,14 @@ test('versions that are not made, and why', () => {
 
 test('data without an object, or empty data, are refused with a reason', () => {
   assert.throws(() => sceneOf([]), /no usable blocks/); assert.throws(() => sceneOf(field({ share: 0 })), /no object/);
+});
+
+// The user's own pictures against their raw data (13 targets, 2026-12-23): the body sits where it sits between sky and bright parts in
+// the data, lifted where the object stands out strongly, held back where it hardly does. One number for all left the Rosette thin.
+test('how bright the body gets comes from the data', () => {
+  const scene = (faint, middle, bright) => ({ sky: 0.001, parts: [faint, middle, bright, bright * 1.4].map(x => 0.001 * x) }), at = (s, look = 'ghs-middle', nebula = true) => { const g = goalOf(s, look, { nebula }); return [(g.faint - g.sky) / (g.bright - g.sky), (g.middle - g.sky) / (g.bright - g.sky)]; };
+  const rosette = scene(1.23, 1.80, 2.93), crescent = scene(1.04, 1.05, 1.13), ngc281 = scene(1.03, 1.05, 1.45), m33 = scene(1.08, 1.20, 2.30);
+  assert.ok(Math.abs(at(rosette)[1] - 0.547) < 0.05, `Rosette ${at(rosette)[1]}`); assert.ok(at(crescent)[1] < 0.3 && at(crescent)[1] > 0.12); assert.ok(at(ngc281)[1] < 0.15); assert.ok(Math.abs(at(m33, 'ghs-middle', false)[1] - 0.189) < 0.04);
+  for (const s of [rosette, crescent, ngc281, m33]) { const [c, m, b] = LOOKS.map(l => at(s, l)); assert.ok(c[1] < m[1] && m[1] < b[1], 'bolder: fuller'); const g = goalOf(s, 'ghs-middle', { nebula: true }); assert.ok(g.sky < g.faint && g.faint < g.middle && g.middle < g.bright && g.bright < g.brightest); assert.equal(g.bright, WANTED.nebula['ghs-middle'].bright); }
+  const flat = goalOf(scene(1, 1, 1.02), 'ghs-middle', { nebula: true }); assert.ok(flat.faint > flat.sky && flat.middle >= flat.faint && Number.isFinite(flat.middle), 'a body no brighter than the sky still gives usable levels');
 });

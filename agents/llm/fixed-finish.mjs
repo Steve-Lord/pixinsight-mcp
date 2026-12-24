@@ -1,8 +1,9 @@
 // The fixed finishing steps: from a stretched starless image to a finished picture without AI. One list per kind of target,
 // with the numbers of the pictures the user picked (M33 8b431dc9, Rosette fac3fa8a, Rosette HOO 04bd553a). The steps are the
-// agents' own tools, except three: `sky` measures the sky and brings it to one level, whatever stretch came before; `redIntoGreen`
+// agents' own tools, except five: `sky` measures the sky and brings it to one level, whatever stretch came before; `redIntoGreen`
 // mixes Ha into the green of an HOO picture, which turns its reds orange; `ha` brings the Ha image to the picture's own levels and puts
-// it into red and brightness (the settings of the approved IC1805, run bb3002bf).
+// it into red and brightness (the settings of the approved IC1805, run bb3002bf); `colour` brings the colour strength of the object
+// to one wanted value, up or down; `top` eases back brightest parts that the detail step pushed too far.
 import fs from 'node:fs';
 import { TOOL_CATALOG } from './tools.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
@@ -11,6 +12,7 @@ import { LOOKS } from './stretch-plan.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
 import { mixRedIntoGreen } from '../ops/sho-palette.mjs';
+import { settleColour, settleTop } from '../ops/picture-levels.mjs';
 import { measureBackgroundFloor } from '../ops/subject-metrics.mjs';
 
 /** The sky level of a finished picture. */
@@ -25,7 +27,7 @@ const stars = blend => [
   { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, ...blend } },
 ];
 
-/** `first`: the stretch whose picture is A. `level`: the step sets the brightness, see finishAfter. */
+/** `first`: the stretch whose picture is A. `level`: the step sets the brightness; `planned`: only after a stretch worked out from the image; see finishAfter. */
 export const FIXED_FINISHES = {
   galaxy: { kind: 'galaxy', first: 'ghs-middle', steps: [
     { tool: 'masked_galaxy_finish', args: { view_id: IMG, core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80, 0.34, 1.9], [180, 0.12, 1.5]], core_saturation: 0.5 } },
@@ -39,7 +41,8 @@ export const FIXED_FINISHES = {
     { sky: SKY, level: true },
     { ...curve(IMG, [[0, 0], [0.08, 0.05], [0.12, 0.085], [0.2, 0.17], [0.4, 0.4], [0.7, 0.72], [1, 1]]), level: true },
     { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1, large_amount: 0.5 } },
-    curve(IMG, [[0, 0], [0.3, 0.38], [0.6, 0.7], [1, 1]], 'S'),
+    { colour: 0.64 },
+    { top: 0.86, planned: true },
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.25, detail: 0.15, color_separation: true, denoise_color: 0.95 } },
     ...stars({ strength: 0.9, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1.5 }),
   ] },
@@ -57,13 +60,13 @@ export const FIXED_FINISHES = {
 };
 
 /** The list as it runs after `stretch`: one worked out from the image has its brightness already, so the steps that set it are left out. */
-export const finishAfter = (finish, stretch) => finish && LOOKS.includes(stretch) ? { ...finish, steps: finish.steps.filter(s => !s.level) } : finish;
+export const finishAfter = (finish, stretch) => finish && { ...finish, steps: finish.steps.filter(s => !(LOOKS.includes(stretch) ? s.level : s.planned)) };
 
 /** The Ha step as the calls it makes, without the names of the views. */
 export const haCalls = ({ luminance, ...red }) => [{ tool: 'ha_inject_red', args: red }, { tool: 'ha_inject_luminance', args: { strength: luminance } }];
 const isStarStep = s => Object.values(s.args || {}).includes(STARS);
-/** Only the star steps of a list, for a picture that has its other steps already. */
-export const starSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(isStarStep) });
+/** What a bolder copy of a finished starless picture still needs: colour and brightest parts within their limits again, then the stars. */
+export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(s => 'colour' in s || 'top' in s || isStarStep(s)) });
 
 /** What a picture has behind it once the list ran, for the tools that refuse a second time: tool and settings of each step, without the star steps and what failed. */
 export const doneSteps = (finish, failed = [], haUsed = false) => finish.steps.flatMap(s => s.ha && haUsed ? haCalls(s.ha) : s).filter(s => s.tool && !isStarStep(s) && !failed.includes(s.tool)).map(({ tool, args: { view_id, ...args } }) => ({ tool, args }));
@@ -107,7 +110,7 @@ const ORDER = ['ghs-middle', 'ghs-bold', 'ghs-calm', 'seti', 'mas', 'ghs3'];
 /** The stretches in the order they are shown: the one that suits the target, then a fixed order. */
 export const orderStretches = (names, first) => [first, ...ORDER.filter(n => n !== first)].filter(n => names.includes(n));
 
-const DEFAULT_OPS = { open: openXisfAs, close: closeImage, mix: mixRedIntoGreen, matchHa: matchToRed, sky: async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel };
+const DEFAULT_OPS = { open: openXisfAs, close: closeImage, mix: mixRedIntoGreen, matchHa: matchToRed, colour: settleColour, top: settleTop, sky: async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel };
 const refused = text => /REFUSED|refused|BLOCKED|FAILED|^ERROR/.test(String(text || '').slice(0, 80));
 
 /**
@@ -131,6 +134,8 @@ export async function runFixedFinish(ctx, { finish, brief, store, view, starsFil
     for (const s of finish.steps) {
       if ('sky' in s) { const lv = skyStep(await ops.sky(ctx, view), s.sky); if (lv) await step('adjust_levels', { view_id: view, ...lv }); continue; }
       if ('ha' in s) { await addHa(s.ha); continue; }
+      const limit = ['colour', 'top'].find(k => k in s);
+      if (limit) { try { await ops[limit](ctx, view, s[limit], { log }); } catch (e) { log(`  [fixed finish] ${e.message}`); failed.push(limit === 'top' ? 'brightest parts' : limit); } continue; }
       if ('redIntoGreen' in s) { try { await ops.mix(ctx, view, s.redIntoGreen); } catch (e) { log(`  [fixed finish] ${e.message}`); failed.push('colour mix'); } continue; }
       if (isStarStep(s) && !handedOut) { handedOut = true; await onStarless(); }
       if (isStarStep(s) && !starsOk) continue;
