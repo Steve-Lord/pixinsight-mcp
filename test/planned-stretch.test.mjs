@@ -1,7 +1,7 @@
 // The GHS round worked out from the image: measuring, cleaning only when needed, applying, leaving versions out. No PixInsight.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BLOCK_ROWS, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
+import { BLOCK_ROWS, SPOT_LEVEL, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
 import { createPlannedStretch, matchToRed, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
 import { LOOKS, colourShare, paler } from '../agents/llm/stretch-plan.mjs';
 import { pictureLevels } from '../agents/ops/picture-levels.mjs';
@@ -18,15 +18,23 @@ test('blocks: medians per colour, spread and grain; empty blocks left out; never
   assert.equal(blockRows(reader(x => (x === 20 ? 0 : 0.2)), 64, 16, 1, 1000).length, 3, 'a block with an empty pixel'); assert.ok(blockRows(reader(() => 0.2), 1600, 1600, 1, 900).length <= 900);
 });
 
+test('spot: the level 3 % of the pixels of the worst 50 px block lie above, by the strongest colour', () => {
+  const spot = new Function(`${SPOT_LEVEL}; return spotLevel;`)(), rim = (n) => reader((x, y, c) => (y === 60 && x >= 100 && x < 100 + n ? [0.99, 0.5, 0.5][c] : [0.4, 0.2, 0.2][c]));
+  assert.ok(Math.abs(spot(rim(50), 200, 150, 3) - 0.4) < 1e-6, '2 % of a block: a star or less'); const two = reader((x, y, c) => ((y === 60 || y === 61) && x >= 100 && x < 150 ? [0.99, 0.5, 0.5][c] : [0.4, 0.2, 0.2][c])); assert.ok(Math.abs(spot(two, 200, 150, 3) - 0.99) < 1e-6, '4 %: a rim');
+  assert.ok(Math.abs(spot(reader(() => 0.3), 130, 70, 1) - 0.3) < 1e-6, 'one channel, edges cut short');
+});
+
 /** A PixelMath expression as a JavaScript function of the pixel t and the values of other views. */
-function pixelMath(expr, symbols) { const js = expr.replace(/\$T\[(\d)\]/g, 't[$1]').replace(/\b(abs|min|max)\(/g, 'Math.$1(').replace(/\biif\(/g, 'iif('), parts = js.split(';'); return new Function('t', 'Yv', `const iif=(c,a,b)=>c?a:b; let ${symbols}; ${parts.slice(0, -1).join(';')}; return ${parts.at(-1)};`); }
+function pixelMath(expr, symbols) { const js = expr.replace(/\$T\[(\d)\]/g, 't[$1]').replace(/\b(abs|min|max)\(/g, 'Math.$1(').replace(/\bln\(/g, 'Math.log(').replace(/\biif\(/g, 'iif('), parts = js.split(';'); return new Function('t', 'Yv', `const iif=(c,a,b)=>c?a:b; let ${symbols}; ${parts.slice(0, -1).join(';')}; return ${parts.at(-1)};`); }
 
 test('colour: brightness follows the curve, the light above the sky keeps its colour, less so near the sky and in pale cores', () => {
-  const scene = { sky: 0.01, sigma: 0.0005, shift: [0.0004, -0.0001, 0.0002], uneven: 0.0002 }, at = { skyOut: 0.07, slope: 9 };
+  const scene = { sky: 0.01, sigma: 0.0005, shift: [0.0004, -0.0001, 0.0002], uneven: 0.0002, parts: [0.012, 0.014, 0.016, 0.03] }, at = { skyOut: 0.07, slope: 9 };
   for (const nebula of [true, false]) {
     const { expressions, symbols } = colourExpressions(scene, at, { nebula, y: 'Yv' }), f = expressions.map(e => pixelMath(e, symbols)), run = (t, y) => f.map(g => g(t, y));
-    const px = [0.03, 0.014, 0.012], L = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2], y = 0.5, d = L - scene.sky, gain = (y - 0.07) / d * colourShare(d, scene.uneven) * (nebula ? paler(y) : 1), want = px.map((v, k) => y + (v - scene.shift[k] - L) * gain), got = run(px, y);
+    const px = [0.03, 0.014, 0.012], L = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2], y = 0.5, d = L - scene.sky, gain = (y - 0.07) / d * colourShare(d, scene.uneven) * (nebula ? paler(d / 0.006, 0.02 / 0.006) : 1), want = px.map((v, k) => y + (v - scene.shift[k] - L) * gain), got = run(px, y);
     if (Math.max(...want) <= 1 && Math.min(...want) >= 0) got.forEach((v, k) => assert.ok(Math.abs(v - want[k]) < 1e-9, `${v} ${want[k]}`));
+    if (nebula) { const shell = [0.021, 0.0135, 0.0125], l = 0.2126 * shell[0] + 0.7152 * shell[1] + 0.0722 * shell[2]; assert.ok(l - scene.sky < 0.006); const c = (v) => v[0] - v[2], [a, b] = [run(shell, 0.2), run(shell, 0.4)]; assert.ok(Math.abs(c(b) / c(a) - (0.4 - 0.07) / (0.2 - 0.07)) < 1e-6, 'a bright shell keeps its colour'); 
+      const flat = { ...scene, parts: [0.012, 0.014, 0.016, 0.0184] }, e = colourExpressions(flat, at, { nebula, y: 'Yv' }), g = e.expressions.map(x => pixelMath(x, e.symbols)), top = g.map(h => h([0.026, 0.0165, 0.0155], 0.5)), l2 = 0.2126 * 0.026 + 0.7152 * 0.0165 + 0.0722 * 0.0155 - 0.01; assert.ok(l2 / 0.006 > 1.2, 'above the bright parts'); assert.ok(Math.abs((top[0] - top[2]) - (0.0105 - 0.0002) * (0.5 - 0.07) / l2) < 1e-6, 'without a core even the brightest parts keep their colour'); }
     const full = run([0.2, 0.02, 0.01], 0.8); assert.ok(Math.max(...full) <= 1 + 1e-9 && Math.min(...full) >= 0, 'never past white or below black'); assert.ok(full[0] > full[1] && full[1] > full[2], 'and still the same colour');
     const sky = run([0.01 + 0.0004, 0.01 - 0.0001, 0.01 + 0.0002], 0.07); assert.ok(Math.max(...sky) - Math.min(...sky) < 1e-6, 'the sky is neutral');
   }
@@ -70,10 +78,10 @@ test('the copy is closed when cleaning fails, and the plan without cleaning is u
 
 test('the scripts sent to PixInsight: working windows are closed, one channel goes through the curve alone', async () => {
   const run = async (scene) => { const codes = [], ctx = { log() {}, pjsr: async c => { codes.push(c); return { status: 'ok', outputs: { consoleOutput: '0.07' } }; } }; await applySequence(ctx, 'V', { blackPoint: 0.001, passes: [{ D: 3, b: 2, SP: 0.01, HP: 0.9 }, { D: 1, b: 1, SP: 0.3, HP: 1 }] }, scene, { nebula: true }); return codes; };
-  const colour = await run({ mono: false, sky: 0.01, sigma: 0.0005, shift: [0, 0, 0], uneven: 0.0002 }), mono = await run({ mono: true, sky: 0.01, sigma: 0.0005, shift: [0], uneven: 0 });
+  const colour = await run({ mono: false, sky: 0.01, sigma: 0.0005, shift: [0, 0, 0], uneven: 0.0002, parts: [0.012, 0.014, 0.016, 0.03] }), mono = await run({ mono: true, sky: 0.01, sigma: 0.0005, shift: [0], uneven: 0 });
   assert.match(colour.at(-1), /V__y'\)[\s\S]*forceClose/); assert.ok(colour.some(c => c.includes('GeneralizedHyperbolicStretch'))); assert.ok(!mono.join('').includes('V__y')); assert.equal(mono.length, 3, 'black point and two passes');
   const bad = { log() {}, pjsr: async c => (/expression1/.test(c) ? { status: 'error', error: { message: 'boom' } } : { status: 'ok', outputs: { consoleOutput: '0.07' } }) }, closed = []; const p = bad.pjsr; bad.pjsr = async c => { if (/forceClose/.test(c)) closed.push(c); return p(c); };
-  await assert.rejects(applySequence(bad, 'V', { blackPoint: 0, passes: [{ D: 3, b: 2, SP: 0.01, HP: 0.9 }] }, { mono: false, sky: 0.01, sigma: 0.0005, shift: [0, 0, 0], uneven: 0.0002 }, { nebula: true }), /boom/); assert.ok(closed.some(c => c.includes('V__y')), 'closed after a failure too');
+  await assert.rejects(applySequence(bad, 'V', { blackPoint: 0, passes: [{ D: 3, b: 2, SP: 0.01, HP: 0.9 }] }, { mono: false, sky: 0.01, sigma: 0.0005, shift: [0, 0, 0], uneven: 0.0002, parts: [0.012, 0.014, 0.016, 0.03] }, { nebula: true }), /boom/); assert.ok(closed.some(c => c.includes('V__y')), 'closed after a failure too');
   const seen = []; await measureBlocks({ pjsr: async c => { seen.push(c); return { status: 'ok', outputs: { consoleOutput: '[[1,2,3]]' } }; } }, 'V'); assert.match(seen[0], /getSamples/); await cleanLinear({ pjsr: async c => { seen.push(c); return { status: 'ok', outputs: {} }; } }, 'V', 0.6); assert.match(seen[1], /P\.denoise=0\.6;/);
 });
 

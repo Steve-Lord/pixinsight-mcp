@@ -1,7 +1,7 @@
 // The PixInsight side of the stretches worked out from the image (agents/llm/stretch-plan.mjs): measure the blocks, clean, apply.
 import { nxtSettings, rcExec } from './rc-astro.mjs';
 import { ghsApplyPasses } from './galaxy-finish.mjs';
-import { curveOf } from '../llm/stretch-plan.mjs';
+import { coreShare, curveOf } from '../llm/stretch-plan.mjs';
 
 /**
  * ES5 function blockRows(read, w, h, channels, max): rows of the lattice of 16 px blocks, at most `max` of them.
@@ -39,17 +39,42 @@ export async function measureBlocks(ctx, viewId, max = 8000) {
     return JSON.stringify(blockRows(read, im.width, im.height, im.numberOfChannels, ${max})); })()`, `measure ${viewId}`));
 }
 
+/**
+ * ES5 function spotLevel(read, w, h, channels): of every 50 px block the level that 3 % of its pixels lie above, by the strongest
+ * channel; the highest of them. The burn scan of the quality gates calls a block burnt when this is over 0.95. Shows rims too thin for blockRows.
+ */
+export const SPOT_LEVEL = `function spotLevel(read, w, h, channels) {
+  var B = 50, C = channels < 3 ? 1 : 3, most = 0;
+  for (var j = 0; j < h; j += B) {
+    var bh = Math.min(B, h - j), s = []; for (var c = 0; c < C; c++) s.push(read(c, 0, j, w, bh));
+    for (var i = 0; i < w; i += B) {
+      var bw = Math.min(B, w - i), n = bw * bh, v = new Float32Array(n), k = 0;
+      for (var y = 0; y < bh; y++) for (var x = 0; x < bw; x++) { var p = y * w + i + x, m = s[0][p]; for (c = 1; c < C; c++) if (s[c][p] > m) m = s[c][p]; v[k++] = m; }
+      v.sort(); m = v[Math.max(0, n - 1 - Math.floor(n * 0.03))]; if (m > most) most = m;
+    }
+  }
+  return most;
+}`;
+
+/** The level of the brightest small spot of an open view (see SPOT_LEVEL). */
+export async function measureSpot(ctx, viewId) {
+  return +await run(ctx, `(function(){ ${SPOT_LEVEL}
+    var w = ImageWindow.windowById('${viewId}'); if (w.isNull) throw new Error('no view ${viewId}'); var im = w.mainView.image;
+    function read(c, x, y, bw, bh) { var a = new Float32Array(bw * bh); im.getSamples(a, new Rect(x, y, x + bw, y + bh), c); return a; }
+    return String(spotLevel(read, im.width, im.height, im.numberOfChannels)); })()`, `brightest spot of ${viewId}`);
+}
+
 /** NoiseXTerminator on a linear view, before the stretch. */
 export const cleanLinear = (ctx, viewId, strength) => run(ctx, `var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: strength })} ${rcExec(`ImageWindow.windowById('${viewId}').mainView`, `NXT before the stretch on ${viewId}`)}`, `clean ${viewId}`);
 
 /**
  * PixelMath for the colour of the stretched picture, one expression per channel: the finished brightness (view `y`) plus the
  * colour of the light above the sky, lifted as much as its brightness was. Near the sky level colour fades (colourShare), in
- * nebulae it eases in the bright cores (paler), and no channel leaves 0..1. The planner reckons with the same rules (judge).
+ * nebulae it eases in a core that stands out in the data (paler), and no channel leaves 0..1. The planner reckons with the same rules (judge).
  * at = { skyOut: the sky after the curve, slope: of the curve at the sky }.
  */
 export function colourExpressions(scene, at, { nebula, y }) {
-  const n = (v) => v.toFixed(12), lo = 1.5 * scene.sigma, share = `(0.3+0.7*min(1,max(0,d/${n(5 * scene.uneven + 1e-9)})))`, pale = nebula ? `*(1-0.45*min(1,max(0,(${y}-0.35)/0.45)))` : '';
+  const n = (v) => v.toFixed(12), lo = 1.5 * scene.sigma, span = nebula ? scene.parts[2] - scene.sky : 1, top = nebula ? (scene.parts[3] - scene.sky) / span : 1, core = nebula ? coreShare(top) : 0, share = `(0.3+0.7*min(1,max(0,d/${n(5 * scene.uneven + 1e-9)})))`, pale = core > 0 ? `*(1-${n(core)}*min(1,ln(max(1,d/${n(span)}))/${n(Math.log(Math.max(top, 1.01)))}))` : '';
   const head = [`L=0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]`, `d=L-${n(scene.sky)}`, `g=iif(abs(d)>${n(lo)},max(0,(${y}-${n(at.skyOut)})/d),${n(at.slope)})*${share}${pale}`, ...[0, 1, 2].map(k => `c${k}=($T[${k}]-(${n(scene.shift[k])})-L)*g`), `q=min(1,min((1-${y})/max(max(c0,max(c1,c2)),0.000001),0.97*${y}/max(0-min(c0,min(c1,c2)),0.000001)))`].join('; ');
   return { expressions: [0, 1, 2].map(k => `${head}; min(1,max(0,${y}+c${k}*q))`), symbols: 'L,d,g,c0,c1,c2,q' };
 }
