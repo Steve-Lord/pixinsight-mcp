@@ -46,11 +46,12 @@ export function sceneOf(rows) {
 
 /**
  * The wanted levels for this image: sky, bright and brightest from WANTED, faint (25 %) and middle (60 % of the object) from where
- * they lie between sky and bright parts in the data. That position, to a power: 0.7 for an object three times as bright as the sky
- * (its body is lifted), 1.6 for one a fifth brighter (held back), as in the user's own pictures of 13 targets.
+ * they lie between sky and bright parts in the data. That position, to a power: 0.7 for an object that stands 28 times the noise
+ * above the sky (its body is lifted), 1.6 for one at 4 times (held back), as in the user's own pictures of 13 targets. Noise and not
+ * the sky level is the measure: a narrowband channel can sit on any base.
  */
 export function goalOf(scene, look, { nebula }) {
-  const w = WANTED[nebula ? 'nebula' : 'galaxy'][look], [faint, middle, bright] = scene.parts, span = bright - scene.sky, power = w.lift * clip(1 - 0.4 * Math.log(Math.max(span / scene.sky, 1e-3)), 0.65, 1.6);
+  const w = WANTED[nebula ? 'nebula' : 'galaxy'][look], [faint, middle, bright] = scene.parts, span = bright - scene.sky, power = w.lift * clip(2.2 - 0.45 * Math.log(Math.max(span / Math.max(scene.sigma, 1e-9), 1e-3)), 0.65, 1.6);
   const level = (x, least) => w.sky + (w.bright - w.sky) * Math.max(least / w.lift, clip((x - scene.sky) / span, 0, 1) ** power); return { sky: w.sky, faint: level(faint, 0.07), middle: level(middle, 0.14), bright: w.bright, brightest: w.brightest };
 }
 

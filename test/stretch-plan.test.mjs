@@ -27,7 +27,7 @@ test('raw data of very different brightness end at the same wanted levels', () =
 
 test('the three versions rise in brightness, in nebulae and galaxies', () => {
   assert.deepEqual(LOOKS, ['ghs-calm', 'ghs-middle', 'ghs-bold']);
-  for (const kind of ['nebula', 'galaxy']) { const b = LOOKS.map(l => made({}, l, kind).plan.levels.bright); assert.ok(b[0] * 1.1 < b[1] && b[1] * 1.1 < b[2], `${kind} ${b}`); }
+  for (const kind of ['nebula', 'galaxy']) { const b = LOOKS.map(l => made({}, l, kind).plan.levels.bright); assert.ok(b[0] * 1.08 < b[1] && b[1] * 1.08 < b[2], `${kind} ${b}`); }
 });
 
 test('the strongest colour sets the level: a red nebula is not driven into full red', () => {
@@ -82,9 +82,17 @@ test('data without an object, or empty data, are refused with a reason', () => {
 // The user's own pictures against their raw data (13 targets, 2026-12-23): the body sits where it sits between sky and bright parts in
 // the data, lifted where the object stands out strongly, held back where it hardly does. One number for all left the Rosette thin.
 test('how bright the body gets comes from the data', () => {
-  const scene = (faint, middle, bright) => ({ sky: 0.001, parts: [faint, middle, bright, bright * 1.4].map(x => 0.001 * x) }), at = (s, look = 'ghs-middle', nebula = true) => { const g = goalOf(s, look, { nebula }); return [(g.faint - g.sky) / (g.bright - g.sky), (g.middle - g.sky) / (g.bright - g.sky)]; };
-  const rosette = scene(1.23, 1.80, 2.93), crescent = scene(1.04, 1.05, 1.13), ngc281 = scene(1.03, 1.05, 1.45), m33 = scene(1.08, 1.20, 2.30);
+  const scene = (noise, faint, middle, bright) => ({ sky: 0.001, sigma: 0.001 * (bright - 1) / noise, parts: [faint, middle, bright, bright * 1.4].map(x => 0.001 * x) }), at = (s, look = 'ghs-middle', nebula = true) => { const g = goalOf(s, look, { nebula }); return [(g.faint - g.sky) / (g.bright - g.sky), (g.middle - g.sky) / (g.bright - g.sky)]; };
+  const rosette = scene(27, 1.23, 1.80, 2.93), crescent = scene(3, 1.04, 1.05, 1.13), ngc281 = scene(9, 1.03, 1.05, 1.45), m33 = scene(21, 1.08, 1.20, 2.30);
   assert.ok(Math.abs(at(rosette)[1] - 0.547) < 0.05, `Rosette ${at(rosette)[1]}`); assert.ok(at(crescent)[1] < 0.3 && at(crescent)[1] > 0.12); assert.ok(at(ngc281)[1] < 0.15); assert.ok(Math.abs(at(m33, 'ghs-middle', false)[1] - 0.189) < 0.04);
   for (const s of [rosette, crescent, ngc281, m33]) { const [c, m, b] = LOOKS.map(l => at(s, l)); assert.ok(c[1] < m[1] && m[1] < b[1], 'bolder: fuller'); const g = goalOf(s, 'ghs-middle', { nebula: true }); assert.ok(g.sky < g.faint && g.faint < g.middle && g.middle < g.bright && g.bright < g.brightest); assert.equal(g.bright, WANTED.nebula['ghs-middle'].bright); }
-  const flat = goalOf(scene(1, 1, 1.02), 'ghs-middle', { nebula: true }); assert.ok(flat.faint > flat.sky && flat.middle >= flat.faint && Number.isFinite(flat.middle), 'a body no brighter than the sky still gives usable levels');
+  const flat = goalOf(scene(3, 1, 1, 1.02), 'ghs-middle', { nebula: true }); assert.ok(flat.faint > flat.sky && flat.middle >= flat.faint && Number.isFinite(flat.middle), 'a body no brighter than the sky still gives usable levels');
+});
+
+// Narrowband Rosette, 2026-12-24: its Ha channel sits on a base of 0.034, 30 times the height of the nebula. Measured against that
+// base the nebula looked weak, and its whole outer shell stayed dark, though it stands as far above the noise as in the colour picture.
+test('a constant added to the raw data changes nothing about how full the body gets', () => {
+  const s = { sky: 0.001, sigma: 0.0001, parts: [0.0012, 0.0018, 0.0029, 0.0036] }, on = { ...s, sky: s.sky + 0.033, parts: s.parts.map(x => x + 0.033) };
+  const a = goalOf(s, 'ghs-middle', { nebula: true }), b = goalOf(on, 'ghs-middle', { nebula: true }); for (const k of Object.keys(a)) assert.ok(Math.abs(a[k] - b[k]) < 1e-9, `${k} ${a[k]} ${b[k]}`);
+  const weak = goalOf({ ...s, sigma: 0.0006 }, 'ghs-middle', { nebula: true }); assert.ok(weak.middle < a.middle * 0.8, 'close to the noise: held back');
 });

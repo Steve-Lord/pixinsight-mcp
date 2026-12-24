@@ -47,3 +47,9 @@ test('the brightest parts are eased back only when they went past the limit, and
   const pts = p.curves[0][1]; assert.ok(pts.every((q, i) => !i || (q[0] > pts[i - 1][0] && q[1] > pts[i - 1][1])), 'always rising: structure stays');
   const fine = picture(nebula(0.5, 0.8)); await settleTop({}, 'V', 0.86, { ops: fine }); assert.deepEqual(fine.curves, []);
 });
+
+// IC1805 with Ha, 2026-12-24: the small bright nebula at its edge was full while 99.5 % of the object stayed below the limit.
+test('a small spot that is full is eased back too', async () => {
+  const p = picture([...nebula(0.5, 0.8), ...Array.from({ length: 3 }, () => [0.99, 0.5, 0.5, 0.003, 0.002])]); assert.ok(pictureLevels(p.rows).brightest < 0.86); assert.ok(pictureLevels(p.rows).peak > 0.98);
+  await settleTop({}, 'V', 0.86, { ops: p }); const l = pictureLevels(p.rows); assert.ok(l.peak <= 0.915, String(l.peak)); assert.ok(l.brightest > 0.7, String(l.brightest));
+});

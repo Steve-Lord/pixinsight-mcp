@@ -37,7 +37,7 @@ export const FIXED_FINISHES = {
     ...stars({ strength: 0.85, reduction: 2.5 }),
   ] },
   emission: { kind: 'emission', first: 'ghs-middle', steps: [
-    { ha: { strength: 0.4, brightness_limit: 0.2, max_output: 0.85, luminance: 0.25 } },
+    { ha: { strength: 0.4, brightness_limit: 0.2, max_output: 0.85, luminance: { strength: 0.25, max_output: 0.92 } } },
     { sky: SKY, level: true },
     { ...curve(IMG, [[0, 0], [0.08, 0.05], [0.12, 0.085], [0.2, 0.17], [0.4, 0.4], [0.7, 0.72], [1, 1]]), level: true },
     { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1, large_amount: 0.5 } },
@@ -52,6 +52,7 @@ export const FIXED_FINISHES = {
     { sky: SKY, level: true },
     { ...curve(IMG, [[0, 0], [0.08, 0.06], [0.12, 0.1], [0.26, 0.34], [0.45, 0.62], [0.7, 0.83], [1, 0.97]]), level: true },
     { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1.4, large_amount: 0.7 } },
+    { top: 0.86, planned: true },
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.1, color_separation: true, denoise_color: 0.95 } },
     { tool: 'neutralize_palette_background', args: { view_id: IMG } },
     { sky: SKY, level: true },
@@ -63,7 +64,7 @@ export const FIXED_FINISHES = {
 export const finishAfter = (finish, stretch) => finish && { ...finish, steps: finish.steps.filter(s => !(LOOKS.includes(stretch) ? s.level : s.planned)) };
 
 /** The Ha step as the calls it makes, without the names of the views. */
-export const haCalls = ({ luminance, ...red }) => [{ tool: 'ha_inject_red', args: red }, { tool: 'ha_inject_luminance', args: { strength: luminance } }];
+export const haCalls = ({ luminance, ...red }) => [{ tool: 'ha_inject_red', args: red }, { tool: 'ha_inject_luminance', args: luminance }];
 const isStarStep = s => Object.values(s.args || {}).includes(STARS);
 /** What a bolder copy of a finished starless picture still needs: colour and brightest parts within their limits again, then the stars. */
 export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(s => 'colour' in s || 'top' in s || isStarStep(s)) });

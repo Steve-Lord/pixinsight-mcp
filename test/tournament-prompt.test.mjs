@@ -112,7 +112,7 @@ test('after a stretch worked out from the image the steps that set the brightnes
 });
 
 test('the Ha image is one of the steps only where there is one', () => {
-  const done = promptFor('emission_nebula', 'colour and Ha').text; assert.match(done, /Ha image, stretched to match the red of the picture, put into red and brightness \(`ha_inject_red` \{strength: 0\.4, brightness_limit: 0\.2, max_output: 0\.85\}, `ha_inject_luminance` \{strength: 0\.25\}\)/); assert.match(done, /`ha_inject_red`, `ha_inject_luminance`[^\n]* are refused/);
+  const done = promptFor('emission_nebula', 'colour and Ha').text; assert.match(done, /Ha image, stretched to match the red of the picture, put into red and brightness \(`ha_inject_red` \{strength: 0\.4, brightness_limit: 0\.2, max_output: 0\.85\}, `ha_inject_luminance` \{strength: 0\.25, max_output: 0\.92\}\)/); assert.match(done, /`ha_inject_red`, `ha_inject_luminance`[^\n]* are refused/);
   assert.doesNotMatch(promptFor('emission_nebula', 'colour').text, /ha_inject/); assert.match(describeSteps(briefFor('emission_nebula', DATA['colour and Ha']).brief, { files: DATA['colour and Ha'] })[0], /^Put the Ha image in/);
 });
 
