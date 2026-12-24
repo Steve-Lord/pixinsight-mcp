@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLOCK_ROWS, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
 import { createPlannedStretch, matchToRed, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
-import { colourShare, paler } from '../agents/llm/stretch-plan.mjs';
+import { LOOKS, colourShare, paler } from '../agents/llm/stretch-plan.mjs';
 import { pictureLevels } from '../agents/ops/picture-levels.mjs';
 
 const blockRows = new Function(`${BLOCK_ROWS}; return blockRows;`)();
@@ -55,6 +55,12 @@ test('noisy data: tried on a copy, cleaned before the stretch only as far as nee
 test('a version that is not worth making is skipped with its reason; `always` makes it all the same', async () => {
   const ops = fakeOps(4e-4, { clean: async () => {} }), p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops }); await p.measure('M'); ops.views.A = 0;
   const err = await p.stretcher('ghs-bold')('A').catch(e => e); assert.ok(err instanceof VariantSkipped); assert.match(err.message, /grain|dim|sky/); assert.equal((await p.stretcher('ghs-bold', { always: true })('A')).variant, 'ghs-bold');
+});
+
+test('two versions that come out alike: the middle one stays, whichever other it equals', async () => {
+  const g = (bright, brightest) => ({ sky: 0.072, faint: 0.15, middle: 0.2, bright, brightest }), plans = async (goals) => { const p = createPlannedStretch({ ctx: {}, nebula: true, goals, log: () => {}, ops: fakeOps(2e-6) }); await p.measure('M'); return p.plans; };
+  const a = await plans({ 'ghs-calm': g(0.54, 0.74), 'ghs-middle': g(0.54, 0.74), 'ghs-bold': g(0.66, 0.84) }); assert.equal(a['ghs-calm'].why?.kind, 'same'); assert.equal(a['ghs-middle'].why, null); assert.equal(a['ghs-bold'].why, null); assert.deepEqual(Object.keys(a), LOOKS, 'listed from calm to bold');
+  const b = await plans({ 'ghs-calm': g(0.42, 0.64), 'ghs-middle': g(0.54, 0.74), 'ghs-bold': g(0.55, 0.74) }); assert.equal(b['ghs-bold'].why?.kind, 'same'); assert.equal(b['ghs-middle'].why, null); assert.equal(b['ghs-calm'].why, null);
 });
 
 test('the copy is closed when cleaning fails, and the plan without cleaning is used', async () => {

@@ -16,6 +16,11 @@ test('the pictures the user kept pass', () => {
   for (const [l, nebula] of [[at(0.047, 0.45, 0.7), true], [at(0.094, 0.33, 0.6), true], [at(0.07, 0.7, 0.85, 0.03), true], [at(0.06, 0.69, 0.95, 0.63), false], [at(0.094, 0.62, 0.78, 0.03), false], [at(0.133, 0.6, 0.69), false]]) assert.equal(pictureFault(l, { nebula }), null, JSON.stringify(l));
 });
 
+test('dark parts cut out in black are a fault; dark lanes as in the user\'s pictures are not', () => {
+  const l = (v) => pictureLevels([...many(30, v), ...many(570, 0.07), ...many(300, 0.2), ...many(100, 0.6)]); assert.ok(Math.abs(l(0.028).dark - 0.4) < 0.05, String(l(0.028).dark));
+  assert.match(pictureFault(l(0.028), { nebula: true }).text, /cut out in black/); assert.equal(pictureFault(l(0.055), { nebula: true }), null); assert.equal(pictureFault(l(0.045), { nebula: false }), null);
+});
+
 test('burnt out, sky gone, object lost in the dark: a fault with its name; how bad it is can be compared', () => {
   const f = (l, nebula = true) => pictureFault(l, { nebula })?.text;
   assert.match(f(at(0.06, 0.82, 0.98, 3.36)), /burnt out/); assert.match(f(at(0.06, 0.6, 0.95, 0.37)), /burnt out/); assert.match(f(at(0.07, 0.8, 0.99, 3), false), /burnt out/); assert.match(f(at(0.012, 0.46, 0.8)), /sky much too dark/); assert.match(f(at(0.17, 0.46, 0.8)), /sky much too bright/);

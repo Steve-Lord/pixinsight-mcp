@@ -102,8 +102,8 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     mas: (rId) => build('mas', rId, (k, id) => ops.mas(ctx, id, { targetBackground: target, ...(profileStretch.mas || {}) })),
     ghs3: (rId) => build('ghs3', rId, (k, id) => ops.ghsFixed(ctx, id, fixedParams)),
   };
-  // A version burnt out or too grainy in one channel is not made; a weak channel alone is no reason, it stays weak.
-  const against = (v) => { const all = keys.map(k => ({ k, why: planned[k].plans[v].why })), bad = all.find(x => ['burnt', 'grain'].includes(x.why?.kind)) || (all.every(x => x.why) ? all[0] : null); return bad && `${bad.k}: ${bad.why.text}`; };
+  // A version burnt out, cut out in black or too grainy in one channel is not made; a weak channel alone is no reason, it stays weak.
+  const against = (v) => { const all = keys.map(k => ({ k, why: planned[k].plans[v].why })), bad = all.find(x => ['burnt', 'grain', 'cut'].includes(x.why?.kind)) || (all.every(x => x.why) ? all[0] : null); return bad && `${bad.k}: ${bad.why.text}`; };
   for (const v of LOOKS) {
     stretchers[v] = async (rId) => {
       if (keys.some(k => !planned[k])) throw new Error(`${v} is not planned`);

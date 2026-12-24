@@ -31,8 +31,10 @@ export function createPlannedStretch({ ctx, nebula, looks = LOOKS, goals = null,
         if (!open().length) break;
         try { await ops.clone(ctx, viewId, copy); await ops.clean(ctx, copy, s); add(s, await ops.measure(ctx, copy)); } catch (e) { log(`  Noise reduction before the stretch: ${e.message}; planned without it`); break; } finally { await ops.close(ctx, copy); }
       }
-      let before = null;
-      for (const l of looks) { const p = chooseCleaning(tries[l]), why = whyNot(p, wanted[l], { nebula, before }); plans[l] = { ...p, why }; if (!why) before = p.levels; log(`  ${viewId} ${l}: ${plannedInfo(p)}${why ? ` -> not made, ${why.text}` : ''}`); }
+      const others = [], middleFirst = [...looks].sort((a, b) => (b === 'ghs-middle') - (a === 'ghs-middle'));   // of two versions that come out alike the middle one stays
+      for (const l of looks) plans[l] = null;
+      for (const l of middleFirst) { const p = chooseCleaning(tries[l]), why = whyNot(p, wanted[l], { nebula, others }); plans[l] = { ...p, why }; if (!why) others.push(p.levels); }
+      for (const l of looks) { const p = plans[l], why = p.why; log(`  ${viewId} ${l}: ${plannedInfo(p)}${why ? ` -> not made, ${why.text}` : ''}`); }
       return scene;
     },
     stretcher: (look, { always = false } = {}) => async (viewId) => {

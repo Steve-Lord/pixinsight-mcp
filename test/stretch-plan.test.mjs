@@ -42,6 +42,12 @@ test('grain: noisy data are not pulled up as far, and cleaned data reach further
   assert.ok(raw.grain < GRAIN * 2, `grain ${raw.grain}`); assert.ok(smooth.cost < raw.cost); assert.ok(smooth.grain < GRAIN * 1.2);
 });
 
+// IC1396, 2026-12-23: the bold version cut its dark lanes out in black. In the user's 13 pictures the darkest 2 % keep 79-97 % of the sky level.
+test('dark lanes stay dark sky, they are not cut out in black', () => {
+  const rows = field({ reach: 0.45, noise: 0.03, red: 0.3 }).map((r, i) => (i % 20 === 19 ? [...r.slice(0, 3).map(x => x * 0.93), r[3], r[4]] : r)), scene = sceneOf(rows), table = tableOf(rows, scene), o = { nebula: true };
+  for (const look of LOOKS) { const p = planStretch(scene, table, goalOf(scene, look, o), o); assert.ok(p.dark > 0.7, `${look}: ${p.dark}`); assert.ok(p.levels.bright > 0.36, `${look} still reaches ${p.levels.bright}`); }
+});
+
 test('the same data give the same plan', () => { assert.deepEqual(made({}).plan, made({}).plan); });
 
 test('one channel (narrowband, L): no colour, the same wanted levels', () => {
@@ -56,7 +62,7 @@ test('a coloured sky is evened out: the offsets keep the brightness', () => {
 test('cleaning: none when the wanted levels are reached, else the weakest that does about as well', () => {
   const t = (...c) => c.map((cost, i) => ({ clean: [0, 0.6, 0.9][i], cost }));
   assert.equal(chooseCleaning(t(0.015)).clean, 0); assert.equal(chooseCleaning(t(0.5, 0.1, 0.095)).clean, 0.6); assert.equal(chooseCleaning(t(0.5, 0.3, 0.1)).clean, 0.9); assert.equal(chooseCleaning(t(0.10, 0.09, 0.095)).clean, 0);
-  assert.deepEqual([needsCleaning({ cost: 0.01, grain: 0.02 }), needsCleaning({ cost: 0.3, grain: 0.018 }), needsCleaning({ cost: 0.3, grain: 0.005 })], [false, true, false], 'the grain has to be what holds it back');
+  assert.deepEqual([needsCleaning({ cost: 0.01, grain: 0.02 }), needsCleaning({ cost: 0.3, grain: 0.018 }), needsCleaning({ cost: 0.3, grain: 0.014 }), needsCleaning({ cost: 0.3, grain: 0.004 })], [false, true, true, false], 'the search stops short of the grain limit: 0.014 is held back too (Bubble, bold version, 2026-12-23)');
 });
 
 test('versions that are not made, and why', () => {
@@ -64,7 +70,8 @@ test('versions that are not made, and why', () => {
   const is = (r, kind, text) => { assert.equal(r?.kind, kind); assert.match(r.text, text); };
   assert.equal(w({}), null); is(w({ levels: { sky: 0.12 } }), 'sky', /0\.120/); is(w({ levels: { bright: 0.3 } }), 'dim', /too dim/); is(w({ grain: 0.05 }), 'grain', /grain/);
   is(w({ levels: { brightest: 0.93 } }), 'burnt', /burnt out/); is(w({ full: 0.01 }), 'burnt', /burnt out/); assert.equal(w({ levels: { brightest: 0.93 } }, { nebula: false }), null, 'a galaxy core may be bright');
-  const like = (bright, middle) => ({ before: { ...ok.levels, bright, middle } });
+  is(w({ dark: 0.4 }), 'cut', /cut out in black/); assert.equal(w({ dark: 0.8 }), null);
+  const like = (bright, middle) => ({ others: [{ ...ok.levels, bright, middle }] });
   is(w({}, like(0.6, 0.29)), 'same', /same as/); assert.equal(w({}, like(0.5, 0.29)), null); assert.equal(w({}, like(0.6, 0.22)), null, 'the body may differ while the bright parts are the same');
 });
 

@@ -18,6 +18,8 @@ const PARTS = ['sky', 'faint', 'middle', 'bright', 'brightest'], WEIGHT = [3, 0.
 export const GRAIN = 0.018;
 /** The strongest colour above this counts as full. */
 export const FULL = 0.88;
+/** The darkest 2 % of a picture against its sky level: theirs 0.79-0.97. Much less, and dark lanes look cut out in black. */
+export const DARK = 0.8;
 /** Strengths tried in turn when the grain keeps the stretch from the wanted levels. */
 export const CLEANING = Object.freeze([0, 0.6, 0.9]);
 const LUMA = [0.2126, 0.7152, 0.0722], clip = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -81,7 +83,7 @@ function decode(v, passes, scene) {
 /** How far a plan is from the wanted levels, and what the picture would look like. The strongest colour is worked out the way agents/ops/stretch-sequence.mjs renders it. */
 function judge(plan, scene, t, goal, nebula) {
   const f = curveOf(plan), n = t.L.length, y = new Float64Array(n), ySky = f(scene.sky), dark = Math.max(1, Math.floor(n / 5)); for (let i = 0; i < n; i++) y[i] = f(t.L[i]);
-  const s0 = y[dark >> 1], dev = med(y.slice(0, dark).map(v => Math.abs(v - s0))) * 1.4826, over = s0 * 1.25 + 3 * dev; let a = n; while (a > 0 && y[a - 1] > over) a--;   // the curve only rises, so y is in order
+  const s0 = y[dark >> 1], dev = med(y.slice(0, dark).map(v => Math.abs(v - s0))) * 1.4826, over = s0 * 1.25 + 3 * dev, low = y[Math.floor(n * 0.02)] / Math.max(s0, 1e-6); let a = n; while (a > 0 && y[a - 1] > over) a--;   // the curve only rises, so y is in order
   const z = new Float64Array(n - a); let full = 0;
   for (let i = a; i < n; i++) {
     const d = t.L[i] - scene.sky, gain = Math.abs(d) > scene.sigma * 0.3 ? Math.max(0, (y[i] - ySky) / d) : 0; z[i - a] = Math.min(1, y[i] + t.extra[i] * gain * colourShare(d, scene.uneven) * (nebula ? paler(y[i]) : 1)); if (z[i - a] > FULL) full++;
@@ -89,7 +91,7 @@ function judge(plan, scene, t, goal, nebula) {
   z.sort(); const o = n - a > 8 ? [25, 60, 95, 99.5].map(p => pct(z, p)) : [0.01, 0.01, 0.01, 0.01], levels = Object.fromEntries([s0, ...o].map((v, i) => [PARTS[i], v]));
   let grain = 0; scene.at.forEach((x, i) => { const e = Math.max(x * 1e-3, 1e-7); grain = Math.max(grain, (f(x + e) - f(x - e)) / (2 * e) * t.grain[i]); });
   const miss = PARTS.reduce((s, k, i) => s + WEIGHT[i] * ((k === 'faint' || k === 'middle') && levels[k] > goal[k] ? 0.4 : 1) * Math.log(Math.max(levels[k], 1e-4) / goal[k]) ** 2, 0); full /= n;   // a body fuller than wanted matters less than a thin one
-  return { levels, grain, full, miss, area: (n - a) / n, cost: miss + 8 * Math.max(0, 0.4 * scene.area - (n - a) / n) + 40 * Math.max(0, grain - GRAIN) + full * (nebula ? 60 : 8) };
+  return { levels, dark: low, grain, full, miss, area: (n - a) / n, cost: miss + 12 * Math.max(0, Math.log(DARK / Math.max(low, 0.01))) ** 2 + 8 * Math.max(0, 0.4 * scene.area - (n - a) / n) + 40 * Math.max(0, grain - GRAIN) + full * (nebula ? 60 : 8) };
 }
 /** Share of its colour a part keeps, by how far it lies above the sky: near the sky level colour is mostly uneven sky. */
 export const colourShare = (d, uneven) => 0.3 + 0.7 * clip(d / (5 * uneven + 1e-9), 0, 1);
@@ -103,7 +105,7 @@ function search(passes, before, cost) {
   const r = random(passes), len = 1 + 4 * passes, base = START.slice(0, len), pool = [base]; let best = null;
   if (before) { const v = [...before, ...base.slice(before.length)]; v[len - 4] = 0; pool.push(v); }       // the shorter sequence, the new pass doing nothing yet
   for (let i = 0; i < 60; i++) pool.push(base.map((x, k) => x + SPREAD[k] * 1.5 * r.n()));
-  for (const { v: first, c: c0 } of pool.map(v => ({ v, c: cost(v) })).sort((a, b) => a.c - b.c).slice(0, 3)) {
+  for (const { v: first, c: c0 } of pool.map(v => ({ v, c: cost(v) })).sort((a, b) => a.c - b.c).slice(0, 6)) {
     let v = first, c = c0, s = 1;
     for (let t = 0; t < 450; t++) { const u = v.map((x, k) => r.u() < 0.5 ? x + SPREAD[k] * s * r.n() : x), cu = cost(u); if (cu < c) { v = u; c = cu; s = Math.min(1.5, s * 1.15); } else s = Math.max(0.02, s * 0.985); }
     if (!best || c < best.c) best = { v, c };
@@ -112,7 +114,7 @@ function search(passes, before, cost) {
 }
 
 /**
- * Black point and GHS passes for the wanted levels `goal`: { blackPoint, passes, levels, grain, full, miss, cost }.
+ * Black point and GHS passes for the wanted levels `goal`: { blackPoint, passes, levels, dark, grain, full, miss, cost }.
  * One pass, unless a second or third brings the result clearly nearer. The same data always give the same plan.
  */
 export function planStretch(scene, table, goal, { nebula = true } = {}) {
@@ -124,15 +126,16 @@ export function planStretch(scene, table, goal, { nebula = true } = {}) {
 /** Which cleaning to use, tries = [{ clean, cost }] in rising strength: the first that reaches the wanted levels, else the weakest that does about as well as the best. */
 export function chooseCleaning(tries) { const low = Math.min(...tries.map(t => t.cost)); return tries.find(t => t.cost <= REACHED) || tries.find(t => t.cost <= low * 1.25 + 0.01); }
 export const REACHED = 0.02;
-/** Would stronger cleaning help? Not when the levels are reached, nor when it is not the grain that keeps the plan from them. */
-export const needsCleaning = (plan) => plan.cost > REACHED && plan.grain > 0.9 * GRAIN;
+/** Would stronger cleaning help? Not when the levels are reached, nor when there is little grain. The search stops well short of the grain limit, so half of it counts already. */
+export const needsCleaning = (plan) => plan.cost > REACHED && plan.grain > 0.5 * GRAIN;
 
-/** Why a planned version is not worth making, { kind, text } (null: make it). before = the levels of the calmer version. */
-export function whyNot({ levels: l, grain, full }, goal, { nebula = true, before = null } = {}) {
+/** Why a planned version is not worth making, { kind, text } (null: make it). others = the levels of the versions made already. */
+export function whyNot({ levels: l, grain, full, dark = 1 }, goal, { nebula = true, others = [] } = {}) {
   if (!(l.sky >= 0.055 && l.sky <= 0.095)) return { kind: 'sky', text: `sky at ${l.sky.toFixed(3)}, wanted ${goal.sky}` };
   if (nebula && (l.brightest > FULL || full > 0.004)) return { kind: 'burnt', text: `brightest parts burnt out (${l.brightest.toFixed(2)})` };
+  if (dark < 0.5) return { kind: 'cut', text: `dark parts cut out in black (${Math.round(100 * dark)} % of the sky level)` };
   if (l.bright < 0.7 * goal.bright) return { kind: 'dim', text: `object stays too dim (${l.bright.toFixed(2)}, wanted ${goal.bright})` };
   if (grain > 2 * GRAIN) return { kind: 'grain', text: `too much grain (${grain.toFixed(3)})` };
-  if (before && l.bright < 1.1 * before.bright && l.middle < 1.1 * before.middle) return { kind: 'same', text: 'same as the version before' };
+  const alike = (a, b) => a < 1.1 * b && b < 1.1 * a; if (others.some(o => alike(l.bright, o.bright) && alike(l.middle, o.middle))) return { kind: 'same', text: 'same as another version' };
   return null;
 }
