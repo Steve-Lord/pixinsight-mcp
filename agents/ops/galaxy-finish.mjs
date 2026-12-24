@@ -216,7 +216,7 @@ export async function ghsTwoPassStretch(ctx, viewId, opts = {}) {
 
 /**
  * GHS passes [{ D, b, SP, HP }] on viewId in order (LP 0), the same pass code as ghsTwoPassStretch. Returns the sky
- * luminance after each pass. Used by the adaptive GHS round (agents/llm/ghs-adaptive.mjs).
+ * luminance after each pass. Used by the stretches worked out from the image (stretch-sequence.mjs).
  */
 export async function ghsApplyPasses(ctx, viewId, passes, colour = 'luminance', { blackPoint = 0 } = {}) {
   const q = async (code, what) => {

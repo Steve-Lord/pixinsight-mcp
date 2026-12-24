@@ -7,9 +7,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createNbStretchers, runNbTournament, DEFAULT_NB_OPS } from '../agents/llm/nb-recipes.mjs';
-import { VariantSkipped } from '../agents/llm/ghs-adaptive.mjs';
+import { LOOKS } from '../agents/llm/stretch-plan.mjs';
+import { VariantSkipped } from '../agents/llm/planned-stretch.mjs';
 
-function fakeOps({ stretchThrows = null, adaptive = null } = {}) {
+function fakeOps({ stretchThrows = null, planned = null } = {}) {
   const openViews = new Set(), calls = [];
   const need = (id) => { if (!openViews.has(id)) throw new Error(`no view ${id}`); };
   return {
@@ -27,7 +28,7 @@ function fakeOps({ stretchThrows = null, adaptive = null } = {}) {
     async hueShift(_c, id, hs) { need(id); calls.push(['hueShift', id, hs]); },
     async scnr(_c, id, s) { need(id); calls.push(['scnr', id, s]); },
     async neutralize(_c, id) { calls.push(['neutralize', id]); },
-    adaptive: adaptive || (() => { throw new Error('adaptive GHS off in this test'); }),
+    planned: planned || (() => { throw new Error('planned stretches off in this test'); }),
   };
 }
 
@@ -85,44 +86,33 @@ test('per-channel NXT post and star-residual repair follow the config', async ()
   assert.equal(rep[0][3].protect_view, '__nb_H');
 });
 
-const adaptiveSeen = [];
-function fakeAdaptive({ skipOn = null } = {}) {
-  return ({ fixedParams, colour }) => {
-    adaptiveSeen.push({ colour, fixedColour: fixedParams.colour });
-    let measured = null;
-    return {
-      fixedParams,
-      async measure(id) { measured = id; },
-      stretcher(variant) {
-        return async (id) => {
-          if (!measured) throw new Error('measure first');
-          if (skipOn && variant === skipOn.variant && id === skipOn.id) throw new VariantSkipped('same as ghs-faint');
-          return { variant };
-        };
-      },
-      recordNoise() {},
-      retryable: (v) => v === 'ghs-faint' || v === 'ghs-body',
-    };
-  };
-}
+/** A planned stretch per channel; `against` = { <channel view>: { <version>: { kind, text } } }. */
+const plannedSeen = [];
+const fakePlanned = (against = {}) => ({ nebula }) => {
+  const plans = {}; return { plans, async measure(id) { plannedSeen.push([id, nebula]); if (against[id] === 'nothing') throw new Error('no object above the sky'); for (const v of LOOKS) plans[v] = { why: against[id]?.[v] || null }; },
+    stretcher: (v, { always } = {}) => async (id) => { assert.equal(always, true); plannedSeen.push([v, id]); return { variant: v }; } };
+};
+const nbWith = async (against, more = {}) => { const s = setup(), ops = fakeOps({ planned: fakePlanned(against) }), nbs = createNbStretchers({ ctx: {}, ...s, ops, ...more }); plannedSeen.length = 0; await nbs.planGhs(); return { nbs, ops }; };
 
-test('an adaptive variant skipped on one channel is skipped for the recipe', async () => {
-  const s = setup(), ops = fakeOps({ adaptive: fakeAdaptive({ skipOn: { variant: 'ghs-body', id: '__nb_O' } }) });
-  const nbs = createNbStretchers({ ctx: {}, ...s, ops });
-  await nbs.prepareAdaptive();
-  assert.deepEqual(nbs.subRounds, { ghs3: { variants: ['ghs-fixed', 'ghs-faint', 'ghs-body'], defaultVariant: 'ghs-fixed' } });
-  await assert.rejects(nbs.stretchers['ghs-body']('T__r_ghs_body'), (e) => e.name === 'VariantSkipped');
-  const info = await nbs.stretchers['ghs-faint']('T__r_ghs_faint');
-  assert.equal(info.recipe, 'ghs-faint');
-  assert.equal(nbs.retryable('ghs-faint'), true);
-  assert.equal(nbs.retryable('mas'), false);
-  assert.deepEqual([...ops.openViews], []);
+test('the three versions are planned on every channel and made per channel', async () => {
+  const { nbs, ops } = await nbWith({}); assert.deepEqual(nbs.subRounds, { ghs3: { variants: ['ghs-calm', 'ghs-middle', 'ghs-bold'], defaultVariant: 'ghs-middle' } }); assert.deepEqual(plannedSeen, [['__nb_m_H', true], ['__nb_m_O', true]]);
+  assert.equal((await nbs.stretchers['ghs-middle']('T__r')).recipe, 'ghs-middle'); assert.deepEqual(plannedSeen.slice(2), [['ghs-middle', '__nb_H'], ['ghs-middle', '__nb_O']]); assert.deepEqual([...ops.openViews], []);
+  assert.deepEqual((await nbWith({}, { nebula: false }), plannedSeen[0]), ['__nb_m_H', false]);
 });
 
-test('without adaptive GHS the ghs3 recipe is the fixed two-pass per channel', async () => {
+test('burnt out in one channel: not made; one weak channel is no reason; every channel the same as before is', async () => {
+  const why = (kind) => ({ 'ghs-bold': { kind, text: `reason ${kind}` } }), bold = async (against) => (await nbWith(against)).nbs.stretchers['ghs-bold']('T__r').catch(e => e);
+  const e = await bold({ __nb_m_O: why('burnt') }); assert.ok(e instanceof VariantSkipped); assert.equal(e.message, 'O: reason burnt'); assert.equal((await bold({ __nb_m_O: why('dim') })).recipe, 'ghs-bold'); assert.equal((await bold({ __nb_m_O: why('same') })).recipe, 'ghs-bold');
+  assert.ok(await bold({ __nb_m_H: why('same'), __nb_m_O: why('same') }) instanceof VariantSkipped);
+});
+
+test('a channel with nothing to aim at: the plain ghs3 recipe, and nothing stays open', async () => {
+  const { nbs, ops } = await nbWith({ __nb_m_O: 'nothing' }); assert.deepEqual(nbs.subRounds, {}); assert.deepEqual([...ops.openViews], []); await assert.rejects(nbs.stretchers['ghs-calm']('T__r'), /not planned/);
+});
+
+test('without planned stretches the ghs3 recipe is the fixed two-pass per channel', async () => {
   const s = setup(), ops = fakeOps();
   const nbs = createNbStretchers({ ctx: {}, ...s, ops });
-  await nbs.prepareAdaptive();
   assert.deepEqual(nbs.subRounds, {});
   await nbs.stretchers.ghs3('T__r_ghs3');
   assert.deepEqual(ops.calls.filter(c => c[0] === 'ghsFixed').map(c => c[1]).sort(), ['__nb_H', '__nb_O']);
@@ -144,13 +134,12 @@ function tournamentSetup({ linear = ['H', 'O'], decisionMode = 'tournament', sta
   const result = { views: { rgb: 'Rosette' }, stats: {}, narrowband: { workflow: 'HOO', linearStarless, starLayers: {} } };
   const deps = {
     exists: (f) => Object.values(linearStarless).includes(f),
-    createNbStretchers: (o) => ({ stretchers: { seti() {}, ghs3() {}, mas() {} }, subRounds: {}, async prepareAdaptive() {}, noiseRecorder() {}, retryable: () => false,
+    createNbStretchers: (o) => ({ stretchers: { seti() {}, ghs3() {}, mas() {} }, subRounds: {}, async planGhs() {},
       channelFiles: (r) => ({ H: path.join(o.outDir, r, 'FILTER_H.xisf'), O: path.join(o.outDir, r, 'FILTER_O.xisf') }) }),
     async runRecipeStage(_c, a) { stageArgs.push(a); if (stageThrows) throw new Error('critic down'); return { winner: 'mas', ranking: ['mas', 'seti', 'ghs3'], verdicts: [], failed: [], candidates: { mas: { applied: { stretch: {} } } } }; },
     compare: async () => ({ winner: 'A' }),
     async reloadChannel(_c, file, id) { reloads.push([file, id]); },
     async stats(_c, id) { return { median: 0.1, id }; },
-    noise: async () => 0.01,
   };
   return { dir, brief, result, deps, reloads, stageArgs, logs, log: (m) => logs.push(m) };
 }
@@ -199,7 +188,7 @@ test('tournament.ghsAdaptive false keeps the plain ghs3 recipe', async () => {
   const t = tournamentSetup();
   let prepared = 0;
   const make = t.deps.createNbStretchers;
-  t.deps.createNbStretchers = (o) => ({ ...make(o), async prepareAdaptive() { prepared++; } });
+  t.deps.createNbStretchers = (o) => ({ ...make(o), async planGhs() { prepared++; } });
   t.brief.tournament.ghsAdaptive = false;
   await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'Rosette', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: t.deps });
   assert.equal(prepared, 0);
@@ -209,18 +198,14 @@ test('tournament.ghsAdaptive false keeps the plain ghs3 recipe', async () => {
 });
 
 // mono channels have no $T[1]/$T[2]: every GHS pass on a channel runs in channels mode (2026-12-17 self-review)
-test('GHS on a mono channel runs in channels mode, fixed and adaptive', async () => {
+test('the plain GHS recipe on a mono channel runs in channels mode', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nb-mono-'));
   const channels = { H: path.join(dir, 'H.xisf'), O: path.join(dir, 'O.xisf') };
   for (const f of Object.values(channels)) fs.writeFileSync(f, 'x');
-  const ops = fakeOps({ adaptive: fakeAdaptive() });
+  const ops = fakeOps();
   const nbs = createNbStretchers({ ctx: {}, channels, workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, outDir: path.join(dir, 'out'), ops, log: () => {} });
   await nbs.stretchers.ghs3('R');
   assert.deepEqual([...new Set(ops.calls.filter(c => c[0] === 'ghsFixed').map(c => c[3]))], ['channels']);
-  adaptiveSeen.length = 0;
-  await nbs.prepareAdaptive();
-  assert.ok(adaptiveSeen.length > 0);
-  for (const a of adaptiveSeen) { assert.equal(a.colour, 'channels'); assert.equal(a.fixedColour, 'channels'); }
 });
 
 // Rosette HOO run 2026-12-18: the channels are saved before the recipe stage makes prep/recipes/<recipe>/, and PJSR

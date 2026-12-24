@@ -27,6 +27,11 @@ G.colourBlend = 1.0; G.clipType = GeneralizedHyperbolicStretch.CT_RGBBlend; // C
 G.useRGBWorkingSpace = false;
 ```
 
+## Who works out the parameters (2026-12-23)
+In `giga-run` nobody sets D, b, SP and HP by hand: `agents/llm/stretch-plan.mjs` searches a black point and one to three passes for the levels a
+finished picture should have, on a table of block medians, with the same formulas as below (`computeGHSCoefficients`, `ghsValue`). See SKILL.md,
+"GHS round". The plain three passes (`ghs2` numbers) remain for `ghsAdaptive: false` and as the fallback when an image gives nothing to aim at.
+
 ## Origins
 GHS was proposed by **Dave Payne** (September 2021) as a unified framework for astronomical
 image stretching. **Mike Cranfield** implemented it as a PixInsight script (Dec 2021), then

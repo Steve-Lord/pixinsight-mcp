@@ -84,6 +84,22 @@ test('a defect A already had does not push C to gentler; defects are recorded, n
   assert.deepEqual(fin.finalists.map(f => f.defects), [['saturation'], ['saturation'], ['saturation']]);
 });
 
+// The user, 2026-12-23: a blown-out nebula "is never going to be acceptable" - left out, not labelled.
+const burntWhen = (ops, re) => async (_ctx, id) => { const v = ops.views.get(id); return re.test([v?.src, ...(v?.curves || [])].join('+')) ? { sky: 0.07, area: 0.3, bright: 0.8, brightest: 0.99, white: 0.03 } : { sky: 0.07, area: 0.3, bright: 0.5, brightest: 0.8, white: 0 }; };
+test('a burnt-out C becomes gentler, whatever A measures; when that is burnt out too, there is no C', async () => {
+  const one = fakeOps(), a = setup(); one.levels = burntWhen(one, /bolder/);
+  const fin = await buildFinalists({}, { ...a.args, ops: one, compare: preferB, evaluateDefects: async () => [] }); assert.equal(fin.finalists[2].how, 'gentler version of A');
+  const two = fakeOps(), b = setup(), lines = []; two.levels = burntWhen(two, /bolder|gentler/);
+  const none = await buildFinalists({}, { ...b.args, ops: two, compare: preferB, evaluateDefects: async () => [], log: l => lines.push(l) }), rec = JSON.parse(fs.readFileSync(none.finalistsJson, 'utf8'));
+  assert.deepEqual([none.finalists.map(f => f.label), none.ranking, none.verdicts.length, none.criticPick.label], [['A', 'B'], ['B', 'A'], 1, 'B']); assert.match(rec.notOffered[0], /^C: burnt out/); assert.ok(lines.some(l => /C not offered: burnt out/.test(l))); assert.deepEqual(two.openIds(), []);
+});
+
+test('A and B stay even when they measure burnt out, and a picture that cannot be measured is shown', async () => {
+  const ops = fakeOps(), { args } = setup(); ops.levels = burntWhen(ops, /^(agent|quick-seti)$/); const fin = await buildFinalists({}, { ...args, ops, compare: preferB, evaluateDefects: async () => [] });
+  assert.equal(fin.finalists.length, 3); assert.deepEqual(fin.finalists.map(f => f.defects), [['burnt out'], ['burnt out'], []]);
+  const bad = fakeOps(), s = setup(); bad.levels = async () => { throw new Error('no scan'); }; assert.equal((await buildFinalists({}, { ...s.args, ops: bad, compare: preferB, evaluateDefects: async () => [] })).finalists[2].how, 'bolder version of A');
+});
+
 test('no runner-up: B is the winner quick finish', async () => {
   const ops = fakeOps(), { args } = setup({ runnerUp: null });
   const fin = await buildFinalists({}, { ...args, ops, compare: preferB, evaluateDefects: async () => [] });
@@ -185,19 +201,19 @@ test('a failed stars step leaves that finalist starless, marked, and not the pic
 // B since 2026-12-23: the picture the run made before the agent started (agents/llm/picture-b.mjs).
 function withPictureB({ bracket = 'bolder', content = 'fixed steps', noStars = false, ...rest } = {}) {
   const s = setup({ bracket, ...rest }), xisf = path.join(s.dir, 'run/prep/picture_b/picture.xisf'); fs.mkdirSync(path.dirname(xisf), { recursive: true }); fs.writeFileSync(xisf, content);
-  s.args.brief._tournament.pictureB = { how: `fixed finish (ghs-fixed)${noStars ? ', no stars' : ''}`, xisf, starless: xisf, noStars, failed: [] }; return { ...s, xisf };
+  s.args.brief._tournament.pictureB = { how: `fixed finish (ghs-middle)${noStars ? ', no stars' : ''}`, xisf, starless: xisf, noStars, failed: [] }; return { ...s, xisf };
 }
 const build = (s, ops, more = {}) => buildFinalists({}, { ...s.args, ops, compare: preferB, evaluateDefects: async () => [], ...more });
 
 test('B is the picture the run made before the agent started', async () => {
   const ops = fakeOps(), s = withPictureB(), fin = await build(s, ops), B = fin.finalists[1];
-  assert.equal(B.how, 'fixed finish (ghs-fixed)'); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'fixed steps'); assert.deepEqual(B.defects, []); assert.equal(fin.criticPick.label, 'B');
+  assert.equal(B.how, 'fixed finish (ghs-middle)'); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'fixed steps'); assert.deepEqual(B.defects, []); assert.equal(fin.criticPick.label, 'B');
   assert.equal(fin.finalists[0].how, 'agent finish (ghs3)'); assert.equal(fs.readFileSync(fin.finalists[2].xisf, 'utf8'), 'agent+bolder'); assert.deepEqual(ops.openIds(), []);
 });
 
 test('a B without its stars says so and is not exported', async () => {
   const fin = await build(withPictureB({ noStars: true }), fakeOps()), B = fin.finalists[1];
-  assert.equal(B.how, 'fixed finish (ghs-fixed), no stars'); assert.ok(B.defects.includes('no stars')); assert.equal(fin.ranking[0], 'B'); assert.notEqual(fin.criticPick.label, 'B');
+  assert.equal(B.how, 'fixed finish (ghs-middle), no stars'); assert.ok(B.defects.includes('no stars')); assert.equal(fin.ranking[0], 'B'); assert.notEqual(fin.criticPick.label, 'B');
 });
 
 test('B is the runner-up\'s quick finish where the run made none', async () => {
@@ -206,12 +222,12 @@ test('B is the runner-up\'s quick finish where the run made none', async () => {
 
 test('B of an HOO picture gets its RGB stars like the others', async () => {
   const s = withPictureB(), st = starsDouble(), B = (await build(s, fakeOps(), { addStars: st.addStars })).finalists[1];
-  assert.equal(B.how, 'fixed finish (ghs-fixed)'); assert.deepEqual(B.defects, []); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'starred(fixed steps)');
+  assert.equal(B.how, 'fixed finish (ghs-middle)'); assert.deepEqual(B.defects, []); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'starred(fixed steps)');
 });
 
 test('an agent that ends with B itself is not sold as two pictures', async () => {
   const same = { overview: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id), crop: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id) };
-  const fin = await build(withPictureB(), { ...fakeOps(), ...same }); assert.equal(fin.finalists[1].how, 'fixed finish (ghs-fixed), the same picture as A');
+  const fin = await build(withPictureB(), { ...fakeOps(), ...same }); assert.equal(fin.finalists[1].how, 'fixed finish (ghs-middle), the same picture as A');
   assert.doesNotMatch((await build(withPictureB(), fakeOps())).finalists[1].how, /same picture/);
 });
 

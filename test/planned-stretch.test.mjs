@@ -1,0 +1,89 @@
+// The GHS round worked out from the image: measuring, cleaning only when needed, applying, leaving versions out. No PixInsight.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BLOCK_ROWS, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
+import { createPlannedStretch, matchToRed, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
+import { LOOKS, colourShare, paler } from '../agents/llm/stretch-plan.mjs';
+import { pictureLevels } from '../agents/ops/picture-levels.mjs';
+
+const blockRows = new Function(`${BLOCK_ROWS}; return blockRows;`)();
+/** An image from f(x, y, c), as the reader blockRows expects. */
+const reader = (f) => (c, x0, y0, w, h) => { const a = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = f(x0 + x, y0 + y, c); return a; };
+
+test('blocks: medians per colour, spread and grain; empty blocks left out; never more than asked', () => {
+  const flat = blockRows(reader((x, y, c) => [0.3, 0.2, 0.1][c]), 64, 48, 3, 1000); assert.equal(flat.length, 12); assert.deepEqual(flat[0], [0.3, 0.2, 0.1, flat[0][3], flat[0][4]]); assert.ok(flat[0][3] < 1e-4 && flat[0][4] < 1e-6);
+  const ramp = blockRows(reader(x => 0.1 + x * 0.001), 64, 16, 1, 1000); assert.equal(ramp[0].length, 3); assert.ok(Math.abs(ramp[1][0] - 0.1235) < 1e-6); assert.ok(ramp[0][1] > 0.004, 'a ramp spreads'); assert.ok(ramp[0][2] < 1e-6, 'but it is no grain');
+  const rnd = (i => () => (i = (i * 16807) % 2147483647) / 2147483647)(7), g = () => (rnd() + rnd() + rnd() + rnd() - 2) * Math.sqrt(3), noisy = blockRows(reader(() => 0.2 + 0.01 * g()), 160, 160, 1, 1000), mean = k => noisy.reduce((s, r) => s + r[k], 0) / noisy.length;
+  assert.ok(Math.abs(mean(1) - 0.01) < 0.001); assert.ok(Math.abs(mean(2) - 0.01) < 0.0015, `white noise: grain is its size (${mean(2)})`);
+  assert.equal(blockRows(reader(x => (x === 20 ? 0 : 0.2)), 64, 16, 1, 1000).length, 3, 'a block with an empty pixel'); assert.ok(blockRows(reader(() => 0.2), 1600, 1600, 1, 900).length <= 900);
+});
+
+/** A PixelMath expression as a JavaScript function of the pixel t and the values of other views. */
+function pixelMath(expr, symbols) { const js = expr.replace(/\$T\[(\d)\]/g, 't[$1]').replace(/\b(abs|min|max)\(/g, 'Math.$1(').replace(/\biif\(/g, 'iif('), parts = js.split(';'); return new Function('t', 'Yv', `const iif=(c,a,b)=>c?a:b; let ${symbols}; ${parts.slice(0, -1).join(';')}; return ${parts.at(-1)};`); }
+
+test('colour: brightness follows the curve, the light above the sky keeps its colour, less so near the sky and in pale cores', () => {
+  const scene = { sky: 0.01, sigma: 0.0005, shift: [0.0004, -0.0001, 0.0002], uneven: 0.0002 }, at = { skyOut: 0.07, slope: 9 };
+  for (const nebula of [true, false]) {
+    const { expressions, symbols } = colourExpressions(scene, at, { nebula, y: 'Yv' }), f = expressions.map(e => pixelMath(e, symbols)), run = (t, y) => f.map(g => g(t, y));
+    const px = [0.03, 0.014, 0.012], L = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2], y = 0.5, d = L - scene.sky, gain = (y - 0.07) / d * colourShare(d, scene.uneven) * (nebula ? paler(y) : 1), want = px.map((v, k) => y + (v - scene.shift[k] - L) * gain), got = run(px, y);
+    if (Math.max(...want) <= 1 && Math.min(...want) >= 0) got.forEach((v, k) => assert.ok(Math.abs(v - want[k]) < 1e-9, `${v} ${want[k]}`));
+    const full = run([0.2, 0.02, 0.01], 0.8); assert.ok(Math.max(...full) <= 1 + 1e-9 && Math.min(...full) >= 0, 'never past white or below black'); assert.ok(full[0] > full[1] && full[1] > full[2], 'and still the same colour');
+    const sky = run([0.01 + 0.0004, 0.01 - 0.0001, 0.01 + 0.0002], 0.07); assert.ok(Math.max(...sky) - Math.min(...sky) < 1e-6, 'the sky is neutral');
+  }
+});
+
+const rowsOf = (grain, dim = 1) => Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1, w = ((i * 0.7548776662) % 1 - 0.5) * 0.018, obj = i < 1200 ? 0.0005 * (0.15 + 3 * dim * (0.02 * u + 0.3 * u ** 4 + 0.7 * u ** 20)) : 0, L = 0.0005 * (1 + w) + obj, c = obj / 2; return [L + c, L - c * 0.25, L - c * 0.47, 3e-5, grain * Math.sqrt(L / 0.0005)]; });
+/** A PixInsight that keeps, per view, how much it was cleaned; the grain falls with the cleaning. */
+function fakeOps(grain, more = {}) {
+  const views = { M: 0 }, calls = []; return { views, calls,
+    measure: async (_c, id) => { calls.push(`measure ${id}`); return rowsOf(grain * (1 - 0.95 * views[id])); }, clone: async (_c, a, b) => { calls.push(`clone ${b}`); views[b] = views[a]; }, close: async (_c, id) => { delete views[id]; },
+    clean: async (_c, id, s) => { calls.push(`clean ${id} ${s}`); views[id] = s; }, apply: async (_c, id, plan, scene, o) => { calls.push(`apply ${id} ${plan.passes.length > 0} ${o.nebula}`); }, ...more };
+}
+
+test('smooth data: no cleaning, three versions, each applied once with what it is meant to look like', async () => {
+  const ops = fakeOps(1e-6), p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops }); await p.measure('M');
+  assert.deepEqual(ops.calls, ['measure M']); ops.views.A = 0; const info = await p.stretcher('ghs-bold')('A');
+  assert.deepEqual(ops.calls.slice(1), ['apply A true true']); assert.equal(info.variant, 'ghs-bold'); assert.equal(info.clean, 0); assert.ok(info.levels.bright > 0.5 && info.levels.brightest < 0.88); assert.ok(info.passes.length >= 1 && info.blackPoint >= 0);
+});
+
+test('noisy data: tried on a copy, cleaned before the stretch only as far as needed', async () => {
+  const ops = fakeOps(4.5e-5), p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops }); await p.measure('M');
+  assert.ok(ops.calls.includes('clean M__clean 0.6'), ops.calls.join()); assert.equal(ops.views.M, 0, 'the image itself is untouched'); assert.deepEqual(Object.keys(ops.views), ['M'], 'the copy is closed');
+  ops.calls.length = 0; ops.views.A = 0; const info = await p.stretcher('ghs-bold')('A'); assert.ok(info.clean > 0); assert.deepEqual(ops.calls, [`clean A ${info.clean}`, 'apply A true true']);
+});
+
+test('a version that is not worth making is skipped with its reason; `always` makes it all the same', async () => {
+  const ops = fakeOps(4e-4, { clean: async () => {} }), p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops }); await p.measure('M'); ops.views.A = 0;
+  const err = await p.stretcher('ghs-bold')('A').catch(e => e); assert.ok(err instanceof VariantSkipped); assert.match(err.message, /grain|dim|sky/); assert.equal((await p.stretcher('ghs-bold', { always: true })('A')).variant, 'ghs-bold');
+});
+
+test('two versions that come out alike: the middle one stays, whichever other it equals', async () => {
+  const g = (bright, brightest) => ({ sky: 0.072, faint: 0.15, middle: 0.2, bright, brightest }), plans = async (goals) => { const p = createPlannedStretch({ ctx: {}, nebula: true, goals, log: () => {}, ops: fakeOps(2e-6) }); await p.measure('M'); return p.plans; };
+  const a = await plans({ 'ghs-calm': g(0.54, 0.74), 'ghs-middle': g(0.54, 0.74), 'ghs-bold': g(0.66, 0.84) }); assert.equal(a['ghs-calm'].why?.kind, 'same'); assert.equal(a['ghs-middle'].why, null); assert.equal(a['ghs-bold'].why, null); assert.deepEqual(Object.keys(a), LOOKS, 'listed from calm to bold');
+  const b = await plans({ 'ghs-calm': g(0.42, 0.64), 'ghs-middle': g(0.54, 0.74), 'ghs-bold': g(0.55, 0.74) }); assert.equal(b['ghs-bold'].why?.kind, 'same'); assert.equal(b['ghs-middle'].why, null); assert.equal(b['ghs-calm'].why, null);
+});
+
+test('the copy is closed when cleaning fails, and the plan without cleaning is used', async () => {
+  const ops = fakeOps(4.5e-5, { clean: async () => { throw new Error('no licence'); } }), lines = [], p = createPlannedStretch({ ctx: {}, nebula: true, log: l => lines.push(l), ops }); await p.measure('M');
+  assert.deepEqual(Object.keys(ops.views), ['M']); assert.match(lines.join('\n'), /no licence/); assert.equal(p.plans['ghs-middle'].clean, 0);
+});
+
+test('the scripts sent to PixInsight: working windows are closed, one channel goes through the curve alone', async () => {
+  const run = async (scene) => { const codes = [], ctx = { log() {}, pjsr: async c => { codes.push(c); return { status: 'ok', outputs: { consoleOutput: '0.07' } }; } }; await applySequence(ctx, 'V', { blackPoint: 0.001, passes: [{ D: 3, b: 2, SP: 0.01, HP: 0.9 }, { D: 1, b: 1, SP: 0.3, HP: 1 }] }, scene, { nebula: true }); return codes; };
+  const colour = await run({ mono: false, sky: 0.01, sigma: 0.0005, shift: [0, 0, 0], uneven: 0.0002 }), mono = await run({ mono: true, sky: 0.01, sigma: 0.0005, shift: [0], uneven: 0 });
+  assert.match(colour.at(-1), /V__y'\)[\s\S]*forceClose/); assert.ok(colour.some(c => c.includes('GeneralizedHyperbolicStretch'))); assert.ok(!mono.join('').includes('V__y')); assert.equal(mono.length, 3, 'black point and two passes');
+  const bad = { log() {}, pjsr: async c => (/expression1/.test(c) ? { status: 'error', error: { message: 'boom' } } : { status: 'ok', outputs: { consoleOutput: '0.07' } }) }, closed = []; const p = bad.pjsr; bad.pjsr = async c => { if (/forceClose/.test(c)) closed.push(c); return p(c); };
+  await assert.rejects(applySequence(bad, 'V', { blackPoint: 0, passes: [{ D: 3, b: 2, SP: 0.01, HP: 0.9 }] }, { mono: false, sky: 0.01, sigma: 0.0005, shift: [0, 0, 0], uneven: 0.0002 }, { nebula: true }), /boom/); assert.ok(closed.some(c => c.includes('V__y')), 'closed after a failure too');
+  const seen = []; await measureBlocks({ pjsr: async c => { seen.push(c); return { status: 'ok', outputs: { consoleOutput: '[[1,2,3]]' } }; } }, 'V'); assert.match(seen[0], /getSamples/); await cleanLinear({ pjsr: async c => { seen.push(c); return { status: 'ok', outputs: {} }; } }, 'V', 0.6); assert.match(seen[1], /P\.denoise=0\.6;/);
+});
+
+test('one line that says what a version is', () => {
+  const s = plannedInfo({ clean: 0.6, passes: [{}, {}], levels: { sky: 0.071, bright: 0.54, brightest: 0.735 } }); assert.match(s, /2 passes/); assert.match(s, /60 %/); assert.match(s, /0\.071/); assert.match(s, /0\.54/); assert.match(s, /0\.73|0\.74/);
+});
+
+test('the Ha image is stretched to the levels the red of the picture has', async () => {
+  const mono = rowsOf(1e-6).map(r => [(r[0] + r[1] + r[2]) / 3, r[3], r[4]]), at = (u) => 0.07 + 0.55 * Math.max(0, u - 0.6) / 0.4, picture = Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1; return [at(u) * (1 + 0.01 * (u - 0.5)), 0.05, 0.05, 0.003, 0.002]; });
+  const ops = fakeOps(1e-6, { measure: async (_c, id) => (id === 'Ha' ? mono : picture) }), info = await matchToRed({}, 'Ha', 'PIC', { ops }), red = pictureLevels(picture.map(r => [r[0], r[3], r[4]]));
+  assert.deepEqual(ops.calls.filter(c => !/PIC/.test(c)), ['apply Ha true true']); assert.ok(Math.abs(info.levels.sky / red.sky - 1) < 0.15, `${info.levels.sky} ${red.sky}`); assert.ok(Math.abs(info.levels.bright / red.bright - 1) < 0.25, `${info.levels.bright} ${red.bright}`);
+  await assert.rejects(matchToRed({}, 'Ha', 'PIC', { ops: { ...ops, measure: async () => Array.from({ length: 500 }, () => [0.07, 0.07, 0.07, 0.001, 0.001]) } }), /no object/);
+});

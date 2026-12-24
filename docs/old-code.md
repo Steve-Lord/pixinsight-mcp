@@ -15,7 +15,6 @@ nothing has replaced. The rest was archived on 2026-12-22. Reasons and history:
 | `scripts/channel-permutation-test.mjs` | The six ways to assign three mono masters to R, G and B, when filter names are in doubt |
 | `scripts/clean-swap.mjs` | Deletes PixInsight's leftover swap files |
 | `scripts/calibrate-integrate.mjs` | Calibrates and stacks mono subs without WBPP |
-| `scripts/ghs-adaptive-smoke.mjs` | Tries the adaptive GHS stretch on one linear image |
 | `agents/llm/rate-critique.mjs` | Records your own ratings next to the AI critic's and reports how far they agree |
 
 How the scripted process works, how far each ability was tried, and what today's tools do instead:
@@ -54,6 +53,13 @@ git checkout archive/old-code-2026-12-22 -- scripts/test-l-branch.mjs
 | `scripts/test-channel-swap.mjs` | The six channel orders, for one M27 data set | `scripts/channel-permutation-test.mjs` |
 | `scripts/test-l-branch.mjs` | Seven luminance recipes on M81/M82 | settings kept in `scripted-pipeline.md` |
 | `scripts/test-ghs-l.mjs` | Three-pass GHS stretch, tuned pass by pass | settings kept in `scripted-pipeline.md` |
+
+Removed later, so not in the tag but in the git history (`git log -- <file>` finds the last commit that has it):
+
+| File | What it did | Replaced by |
+|---|---|---|
+| `agents/llm/ghs-adaptive.mjs` | Planned the `ghs-faint` and `ghs-body` stretches (December 2026) | `agents/llm/stretch-plan.mjs` |
+| `scripts/ghs-adaptive-smoke.mjs` | Tried them on one linear image | `agents/llm/planned-stretch.mjs`; its log line shows the plan |
 
 **Updates from the original project** (`upstream`) may still change an archived file. The merge then reports a conflict
 for it: keep it removed with `git rm <file>`, after a look at whether the change is something today's code needs.

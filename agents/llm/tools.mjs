@@ -147,12 +147,12 @@ wrapHandler('run_sxt', (b, i) => markStarsBlended(b, i.view_id, false));   // SX
 // their settings, and so is each of its curves; another curve is a correction and allowed. On a copy of the untouched stretch all are open.
 // ============================================================================
 /** The tools of the lists in fixed-finish.mjs that do harm twice; neutralize_palette_background changes nothing the second time. */
-export const ONCE_ON_B = ['masked_galaxy_finish', 'shell_detail_enhance', 'run_nxt', 'chroma_smooth', 'run_curves'];
+export const ONCE_ON_B = ['masked_galaxy_finish', 'shell_detail_enhance', 'run_nxt', 'chroma_smooth', 'ha_inject_red', 'ha_inject_luminance', 'run_curves'];
 const SAME_CURVE = 0.005;
 const curveAt = (points, x) => { const p = points.slice().sort((a, b) => a[0] - b[0]), i = p.findIndex(([px]) => px >= x); if (i <= 0) return p.at(i)[1]; const [x0, y0] = p[i - 1], [x1, y1] = p[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); };
 const sameCurve = (a, b) => a?.length > 1 && b?.length > 1 && [...a, ...b].every(([x]) => Math.abs(curveAt(a, x) - curveAt(b, x)) <= SAME_CURVE);
 export function fixedStepRefusal(name, input = {}, brief) {
-  const v = input?.view_id; if (!ONCE_ON_B.includes(name) || !holdsPictureB(brief, v)) return null;
+  const v = input?.view_id ?? input?.target_id; if (!ONCE_ON_B.includes(name) || !holdsPictureB(brief, v)) return null;
   const done = (brief._tournament?.pictureB?.steps || []).find(s => s.tool === name && (name !== 'run_curves' || (s.args.channel === input.channel && sameCurve(s.args.points, input.points))));
   if (!done) return null;
   return `REFUSED: "${v}" holds picture B, and ${name === 'run_curves' ? `this ${input.channel} curve` : name} is one of the steps already done in it (${JSON.stringify(done.args)}). A second pass on top gives crunchy detail, blotches and colours too strong to look real. `

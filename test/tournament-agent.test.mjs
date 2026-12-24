@@ -111,7 +111,7 @@ test('compare_with outside tournament mode errors; over the cap refuses; a varia
 const jpegs = (name, text) => Object.fromEntries(['overview', 'crop'].map(k => { const f = path.join(baseDir, `${name}_${k}.jpg`); fs.writeFileSync(f, `${text} ${k}`); return [k, f]; }));
 const AT = { x0: 600, y0: 1100, size: 800 };
 function withB(extra = {}, more = {}) {
-  const b = freshBrief(more); b._tournament.pictureB = { how: 'fixed finish (ghs-fixed)', xisf: '/runs/prep/picture_b/picture.xisf', noStars: false, failed: [], rect: AT, ...jpegs('b', 'picture B'), ...extra }; return b;
+  const b = freshBrief(more); b._tournament.pictureB = { how: 'fixed finish (ghs-middle)', xisf: '/runs/prep/picture_b/picture.xisf', noStars: false, failed: [], rect: AT, ...jpegs('b', 'picture B'), ...extra }; return b;
 }
 /** Shows the agent's view as the given JPEGs; `text` 'picture B' makes it the same picture as B. */
 const showing = text => { const f = fakeRender(); return { ...f, view: async (...a) => ({ ...(await f.view(...a)), ...jpegs('agent', text) }) }; };
@@ -170,7 +170,7 @@ const M33 = {
 function m33Brief() {
   const brief = generateBrief(M33, {});
   applyDecisionMode(brief, M33, {});
-  brief._tournament = { ...freshBrief()._tournament, starsFile: '/runs/prep/stars_linear.xisf', pictureB: { how: 'fixed finish (ghs-fixed)', xisf: '/runs/prep/picture_b/picture.xisf', noStars: false, failed: [] }, verdicts: [
+  brief._tournament = { ...freshBrief()._tournament, starsFile: '/runs/prep/stars_linear.xisf', pictureB: { how: 'fixed finish (ghs-middle)', xisf: '/runs/prep/picture_b/picture.xisf', noStars: false, failed: [] }, verdicts: [
     { a: 'seti', b: 'ghs3', winner: 'ghs3', confidence: 'high', reasons: ['brighter disc with stronger arms'] },
     { a: 'seti', b: 'mas', winner: 'seti', confidence: 'medium', reasons: ['cleaner sky'] },
     { a: 'ghs3', b: 'mas', winner: 'tie', confidence: 'low', reasons: [] }] };

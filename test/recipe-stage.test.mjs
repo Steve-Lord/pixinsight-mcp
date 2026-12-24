@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runRecipeStage, ghs3Params, GHS3_RECIPE_DEFAULTS } from '../agents/llm/recipe-stage.mjs';
-import { VariantSkipped } from '../agents/llm/ghs-adaptive.mjs';
+import { VariantSkipped } from '../agents/llm/planned-stretch.mjs';
 
 function fakeOps({ blendRefused = false, renderThrows = null } = {}) {
   const views = new Set(['M33', 'M33_stars']);
@@ -131,12 +131,12 @@ test('quick-finish stars: a clipped star layer gets the documented soft roll-off
   assert.equal((await prepareQuickStars({}, {}, 'M33__qs', tools)).ok, false);
 });
 
-// ---- the GHS round (adaptive GHS, 2026-12-15) ----
-const GHS_ROUND = { ghs3: { variants: ['ghs-fixed', 'ghs-faint', 'ghs-body'], defaultVariant: 'ghs-fixed' } };
+// ---- the GHS round ----
+const GHS_ROUND = { ghs3: { variants: ['ghs-bold', 'ghs-middle', 'ghs-calm'], defaultVariant: 'ghs-bold' } };
 const variantStretchers = (over = {}) => {
   const seen = [];
-  const mk = (v) => async (_id, opts) => { seen.push([v, opts?.attempt ?? 0]); return { variant: v }; };
-  return { seen, s: { ...okStretchers(), 'ghs-fixed': mk('ghs-fixed'), 'ghs-faint': mk('ghs-faint'), 'ghs-body': mk('ghs-body'), ...over } };
+  const mk = (v) => async () => { seen.push(v); return { variant: v }; };
+  return { seen, s: { ...okStretchers(), 'ghs-bold': mk('ghs-bold'), 'ghs-middle': mk('ghs-middle'), 'ghs-calm': mk('ghs-calm'), ...over } };
 };
 const prefer = (order) => async (X, Y) => {
   const ix = order.indexOf(X.id), iy = order.indexOf(Y.id);
@@ -146,64 +146,44 @@ const prefer = (order) => async (X, Y) => {
 test('the GHS round picks a variant and hands it on as ghs3', async () => {
   const ops = fakeOps();
   const { s } = variantStretchers();
-  const { outDir, args } = base(ops, { stretchers: s, subRounds: GHS_ROUND, compare: prefer(['ghs-faint', 'ghs-fixed', 'ghs-body', 'ghs3', 'seti', 'mas']) });
+  const { outDir, args } = base(ops, { stretchers: s, subRounds: GHS_ROUND, compare: prefer(['ghs-middle', 'ghs-bold', 'ghs-calm', 'ghs3', 'seti', 'mas']) });
   const r = await runRecipeStage({}, args);
-  assert.equal(r.subRounds.ghs3.winner, 'ghs-faint');
-  assert.deepEqual(r.subRounds.ghs3.ranking, ['ghs-faint', 'ghs-fixed', 'ghs-body']);
+  assert.equal(r.subRounds.ghs3.winner, 'ghs-middle');
+  assert.deepEqual(r.subRounds.ghs3.ranking, ['ghs-middle', 'ghs-bold', 'ghs-calm']);
   assert.equal(r.subRounds.ghs3.verdicts.length, 3);
-  assert.ok(r.candidates.ghs3.quickXisf.endsWith(path.join('ghs-faint', 'quick.xisf')));
-  assert.equal(r.candidates.ghs3.applied.variant, 'ghs-faint');
+  assert.ok(r.candidates.ghs3.quickXisf.endsWith(path.join('ghs-middle', 'quick.xisf')));
+  assert.equal(r.candidates.ghs3.applied.variant, 'ghs-middle');
   assert.ok(r.verdicts.some(v => v.a === 'ghs3' || v.b === 'ghs3'));
   assert.equal(r.winner, 'ghs3');
-  assert.deepEqual(ops.calls.filter(c => c[0] === 'assign'), [['assign', 'ghs-faint', 'M33']]);
+  assert.deepEqual(ops.calls.filter(c => c[0] === 'assign'), [['assign', 'ghs-middle', 'M33']]);
   assert.deepEqual(ops.openIds(), ['M33', 'M33_stars']);
   const saved = JSON.parse(fs.readFileSync(path.join(outDir, 'tournament.json'), 'utf8'));
-  assert.equal(saved.subRounds.ghs3.winner, 'ghs-faint');
-  assert.ok(saved.subRounds.ghs3.candidates['ghs-body'].quickXisf.endsWith(path.join('ghs-body', 'quick.xisf')));
+  assert.equal(saved.subRounds.ghs3.winner, 'ghs-middle');
+  assert.ok(saved.subRounds.ghs3.candidates['ghs-calm'].quickXisf.endsWith(path.join('ghs-calm', 'quick.xisf')));
 });
 
-test('GHS round ties go to ghs-fixed', async () => {
+test('GHS round ties go to ghs-bold', async () => {
   const { s } = variantStretchers();
   const { args } = base(fakeOps(), { stretchers: s, subRounds: GHS_ROUND, compare: allTie });
   const r = await runRecipeStage({}, args);
-  assert.equal(r.subRounds.ghs3.winner, 'ghs-fixed');
+  assert.equal(r.subRounds.ghs3.winner, 'ghs-bold');
 });
 
 test('a skipped variant is listed, not judged', async () => {
-  const { s } = variantStretchers({ 'ghs-body': async () => { throw new VariantSkipped('same as ghs-faint'); } });
+  const { s } = variantStretchers({ 'ghs-calm': async () => { throw new VariantSkipped('same as ghs-middle'); } });
   const ops = fakeOps();
   const { args } = base(ops, { stretchers: s, subRounds: GHS_ROUND });
   const r = await runRecipeStage({}, args);
-  assert.deepEqual(r.subRounds.ghs3.skipped, [{ variant: 'ghs-body', reason: 'same as ghs-faint' }]);
+  assert.deepEqual(r.subRounds.ghs3.skipped, [{ variant: 'ghs-calm', reason: 'same as ghs-middle' }]);
   assert.deepEqual(r.subRounds.ghs3.failed, []);
   assert.deepEqual(r.failed, []);
-  assert.equal(r.subRounds.ghs3.verdicts.some(v => v.a === 'ghs-body' || v.b === 'ghs-body'), false);
-  assert.deepEqual(ops.openIds(), ['M33', 'M33_stars']);
-});
-
-test('a noisy adaptive variant is retried once; a noisy fixed one is not', async () => {
-  const { s, seen } = variantStretchers();
-  const noise = { 'ghs-faint': [0.02, 0.012], 'ghs-fixed': [0.03] };
-  const checked = [];
-  const ops = fakeOps();
-  const { args } = base(ops, {
-    stretchers: s, subRounds: GHS_ROUND,
-    noiseCheck: async (id, name) => { checked.push([id, name]); return (noise[name] || [0.01]).shift() ?? 0.01; },
-    retryable: (n) => n === 'ghs-faint' || n === 'ghs-body',
-  });
-  const r = await runRecipeStage({}, args);
-  assert.deepEqual(seen.filter(x => x[0] === 'ghs-faint'), [['ghs-faint', 0], ['ghs-faint', 1]]);
-  assert.deepEqual(seen.filter(x => x[0] === 'ghs-fixed'), [['ghs-fixed', 0]]);
-  const faint = r.subRounds.ghs3.candidates['ghs-faint'].applied;
-  assert.equal(faint.noise, 0.012); assert.equal(faint.firstNoise, 0.02); assert.equal(faint.attempt, 1);
-  assert.equal(r.subRounds.ghs3.candidates['ghs-fixed'].applied.noise, 0.03);
-  assert.ok(checked.some(([, n]) => n === 'seti'));
+  assert.equal(r.subRounds.ghs3.verdicts.some(v => v.a === 'ghs-calm' || v.b === 'ghs-calm'), false);
   assert.deepEqual(ops.openIds(), ['M33', 'M33_stars']);
 });
 
 test('every GHS variant failing leaves seti and mas', async () => {
   const boom = async () => { throw new Error('boom'); };
-  const { s } = variantStretchers({ 'ghs-fixed': boom, 'ghs-faint': boom, 'ghs-body': boom });
+  const { s } = variantStretchers({ 'ghs-bold': boom, 'ghs-middle': boom, 'ghs-calm': boom });
   const ops = fakeOps();
   const { args } = base(ops, { stretchers: s, subRounds: GHS_ROUND });
   const r = await runRecipeStage({}, args);

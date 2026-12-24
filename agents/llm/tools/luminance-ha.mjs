@@ -26,6 +26,15 @@ async function applyLuminanceInjection(ctx, viewId, lViewId, weight, maskId, lab
   `, label);
 }
 
+/**
+ * PixelMath of ha_inject_luminance: every channel times the same factor, so the colour stays. With `limit` the light added to the
+ * strongest channel shrinks as it nears the limit (added * room / (added + room)): always rising, never past it.
+ */
+export function haLuminanceExpr(ha, strength, limit = null) {
+  const y = '(0.2126*$T[0] + 0.7152*$T[1] + 0.0722*$T[2])', add = `${strength} * max(${ha} - ${y}, 0)`; if (!limit) return `$T + ${add} * $T / max(${y}, 0.00001)`;
+  const top = 'max(max($T[0], $T[1]), $T[2])', more = `(${add} * ${top} / max(${y}, 0.00001))`, room = `max(${limit} - ${top}, 0)`; return `$T + $T / max(${top}, 0.00001) * ${more} * ${room} / max(${more} + ${room}, 0.00001)`;
+}
+
 export const TOOLS = {
 
   // --- LRGB combine ---
@@ -293,13 +302,14 @@ export const TOOLS = {
     category: 'ha_injection',
     definition: {
       name: 'ha_inject_luminance',
-      description: 'Blend Ha into the luminance of the target image. Adds Ha detail where it exceeds the current luminance. More subtle than red channel injection.',
+      description: 'Blend Ha into the brightness, where it exceeds it. Subtler than ha_inject_red.',
       input_schema: {
         type: 'object',
         properties: {
           target_id: { type: 'string', description: 'Target RGB view ID' },
           ha_id: { type: 'string', description: 'Ha view ID' },
-          strength: { type: 'number', description: 'Blend strength (0.0-0.50, recommend 0.15-0.30)' }
+          strength: { type: 'number', description: '0-0.5, best 0.15-0.30' },
+          max_output: { type: 'number', description: 'Soft limit of the strongest channel (0.92)' }
         },
         required: ['target_id', 'ha_id', 'strength']
       }
@@ -309,7 +319,7 @@ export const TOOLS = {
       // Luminance overlay: Y_new = Y_old + strength * max(Ha - Y_old, 0)
       await pjsrOrThrow(ctx, `
         var PM = new PixelMath;
-        PM.expression = "$T + ${str} * max(${input.ha_id} - (0.2126*$T[0] + 0.7152*$T[1] + 0.0722*$T[2]), 0) * $T / max(0.2126*$T[0] + 0.7152*$T[1] + 0.0722*$T[2], 0.00001)";
+        PM.expression = "${haLuminanceExpr(input.ha_id, str, input.max_output ?? null)}";
         PM.useSingleExpression = true;
         PM.use64BitWorkingImage = true;
         PM.truncate = true; PM.truncateLower = 0; PM.truncateUpper = 1;
@@ -332,7 +342,7 @@ export const TOOLS = {
           if (Math.max(...mx) > 0.92) chInfo += ' \u26a0\ufe0f channel near clipping \u2014 reduce Ha strength';
         }
       } catch (_e) { /* optional */ }
-      return { type: 'text', text: `Ha luminance blended (strength=${str}).${chInfo} ${statsLine(hStats)}` };
+      return { type: 'text', text: `Ha luminance blended (strength=${str}${input.max_output ? `, max_output=${input.max_output}` : ''}).${chInfo} ${statsLine(hStats)}` };
     }
   },
 };

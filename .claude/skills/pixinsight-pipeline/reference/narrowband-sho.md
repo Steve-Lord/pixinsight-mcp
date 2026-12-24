@@ -140,7 +140,7 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
 
 ## Recipe tournament on narrowband (2026-12-17)
 
-In a tournament (the default) a HOO / SHO config runs the recipe round on its channels: every recipe (seti, adaptive GHS, mas) stretches each linear starless channel on its own, then the composite is built as in prep and the critic judges the composites. The winning recipe's channels are what the agent gets; RGB stars go on every finalist when `files.stars.rgbConfig` is set. Details: SKILL.md, Recipe tournament.
+In a tournament (the default) a HOO / SHO config runs the recipe round on its channels: every recipe (seti, the GHS round worked out from the image, mas) stretches each linear starless channel on its own, then the composite is built as in prep and the critic judges the composites. The winning recipe's channels are what the agent gets; RGB stars go on every finalist when `files.stars.rgbConfig` is set. Details: SKILL.md, Recipe tournament.
 
 **First live run: Rosette HOO from the Seestar LP stack** (2026-12-18, `AstroWork/NGC2239/NGC2239_HOO_tournament.json`, run 04bd553a, Opus critic, Sonnet agent):
 - Linear starless levels are very flat: Ha sky 0.0338, faint 0.0339, body 0.0343, bright 0.0353; OIII sky 0.0229, faint/body 0.0229, bright 0.0231. ghs-body was skipped on OIII (same as ghs-faint: levels within 15 %), so it was skipped for the recipe; ghs-faint beat ghs-fixed (high).

@@ -1229,7 +1229,9 @@ mean |diff| 0.0036, p99 0.017, visually identical in a 100% crop. Implemented as
 - "this is right but too dim, stretch it more" from A -> stretch +0.15 (I): A brighter and still smooth; the most useful of the night.
 - "reduce the grain in the faint areas and the sky without softening the nebula's edges" from F -> agent route (G, 23 tool calls, ~10 min, Sonnet). The nebula is brighter and filled in, but there is still grain, and green chroma blotches appeared in the dark lanes; the finish never passed the gates. A noise steer needs a starting image that is not already noise-limited.
 
-## Adaptive GHS round (2026-12-15, branch feat/recipe-tournament; live on IC1805 and the Rosette since)
+## Adaptive GHS round (2026-12-15 to 2026-12-23; replaced by "Stretches from the data" below)
+
+The planner described here is gone (git history: `agents/llm/ghs-adaptive.mjs`); what it taught still holds.
 
 Why: the fixed ghs3 numbers (the user's M33 D/b/HP, with SP2 and SP3 at the sky + 0.04 and + 0.015) won on M33 but were flagged for noise and clipped highlights on IC1805 (Canon 30D). The user judges GHS by eye, says the aim points depend on the image, and backs off when noise shows. So the tournament's ghs3 is now a round of the fixed recipe plus scene-aimed `ghs-faint` / `ghs-body` variants, with a noise brake, judged by the critic (SKILL.md "GHS round").
 
@@ -1308,6 +1310,7 @@ Lessons from building it:
 
 ## Finishing without AI: what the trials showed (2026-12-22, `giga-run --no-ai`)
 Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-finish.mjs`), next to those picks:
+(With the stretches of that day; since 2026-12-23 see "Stretches from the data".)
 - **M33 (galaxy):** only the `ghs-fixed` stretch gets the galaxy bright enough. `ghs-faint`, `seti` and `mas` end pale with the same steps.
 - **Rosette in colour:** `ghs-faint` is on par with the pick. `ghs-body` ends white (9 % of the picture above 0.9 in all channels).
 - **Rosette HOO:** the kept orange comes from Ha in the green channel (`hoo_o_weight` 0.65, so 35 %); the stretches use pure OIII there and
@@ -1384,3 +1387,30 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   skips local normalisation and drizzle). Against the exact way: 1-2 % of the noise, at most 0.2 % of a pixel. `seestar-stack` now
   sets it off (`g.setDrizzleFast( false )`), which costs 5-8 s.
 
+## Stretches from the data (2026-12-23, 13 targets: 4 galaxy stacks, 9 nebulae; Seestar and Canon)
+- **What went wrong before.** Run with the fixed finishing steps on 11 targets, the fixed GHS numbers burnt out 7 of 9 nebulae (up to 28 % of the
+  picture above 0.9), and `ghs-body` burnt out more. The user: "there is no magic fixed measurement stretches which can work, there are only
+  desirable results and the set of stretches to reach them is very much a function of the levels in the raw data itself", and "the typical
+  stretch was actually a sequence of them focusing on different ranges of the image".
+- **Measure the strongest colour channel, not the luminance.** Red nebulae burn out in red while the luminance still reads 0.5.
+- **The user's own pictures** (strongest channel, 16 px blocks): sky 0.047-0.094; nebulae bright parts 0.33-0.70, brightest 0.60-0.85;
+  galaxies 0.60-0.80 and 0.69-0.95; grain 0.003-0.022; share above 0.9 at most 0.03 % in nebulae.
+- **How full the body is comes from the data.** Its place between sky and bright parts, raw against finished, follows a power that falls with
+  the height of the bright parts above the noise: 0.64-0.85 at 27-31 times the noise (Rosette, M31), 0.7-1.2 at 9-12 times (IC1805, M17,
+  NGC7000, NGC281), 1.6-2.3 at 3 times (IC1396, Crescent, Bubble). One fixed level for all made the Rosette thin.
+- **Measure against the noise, never against the sky level.** The Ha channel of the narrowband Rosette sits on a base of 0.034, 30 times the
+  height of the nebula; measured against that it looked weak, and its red outer shell stayed dark. It stands 25 times the noise above the
+  sky, like the colour picture (27). The correlation with the user's 13 pictures is -0.89 with the noise, -0.74 with the sky level.
+- **Ha matched to the red is far brighter than the luminance of a red nebula**, so `ha_inject_luminance` pushed the red past 1 in the small
+  bright nebula of IC1805. Its `max_output` makes the added light shrink near the limit, always rising, so no flat patch.
+- **Dark lanes must stay dark sky.** A steep curve with the black point close to the sky reached every wanted level on IC1396 and still looked torn:
+  its darkest 2 % were at 38 % of the sky level. In the user's 13 pictures they are at 79-97 %. This one number tells the two apart.
+- **Noise reduction before the stretch, only as far as needed.** Deep stretches of faint Canon data are limited by grain: NXT 0.6 or 0.9 on the
+  linear image lets the same levels be reached with a third of it.
+- **Fixed amounts in the finishing steps are the same mistake.** The saturation curve that suits the Rosette took the Bubble's core to 0.82
+  ((max - min) / max); the user's nebulae measure 0.58-0.75. Colour strength and brightest parts are now brought to a wanted level.
+- **The disc mask of `masked_galaxy_finish` stays at 0.24-0.36 on purpose.** That was the sky level of the old M33 stretch (mask on 97 % of
+  the galaxy); now it covers 28 %. Trial 2026-12-24 with sky + 0.02 to sky + 0.10 on four galaxies: local contrast x1.14-1.19 instead of
+  x1.06-1.11, but M31's halo turned green on both cameras, because `halo_scnr` works between galaxy mask and disc mask. Not better.
+- PixInsight side: a mono copy carries the curve, three PixelMath expressions carry the colour; a fresh window made with `UndoFlag_NoSwapFile`
+  came out black (the flag does not exist on V8): use `cloneImage`.

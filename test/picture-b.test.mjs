@@ -13,7 +13,7 @@ function bench({ data = {}, stars = true, cls = 'galaxy_spiral', result = {}, er
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'picture-b-')), win = new Map([['M33', 'stretch'], ['M33_stars', 'linear stars'], ['FILTER_Ha', 'ha']]), calls = [];
   const starsFile = write(path.join(dir, 'prep/stars_linear.xisf'), 'stars'), need = id => { if (!win.has(id)) throw new Error(`no view ${id}`); return win.get(id); };
   const brief = { target: { classification: cls }, dataDescription: { channels: {}, ...data }, _inventory: { centre: [10, 20] }, processingProfile: {},
-    _tournament: { winner: 'ghs3', starsFile: stars ? starsFile : null, candidates: { ghs3: { stretchedXisf: write(path.join(dir, 'prep/recipes/ghs3/stretched.xisf'), 'stretch'), quickXisf: '/q.xisf', applied: { variant: 'ghs-fixed' } } } } };
+    _tournament: { winner: 'ghs3', starsFile: stars ? starsFile : null, candidates: { ghs3: { stretchedXisf: write(path.join(dir, 'prep/recipes/ghs3/stretched.xisf'), 'stretch'), quickXisf: '/q.xisf', applied: { variant: 'ghs-middle' } } } } };
   const saved = [], store = { baseDir: dir, saveBrief: b => saved.push(JSON.parse(JSON.stringify(b))) };
   const ops = {
     open: async (_c, f, id) => { win.set(id, read(f)); }, close: async (_c, id) => { win.delete(id); }, save: async (_c, id, f) => { write(f, need(id)); }, list: async () => [...win.keys()],
@@ -33,21 +33,21 @@ test('B is the winning stretch with the fixed steps; the run keeps it with and w
   const b = bench(), B = await makePictureB({}, b.args);
   assert.deepEqual(b.calls[0], ['finish', 'galaxy', 'stretch', b.brief._tournament.starsFile]);
   assert.equal(read(B.xisf), 'stretch+steps+stars'); assert.equal(read(B.starless), 'stretch+steps'); assert.ok(B.xisf.startsWith(path.join(b.dir, 'prep')));
-  assert.equal(B.how, 'fixed finish (ghs-fixed)'); assert.equal(B.noStars, false); assert.deepEqual(B.failed, []); assert.equal(B.sky, 0.095);
+  assert.equal(B.how, 'fixed finish (ghs-middle)'); assert.equal(B.noStars, false); assert.deepEqual(B.failed, []); assert.equal(B.sky, 0.095);
   assert.deepEqual(b.calls[1], ['render', 'stretch+steps+stars', [10, 20]]); assert.ok(B.overview && B.crop); assert.deepEqual(B.rect, { x0: 1, y0: 2, size: 800 });
   assert.deepEqual([...b.win.keys()], ['M33', 'M33_stars', 'FILTER_Ha'], 'nothing is left open, no mask either'); assert.equal(b.win.get('M33'), 'stretch');
 });
 
 test('an HOO picture gets its stars later: one file, and that is not called missing stars', async () => {
   const b = bench(HOO), B = await makePictureB({}, b.args);
-  assert.equal(read(B.xisf), 'stretch+steps'); assert.equal(B.starless, B.xisf); assert.equal(B.noStars, false); assert.equal(B.how, 'fixed finish (ghs-fixed)');
+  assert.equal(read(B.xisf), 'stretch+steps'); assert.equal(B.starless, B.xisf); assert.equal(B.noStars, false); assert.equal(B.how, 'fixed finish (ghs-middle)');
 });
 
 test('B says what is missing', async () => {
   let b = bench({ data: { channels: { L: true, Ha: true } }, result: { failed: ['run_nxt'] } }), B = await makePictureB({}, b.args);
-  assert.equal(B.how, 'fixed finish (ghs-fixed), L not used, Ha not used, failed: run_nxt'); assert.deepEqual(B.failed, ['run_nxt']);
+  assert.equal(B.how, 'fixed finish (ghs-middle), L not used, Ha not used, failed: run_nxt'); assert.deepEqual(B.failed, ['run_nxt']);
   b = bench({ result: { failed: ['check_star_layer_integrity'], starsBlended: false } }); B = await makePictureB({}, b.args);
-  assert.equal(B.how, 'fixed finish (ghs-fixed), no stars, failed: check_star_layer_integrity'); assert.equal(B.noStars, true);
+  assert.equal(B.how, 'fixed finish (ghs-middle), no stars, failed: check_star_layer_integrity'); assert.equal(B.noStars, true);
 });
 
 test('no B where no fixed steps fit, without a star layer, and when the steps break: nothing is left open', async () => {
@@ -62,7 +62,7 @@ test('the agent starts from B without its stars; the stretch before the steps st
   assert.equal(b.win.get('M33'), 'stretch+steps'); assert.equal(b.win.get('M33_stretch'), 'stretch'); assert.equal(b.win.get('M33_stars'), 'linear stars'); assert.equal(b.win.size, 4);
   assert.deepEqual(b.prepResult.views, { rgb: 'M33', stars: 'M33_stars', stretch: 'M33_stretch' });
   assert.equal(b.prepResult.stats.rgb.median, 'stretch+steps'.length, 'measured again'); assert.equal(b.prepResult.stats.stretch.median, 'stretch'.length); assert.equal(b.prepResult.stats.stars.median, 2);
-  const kept = b.saved.at(-1); assert.equal(kept._tournament.pictureB.how, 'fixed finish (ghs-fixed)', 'the tool server and a resumed run read it from the saved brief');
+  const kept = b.saved.at(-1); assert.equal(kept._tournament.pictureB.how, 'fixed finish (ghs-middle)', 'the tool server and a resumed run read it from the saved brief');
   assert.deepEqual(kept._holdsPictureB, { M33: true }, 'its steps are done: the tools refuse them a second time'); assert.deepEqual(kept._tournament.pictureB.steps.map(s => s.tool), ['masked_galaxy_finish', 'run_nxt', 'run_curves']);
   assert.equal(kept._maskedNxt, undefined, 'the stretch put back into this view may have its one noise reduction');
 });
