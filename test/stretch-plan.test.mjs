@@ -121,3 +121,14 @@ test('only a real core eases towards pale: by its height in the data, not by how
   assert.equal(paler(0.3, m8), 1); assert.equal(paler(1, m8), 1); assert.ok(paler(1.2, m8) > 0.82); assert.ok(paler(1.8, m8) < 0.65 && paler(1.8, m8) > 0.5); assert.ok(Math.abs(paler(2.5, m8) - 0.5) < 1e-9); assert.equal(paler(2.5, m8), paler(5, m8));
   assert.equal(paler(1.4, rosette), 1, 'the bright inner shell of the Rosette keeps its colour'); assert.equal(paler(3, 1.31), 1); assert.ok(paler(1.49, ic1396) > 0.95 && paler(1.49, ic1396) < 1, 'and it sets in gradually'); assert.ok(paler(1.8, 1.8) > paler(1.8, 2.2));
 });
+
+// Wanted on 25 and 60 % of the object in the raw data, but measured on 25 and 60 % of what stood out in the picture. Of a nebula with wide,
+// very faint outer parts less stands out (Rosette), and the body came out at 0.17 where 0.30 was wanted and reported. 2026-12-24.
+test('faint and middle parts are measured on the parts they are wanted for, however much stands out in the picture', () => {
+  for (const [share, low, noise] of [[0.6, 0.35, 0.02], [0.6, 0.35, 0.01], [0.8, 0.5, 0.01]]) {
+    const rows = Array.from({ length: 4000 }, (_, i) => { const u = (i * 0.6180339887) % 1, w = ((i * 0.7548776662) % 1 - 0.5) * noise, h = i < 4000 * share ? (u < low ? 0.01 + 0.05 * u / low : 0.06 + 1.2 * ((u - low) / (1 - low)) ** 1.5) : 0; return [0.0005 * (1 + w) + 0.001 * h, 4e-5, 4e-6]; });
+    const scene = sceneOf(rows), goal = goalOf(scene, 'ghs-middle', { nebula: true }), plan = planStretch(scene, tableOf(rows, scene), goal, { nebula: true }), f = curveOf(plan);
+    for (const [k, x] of [['faint', scene.parts[0]], ['middle', scene.parts[1]]]) assert.ok(near(plan.levels[k], f(x), 1.05), `${share} ${low} ${noise} ${k}: says ${plan.levels[k]}, is ${f(x)}`);
+    assert.ok(near(f(scene.parts[1]), goal.middle, 1.15), `middle parts ${f(scene.parts[1])}, wanted ${goal.middle}`);
+  }
+});

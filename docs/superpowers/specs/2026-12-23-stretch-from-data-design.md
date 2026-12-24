@@ -29,9 +29,10 @@ not used for this: red burns out long before a red nebula is bright.
    cut its dark clouds out in black (added after the first run through the real steps).
 3. Noise: the grain the curve would show in every brightness range stays near that of the user's pictures. If not, the starless
    image is cleaned with NoiseXTerminator before the stretch: 60 or 90 %, the weakest that does about as well as the best. This is
-   tried as soon as the grain reaches half the limit and the levels are missed (the bold Bubble had lost its body otherwise).
+   tried as soon as the grain reaches 60 % of the limit and the levels are missed (the bold Bubble had lost its body otherwise; at
+   half the limit the bold M8 was cleaned for nothing and the patches in its sky were lifted).
 4. Colour: the brightness follows the curve; the colour of the light ABOVE the sky is lifted with it, fades out near the sky level
-   (there it is mostly uneven sky) and eases towards pale in the cores of nebulae.
+   (there it is mostly uneven sky) and eases towards pale in a real core of a nebula (see the changes of 2026-12-24 below).
 
 ## What is offered
 - `ghs-calm`, `ghs-middle`, `ghs-bold` take the place of `ghs-fixed`, `ghs-faint`, `ghs-body`, in runs with and without an agent and

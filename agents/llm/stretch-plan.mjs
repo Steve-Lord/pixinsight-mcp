@@ -90,11 +90,12 @@ function decode(v, passes, scene) {
 function judge(plan, scene, t, goal, nebula) {
   const f = curveOf(plan), span = scene.parts[2] - scene.sky, top = (scene.parts[3] - scene.sky) / span, n = t.L.length, y = new Float64Array(n), ySky = f(scene.sky), dark = Math.max(1, Math.floor(n / 5)); for (let i = 0; i < n; i++) y[i] = f(t.L[i]);
   const s0 = y[dark >> 1], dev = med(y.slice(0, dark).map(v => Math.abs(v - s0))) * 1.4826, over = s0 * 1.25 + 3 * dev, low = y[Math.floor(n * 0.02)] / Math.max(s0, 1e-6); let a = n; while (a > 0 && y[a - 1] > over) a--;   // the curve only rises, so y is in order
-  const z = new Float64Array(n - a); let full = 0;
-  for (let i = a; i < n; i++) {
-    const d = t.L[i] - scene.sky, gain = Math.abs(d) > scene.sigma * 0.3 ? Math.max(0, (y[i] - ySky) / d) : 0; z[i - a] = Math.min(1, y[i] + t.extra[i] * gain * colourShare(d, scene.uneven) * (nebula ? paler(d / span, top) : 1)); if (z[i - a] > FULL) full++;
+  const object = Math.floor(n * (1 - scene.area)), from = Math.min(a, object), z = new Float64Array(n - from); let full = 0;
+  for (let i = from; i < n; i++) {
+    const d = t.L[i] - scene.sky, gain = Math.abs(d) > scene.sigma * 0.3 ? Math.max(0, (y[i] - ySky) / d) : 0; z[i - from] = Math.min(1, y[i] + t.extra[i] * gain * colourShare(d, scene.uneven) * (nebula ? paler(d / span, top) : 1)); if (i >= a && z[i - from] > FULL) full++;
   }
-  z.sort(); const o = n - a > 8 ? [25, 60, 95, 99.5].map(p => pct(z, p)) : [0.01, 0.01, 0.01, 0.01], levels = Object.fromEntries([s0, ...o].map((v, i) => [PARTS[i], v]));
+  // Faint and middle parts: of the object as marked in the raw data, where goalOf wants them. Bright ones: of what stands out in the picture, as in the user's pictures.
+  const seen = z.slice(a - from).sort(), raw = z.slice(object - from).sort(), o = n - a > 8 ? [pct(raw, 25), pct(raw, 60), pct(seen, 95), pct(seen, 99.5)] : [0.01, 0.01, 0.01, 0.01], levels = Object.fromEntries([s0, ...o].map((v, i) => [PARTS[i], v]));
   let grain = 0; scene.at.forEach((x, i) => { const e = Math.max(x * 1e-3, 1e-7); grain = Math.max(grain, (f(x + e) - f(x - e)) / (2 * e) * t.grain[i]); });
   const miss = PARTS.reduce((s, k, i) => s + WEIGHT[i] * ((k === 'faint' || k === 'middle') && levels[k] > goal[k] ? 0.4 : 1) * Math.log(Math.max(levels[k], 1e-4) / goal[k]) ** 2, 0); full /= n;   // a body fuller than wanted matters less than a thin one
   return { levels, dark: low, grain, full, miss, area: (n - a) / n, cost: miss + 12 * Math.max(0, Math.log(DARK / Math.max(low, 0.01))) ** 2 + 8 * Math.max(0, 0.4 * scene.area - (n - a) / n) + 40 * Math.max(0, grain - GRAIN) + full * (nebula ? 60 : 8) };
