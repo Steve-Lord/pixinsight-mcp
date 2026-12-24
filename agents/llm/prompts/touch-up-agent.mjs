@@ -51,7 +51,7 @@ function rules(s) {
     'The picture has its stretch, its detail, its colours and its noise reduction. Do none of them a second time over the whole picture: it turns crunchy, blotchy or plastic. Do not build it again from its channels.',
     s.words && 'Numbers in the words: "from 0.23 to 0.29" is the point [0.23, 0.29] of a curve. Measure before and after what a tool can measure: the median and the brightest value (`get_image_stats`), the colour strength (`check_saturation`), the sky (`check_background_floor`).',
     RULE.bright, RULE.copies,
-    s.blend ? null : `The picture has no stars and stays that way${s.starsLater ? ': the run puts the RGB stars afterwards on what you finish' : ''}. Never resample it.`,
+    s.blend ? null : `The picture has no stars and stays that way${s.starsLater ? ': the run puts the RGB stars afterwards on what you finish, as they were. You cannot fulfil a wish about the stars: say so in \`remaining_flaws\`' : ''}. Never crop or resample it.`,
     RULE.refused, RULE.alone, RULE.memory,
   ]);
 }

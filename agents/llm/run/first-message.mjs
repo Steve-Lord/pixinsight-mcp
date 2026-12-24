@@ -60,7 +60,7 @@ async function touchUpMessage({ ctx, brief, prepResult, baseSelection: from, mea
       line(`Unevenness of the background of \`${work}\``, num((await get(() => measure.uniformity(ctx, work)))?.score, 4)), line('What the data hold', inv?.text),
     ]),
     section('Where it comes from', [line('File', from?.variant_path && `\`${from.variant_path}\``), line('What the agent that made it wrote', from?.notes && (typeof from.notes === 'string' ? from.notes : JSON.stringify(from.notes)))]),
-    'Pictures of `rgb` are listed at the end of this message: the whole field, the centre, a corner, and the background stretched hard.',
+    `Pictures of \`rgb\` are listed at the end of this message: the whole field, the centre, a corner, and the background stretched hard${inv?.preview?.length ? '; after them the raw data, stretched hard, to show what lies in them' : ''}.`,
   ].filter(Boolean).join('\n\n');
 }
 

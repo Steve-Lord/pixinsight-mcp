@@ -471,7 +471,7 @@ Recipes validated in sessions, promoted from scratch scripts (code: `agents/ops/
 - Its first message (`run/first-message.mjs`) states facts only: what is open, what it measures, where the picture comes from.
 - **Its stars come back as they were** (`star_protected_blend` on a warm start: a plain screen, no cap, no protected core; measured on the Rosette and M33: mean difference 0.000002). Before, each change took 5 % off the stars, 20 % on a supernova remnant, once more with every further steer.
 - `finish` asks once when the stars are not in the picture (`starsLeftOut`); a second call is taken, for a wish without stars.
-- A steer of a starless picture with separate RGB stars ends well since 2026-12-24 (`missingStars` in `run/closing.mjs`); before, its picture was made and then lost with exit code 3. When the stars cannot be added, the line under the picture says so.
+- A steer of a starless picture with separate RGB stars ends well since 2026-12-24 (`missingStars` in `run/closing.mjs`); before, its picture was made and then lost with exit code 3. When the stars cannot be added, the line under the picture says so. `crop_edges` is not offered there: the stars that come later have the size of the whole picture.
 - **Rehearse without tokens**: `stack.rehearse` with a stand-in, or `agentSteer` with a throwaway HOME whose only `claude` is `scripts/image-check/stand-in.mjs`. Found the three points above in one go.
 
 ## The older instructions (WI-09; only `decisionMode: "gates"` and starless pictures from colour data)

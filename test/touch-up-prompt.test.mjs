@@ -83,7 +83,7 @@ test('the order: curves, then the sky, then the stars', () => {
 
 test('the views: where to work, what is only there to compare with', () => {
   for (const how of [HOW['a steer'], HOW['by hand']]) { const { text } = promptFor('galaxy_spiral', 'colour', how); assert.match(text, /`starless`/); assert.match(text, /`stars`/); assert.match(text, /`rgb`[^\n]*compar/); }
-  const later = promptFor('emission_nebula', 'HOO, RGB stars').text; assert.match(later, /`starless`/); assert.doesNotMatch(later, /`stars`|star_protected_blend|stretch_stars/); assert.match(later, /stars afterwards/);
+  const later = promptFor('emission_nebula', 'HOO, RGB stars').text; assert.match(later, /`starless`/); assert.doesNotMatch(later, /`stars`|star_protected_blend|stretch_stars/); assert.match(later, /stars afterwards/); assert.doesNotMatch(later, /crop_edges/, 'the stars that are put on afterwards have the size of the whole picture'); assert.match(later, /wish about the stars[^\n]*`remaining_flaws`/);
   const none = promptFor('emission_nebula', 'colour, starless', HOW['by hand']).text; assert.doesNotMatch(none, /`starless`|`stars`/); assert.match(none, /`rgb`/); assert.match(none, /no stars/);
   const kept = promptFor('emission_nebula', 'colour, starless', HOW['a steer']).text; assert.doesNotMatch(kept, /stars afterwards/); assert.match(kept, /`starless`/);
 });

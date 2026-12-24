@@ -99,3 +99,8 @@ test('which instructions for a finished picture: always the ones for changing it
     assert.equal(text, buildTouchUpPrompt(brief, config, { taste: '# My taste\n- Vivid, please.\n', notes: [], maxTurns: 45 })); assert.match(text, /Darker sky, please\./);
   }
 });
+
+test('a finished picture to change: pictures of the raw data are named when they are listed', async () => {
+  const ask = async inventory => firstMessage({ ctx: {}, brief: { warmStart: { baseRun: 'r', view: 'starless' } }, prepResult: { views: { rgb: 'rgb', starless: 'starless', stars: 'stars' }, stats: {}, inventory }, baseSelection: {}, measure: { sky: async () => null, uniformity: async () => null } });
+  assert.match(await ask({ preview: ['/a.jpg', '/b.jpg'] }), /after them the raw data/); assert.doesNotMatch(await ask(null), /raw data/); assert.doesNotMatch(await ask({ preview: [] }), /raw data/);
+});
