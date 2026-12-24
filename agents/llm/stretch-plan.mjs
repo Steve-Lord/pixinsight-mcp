@@ -137,8 +137,8 @@ export function planStretch(scene, table, goal, { nebula = true } = {}) {
 /** Which cleaning to use, tries = [{ clean, cost }] in rising strength: the first that reaches the wanted levels, else the weakest that does about as well as the best. */
 export function chooseCleaning(tries) { const low = Math.min(...tries.map(t => t.cost)); return tries.find(t => t.cost <= REACHED) || tries.find(t => t.cost <= low * 1.25 + 0.01); }
 export const REACHED = 0.02;
-/** Would stronger cleaning help? Not when the levels are reached, nor when there is little grain. The search stops well short of the grain limit, so half of it counts already. */
-export const needsCleaning = (plan) => plan.cost > REACHED && plan.grain > 0.5 * GRAIN;
+/** Would stronger cleaning help? Not when the levels are reached, nor when there is little grain. The search stops well short of the grain limit, so 60 % of it counts already (39 versions of 13 targets: 0.011 and more, or below 0.0095). */
+export const needsCleaning = (plan) => plan.cost > REACHED && plan.grain > 0.6 * GRAIN;
 
 /** Why a planned version is not worth making, { kind, text } (null: make it). others = the levels of the versions made already. */
 export function whyNot({ levels: l, grain, full, dark = 1 }, goal, { nebula = true, others = [] } = {}) {

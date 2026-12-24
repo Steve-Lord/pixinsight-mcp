@@ -63,6 +63,7 @@ test('cleaning: none when the wanted levels are reached, else the weakest that d
   const t = (...c) => c.map((cost, i) => ({ clean: [0, 0.6, 0.9][i], cost }));
   assert.equal(chooseCleaning(t(0.015)).clean, 0); assert.equal(chooseCleaning(t(0.5, 0.1, 0.095)).clean, 0.6); assert.equal(chooseCleaning(t(0.5, 0.3, 0.1)).clean, 0.9); assert.equal(chooseCleaning(t(0.10, 0.09, 0.095)).clean, 0);
   assert.deepEqual([needsCleaning({ cost: 0.01, grain: 0.02 }), needsCleaning({ cost: 0.3, grain: 0.018 }), needsCleaning({ cost: 0.3, grain: 0.014 }), needsCleaning({ cost: 0.3, grain: 0.004 })], [false, true, true, false], 'the search stops short of the grain limit: 0.014 is held back too (Bubble, bold version, 2026-12-23)');
+  assert.equal(needsCleaning({ cost: 0.077, grain: 0.0092 }), false, 'M8, bold version, 2026-12-24: little grain; cleaned, the curve only lifted the patches in its sky');
 });
 
 test('versions that are not made, and why', () => {
