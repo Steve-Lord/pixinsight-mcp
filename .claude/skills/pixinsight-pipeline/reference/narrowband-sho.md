@@ -69,6 +69,7 @@ So a star-layer mask (even a dilated one) misses the wing, and a second SXT pass
 Checked on eight real fields (Rosette, a 1200 px piece of it, M33, NGC 281, NGC 7000, IC 1396, Veil, M8): none has leftovers, and not a pixel changes.
 With leftovers added to the outer stars, strong ones (0.05) go down to about a third in most fields, to a half or more where fewer stars are bright (Rosette, M33),
 faint ones (0.02) only in part. **The PACMAN data it was first made for was not at hand**, so real leftovers have not been cleaned with it yet.
+A glow around a single star (NGC 281's OIII at two bright stars) is no pattern and stays; the old way dimmed it a little there.
 
 **Why not the old way:** until 2026-12-24 everything that stood out within 40 px of a star and outside an "envelope" of the Hα was replaced by the smooth
 background. In a rich field every pixel is that near to a star, and the envelope counted from the median of Hα, which is nebula when nebula fills the frame.
