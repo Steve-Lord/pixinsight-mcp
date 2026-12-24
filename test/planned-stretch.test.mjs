@@ -47,7 +47,7 @@ test('smooth data: no cleaning, three versions, each applied once with what it i
 });
 
 test('noisy data: tried on a copy, cleaned before the stretch only as far as needed', async () => {
-  const ops = fakeOps(2.2e-5), p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops }); await p.measure('M');
+  const ops = fakeOps(4.5e-5), p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops }); await p.measure('M');
   assert.ok(ops.calls.includes('clean M__clean 0.6'), ops.calls.join()); assert.equal(ops.views.M, 0, 'the image itself is untouched'); assert.deepEqual(Object.keys(ops.views), ['M'], 'the copy is closed');
   ops.calls.length = 0; ops.views.A = 0; const info = await p.stretcher('ghs-bold')('A'); assert.ok(info.clean > 0); assert.deepEqual(ops.calls, [`clean A ${info.clean}`, 'apply A true true']);
 });
@@ -64,7 +64,7 @@ test('two versions that come out alike: the middle one stays, whichever other it
 });
 
 test('the copy is closed when cleaning fails, and the plan without cleaning is used', async () => {
-  const ops = fakeOps(2.2e-5, { clean: async () => { throw new Error('no licence'); } }), lines = [], p = createPlannedStretch({ ctx: {}, nebula: true, log: l => lines.push(l), ops }); await p.measure('M');
+  const ops = fakeOps(4.5e-5, { clean: async () => { throw new Error('no licence'); } }), lines = [], p = createPlannedStretch({ ctx: {}, nebula: true, log: l => lines.push(l), ops }); await p.measure('M');
   assert.deepEqual(Object.keys(ops.views), ['M']); assert.match(lines.join('\n'), /no licence/); assert.equal(p.plans['ghs-middle'].clean, 0);
 });
 
