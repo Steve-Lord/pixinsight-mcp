@@ -19,7 +19,9 @@ not used for this: red burns out long before a red nebula is bright.
 
 ## What is worked out for each image
 0. How bright the faint (25 %) and middle parts (60 %) get: the place they have between sky and bright parts in the raw data, to a power
-   that depends on how far the object stands out from the sky (added while building: one fixed level made the Rosette thin).
+   that depends on how far the object stands out from the noise (added while building: one fixed level made the Rosette thin). Not
+   from the sky level, as first built: a narrowband channel sits on any base, and the Rosette lost its Ha shell. In the user's 13
+   pictures the noise is also the better measure (correlation -0.89, sky -0.74).
 1. Blocks of 16 px of the linear starless image: median per channel, fine grain. The object is marked once, in these raw data.
 2. A search over black point and one to three GHS passes (the first aims between sky and faint, the second at the body, the third at
    the bright parts, each at the levels the pass before left). A further pass only when it brings the result clearly nearer.

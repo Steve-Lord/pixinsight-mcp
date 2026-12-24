@@ -1395,9 +1395,14 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **Measure the strongest colour channel, not the luminance.** Red nebulae burn out in red while the luminance still reads 0.5.
 - **The user's own pictures** (strongest channel, 16 px blocks): sky 0.047-0.094; nebulae bright parts 0.33-0.70, brightest 0.60-0.85;
   galaxies 0.60-0.80 and 0.69-0.95; grain 0.003-0.022; share above 0.9 at most 0.03 % in nebulae.
-- **How full the body is comes from the data.** Its place between sky and bright parts, raw against finished, follows a power: 0.64-0.71 where
-  the bright parts are three times the sky (Rosette, M31), 0.8-1.1 at about twice (M33, M8), 1.3-2.2 where they are only a fifth brighter
-  (IC1396, Crescent, Bubble). One fixed level for all made the Rosette thin.
+- **How full the body is comes from the data.** Its place between sky and bright parts, raw against finished, follows a power that falls with
+  the height of the bright parts above the noise: 0.64-0.85 at 27-31 times the noise (Rosette, M31), 0.7-1.2 at 9-12 times (IC1805, M17,
+  NGC7000, NGC281), 1.6-2.3 at 3 times (IC1396, Crescent, Bubble). One fixed level for all made the Rosette thin.
+- **Measure against the noise, never against the sky level.** The Ha channel of the narrowband Rosette sits on a base of 0.034, 30 times the
+  height of the nebula; measured against that it looked weak, and its red outer shell stayed dark. It stands 25 times the noise above the
+  sky, like the colour picture (27). The correlation with the user's 13 pictures is -0.89 with the noise, -0.74 with the sky level.
+- **Ha matched to the red is far brighter than the luminance of a red nebula**, so `ha_inject_luminance` pushed the red past 1 in the small
+  bright nebula of IC1805. Its `max_output` makes the added light shrink near the limit, always rising, so no flat patch.
 - **Dark lanes must stay dark sky.** A steep curve with the black point close to the sky reached every wanted level on IC1396 and still looked torn:
   its darkest 2 % were at 38 % of the sky level. In the user's 13 pictures they are at 79-97 %. This one number tells the two apart.
 - **Noise reduction before the stretch, only as far as needed.** Deep stretches of faint Canon data are limited by grain: NXT 0.6 or 0.9 on the
