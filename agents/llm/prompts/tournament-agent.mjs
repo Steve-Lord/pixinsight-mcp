@@ -3,7 +3,7 @@
 // from the brief. The older instructions (giga-orchestrator.mjs) are still used for decisionMode "gates", steers and warm starts.
 // Where each of their rules went: docs/superpowers/specs/2026-12-22-giga-run-design.md, Results.
 import { buildGateTable } from '../gate-contract.mjs';
-import { finishFor, SKY } from '../fixed-finish.mjs';
+import { finishAfter, finishFor, haCalls, SKY } from '../fixed-finish.mjs';
 import { bracketOf, mixesWithB, finishBar } from '../tournament.mjs';
 import { buildToolSet, ONCE_ON_B } from '../tools.mjs';
 import { MASKED_NXT_MAX, maskedGalaxyEnabled } from '../../ops/galaxy-finish.mjs';
@@ -70,9 +70,12 @@ const skyText = target => `Sky to ${target}: measure it with \`check_background_
 
 const mixCall = (s, config) => call('sho_combine', { palette: 'hoo', hoo_o_weight: round((config?.files?.narrowband?.hooOWeight ?? 0.65) * (1 - s.redIntoGreen), 2) });
 
+const haText = s => haCalls(s.ha).map(c => call(c.tool, c.args)).join(', ');
+
 /** One step in words: the tool with its settings, without the names of the views. */
 function stepText(s, config) {
   if ('sky' in s) return skyText(s.sky);
+  if ('ha' in s) return `Put the Ha image in, once it is about as bright as the red of the picture: ${haText(s)}.`;
   if ('redIntoGreen' in s) return `Put Ha into the green, which turns the reds from pink to orange: ${mixCall(s, config)}, a new picture from the mono channels.`;
   const args = Object.fromEntries(Object.entries(s.args || {}).filter(([, v]) => !OWN_VIEWS.has(v)));
   return `${call(s.tool, args)}${onStars(s) && s.tool !== 'star_protected_blend' ? ' on the star layer' : ''}`;
@@ -81,6 +84,7 @@ function stepText(s, config) {
 /** A step in picture B, told as something that was done: an order here was followed a second time (Rosette run c6b03385). */
 function doneText(s, config, again) {
   if ('sky' in s) return `sky brought to ${s.sky}${again ? ' again' : ''}`;
+  if ('ha' in s) return `the Ha image, stretched to match the red of the picture, put into red and brightness (${haText(s)})`;
   if ('redIntoGreen' in s) return `Ha put into the green, which turned the reds from pink to orange (on a new picture from the mono channels: ${mixCall(s, config)})`;
   return stepText(s, config);
 }
@@ -91,11 +95,11 @@ export function describeSteps(brief, config = {}) { const parts = stepParts(brie
 const onStars = s => Object.values(s.args || {}).includes('STARS');
 /** The same in two parts: what is done to the object, and what is done with the stars after it. */
 function stepParts(brief, config) {
-  const finish = finishFor(brief); if (!finish) return null;
-  const f = facts(brief, config), own = finish.steps.some(onStars);
-  const todo = [...finish.steps, ...(own || f.starless ? [] : STAR_STEPS)].filter(s => !s.tool || f.has(s.tool)), firstSky = todo.find(s => 'sky' in s);
+  const f = facts(brief, config), finish = finishAfter(finishFor(brief), f.t && stretchName(f.t, f.t.winner)); if (!finish) return null;
+  const own = finish.steps.some(onStars);
+  const todo = [...finish.steps, ...(own || f.starless ? [] : STAR_STEPS)].filter(s => (!s.tool || f.has(s.tool)) && (!s.ha || (f.ch.Ha && f.has('ha_inject_red')))), firstSky = todo.find(s => 'sky' in s);
   const say = s => ('sky' in s && s !== firstSky ? `The sky to ${s.sky} again.` : stepText(s, config));
-  return { object: todo.filter(s => !onStars(s)).map(say), done: todo.filter(s => !onStars(s)).map(s => doneText(s, config, 'sky' in s && s !== firstSky)), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).map(s => s.tool) };
+  return { object: todo.filter(s => !onStars(s)).map(say), done: todo.filter(s => !onStars(s)).map(s => doneText(s, config, 'sky' in s && s !== firstSky)), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).flatMap(s => s.ha ? haCalls(s.ha).map(c => c.tool) : s.tool), sky: !!firstSky };
 }
 
 /** Where no list was tested: the order that works, with settings that did well on single targets. */
@@ -122,13 +126,13 @@ const TWO_VERSIONS = 'Of a step that matters make at most two versions, both mea
 
 /** With picture B: what was done to the picture, what is left, and how to do a step differently. */
 function stepsAfterB(brief, config, f) {
-  const { done, stars, tools } = stepParts(brief, config), { failed: broken, sky } = f.B, failed = broken.filter(t => tools.includes(t)), once = [...new Set(tools)].filter(t => ONCE_ON_B.includes(t) && t !== 'run_curves' && !failed.includes(t));
+  const { done, stars, tools, sky: setsSky } = stepParts(brief, config), { failed: broken, sky } = f.B, failed = broken.filter(t => tools.includes(t)), once = [...new Set(tools)].filter(t => ONCE_ON_B.includes(t) && t !== 'run_curves' && !failed.includes(t));
   return [
     `Your picture has been through these steps, in this order${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}. They come from the pictures of this kind that the user picked. This is the record of what was done, not a list of things to do:`, list(done),
-    Number.isFinite(sky) && Math.abs(sky - SKY) > 0.01 && `After them the sky stands at ${round(sky, 3)}: the contrast curve darkened it. That belongs to the look of B and is no mistake: do not bring it back to ${SKY} for the number's sake.`,
+    setsSky && Number.isFinite(sky) && Math.abs(sky - SKY) > 0.01 && `After them the sky stands at ${round(sky, 3)}: the contrast curve darkened it. That belongs to the look of B and is no mistake: do not bring it back to ${SKY} for the number's sake.`,
     `Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies ${[...once.map(t => `\`${t}\``), 'the curves above'].join(', ').replace(/, ([^,]*)$/, ' and $1')} are refused.`,
     ...(stars.length ? ['The stars are left. They come last; in B they were done like this:', stars.map((l, i) => `${i + 1}. ${l}`).join('\n')] : []),
-    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. ${skyText(SKY)} ${TWO_VERSIONS}`,
+    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. ${setsSky ? skyText(SKY) : 'The stretch set the brightness, the sky included: leave the sky where it is.'} ${TWO_VERSIONS}`,
   ].filter(Boolean).join('\n\n');
 }
 

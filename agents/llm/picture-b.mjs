@@ -26,11 +26,11 @@ export async function makePictureB(ctx, { store, brief, finishWith = runFixedFin
   const { starless: starsLater, narrowband, channels = {} } = brief.dataDescription, dir = path.join(store.baseDir, 'prep', 'picture_b'), view = 'PICTURE_B', starless = path.join(dir, 'starless.xisf'), before = await ops.list(ctx);
   try {
     await ops.open(ctx, won.stretchedXisf, view);
-    const result = await finishWith(ctx, { finish: steps, brief, store, view, starsFile: t.starsFile || null, onStarless: () => ops.save(ctx, view, starless), log }), xisf = result.starsBlended ? path.join(dir, 'picture.xisf') : starless;
+    const result = await finishWith(ctx, { finish: steps, brief, store, view, starsFile: t.starsFile || null, haFile: t.haFile || null, onStarless: () => ops.save(ctx, view, starless), log }), xisf = result.starsBlended ? path.join(dir, 'picture.xisf') : starless;
     if (result.starsBlended) await ops.save(ctx, view, xisf);
     const { overview, crop, rect } = await ops.render(ctx, view, dir, 'picture_b', { centre: brief._inventory?.centre || null });
     const how = finishName(stretch, { unused: narrowband ? [] : ['L', 'Ha'].filter(c => channels[c]), starless: starsLater, result });
-    return { how, xisf, starless, noStars: !starsLater && !result.starsBlended, failed: result.failed, steps: doneSteps(steps, result.failed), sky: result.sky, overview, crop, rect };
+    return { how, xisf, starless, noStars: !starsLater && !result.starsBlended, failed: result.failed, steps: doneSteps(steps, result.failed, result.haUsed), sky: result.sky, overview, crop, rect };
   } catch (e) { log(`  [picture B] not made (${e.message})`); return null; }
   finally { await closeNew(ctx, ops, before); }
 }

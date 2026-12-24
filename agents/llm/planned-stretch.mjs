@@ -1,6 +1,7 @@
 // The GHS round of a run: `ghs-calm`, `ghs-middle` and `ghs-bold`, each worked out from the image (stretch-plan.mjs) and made on
 // its own copy (agents/ops/stretch-sequence.mjs). One instance per image: colour, L, or one narrowband channel.
 import { LOOKS, WANTED, CLEANING, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot } from './stretch-plan.mjs';
+import { pictureLevels } from '../ops/picture-levels.mjs';
 import { measureBlocks, cleanLinear, applySequence } from '../ops/stretch-sequence.mjs';
 import { cloneImage, closeImage } from '../ops/image-mgmt.mjs';
 
@@ -15,10 +16,11 @@ export const plannedInfo = (p) => `${p.passes.length} ${p.passes.length === 1 ? 
 /**
  * measure(viewId) reads the linear starless image and plans every version; the image itself is not changed. `plans` then holds
  * { clean, blackPoint, passes, levels, grain, miss, cost, why } per version. stretcher(look)(viewId) cleans and stretches a copy
- * of that image; a version with a reason against it (`why`) throws VariantSkipped unless `always` is set.
+ * of that image; a version with a reason against it (`why`) throws VariantSkipped unless `always` is set. `goals` = wanted levels
+ * per look, when they are not the usual ones.
  */
-export function createPlannedStretch({ ctx, nebula, looks = LOOKS, log = () => {}, ops = PLANNED_OPS }) {
-  const plans = {}, wanted = WANTED[nebula ? 'nebula' : 'galaxy']; let scene = null;
+export function createPlannedStretch({ ctx, nebula, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
+  const plans = {}, wanted = goals || WANTED[nebula ? 'nebula' : 'galaxy']; let scene = null;
   return {
     plans, get scene() { return scene; },
     async measure(viewId) {
@@ -40,4 +42,11 @@ export function createPlannedStretch({ ctx, nebula, looks = LOOKS, log = () => {
       return { variant: look, clean: p.clean, blackPoint: p.blackPoint, passes: p.passes, levels: p.levels, grain: p.grain, miss: p.miss };
     },
   };
+}
+
+/** Stretches the linear one-channel image `monoId` in place to the levels the red of the finished `viewId` has, so that it can go into it. */
+export async function matchToRed(ctx, monoId, viewId, { log = () => {}, ops = PLANNED_OPS } = {}) {
+  const goal = pictureLevels((await ops.measure(ctx, viewId)).map(r => r.length > 3 ? [r[0], r[3], r[4]] : r)); if (goal?.bright == null) throw new Error('no object in the picture to match');
+  const p = createPlannedStretch({ ctx, nebula: true, looks: ['as the red'], goals: { 'as the red': goal }, log, ops }); await p.measure(monoId);
+  return p.stretcher('as the red', { always: true })(monoId);
 }

@@ -239,7 +239,7 @@ async function main() {
   if (prepResult.inventory) brief._inventory = prepResult.inventory;
   // decisionMode "tournament": prep's recipe-stage result is the finish check's baseline (persisted for --resume-agent).
   if (prepResult.tournament) {
-    brief._tournament = { ...prepResult.tournament, baselineId: 'baseline', starsFile: prepResult.starsFile || null };   // the star layer: for picture B
+    brief._tournament = { ...prepResult.tournament, baselineId: 'baseline', starsFile: prepResult.starsFile || null, haFile: prepResult.haFile || null };   // star layer and Ha: for picture B
     try { store.saveBrief(brief); } catch { /* */ }
   }
   // Prep's sensor-clipped-core flag edits brief.processingProfile.core_burn: persist it so --resume-agent keeps it.

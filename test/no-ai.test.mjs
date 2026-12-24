@@ -70,8 +70,8 @@ function run(name, { stretches = ['seti', 'mas', 'ghs-bold', 'ghs-middle'], cls 
 const GOOD = { sky: 0.07, area: 0.3, faint: 0.12, middle: 0.2, bright: 0.5, brightest: 0.74, white: 0 };
 function fakes({ levels = {}, failed = [], starsBlended = true, brokenOpen = null, brokenCurve = false } = {}) {
   const views = new Map(), finished = [];
-  return { views, finished, evaluateDefects: async () => [], levels: async (_c, id) => { if (levels === 'broken') throw new Error('no scan'); return { ...GOOD, ...(typeof levels === 'function' ? levels(views.get(id)) : levels) }; }, finishWith: async (_c, o) => { finished.push([o.finish.kind, o.view, o.starsFile && path.basename(o.starsFile)]); const add = x => views.set(o.view, `${views.get(o.view)}+${x}`), starsOnly = / stars$/.test(o.finish.kind);
-    if (!starsOnly) add(o.finish.kind); await o.onStarless?.(); if (starsOnly && o.finish.steps.length) add('stars'); return { failed, starsBlended: starsBlended && !!o.starsFile }; },
+  return { views, finished, evaluateDefects: async () => [], levels: async (_c, id) => { if (levels === 'broken') throw new Error('no scan'); return { ...GOOD, ...(typeof levels === 'function' ? levels(views.get(id)) : levels) }; }, finishWith: async (_c, o) => { finished.push([o.finish.kind, o.view, o.starsFile && path.basename(o.starsFile), o.haFile ?? null]); const add = x => views.set(o.view, `${views.get(o.view)}+${x}`), starsOnly = / stars$/.test(o.finish.kind);
+    if (!starsOnly) add(o.finish.kind); await o.onStarless?.(); if (starsOnly && o.finish.steps.length) add('stars'); return { failed, starsBlended: starsBlended && !!o.starsFile, haUsed: !!o.haFile }; },
     ops: { open: async (_c, f, id) => { if (brokenOpen?.test(f)) throw new Error('cannot open'); views.set(id, fs.readFileSync(f, 'utf8')); }, close: async (_c, id) => { views.delete(id); }, curves: async (_c, id, which) => { if (brokenCurve) throw new Error('curve failed'); views.set(id, `${views.get(id)}+${which}`); }, dims: async () => ({ w: 2000, h: 1500 }), save: async (_c, id, f) => { file(f, views.get(id) ?? `view ${id}`); }, overview: async (_c, id, f) => { file(f, id); }, crop: async (_c, id, f) => { file(f, id); } } };
 }
 const build = (r, f, more = {}) => buildFixedPictures({}, { ...r, first: 'ghs-middle', configPath: '/c.json', evaluateDefects: f.evaluateDefects, ops: f.ops, levels: f.levels, finishWith: f.finishWith, ...more });
@@ -87,7 +87,8 @@ test('every stretch becomes a finished picture, the one that suits the target fi
 
 test('the label says what is missing or went wrong', async () => {
   const how = async (name, r, f) => (await build(run(name, { stretches: ['ghs-middle'], ...r }), fakes(f))).finalists[0].how, views = async v => { const r = run('views', { stretches: ['ghs-middle'] }); Object.assign(r.prepResult.views, v); return (await build(r, fakes())).finalists[0].how; };
-  assert.equal(await views({ l: 'L', ha: 'H' }), 'fixed finish (ghs-middle), L not used, Ha not used'); assert.equal(await how('l1', { stars: false }), 'fixed finish (ghs-middle), no stars');
+  assert.equal(await views({ l: 'L', ha: 'H' }), 'fixed finish (ghs-middle), L not used, Ha not used');
+  const h = run('ha', { stretches: ['ghs-middle'] }), hf = fakes(); h.prepResult.views.ha = 'H'; h.prepResult.haFile = '/prep/ha_linear.xisf'; assert.deepEqual((await build(h, hf)).finalists.map(x => x.how), ['fixed finish (ghs-middle)', 'bolder version of A'], 'used: nothing to say'); assert.deepEqual(hf.finished.map(x => x[3]), ['/prep/ha_linear.xisf', '/prep/ha_linear.xisf']); assert.equal(await how('l1', { stars: false }), 'fixed finish (ghs-middle), no stars');
   assert.equal(await how('l2', {}, { failed: ['run_nxt'] }), 'fixed finish (ghs-middle), failed: run_nxt'); assert.equal(await how('l7', {}, { levels: 'broken' }), 'fixed finish (ghs-middle)', 'a picture that cannot be measured is shown');
 });
 
@@ -124,7 +125,7 @@ test('a picture that cannot be made is left out; when none can, the run fails', 
 
 test('the last picture is a bolder version of A: the curve goes on A without its stars, which come back after it', async () => {
   const r = run('bolder'), f = fakes(), out = await build(r, f), last = out.finalists.at(-1);
-  assert.equal(fs.readFileSync(last.xisf, 'utf8'), 'stretched-ghs-middle+emission+bolder+stars'); assert.deepEqual(f.finished.at(-1), ['emission stars', 'T_fin_E', 'stars_linear.xisf']);
+  assert.equal(fs.readFileSync(last.xisf, 'utf8'), 'stretched-ghs-middle+emission+bolder+stars'); assert.deepEqual(f.finished.at(-1), ['emission stars', 'T_fin_E', 'stars_linear.xisf', null]);
   assert.deepEqual([last.stretch, last.finished], ['ghs-middle', true]); assert.deepEqual([out.leftOut, f.views.size], [[], 0]);
   const bare = await build(run('bolder3', { stretches: ['ghs-middle'], stars: false }), fakes()); assert.equal(bare.finalists[1].how, 'bolder version of A, no stars');
   const bad = fakes({ brokenCurve: true }), o = await build(run('bolder4', { stretches: ['ghs-middle'] }), bad); assert.deepEqual([o.finalists.map(x => x.label), o.leftOut, bad.views.size], [['A'], ['bolder version of A: curve failed'], 0]);

@@ -1719,6 +1719,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
         await ctx.pjsr(`var w=ImageWindow.windowById('${haStars.id}');if(!w.isNull)w.forceClose();`);
       }
 
+      const haFile = path.join(outputDir, 'ha_linear_starless.xisf'); await saveView(ctx, 'FILTER_Ha', haFile); result.haFile = haFile;   // for the fixed finish, which stretches it to match each picture
+
       log(`  Seti stretch Ha (target=${haTarget.toFixed(2)}, headroom=${headroom})...`);
       await setiStretch(ctx, 'FILTER_Ha', { targetMedian: haTarget, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom });
       noteApplied('SetiStretch', 'FILTER_Ha', { targetMedian: haTarget, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom });

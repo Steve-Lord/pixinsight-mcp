@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLOCK_ROWS, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
-import { createPlannedStretch, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
+import { createPlannedStretch, matchToRed, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
 import { colourShare, paler } from '../agents/llm/stretch-plan.mjs';
+import { pictureLevels } from '../agents/ops/picture-levels.mjs';
 
 const blockRows = new Function(`${BLOCK_ROWS}; return blockRows;`)();
 /** An image from f(x, y, c), as the reader blockRows expects. */
@@ -72,4 +73,11 @@ test('the scripts sent to PixInsight: working windows are closed, one channel go
 
 test('one line that says what a version is', () => {
   const s = plannedInfo({ clean: 0.6, passes: [{}, {}], levels: { sky: 0.071, bright: 0.54, brightest: 0.735 } }); assert.match(s, /2 passes/); assert.match(s, /60 %/); assert.match(s, /0\.071/); assert.match(s, /0\.54/); assert.match(s, /0\.73|0\.74/);
+});
+
+test('the Ha image is stretched to the levels the red of the picture has', async () => {
+  const mono = rowsOf(1e-6).map(r => [(r[0] + r[1] + r[2]) / 3, r[3], r[4]]), at = (u) => 0.07 + 0.55 * Math.max(0, u - 0.6) / 0.4, picture = Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1; return [at(u) * (1 + 0.01 * (u - 0.5)), 0.05, 0.05, 0.003, 0.002]; });
+  const ops = fakeOps(1e-6, { measure: async (_c, id) => (id === 'Ha' ? mono : picture) }), info = await matchToRed({}, 'Ha', 'PIC', { ops }), red = pictureLevels(picture.map(r => [r[0], r[3], r[4]]));
+  assert.deepEqual(ops.calls.filter(c => !/PIC/.test(c)), ['apply Ha true true']); assert.ok(Math.abs(info.levels.sky / red.sky - 1) < 0.15, `${info.levels.sky} ${red.sky}`); assert.ok(Math.abs(info.levels.bright / red.bright - 1) < 0.25, `${info.levels.bright} ${red.bright}`);
+  await assert.rejects(matchToRed({}, 'Ha', 'PIC', { ops: { ...ops, measure: async () => Array.from({ length: 500 }, () => [0.07, 0.07, 0.07, 0.001, 0.001]) } }), /no object/);
 });

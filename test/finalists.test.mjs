@@ -84,6 +84,22 @@ test('a defect A already had does not push C to gentler; defects are recorded, n
   assert.deepEqual(fin.finalists.map(f => f.defects), [['saturation'], ['saturation'], ['saturation']]);
 });
 
+// The user, 2026-12-23: a blown-out nebula "is never going to be acceptable" - left out, not labelled.
+const burntWhen = (ops, re) => async (_ctx, id) => { const v = ops.views.get(id); return re.test([v?.src, ...(v?.curves || [])].join('+')) ? { sky: 0.07, area: 0.3, bright: 0.8, brightest: 0.99, white: 0.03 } : { sky: 0.07, area: 0.3, bright: 0.5, brightest: 0.8, white: 0 }; };
+test('a burnt-out C becomes gentler, whatever A measures; when that is burnt out too, there is no C', async () => {
+  const one = fakeOps(), a = setup(); one.levels = burntWhen(one, /bolder/);
+  const fin = await buildFinalists({}, { ...a.args, ops: one, compare: preferB, evaluateDefects: async () => [] }); assert.equal(fin.finalists[2].how, 'gentler version of A');
+  const two = fakeOps(), b = setup(), lines = []; two.levels = burntWhen(two, /bolder|gentler/);
+  const none = await buildFinalists({}, { ...b.args, ops: two, compare: preferB, evaluateDefects: async () => [], log: l => lines.push(l) }), rec = JSON.parse(fs.readFileSync(none.finalistsJson, 'utf8'));
+  assert.deepEqual([none.finalists.map(f => f.label), none.ranking, none.verdicts.length, none.criticPick.label], [['A', 'B'], ['B', 'A'], 1, 'B']); assert.match(rec.notOffered[0], /^C: burnt out/); assert.ok(lines.some(l => /C not offered: burnt out/.test(l))); assert.deepEqual(two.openIds(), []);
+});
+
+test('A and B stay even when they measure burnt out, and a picture that cannot be measured is shown', async () => {
+  const ops = fakeOps(), { args } = setup(); ops.levels = burntWhen(ops, /^(agent|quick-seti)$/); const fin = await buildFinalists({}, { ...args, ops, compare: preferB, evaluateDefects: async () => [] });
+  assert.equal(fin.finalists.length, 3); assert.deepEqual(fin.finalists.map(f => f.defects), [['burnt out'], ['burnt out'], []]);
+  const bad = fakeOps(), s = setup(); bad.levels = async () => { throw new Error('no scan'); }; assert.equal((await buildFinalists({}, { ...s.args, ops: bad, compare: preferB, evaluateDefects: async () => [] })).finalists[2].how, 'bolder version of A');
+});
+
 test('no runner-up: B is the winner quick finish', async () => {
   const ops = fakeOps(), { args } = setup({ runnerUp: null });
   const fin = await buildFinalists({}, { ...args, ops, compare: preferB, evaluateDefects: async () => [] });

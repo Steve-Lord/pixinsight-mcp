@@ -46,7 +46,7 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
     const openAs = async (file, v) => { await ops.open(ctx, file, v); open.add(v); }, closeView = async v => { if (open.delete(v)) await ops.close(ctx, v); };
     try {
       log(`  [without AI] ${label}: ${name}`); await openAs(file, id); if (!list) await check();
-      const r = list ? await finishWith(ctx, { finish: list, brief, store, view: id, starsFile, onStarless, log }) : { failed: [], starsBlended: hasStars }, how = `${finishName(name, { ...called, starless: data.starless, result: r })}${fault ? `, ${fault.text}` : ''}`;
+      const r = list ? await finishWith(ctx, { finish: list, brief, store, view: id, starsFile, haFile: prepResult.haFile || null, onStarless, log }) : { failed: [], starsBlended: hasStars }, how = `${finishName(name, { ...called, starless: data.starless, result: r })}${fault ? `, ${fault.text}` : ''}`;
       let defects; try { defects = await evaluateDefects(ctx, id); } catch (e) { defects = [`defect check failed: ${e.message}`]; }
       made.push({ stretch, finished: !!finish, ...await saveFinalist(ctx, { label, how, id, defects, base: pictureBase({ outputDir, targetName, store }, label), centre: brief._inventory?.centre || null, prefsDir, addStars, ops, log, openAs, closeView }) });
     } catch (e) {
