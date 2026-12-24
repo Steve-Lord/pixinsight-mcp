@@ -12,8 +12,8 @@ const want = (sky, bright, brightest, lift, perNoise) => Object.freeze({ sky, br
  *  lift = how much fuller or thinner the body than goalOf says; perNoise = the most brightness a part gets for every unit of noise it
  *  stands above the sky (the user's pictures: 0.01-0.08, middle of 13 targets 0.03). */
 export const WANTED = Object.freeze({
-  nebula: Object.freeze({ 'ghs-calm': want(0.070, 0.42, 0.64, 1.15, 0.02), 'ghs-middle': want(0.072, 0.54, 0.74, 1, 0.035), 'ghs-bold': want(0.075, 0.64, 0.82, 0.8, 0.06) }),
-  galaxy: Object.freeze({ 'ghs-calm': want(0.070, 0.56, 0.74, 1.15, 0.02), 'ghs-middle': want(0.072, 0.66, 0.85, 1, 0.035), 'ghs-bold': want(0.075, 0.76, 0.92, 0.8, 0.06) }),
+  nebula: Object.freeze({ 'ghs-calm': want(0.070, 0.42, 0.64, 1.15, 0.02), 'ghs-middle': want(0.072, 0.54, 0.74, 1, 0.035), 'ghs-bold': want(0.075, 0.64, 0.82, 0.8, 0.045) }),
+  galaxy: Object.freeze({ 'ghs-calm': want(0.070, 0.56, 0.74, 1.15, 0.02), 'ghs-middle': want(0.072, 0.66, 0.85, 1, 0.035), 'ghs-bold': want(0.075, 0.76, 0.92, 0.8, 0.045) }),
 });
 /** Steepness above the bright parts against that below them. In the user's Rosette, IC1396 and NGC7000, which have no core: 0.34, 0.44, 0.62. */
 const FLATTER = 0.45;
@@ -107,11 +107,11 @@ function judge(plan, scene, t, goal, nebula) {
 /** Share of its colour a part keeps, by how far it lies above the sky: near the sky level colour is mostly uneven sky. */
 export const colourShare = (d, uneven) => 0.3 + 0.7 * clip(d / (5 * uneven + 1e-9), 0, 1);
 /**
- * A real core of a nebula eases towards pale: half its colour where it stands twice as high above the sky as the bright parts (h = 1),
- * as in the user's M8, M17, IC1805 and NGC281 (their Bubble keeps more). Whether there is one says `top`, the height of the brightest
+ * A real core of a nebula eases towards pale: from the bright parts (h = 1) on, down to half its colour at its very brightest (h = top),
+ * as in the user's M8, M17, IC1805 and NGC281 (their Bubble keeps more). Not at a fixed height: that made the Bubble's whole body pink. Whether there is one says `top`, the height of the brightest
  * parts: none up to 1.4 (Rosette, NGC7000: colour kept to the very top), a full one from 2.2.
  */
-export const paler = (h, top) => 1 - coreShare(top) * clip(Math.log(Math.max(h, 1)) / Math.LN2, 0, 1);
+export const paler = (h, top) => 1 - coreShare(top) * clip(Math.log(Math.max(h, 1)) / Math.log(Math.max(top, 1.01)), 0, 1);
 export const coreShare = (top) => 0.5 * clip((top - 1.4) / 0.8, 0, 1);
 
 function random(seed) { let s = seed >>> 0; const u = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; return { u, n: () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u()) }; }
@@ -139,8 +139,8 @@ export function planStretch(scene, table, goal, { nebula = true } = {}) {
   const plan = decode(use.v, use.n, scene); return { ...plan, ...judge(plan, scene, table, goal, nebula) };
 }
 
-/** Which cleaning to use, tries = [{ clean, cost }] in rising strength: the first that reaches the wanted levels, else the weakest that does about as well as the best. */
-export function chooseCleaning(tries) { const low = Math.min(...tries.map(t => t.cost)); return tries.find(t => t.cost <= REACHED) || tries.find(t => t.cost <= low * 1.25 + 0.01); }
+/** Which cleaning to use, tries = [{ clean, cost }] in rising strength: the weakest that reaches the wanted levels or does about as well as the best. */
+export function chooseCleaning(tries) { const low = Math.min(...tries.map(t => t.cost)); return tries.find(t => t.cost <= Math.max(REACHED, low * 1.25 + 0.01)); }
 export const REACHED = 0.02;
 /** Would stronger cleaning help? Not when the levels are reached, nor when there is little grain. The search stops well short of the grain limit, so 60 % of it counts already (39 versions of 13 targets: 0.011 and more, or below 0.0095). */
 export const needsCleaning = (plan) => plan.cost > REACHED && plan.grain > 0.6 * GRAIN;

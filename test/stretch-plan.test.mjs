@@ -62,6 +62,7 @@ test('a coloured sky is evened out: the offsets keep the brightness', () => {
 test('cleaning: none when the wanted levels are reached, else the weakest that does about as well', () => {
   const t = (...c) => c.map((cost, i) => ({ clean: [0, 0.6, 0.9][i], cost }));
   assert.equal(chooseCleaning(t(0.015)).clean, 0); assert.equal(chooseCleaning(t(0.5, 0.1, 0.095)).clean, 0.6); assert.equal(chooseCleaning(t(0.5, 0.3, 0.1)).clean, 0.9); assert.equal(chooseCleaning(t(0.10, 0.09, 0.095)).clean, 0);
+  assert.equal(chooseCleaning(t(0.297, 0.023, 0.013)).clean, 0.6, 'the Bubble: 0.023 is as good as reached; 90 % made it look like plastic');
   assert.deepEqual([needsCleaning({ cost: 0.01, grain: 0.02 }), needsCleaning({ cost: 0.3, grain: 0.018 }), needsCleaning({ cost: 0.3, grain: 0.014 }), needsCleaning({ cost: 0.3, grain: 0.004 })], [false, true, true, false], 'the search stops short of the grain limit: 0.014 is held back too (Bubble, bold version, 2026-12-23)');
   assert.equal(needsCleaning({ cost: 0.077, grain: 0.0092 }), false, 'M8, bold version, 2026-12-24: little grain; cleaned, the curve only lifted the patches in its sky');
 });
@@ -118,8 +119,9 @@ test('a shell without a brighter core: the curve through its body does not bend 
 // high as the bright parts. In Rosette (1.4) and NGC7000 (1.3) nothing stands out like that, and they keep their colour to the very top.
 test('only a real core eases towards pale: by its height in the data, not by how bright the picture is', () => {
   const m8 = 2.74, rosette = 1.40, ic1396 = 1.49;
-  assert.equal(paler(0.3, m8), 1); assert.equal(paler(1, m8), 1); assert.ok(paler(1.2, m8) > 0.82); assert.ok(paler(1.8, m8) < 0.65 && paler(1.8, m8) > 0.5); assert.ok(Math.abs(paler(2.5, m8) - 0.5) < 1e-9); assert.equal(paler(2.5, m8), paler(5, m8));
-  assert.equal(paler(1.4, rosette), 1, 'the bright inner shell of the Rosette keeps its colour'); assert.equal(paler(3, 1.31), 1); assert.ok(paler(1.49, ic1396) > 0.95 && paler(1.49, ic1396) < 1, 'and it sets in gradually'); assert.ok(paler(1.8, 1.8) > paler(1.8, 2.2));
+  assert.equal(paler(0.3, m8), 1); assert.equal(paler(1, m8), 1); assert.ok(paler(1.2, m8) > 0.82); assert.ok(paler(1.8, m8) < 0.75 && paler(1.8, m8) > 0.6); assert.ok(Math.abs(paler(m8, m8) - 0.5) < 1e-9); assert.equal(paler(m8, m8), paler(5, m8));
+  for (const top of [3.05, 4.44]) assert.ok(paler(2, top) > 0.67 && Math.abs(paler(top, top) - 0.5) < 1e-9, 'only the brightest spot turns pale, not the whole bright body (Bubble, M17)');
+  assert.equal(paler(1.4, rosette), 1, 'the bright inner shell of the Rosette keeps its colour'); assert.equal(paler(3, 1.31), 1); assert.ok(paler(1.49, ic1396) > 0.93 && paler(1.49, ic1396) < 1, 'and it sets in gradually'); assert.ok(paler(1.8, 1.8) > paler(1.8, 2.2));
 });
 
 // Wanted on 25 and 60 % of the object in the raw data, but measured on 25 and 60 % of what stood out in the picture. Of a nebula with wide,
@@ -139,9 +141,9 @@ test('faint and middle parts are measured on the parts they are wanted for, howe
 test('parts that hardly stand out from the noise are not lifted far above the sky', () => {
   const scene = (noise, ...parts) => ({ sky: 0.001, sigma: 0.001 / noise, parts: parts.map(x => 0.001 + 0.001 * x) }), m8 = scene(26, 0.043, 0.093, 1, 2.74), rosette = scene(27, 0.118, 0.415, 1, 1.403), noisy = scene(3, 0.29, 0.40, 1, 1.6);
   for (const s of [m8, rosette, noisy]) for (const nebula of [true, false]) {
-    const g = LOOKS.map(l => goalOf(s, l, { nebula })), per = g.map(x => (x.faint - x.sky) / ((s.parts[0] - s.sky) / s.sigma)); assert.ok(per[0] <= 0.021 && per[1] <= 0.036 && per[2] <= 0.061, `${per}`);
+    const g = LOOKS.map(l => goalOf(s, l, { nebula })), per = g.map(x => (x.faint - x.sky) / ((s.parts[0] - s.sky) / s.sigma)); assert.ok(per[0] <= 0.021 && per[1] <= 0.036 && per[2] <= 0.046, `${per}`);
     assert.ok(g.every(x => x.sky + 0.01 < x.faint && x.faint < x.middle && x.middle < x.bright)); assert.ok(g[0].faint < g[1].faint && g[1].faint < g[2].faint && g[0].middle < g[1].middle && g[1].middle < g[2].middle);
   }
-  assert.ok(goalOf(m8, 'ghs-bold', { nebula: true }).faint < 0.145); assert.ok(goalOf(rosette, 'ghs-middle', { nebula: true }).faint > 0.165, 'a body well above the noise is not held back');
+  assert.ok(goalOf(m8, 'ghs-bold', { nebula: true }).faint < 0.13, 'with 0.14 the patches still showed'); assert.ok(goalOf(rosette, 'ghs-middle', { nebula: true }).faint > 0.165, 'a body well above the noise is not held back');
   const none = goalOf(scene(3, 0, 0, 1, 1.2), 'ghs-middle', { nebula: true }); assert.ok(none.faint > none.sky && none.middle > none.faint, 'faint parts no brighter than the sky: still usable');
 });

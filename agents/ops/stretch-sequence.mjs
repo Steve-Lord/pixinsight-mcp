@@ -74,7 +74,7 @@ export const cleanLinear = (ctx, viewId, strength) => run(ctx, `var P = new Nois
  * at = { skyOut: the sky after the curve, slope: of the curve at the sky }.
  */
 export function colourExpressions(scene, at, { nebula, y }) {
-  const n = (v) => v.toFixed(12), lo = 1.5 * scene.sigma, span = nebula ? scene.parts[2] - scene.sky : 1, core = nebula ? coreShare((scene.parts[3] - scene.sky) / span) : 0, share = `(0.3+0.7*min(1,max(0,d/${n(5 * scene.uneven + 1e-9)})))`, pale = core > 0 ? `*(1-${n(core)}*min(1,ln(max(1,d/${n(span)}))/${n(Math.LN2)}))` : '';
+  const n = (v) => v.toFixed(12), lo = 1.5 * scene.sigma, span = nebula ? scene.parts[2] - scene.sky : 1, top = nebula ? (scene.parts[3] - scene.sky) / span : 1, core = nebula ? coreShare(top) : 0, share = `(0.3+0.7*min(1,max(0,d/${n(5 * scene.uneven + 1e-9)})))`, pale = core > 0 ? `*(1-${n(core)}*min(1,ln(max(1,d/${n(span)}))/${n(Math.log(Math.max(top, 1.01)))}))` : '';
   const head = [`L=0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]`, `d=L-${n(scene.sky)}`, `g=iif(abs(d)>${n(lo)},max(0,(${y}-${n(at.skyOut)})/d),${n(at.slope)})*${share}${pale}`, ...[0, 1, 2].map(k => `c${k}=($T[${k}]-(${n(scene.shift[k])})-L)*g`), `q=min(1,min((1-${y})/max(max(c0,max(c1,c2)),0.000001),0.97*${y}/max(0-min(c0,min(c1,c2)),0.000001)))`].join('; ');
   return { expressions: [0, 1, 2].map(k => `${head}; min(1,max(0,${y}+c${k}*q))`), symbols: 'L,d,g,c0,c1,c2,q' };
 }
