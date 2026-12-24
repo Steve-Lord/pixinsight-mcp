@@ -83,7 +83,7 @@ test('per-channel NXT post and star-residual repair follow the config', async ()
   const rep = ops.calls.filter(c => c[0] === 'repair');
   assert.equal(rep.length, 1);
   assert.deepEqual(rep[0][1].sort(), ['__nb_H', '__nb_O']);
-  assert.equal(rep[0][3].protect_view, '__nb_H');
+  assert.deepEqual(rep[0][2], ['/x/stars_linear_H.xisf', '/x/stars_linear_O.xisf']);
 });
 
 /** A planned stretch per channel; `against` = { <channel view>: { <version>: { kind, text } } }. */

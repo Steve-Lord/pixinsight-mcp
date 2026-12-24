@@ -10,7 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setiStretch, masStretch } from '../ops/stretch.mjs';
 import { ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
-import { shoCombine, shoHueShift, repairStarResiduals } from '../ops/sho-palette.mjs';
+import { shoCombine, shoHueShift } from '../ops/sho-palette.mjs';
+import { repairStarResiduals } from '../ops/star-leftovers.mjs';
 import { runSCNR } from '../ops/gradient.mjs';
 import { neutralizeSky } from '../ops/sky-coverage.mjs';
 import { rcExec, nxtSettings } from '../ops/rc-astro.mjs';
@@ -46,7 +47,7 @@ export const DEFAULT_NB_OPS = {
   mas: (ctx, id, o) => masStretch(ctx, id, o),
   ghsFixed: (ctx, id, p) => ghsTwoPassStretch(ctx, id, p),
   nxt: (ctx, id, denoise) => pjsrOrThrow(ctx, `var P=new NoiseXTerminator;${nxtSettings('P', { denoise })}${rcExec(`ImageWindow.windowById('${id}').mainView`, `NXT on ${id}`)}`, `NXT post ${id}`),
-  repair: (ctx, ids, layers, o) => repairStarResiduals(ctx, ids, layers, o),
+  repair: (ctx, ids, layers) => repairStarResiduals(ctx, ids, layers),
   combine: (ctx, s, h, o, opts) => shoCombine(ctx, s, h, o, opts),
   hueShift: (ctx, id, hs) => shoHueShift(ctx, id, hs),
   scnr: (ctx, id, s) => runSCNR(ctx, id, s),
@@ -61,7 +62,7 @@ export const nbPostStretch = (ctx, ops = DEFAULT_NB_OPS) => async (id) => { awai
  * @param channels { H: linearPath, O: linearPath, S?: linearPath } (the linear starless snapshots)
  * @returns { stretchers, subRounds, planGhs, channelFiles }
  */
-export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, keep, nebula = true, log = () => {}, ops = DEFAULT_NB_OPS }) {
+export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, nebula = true, log = () => {}, ops = DEFAULT_NB_OPS }) {
   const keys = Object.keys(channels);
   const tmp = (k) => `__nb_${k}`;
   // mono channels: GHS in channels mode (the luminance formula reads $T[1]/$T[2], which a mono channel lacks)
@@ -78,7 +79,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
       for (const k of keys) info[k] = await stretchOne(k, tmp(k));
       for (const k of keys) { const dn = nb.nxtPost?.[k]; if (dn) await ops.nxt(ctx, tmp(k), dn); }
       const layers = Object.values(starLayers || {});
-      if (nb.repairStarResiduals && layers.length) await ops.repair(ctx, keys.map(tmp), layers, { protect_view: tmp('H'), keep });
+      if (nb.repairStarResiduals && layers.length) await ops.repair(ctx, keys.map(tmp), layers);
       const files = channelFiles(recipe);
       for (const k of keys) await ops.save(ctx, tmp(k), files[k]);
       opened.push(comp);
@@ -159,7 +160,7 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
   const outDir = path.join(runDir, 'prep', 'recipes');
   try {
     const nbs = d.createNbStretchers({ ctx, channels: Object.fromEntries(keys.map(k => [k, lin[k]])), workflow, nb, target, headroom, profileStretch, outDir,
-      starLayers: result.narrowband.starLayers || {}, keep: result.narrowband.nebulae?.boxes, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), log });
+      starLayers: result.narrowband.starLayers || {}, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), log });
     if (brief.tournament?.ghsAdaptive !== false) await nbs.planGhs();
     log(`  Recipe tournament (narrowband ${workflow}): ${brief.tournament.recipes.join(', ')}, each channel stretched on its own${nbs.subRounds.ghs3 ? ` (ghs3 = round of ${LOOKS.join(', ')})` : ''}...`);
     const t = await d.runRecipeStage(ctx, {

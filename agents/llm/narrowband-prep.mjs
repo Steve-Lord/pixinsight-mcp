@@ -30,7 +30,8 @@ import { measureDetailBaseline } from '../ops/subject-metrics.mjs';
 import { measureBaselineTexture, recordPsfField } from '../ops/quality-gates.mjs';
 import { getStats } from '../ops/stats.mjs';
 import { setiStretch } from '../ops/stretch.mjs';
-import { shoCombine, shoHueShift, measurePaletteBalance, repairStarResiduals } from '../ops/sho-palette.mjs';
+import { shoCombine, shoHueShift, measurePaletteBalance } from '../ops/sho-palette.mjs';
+import { repairStarResiduals, starLeftoversReport } from '../ops/star-leftovers.mjs';
 import { runGC, runSCNR } from '../ops/gradient.mjs';
 import { runNbTournament } from './nb-recipes.mjs';
 import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
@@ -51,7 +52,7 @@ export function computeNbCacheKey(F, nb, target, headroom) {
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(__filename, 'utf-8'));
   try { hash.update(fs.readFileSync(SHO_PALETTE_PATH, 'utf-8')); } catch { hash.update('no-sho-palette'); }
-  for (const f of ['star-nebula', 'star-catalogue', 'star-layer-parts']) hash.update(fs.readFileSync(new URL(`../ops/${f}.mjs`, import.meta.url), 'utf-8'));
+  for (const f of ['star-nebula', 'star-catalogue', 'star-layer-parts', 'star-leftovers']) hash.update(fs.readFileSync(new URL(`../ops/${f}.mjs`, import.meta.url), 'utf-8'));
   hash.update(`S:${fileFingerprint(F.S)}|Ha:${fileFingerprint(F.Ha || F.H)}|O:${fileFingerprint(F.O)}|`);
   hash.update(`starless:${F.starless !== false}|target:${target}|headroom:${headroom}|`);
   const opt = {};
@@ -119,7 +120,7 @@ export function resolveNbOptions(F, brief, workflow, prep = {}) {
     // / nxtLinear remain config overrides.
     nxtLinear: nxtMap(profNxt.denoise_linear, profNxt.denoise_linear_per_channel, { H: 0.25, S: 0.35, O: 0.35 }),
     nxtPost: nxtMap(profNxt.denoise_post_stretch, profNxt.denoise_post_stretch_per_channel, { H: 0.30, S: 0.60, O: 0.45 }),
-    repairStarResiduals: true,  // flatten SXT wing residuals outside the nebula envelope
+    repairStarResiduals: true,  // take out what SXT leaves beside distorted stars, where it is measured (ops/star-leftovers.mjs)
     bxtNonstellar: 0.60,
     bxtEnlarged: prep?.bxtEnlarged === true,   // config.prep.bxtEnlarged: every BXT pass on a 2x enlarged copy
     starNebulae: prep?.starNebulae !== false,   // nebulae StarXTerminator took for stars go back; config.prep.starNebulae / starNebulaeOptions as for colour
@@ -389,12 +390,11 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
     log(`  NXT post-stretch ${m.key}: ${dn}`);
   }
 
-  // Star-residual repair: SXT leaves comatic wings beside aberrated edge stars
-  // (fast reducers on full-frame sensors). Only acts near stars OUTSIDE the Ha
-  // envelope — the nebula / center is never touched.
+  // SXT leaves comatic wings beside distorted corner stars (fast reducers on full-frame sensors).
+  // Measured first: without such a pattern beside the stars nothing is touched.
   if (nb.repairStarResiduals && Object.keys(result.narrowband.starLayers).length) {
-    const rep = await repairStarResiduals(ctx, masters.map(m => m.id), Object.values(result.narrowband.starLayers), { protect_view: 'FILTER_Ha', keep: result.narrowband.nebulae?.boxes });
-    log(`  Star-residual repair: ${rep.map(x => `${x.view} ${(x.weightMean * 100).toFixed(2)}%`).join(', ')} of pixels (outside nebula only)`);
+    const rep = await repairStarResiduals(ctx, masters.map(m => m.id), Object.values(result.narrowband.starLayers));
+    log(`  ${starLeftoversReport(rep)}`);
     result.narrowband.residualRepair = rep;
   }
 
@@ -417,7 +417,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
     hueShift: nb.hueShift, scnr: nb.scnr, hGain: nb.hGain, bxtNonstellar: nb.bxtNonstellar,
   };
   try { fs.writeFileSync(path.join(outputDir, 'nb-prep.json'), JSON.stringify({ narrowband: result.narrowband, stats: { s: result.stats.s, ha: result.stats.ha, o: result.stats.o } }, null, 2)); } catch { /* */ }
-  if (opts.brief) opts.brief._nbPrep = { linearStarless: result.narrowband.linearStarless, nebulae: result.narrowband.nebulae, prepParams: result.narrowband.prepParams, prepDir: outputDir };
+  if (opts.brief) opts.brief._nbPrep = { linearStarless: result.narrowband.linearStarless, prepParams: result.narrowband.prepParams, prepDir: outputDir };
 
   result.views.ha = 'FILTER_Ha';
   result.views.o = 'FILTER_O';

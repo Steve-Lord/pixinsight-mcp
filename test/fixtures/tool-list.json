@@ -78,7 +78,7 @@
   "body_edge_contrast {\"category\":\"narrowband\"} function 191 chars 6eef70013e923ec0",
   "compress_outer_haze {\"category\":\"narrowband\"} function 403 chars 70d6027e5a36244c",
   "chroma_smooth {\"category\":\"narrowband\"} function 269 chars 6646e9d77bb318d2",
-  "repair_star_residuals {\"category\":\"narrowband\"} function 324 chars 5b8a7e698378cf06",
+  "repair_star_residuals {\"category\":\"narrowband\"} function 358 chars 79cff652ca26c605",
   "suggest_narrowband_balance {\"category\":\"narrowband\"} function 196 chars 6ca6d3cb0b8a2657",
   "create_zone_masks {\"category\":\"narrowband\"} function 270 chars 7724187d4a107034",
   "continuous_clamp {\"category\":\"narrowband\"} function 380 chars a7c9c54643e8c80c",

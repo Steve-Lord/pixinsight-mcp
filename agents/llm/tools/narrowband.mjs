@@ -8,8 +8,9 @@ import {
 } from '../../ops/index.mjs';
 import {
   shoCombine, measurePaletteBalance, shoHueShift, shoHueSaturation, neutralizePaletteBackground, liftFaintHalo, bodyEdgeContrast,
-  compressOuterHaze, chromaSmooth, repairStarResiduals, computeNarrowbandBalance,
+  compressOuterHaze, chromaSmooth, computeNarrowbandBalance,
 } from '../../ops/sho-palette.mjs';
+import { repairStarResiduals, starLeftoversReport } from '../../ops/star-leftovers.mjs';
 import { openXisfAs } from '../prep-cache-util.mjs';
 import { nxtSettings } from '../../ops/rc-astro.mjs';
 
@@ -370,22 +371,21 @@ export const TOOLS = {
     category: 'narrowband',
     definition: {
       name: 'repair_star_residuals',
-      description: 'Flatten SXT residuals (halo/comatic wings beside aberrated edge stars) in STARLESS mono views, using the saved linear star layers: only pixels near stars and outside the Ha envelope are replaced by the large-scale background. Narrowband prep already runs it; use again only if residuals are still visible in the outer field.',
+      description: 'Take out what SXT leaves beside distorted corner stars (comatic wings some 40 px off the star) in STARLESS mono views, using the saved linear star layers. It measures first whether the same spot shows up beside the stars of a region; if not, nothing changes. Narrowband prep already runs it; use again only if such wings are still visible in the outer field.',
       input_schema: {
         type: 'object',
         properties: {
           view_ids: { type: 'array', items: { type: 'string' }, description: 'Starless mono views (default FILTER_Ha, FILTER_O, FILTER_S)' },
           star_layer_paths: { type: 'array', items: { type: 'string' }, description: 'Linear star layer XISF paths (from prep summary)' },
-          reach: { type: 'number', description: 'How far from a star a residual can sit, px (default 40)' },
-          protect_above: { type: 'number', description: 'Ha envelope protection threshold above sky (default 0.015; lower = protect more)' }
+          reach: { type: 'number', description: 'How far from its star a wing can sit, px (default 60)' }
         },
         required: ['star_layer_paths']
       }
     },
     handler: async (ctx, _store, _brief, input) => {
       const views = input.view_ids || (nbWorkflow(_brief) === 'HOO' ? ['FILTER_Ha', 'FILTER_O'] : ['FILTER_Ha', 'FILTER_O', 'FILTER_S']);
-      const r = await repairStarResiduals(ctx, views, input.star_layer_paths, { reach: input.reach, protect_above: input.protect_above, protect_view: 'FILTER_Ha', keep: _brief?._nbPrep?.nebulae?.boxes });
-      return { type: 'text', text: `Residual repair: ${r.map(x => `${x.view} ${(x.weightMean * 100).toFixed(2)}%`).join(', ')} of pixels changed (outer field only).` };
+      const r = await repairStarResiduals(ctx, views, input.star_layer_paths, { reach: input.reach });
+      return { type: 'text', text: starLeftoversReport(r) + '.' };
     }
   },
 
