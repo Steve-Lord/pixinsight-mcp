@@ -1,6 +1,7 @@
 // The main agent's instructions in a tournament: short, one value per limit, only tools the agent has. Each number has one home:
 // the steps come from FIXED_FINISHES (the finish without AI), the limits from buildGateTable (what `finish` checks), the counts
-// from the brief. The older instructions (giga-orchestrator.mjs) are still used for decisionMode "gates", steers and warm starts.
+// from the brief. For changing a finished picture (a steer, --base-run) there is touch-up-agent.mjs, which takes its shared parts from here.
+// The older instructions (giga-orchestrator.mjs) are left for decisionMode "gates" and a starless picture from colour data.
 // Where each of their rules went: docs/superpowers/specs/2026-12-22-giga-run-design.md, Results.
 import { buildGateTable } from '../gate-contract.mjs';
 import { finishAfter, finishFor, haCalls, SKY } from '../fixed-finish.mjs';
@@ -12,12 +13,12 @@ import { MASKED_NXT_MAX, maskedGalaxyEnabled } from '../../ops/galaxy-finish.mjs
 export const MAX_CHARS = 12000;
 
 const show = v => (typeof v === 'string' ? JSON.stringify(v) : Array.isArray(v) ? JSON.stringify(v) : String(v));
-const call = (tool, args = {}) => `\`${tool}\`${Object.keys(args).length ? ` {${Object.entries(args).map(([k, v]) => `${k}: ${show(v)}`).join(', ')}}` : ''}`;
-const list = lines => lines.filter(Boolean).map(l => `- ${l}`).join('\n');
+export const call = (tool, args = {}) => `\`${tool}\`${Object.keys(args).length ? ` {${Object.entries(args).map(([k, v]) => `${k}: ${show(v)}`).join(', ')}}` : ''}`;
+export const list = lines => lines.filter(Boolean).map(l => `- ${l}`).join('\n');
 const round = (v, n) => +v.toFixed(n);
 
 /** What the brief says about the data, in the words the parts below need. */
-function facts(brief, config) {
+export function facts(brief, config) {
   const dd = brief.dataDescription || {}, ch = dd.channels || {}, cls = String(brief.target?.classification || ''), own = new Set(buildToolSet('giga_orchestrator', [], { brief }).definitions.map(d => d.name));
   return {
     cls, ch, narrowband: !!dd.narrowband, starless: !!dd.starless, workflow: dd.workflow, starsLater: !!dd.starless && !!config?.files?.stars,
@@ -52,8 +53,10 @@ function task(brief, f, maxTurns) {
 }
 
 // ---- 2. The user's taste ----
+/** taste.md without its title. */
+export const ownWords = text => String(text || '').replace(/^\s*#[^\n]*\n/, '').trim();
 function taste(brief, words, notes) {
-  const own = String(words || '').replace(/^\s*#[^\n]*\n/, '').trim(), asked = String(brief.aestheticIntent?.referenceNotes || '').trim();
+  const own = ownWords(words), asked = String(brief.aestheticIntent?.referenceNotes || '').trim();
   const parts = [
     own && `Their own words. Within the limits below, they go before every other rule here:\n\n${own}`,
     asked && `For this run they ask: ${asked}`,
@@ -155,15 +158,25 @@ const LIMIT_WORDS = {
   palette: r => `share of the object's pixels: ${r.threshold}`,
   l_usage: () => 'the L channel is in the picture',
 };
-function limits(brief, f) {
+/** What `finish` measures, after the sentence that says what comes of it: each limit with its number, then what is only advice. */
+export function limitList(brief, f, head) {
   const rows = buildGateTable(brief).filter(r => r.gate !== 'aesthetic'), blocking = rows.filter(r => r.status === 'BLOCKING'), names = new Set(blocking.map(r => r.gate));
   const measuredBy = r => (/^[a-z_]+$/.test(r.tool) && f.has(r.tool) && r.gate !== 'l_usage' ? ` (\`${r.tool}\`)` : '');
   const advice = [...new Set(rows.filter(r => r.status === 'WARNING' && !names.has(r.gate)).map(r => r.gate))];
-  return `\`finish\` refuses a picture that breaks one of these. \`run_quality_gates\` measures them all without finishing.\n\n${list(blocking.map(r => `**${r.gate}**: ${(LIMIT_WORDS[r.gate] || (x => x.predicateText))(r)}${measuredBy(r)}`))}\n\n`
+  return `${head}\n\n${list(blocking.map(r => `**${r.gate}**: ${(LIMIT_WORDS[r.gate] || (x => x.predicateText))(r)}${measuredBy(r)}`))}\n\n`
     + `Only advice, whatever a tool's report calls it: ${advice.join(', ')}. They say where the picture lies beside older ones. Never make a picture darker, flatter or paler only because of one of them.`;
 }
+const limits = (brief, f) => limitList(brief, f, '`finish` refuses a picture that breaks one of these. `run_quality_gates` measures them all without finishing.');
 
 // ---- 5. How you work ----
+/** Rules that hold for a whole run and for changing a finished picture. */
+export const RULE = {
+  copies: 'Try things on a copy (`clone_image`, a name that starts with a letter) and close copies you are done with (`close_image`); at most 12 windows can be open.',
+  bright: 'Bright parts: when they get too bright, use a curve that is straight up to about 0.85 and ends a little below 1. It keeps their structure.',
+  refused: 'When a tool refuses or lowers a setting, its answer says why and what to do instead. Repeating the call does not help.',
+  alone: 'Nobody answers during the run. Never stop to ask: decide, go on, and write what you were unsure of into `remaining_flaws`.',
+  memory: 'You do not need `recall_memory`: its notes come from an older way of working. Where they or a tool\'s description differ from this text, this text holds.',
+};
 function rules(f) {
   const end = f.starless ? '`begin_composition`, once two versions are saved' : `\`star_protected_blend\`${f.has('lrgb_combine') ? ' or `lrgb_combine`' : ''}, or \`begin_composition\` once two versions are saved`;
   return list([
@@ -172,18 +185,15 @@ function rules(f) {
       : 'Stars and object stay apart. Tone, colour, detail and noise reduction are done on the starless picture, never on a picture with its stars in it. The stars are blended in last. To change something after that, go back to the starless version and blend again.',
     `Save (\`save_variant\`) ${f.starless ? '' : 'the starless picture before the stars go in, '}each version worth keeping, and the final picture before \`finish\`, which exports the saved file.`,
     `\`finish\` works only in the end phase. It begins with ${end}. Almost every tool works in both.`,
-    'Try things on a copy (`clone_image`, a name that starts with a letter) and close copies you are done with (`close_image`); at most 12 windows can be open.',
+    RULE.copies,
     'Look at the picture, not only at numbers: `save_and_show_preview` after each step that matters, the whole picture and with region "subject" at 1:1, where grain, halos and star shapes show.',
     f.starless ? null : 'Stars are small, coloured and bright enough to give the field life. Stars too dim: a brighter `stretch_stars`, never a lower core threshold in the blend. Too many of them: more reduction in the blend. If the blend burns a bright part (`scan_burnt_regions`), blend again with less; do not darken the result.',
-    'Bright parts: when they get too bright, use a curve that is straight up to about 0.85 and ends a little below 1. It keeps their structure.',
-    'When a tool refuses or lowers a setting, its answer says why and what to do instead. Repeating the call does not help.',
-    'Nobody answers during the run. Never stop to ask: decide, go on, and write what you were unsure of into `remaining_flaws`.',
-    'You do not need `recall_memory`: its notes come from an older way of working. Where they or a tool\'s description differ from this text, this text holds.',
+    RULE.bright, RULE.refused, RULE.alone, RULE.memory,
   ]);
 }
 
 // ---- 6. This target and its data ----
-const KIND = {
+export const KIND = {
   galaxy_spiral: 'A bright, full disc: arms and dust lanes that stand out, a warm yellowish bulge, bluer outer arms. The bulge keeps its colour and does not burn white.',
   galaxy_edge_on: 'The dust lane is the feature: dark, sharp, against a warm golden body. Show how far the disc and its glow reach.',
   galaxy_elliptical: 'A smooth, warm glow without edges. There is little detail to bring out; sharpening invents it.',
@@ -199,12 +209,15 @@ const CLUSTER = 'The stars are the object: small, round, each with its own colou
 KIND.star_cluster_globular = `${CLUSTER} The core must show single stars, not a white ball.`;
 KIND.star_cluster_open = `${CLUSTER} Keep nebulosity when there is some.`;
 
+/** How strong the red was in the pictures the user kept. */
+export const KEPT_RED = 'Too strong a red does not look real, even where the critic praises it. In the colour pictures of this kind that the user kept, the saturation of the object (`check_saturation`, its 90th percentile) is 0.5 to 0.65; one at 0.74 they turned down as "too saturated to look realistic".';
+
 function target(brief, config, f) {
   const p = f.profile, weakL = p.tools?.LRGB?.use === 'avoid', galaxy = f.cls.startsWith('galaxy'), wish = config?.aesthetic?.colorSaturation, core = brief.sensorClippedCore, hdr = brief.hdrMergedCore;
   return list([
     KIND[f.cls] || KIND.mixed_field,
     wish && `The run's config asks for ${wish} colours.`,
-    f.cls === 'emission_nebula' && !f.narrowband && 'Too strong a red does not look real, even where the critic praises it. In the colour pictures of this kind that the user kept, the saturation of the object (`check_saturation`, its 90th percentile) is 0.5 to 0.65; one at 0.74 they turned down as "too saturated to look realistic".',
+    f.cls === 'emission_nebula' && !f.narrowband && KEPT_RED,
     galaxy && !f.narrowband && f.has('masked_galaxy_finish') && `\`masked_galaxy_finish\` does lanes, disc and colour in one call. To change them, run it again ${f.B ? 'on a copy of the untouched stretch' : 'on a fresh copy'} with other settings instead of adding tools on top${maskedGalaxyEnabled(brief) ? `; more saturation, curves through a mask and a second \`run_nxt\` (or one above ${MASKED_NXT_MAX}) are refused here` : ''}. A disc that turns lilac: \`trim_disc_hue\`.`,
     f.has('run_hdrmt') && (galaxy || f.cls === 'planetary_nebula') && 'More structure in a bright core: `run_hdrmt` only through a ring mask (`create_luminance_mask`, then `mask_ops` with donut), followed by `check_ringing`. Rings are its typical damage: undo it when they show.',
     f.narrowband && `False colours: \`FILTER_Ha\`${f.ch.S ? ', `FILTER_S`' : ''} and \`FILTER_O\` are open as stretched mono pictures without stars. Colour is a choice, not a measurement, but the sky is neutral. \`suggest_narrowband_balance\` proposes how much to raise the weaker channels. OIII makes the blue parts and is the weakest: its grain shows as colour blotches at 1:1.${f.has('lrgb_combine') ? ' If the palette softens the structure: `lrgb_combine` with `FILTER_Ha` as L, lightness 0.5 at most.' : ''}`,

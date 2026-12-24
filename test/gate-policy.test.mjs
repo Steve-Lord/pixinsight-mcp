@@ -46,3 +46,20 @@ test('defects policy makes the critic block, with config overrides', async () =>
   assert.equal(aes.length, 1); assert.equal(aes[0].status, 'BLOCKING');
   assert.ok(rows.some(r => r.gate === 'reference'));
 });
+
+// Steering design, 2026-12-11: "Finish gates and the critic's side-by-side check do not block it: the user is the judge here." Until
+// 2026-12-24 they did: a steer of a Rosette ended after one refused finish (run 04a23cdd).
+test('a finished picture that is changed: the critic only advises, and L is in it already', async () => {
+  const { criticPolicy } = await import('../agents/llm/gate-contract.mjs'), warmStart = { baseRun: 'run_x' }, L = { dataDescription: { channels: { L: true } } };
+  assert.equal(criticPolicy(brief({ gatePolicy: 'defects', warmStart })), null);
+  const row = (b, g) => buildGateTable(b).find(r => r.gate === g);
+  assert.equal(row(brief({ gatePolicy: 'defects', warmStart }), 'aesthetic').status, 'WARNING');
+  const lrgb = { ...L, processingProfile: { ...profiles.galaxy_spiral, tools: {} } }; assert.equal(row(brief(lrgb), 'l_usage').status, 'BLOCKING'); assert.equal(row(brief({ ...lrgb, warmStart }), 'l_usage').status, 'SKIPPED');
+});
+
+test('a steer: finish takes the picture and names the limits it breaks; a run by hand and a whole run are refused', async () => {
+  const { finishVerdict } = await import('../agents/llm/gate-contract.mjs'), failed = ['BURN SCAN FAILED: 1 block'], fine = ['a hint'];
+  assert.deepEqual(finishVerdict(brief({ steer: true, warmStart: { baseRun: 'r' } }), { failures: failed, warnings: fine }), { refused: [], broken: failed });
+  assert.deepEqual(finishVerdict(brief({ warmStart: { baseRun: 'r' } }), { failures: failed, warnings: fine }), { refused: failed, broken: [] });
+  assert.deepEqual(finishVerdict(brief(), { failures: failed }), { refused: failed, broken: [] }); assert.deepEqual(finishVerdict(brief({ steer: true }), { failures: [] }), { refused: [], broken: [] });
+});

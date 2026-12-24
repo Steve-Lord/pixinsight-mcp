@@ -34,6 +34,8 @@ export function resolveStarReduction(brief, input = {}) {
   return { gamma, source: input.reduction != null ? 'agent' : (prof != null ? 'profile' : 'default') };
 }
 
+const PLAIN_SCREEN = { screen_blend_strength: 1, core_threshold_low: 1.01, core_threshold_high: 1.02, min_strength_fraction: 1 };   // no luminance reaches 1.01
+
 /** PixelMath channel expressions for the luminance-gamma star reduction (symbols L,k). */
 export function starReductionExprs(gamma) {
   const pre = `L = max(1e-6, 0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2]); k = exp(${gamma}*ln(L))/L; `;
@@ -227,12 +229,14 @@ export const TOOLS = {
 
       // PROFILE ENFORCEMENT: cap blend strength for galaxies
       const classif = brief?.target?.classification || '';
-      const starProf = brief?.processingProfile?.stars || {};
+      // The layers of a finished picture (a steer, --base-run) give it back exactly with a plain screen. The caps and the protected core belong to a
+      // star layer that was stretched for a new picture: here they dimmed the stars once more with every change (2026-12-24).
+      const starProf = brief?.warmStart ? PLAIN_SCREEN : brief?.processingProfile?.stars || {};
       let str = input.strength ?? starProf.screen_blend_strength ?? 0.95;
       const profileCaps = [];
       if (starProf.screen_blend_strength != null) {
         const maxStr = starProf.screen_blend_strength;
-        if (str > maxStr) {
+        if (str > maxStr && !brief?.warmStart) {
           process.stderr.write(`[star_protected_blend] PROFILE CAP: strength ${str} → ${maxStr} (profile limit for ${classif})\n`);
           profileCaps.push({ param: 'strength', requested: str, applied: maxStr, key: 'stars.screen_blend_strength' });
           str = maxStr;
@@ -379,9 +383,9 @@ export const TOOLS = {
       return {
         type: 'text',
         profileCaps: profileCaps.length ? profileCaps : undefined,
-        text: capPrefix + `Stars blended (HYBRID color-preserving, strength=${str}, core=[${low},${high}], min_frac=${minFrac}${restorationNote}${red.gamma > 1 ? `, star reduction gamma ${red.gamma} (${red.source})` : ''}). ` +
+        text: capPrefix + `Stars blended (${low > 1 ? `plain screen: the picture's own stars, strength=${str}` : `HYBRID color-preserving, strength=${str}, core=[${low},${high}], min_frac=${minFrac}`}${restorationNote}${red.gamma > 1 ? `, star reduction gamma ${red.gamma} (${red.source})` : ''}). ` +
           `Pre: median=${preStat.median.toFixed(4)}, max=${(preStat.max ?? 0).toFixed(4)} → ` +
-          `Post: ${statsLine(postStat)}${staleNote}\nThreshold sources: ${thresholdSources}`
+          `Post: ${statsLine(postStat)}${staleNote}${low > 1 ? '' : `\nThreshold sources: ${thresholdSources}`}`
       };
     }
   },

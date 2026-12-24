@@ -147,3 +147,8 @@ test('a tournament agent starts working: no opening phase that refuses the first
   assert.equal(createStateMachine(300, { working: true, warmStart: true }).state, 'compose', 'a touch-up starts at the end phase, whatever else is set');
   assert.equal(createStateMachine(300).state, 'assess');
 });
+
+test('a steer that finishes with a broken limit is finished', async () => {
+  const { isPassResult, isFailResult } = await import('../agents/llm/repair-policies.mjs'), said = 'Finished. The user judges this picture; limits it breaks:\n  - BURN SCAN FAILED';
+  const m = createStateMachine(45, { warmStart: true }); m.recordToolCall('finish', {}, said); assert.equal(m.state, 'finalize'); assert.ok(isPassResult('finish', said)); assert.ok(!isFailResult('finish', said));
+});

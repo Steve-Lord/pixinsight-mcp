@@ -67,12 +67,14 @@ export function resolveDecisionMode(config, { classification = null, narrowband 
 
 /**
  * Resolve the mode for a run and write it into the brief. Tournament mode sets brief.decisionMode, brief.tournament
- * and brief.gatePolicy = "defects"; gates mode (and every fallback) leaves the brief untouched.
+ * and brief.gatePolicy = "defects"; a warm start gets that policy too; gates mode and the other fallbacks leave the brief untouched.
  * Throws where resolveDecisionMode does.
  */
 export function applyDecisionMode(brief, config, { warmStart = false, coreSpecialist = false } = {}) {
   const dd = brief?.dataDescription || {};
   const r = resolveDecisionMode(config, { classification: brief?.target?.classification, narrowband: !!dd.narrowband, starless: !!dd.starless, warmStart, coreSpecialist });
+  // a finished picture that is changed has no contest, but the same limits as the run it comes from
+  if (warmStart && r.warning) brief.gatePolicy = 'defects';
   if (r.mode !== 'tournament') return { mode: 'gates', warning: r.warning, summary: null };
   const t = r.tournament;
   brief.decisionMode = 'tournament';

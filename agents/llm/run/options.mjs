@@ -12,6 +12,7 @@ export function parseRunOptions(args) {
     else if (args[i] === '--base-starless' && args[i + 1]) opts.baseStarless = args[++i];   // steer: the base image's starless layer
     else if (args[i] === '--base-stars' && args[i + 1]) opts.baseStars = args[++i];   // steer: the base image's star layer
     else if (args[i] === '--steer-out' && args[i + 1]) opts.steerOut = args[++i];   // steer: write the finish here; no finalists, no export
+    else if (args[i] === '--steer-from' && args[i + 1]) opts.steerFrom = args[++i];   // steer: what the user calls the base image, e.g. "A (agent finish)"
     else if (args[i] === '--core-specialist') opts.coreSpecialist = true;   // C-tier phase 1
     else if (args[i] === '--post-pass-only' && args[i + 1]) { opts.postPassOnly = args[++i]; opts.coreSpecialist = true; }   // WI-27: run ONLY the core-specialist post-pass on an existing run
     else if (args[i] === '--decision-mode' && args[i + 1]) opts.decisionMode = args[++i];   // gates|tournament, instead of the config's decisionMode

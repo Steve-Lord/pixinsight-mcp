@@ -345,7 +345,7 @@ export function buildToolSet(agentName, extraCategories = [], { brief = null } =
     ...(AGENT_TOOL_CATEGORIES[agentName] || allCategories),
     ...extraCategories
   ]);
-  if (agentName === 'giga_orchestrator' && isTournament(brief)) categories.add('quality');   // check_background_floor: the first fixed step brings the sky to a level
+  if (agentName === 'giga_orchestrator' && (isTournament(brief) || brief?.warmStart)) categories.add('quality');   // check_background_floor: the first fixed step brings the sky to a level, and users name the sky level in a steer
 
   const definitions = [];
   const handlers = new Map();

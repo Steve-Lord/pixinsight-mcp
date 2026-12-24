@@ -8,8 +8,9 @@ import { getChampions, ledgerKey, scoreVariantDimensions, recordChampions } from
 import {
   measureSubjectDetail, measureCoreContrast, checkSaturation, checkStarQuality, measureDustCoverage, getStats, measureUniformity,
 } from '../../ops/index.mjs';
-import { isWorkingImage, measureTonalState, windowRefusal, windowNote, pjsrOrThrow } from './shared.mjs';
+import { isWorkingImage, measureTonalState, windowRefusal, windowNote, pjsrOrThrow, starsLeftOut } from './shared.mjs';
 import { evaluateFinishGates } from './finish-gates.mjs';
+import { finishVerdict } from '../gate-contract.mjs';
 import { verifyToolsForGates, nearestGateMargins, summarizeGateMetrics } from './gate-report.mjs';
 
 /** WI-19: save_variant stage vocabulary. */
@@ -410,11 +411,18 @@ export const TOOLS = {
         };
       }
 
+      if (starsLeftOut(brief, variantMeta, viewId) && !brief._askedForStars) {
+        brief._askedForStars = true;
+        return { type: 'text', text: `FINISH REJECTED: its stars are not in it. Put them back: check_star_layer_integrity(view_id="stars"), star_protected_blend(target_id="${viewId}", stars_id="stars"), save_variant, then finish that version. ` +
+          'Only if the user asked for a picture without stars, or you put them in another way: call finish again as it is.' };
+      }
+
       const gateRun = await evaluateFinishGates(ctx, store, brief, viewId, agentName, { mode: 'run', variantId, finishCall: true });
       const { failures, warnings, stats, metrics: gm } = gateRun;
+      const { refused, broken } = finishVerdict(brief, gateRun), brokenGates = broken.length ? [...new Set((gateRun.failedGates || []).map(g => g.gate))] : [];
       const gatesTrailer = `\n[GATES: ${failures.length ? 'FAIL' : 'PASS'}] ${failures.length} failures / ${warnings.length} warnings`;
 
-      if (failures.length > 0) {
+      if (refused.length > 0) {
         return {
           type: 'text',
           text: `FINISH REJECTED — Quality gates failed:\n${failures.map(f => '  - ' + f).join('\n')}\n\n` +
@@ -441,10 +449,10 @@ export const TOOLS = {
           view_id: viewId, // for reference only — NOT used for export
           params_summary: input.params_summary || undefined,
           // WI-09: critical-summary inputs (flaws first in the wrap-up)
-          gates: { passed: true, nearest: nearestGateMargins(gm, brief), metrics: summarizeGateMetrics(gm) },
+          gates: { passed: !broken.length, ...(broken.length ? { broken: brokenGates } : {}), nearest: nearestGateMargins(gm, brief), metrics: summarizeGateMetrics(gm) },
           critic: gateRun.report?.critic || null,
           reference: gateRun.report?.reference || null,
-          warnings: warnings.slice(),
+          warnings: [...broken, ...warnings],
           remaining_flaws: remainingFlaws || [],
           rationale_known_flaws_first: /^\s*KNOWN FLAWS:/i.test(input.rationale || ''),
         });
@@ -484,7 +492,7 @@ export const TOOLS = {
       const warnText = warnings.length > 0 ? `\nWarnings:\n${warnings.map(w => '  - ' + w).join('\n')}` : '';
       return {
         type: 'text',
-        text: `Finished (quality gates PASSED). Final artifact: ${variantId} (${variantMeta?.xisfPath || 'N/A'})\n` +
+        text: `${broken.length ? `Finished. The user judges this picture; limits it breaks:\n${broken.map(b => `  - ${b}`).join('\n')}\n` : 'Finished (quality gates PASSED). '}Final artifact: ${variantId} (${variantMeta?.xisfPath || 'N/A'})\n` +
           `Stats: median=${finalStats.median.toFixed(6)}, max=${(finalStats.max ?? 0).toFixed(4)}${warnText}\n` +
           `Rationale: ${input.rationale}` + gatesTrailer
       };

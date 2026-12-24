@@ -93,6 +93,12 @@ export function markStarsBlended(brief, viewId, on) {
   if (on) brief._starsBlended[viewId] = true; else delete brief._starsBlended[viewId];
 }
 
+/** A finished picture is changed on its starless layer: is what is handed in still without its stars? A saved version knows it itself. */
+export function starsLeftOut(brief, variant, viewId) {
+  if (brief?.warmStart?.view !== 'starless' || brief.dataDescription?.starless) return false;
+  return !(variant ? variant.params?.starsBlended : starsBlendedIn(brief, viewId));
+}
+
 // Views that hold picture B, the winning stretch with the fixed steps done (agents/llm/picture-b.mjs). The mark goes where the
 // picture goes, like the one above; fixedStepRefusal (tools.mjs) reads it.
 export function holdsPictureB(brief, viewId) { return !!(viewId && brief?._holdsPictureB?.[viewId]); }

@@ -1207,7 +1207,7 @@ export function isFailResult(toolName, text) {
 /** Did this verification call PASS? */
 export function isPassResult(toolName, text) {
   const t = String(text || '');
-  if (toolName === 'finish') return t.startsWith('Finished (quality gates PASSED)');
+  if (toolName === 'finish') return /^Finished\b/.test(t);
   if (toolName === 'check_saturation') return !isFailResult(toolName, t) && /Saturation:/.test(t);
   if (toolName === 'get_image_stats' || toolName === 'measure_palette_balance') return false;   // no verdict text
   return /\bPASS/.test(t) && !/FAIL|REJECTED|SUBDUED/.test(t);
