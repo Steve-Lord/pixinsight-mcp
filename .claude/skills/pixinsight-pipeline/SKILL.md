@@ -297,6 +297,8 @@ node scripts/image-check.mjs --accept <item> --why "..."    # one intended chang
 - Reference images (6.8 GB) live in `~/.pixinsight-mcp/image-check/references/`, the inputs beside them; git holds the
   recorded steps, the fingerprints and the reasons of accepted changes (`test/image-check/`).
 - Images approved since then are left out of the replayed settings.
+- The rehearsal's recorded numbers suit the stretch they were made on. When it takes three times as long and ends with picture B as the
+  agent's own, a gate refused the recorded picture: read `finish:` in `answers` and adapt the number in `test/image-check/rehearsal-m33.json`.
 - A changed prompt or tool text shows in the rehearsal's items `asked` and `answers`: accept them with a reason. While the screen is
   locked everything takes up to 8 times longer (pjsr-gotchas.md); the time limits allow for that.
 - Not covered: IC1805's three stages with stars (its star layer needs the masters on the Photos volume), and the RGB

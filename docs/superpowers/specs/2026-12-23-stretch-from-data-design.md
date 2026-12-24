@@ -50,9 +50,19 @@ not used for this: red burns out long before a red nebula is bright.
 - One pass: missed the levels on most images; two or three passes hit them. Chosen: the sequence.
 
 ## Result of the 13 targets (2026-12-24, real finishing steps, no tokens)
-Four pictures each (middle, bold, calm, bolder version of the middle one), none burnt out, none left out. Weaker than the user's
-own picture: the core of M8 is pinker, M17 has an olive sky on the left, the Canon M33 has red edges (uneven skies), IC 1805 is
-dimmer without its Ha image.
+Four pictures each (middle, bold, calm, bolder version of the middle one), none burnt out, no black patches, none left out. Two
+targets also as complete runs from the masters (`giga-run --no-ai`):
+- Rosette in narrowband: the red shell of the middle version is as bright as in the kept picture (red channel, middle of the object:
+  0.33 against 0.32). It was almost lost while the body was measured against the sky level.
+- IC 1805 with its Ha image: fuller, no flat red spots. The check left out the `mas` picture (object much too dim).
+
+Weaker than the user's own pictures: the core of M8 is pinker and the cores of IC 1805 redder, M17 has an olive sky on the left, the
+outer disc of the Canon M31 is greenish in the bolder versions and shows a dust spot near the lower right corner, the Canon M33 has
+red edges (uneven skies).
+
+Tried and dropped: `masked_galaxy_finish` starts its disc mask at 0.24, the sky level of the old M33 stretch, so on the new ones it
+covers 28 % of the galaxy instead of 97 %. With a mask from the measured sky the arms gain a little contrast, but the halo of M31 turns
+green (the step that takes green out of the halo works outside the disc mask). The numbers stay.
 
 ## Not part of this
 Agent instructions beyond the names of the stretches, uneven skies (Canon M33, M17), `run-pipeline`.

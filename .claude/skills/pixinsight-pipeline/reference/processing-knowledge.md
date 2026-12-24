@@ -1409,5 +1409,8 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   linear image lets the same levels be reached with a third of it.
 - **Fixed amounts in the finishing steps are the same mistake.** The saturation curve that suits the Rosette took the Bubble's core to 0.82
   ((max - min) / max); the user's nebulae measure 0.58-0.75. Colour strength and brightest parts are now brought to a wanted level.
+- **The disc mask of `masked_galaxy_finish` stays at 0.24-0.36 on purpose.** That was the sky level of the old M33 stretch (mask on 97 % of
+  the galaxy); now it covers 28 %. Trial 2026-12-24 with sky + 0.02 to sky + 0.10 on four galaxies: local contrast x1.14-1.19 instead of
+  x1.06-1.11, but M31's halo turned green on both cameras, because `halo_scnr` works between galaxy mask and disc mask. Not better.
 - PixInsight side: a mono copy carries the curve, three PixelMath expressions carry the colour; a fresh window made with `UndoFlag_NoSwapFile`
   came out black (the flag does not exist on V8): use `cloneImage`.
