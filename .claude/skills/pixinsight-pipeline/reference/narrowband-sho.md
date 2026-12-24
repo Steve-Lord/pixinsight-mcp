@@ -68,6 +68,10 @@ Using the channel's own background as protection was wrong: in OIII the dust lan
 What came back from the star layers (next section) lies beside star light and often outside the envelope, so it would be flattened again. Its
 boxes are left out (`keep`, 16 px around each; every caller passes them: preparation, recipe rounds, the agent's tool, warm start).
 
+**Open: a frame filled with nebula** (seen 2026-12-24 in the image check's `mono:sho`, a 1200 px piece of the Rosette with a made-up SII). The
+protection counts from the median of Hα, which is nebula there, so its darker half passes for sky: 10-13 % of the pixels were changed and real
+filaments smoothed away. On the whole Rosette it is 0.02-0.03 %. Until that is mended, use `files.narrowband.repairStarResiduals: false` on such frames.
+
 ## Nebulae back from the star layers (2026-12-24, `restoreNebulaeTogether` in `agents/ops/star-nebula.mjs`)
 SXT takes compact nebulae and small galaxies for stars in narrowband too. The Gaia rule of the colour preparation decides
 (processing-knowledge.md, "Compact nebulae and small galaxies in the star layer"), with two differences:
