@@ -6,12 +6,14 @@
 import { computeGHSCoefficients, ghsValue } from '../ops/stretch.mjs';
 
 export const LOOKS = Object.freeze(['ghs-calm', 'ghs-middle', 'ghs-bold']);
-const want = (sky, bright, brightest, lift) => Object.freeze({ sky, bright, brightest, lift });
-/** Levels of the STRONGEST colour channel in blocks without stars (95 and 99.5 % of the object); lift = how much fuller or thinner the body than goalOf says: the range of the user's
- *  own pictures (nebulae: bright 0.33-0.70, brightest 0.60-0.85; galaxies 0.60-0.80 and 0.69-0.95; sky 0.047-0.094). */
+const want = (sky, bright, brightest, lift, perNoise) => Object.freeze({ sky, bright, brightest, lift, perNoise });
+/** Levels of the STRONGEST colour channel in blocks without stars (95 and 99.5 % of the object), in the range of the user's own pictures
+ *  (nebulae: bright 0.33-0.70, brightest 0.60-0.85; galaxies 0.60-0.80 and 0.69-0.95; sky 0.047-0.094).
+ *  lift = how much fuller or thinner the body than goalOf says; perNoise = the most brightness a part gets for every unit of noise it
+ *  stands above the sky (the user's pictures: 0.01-0.08, middle of 13 targets 0.03). */
 export const WANTED = Object.freeze({
-  nebula: Object.freeze({ 'ghs-calm': want(0.070, 0.42, 0.64, 1.15), 'ghs-middle': want(0.072, 0.54, 0.74, 1), 'ghs-bold': want(0.075, 0.64, 0.82, 0.8) }),
-  galaxy: Object.freeze({ 'ghs-calm': want(0.070, 0.56, 0.74, 1.15), 'ghs-middle': want(0.072, 0.66, 0.85, 1), 'ghs-bold': want(0.075, 0.76, 0.92, 0.8) }),
+  nebula: Object.freeze({ 'ghs-calm': want(0.070, 0.42, 0.64, 1.15, 0.02), 'ghs-middle': want(0.072, 0.54, 0.74, 1, 0.035), 'ghs-bold': want(0.075, 0.64, 0.82, 0.8, 0.06) }),
+  galaxy: Object.freeze({ 'ghs-calm': want(0.070, 0.56, 0.74, 1.15, 0.02), 'ghs-middle': want(0.072, 0.66, 0.85, 1, 0.035), 'ghs-bold': want(0.075, 0.76, 0.92, 0.8, 0.06) }),
 });
 /** Steepness above the bright parts against that below them. In the user's Rosette, IC1396 and NGC7000, which have no core: 0.34, 0.44, 0.62. */
 const FLATTER = 0.45;
@@ -51,12 +53,14 @@ export function sceneOf(rows) {
  * they lie between sky and bright parts in the data. That position, to a power: 0.7 for an object that stands 28 times the noise
  * above the sky (its body is lifted), 1.6 for one at 4 times (held back), as in the user's own pictures of 13 targets. Noise and not
  * the sky level is the measure: a narrowband channel can sit on any base.
+ * A part that hardly stands out from the noise gets no more than perNoise allows, so that the sky's own patches are not lifted (M8).
  * The brightest parts go no further above the bright ones than a curve that flattens towards the top takes them: about half as steep
  * as between middle and bright parts. A shell without a core (Rosette: 1.1 times, not the 1.4 of WANTED) is left room for its body.
  */
 export function goalOf(scene, look, { nebula }) {
   const w = WANTED[nebula ? 'nebula' : 'galaxy'][look], [faint, middle, bright, brightest] = scene.parts, span = bright - scene.sky, power = w.lift * clip(2.2 - 0.45 * Math.log(Math.max(span / Math.max(scene.sigma, 1e-9), 1e-3)), 0.65, 1.6);
-  const level = (x, least) => w.sky + (w.bright - w.sky) * Math.max(least / w.lift, clip((x - scene.sky) / span, 0, 1) ** power); const mid = level(middle, 0.14), slope = (w.bright - mid) / Math.max(bright - middle, 0.1 * span);
+  const level = (x, least) => w.sky + Math.min((w.bright - w.sky) * Math.max(least / w.lift, clip((x - scene.sky) / span, 0, 1) ** power), Math.max(0.2 * least, w.perNoise * (x - scene.sky) / Math.max(scene.sigma, 1e-9)));
+  const mid = level(middle, 0.14), slope = (w.bright - mid) / Math.max(bright - middle, 0.1 * span);
   return { sky: w.sky, faint: level(faint, 0.07), middle: mid, bright: w.bright, brightest: Math.min(w.brightest, w.bright + Math.max(FLATTER * slope * (brightest - bright), 0.04 * w.bright)) };
 }
 
