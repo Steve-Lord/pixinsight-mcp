@@ -14,7 +14,7 @@ import { buildShapeMaskPjsr, measureMask } from '../agents/ops/masks.mjs';
 import { buildZoneMasksPjsr, extractPseudoOIII, dynamicNarrowbandBlend, continuousClamp } from '../agents/ops/narrowband-enhance.mjs';
 import { neutralizeSky, levelCoverage, matchEdgeColour } from '../agents/ops/sky-coverage.mjs';
 import { pixelPassCode, passOptions } from '../agents/llm/steer-adjust.mjs';
-import { measureBlocks } from '../agents/ops/stretch-sequence.mjs';
+import { measureBlocks, measureSpot } from '../agents/ops/stretch-sequence.mjs';
 import { TOOLS as STAR_TOOLS } from '../agents/llm/tools/stars.mjs';
 
 /** The loops of a script that are in no function. */
@@ -50,7 +50,7 @@ test('scripts that go over every pixel have no loop outside a function', async (
     steering: [pixelPassCode({ starless: '/a', stars: '/b', detail: null, colour: null, outStarless: '/x', outStars: '/y', outImage: '/z', options: passOptions([]) })],
     pseudoOIII: await sent(c => extractPseudoOIII(c, 'V')), blend: await sent(c => dynamicNarrowbandBlend(c, 'V', 'H', 'O')), clamp: await sent(c => continuousClamp(c, 'V')),
     skyBlocks: await sent(c => neutralizeSky(c, 'V')), coverage: await sent(c => levelCoverage(c, 'V', cov())), edgeColour: await sent(c => matchEdgeColour(c, 'V', cov())),
-    stretchBlocks: await sent(c => measureBlocks(c, 'V')),
+    stretchBlocks: await sent(c => measureBlocks(c, 'V')), spot: await sent(c => measureSpot(c, 'V')),
     stretchStars: await sent(c => STAR_TOOLS.stretch_stars.handler(c, null, {}, { view_id: 'V' })),
   };
   for (const [name, codes] of Object.entries(scripts)) for (const code of codes) assert.deepEqual(looseLoops(code), [], name);

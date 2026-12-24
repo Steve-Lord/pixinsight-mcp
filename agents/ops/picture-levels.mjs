@@ -1,7 +1,7 @@
 // What a finished picture measures, and whether it is worth showing. The user, 2026-12-23: an "over stretched and blown out pink
 // version" of a nebula "is never going to be acceptable" - such a picture is left out, not labelled. Also the two finishing steps that
 // work towards a wanted result instead of adding a fixed amount: colour strength, and the limit for the brightest parts.
-import { measureBlocks, run } from './stretch-sequence.mjs';
+import { measureBlocks, measureSpot, run } from './stretch-sequence.mjs';
 
 const at = (sorted, p) => { const i = (sorted.length - 1) * p / 100, k = Math.floor(i); return k + 1 < sorted.length ? sorted[k] + (sorted[k + 1] - sorted[k]) * (i - k) : sorted[k]; }, up = (a) => a.sort((x, y) => x - y);
 
@@ -39,7 +39,7 @@ export function pictureColour(rows) {
 }
 
 const curve = (ctx, viewId, channel, points) => run(ctx, `var P = new CurvesTransformation; P.${channel} = ${JSON.stringify(points)}; if (!P.executeOn(ImageWindow.windowById('${viewId}').mainView)) throw new Error('curve failed'); 'ok';`, `${channel} curve on ${viewId}`);
-export const SETTLE_OPS = { measure: measureBlocks, curve };
+export const SETTLE_OPS = { measure: measureBlocks, spot: measureSpot, curve };
 const CLOSE = 0.03, MOST = 1.35, LEAST = 0.5;
 
 /** Brings the colour strength of a starless picture to `wanted`, up by a third at most (more would only colour the noise). */
@@ -52,10 +52,17 @@ export async function settleColour(ctx, viewId, wanted, { ops = SETTLE_OPS, log 
   log(`  [fixed finish] colour strength ${before == null ? 'not measurable' : `${before.toFixed(2)} -> ${now.toFixed(2)}, wanted ${wanted}`}`); return { before, after: now };
 }
 
-const STRAIGHT = 0.55;
-/** Eases the brightest parts of a starless picture back to `top` when they went past it, and a small spot (`peak`) to a little above. The curve keeps rising, so their structure stays. */
+const STRAIGHT = 0.55, RIM = 0.92, APART = 0.02;
+/**
+ * Eases the brightest parts of a starless picture back to `top` when they went past it, a small spot (`peak`) to a little above, and
+ * a rim too thin for block medians (measureSpot) to 0.92, short of the 0.95 that counts as burnt. Only what is brighter than the
+ * first of them that fits is touched. The curve keeps rising, so their structure stays.
+ */
 export async function settleTop(ctx, viewId, top, { ops = SETTLE_OPS, log = () => {} } = {}) {
-  const { brightest: b, peak } = pictureLevels(await ops.measure(ctx, viewId)) || {}, spot = top + 0.05; if (!(b > top || peak > spot)) return;
-  const f = Math.min((top - STRAIGHT) / Math.max(b - STRAIGHT, 1e-6), (spot - STRAIGHT) / (peak - STRAIGHT));
-  await ops.curve(ctx, viewId, 'K', [[0, 0], [0.3, 0.3], [STRAIGHT, STRAIGHT], [1, +(STRAIGHT + (1 - STRAIGHT) * f).toFixed(4)]]); log(`  [fixed finish] brightest parts ${b.toFixed(2)}, brightest spot ${peak.toFixed(2)}: limited to ${top} and ${spot.toFixed(2)}`);
+  const { brightest, peak } = pictureLevels(await ops.measure(ctx, viewId)) || {}, rim = await ops.spot?.(ctx, viewId), parts = [[brightest, top], [peak, top + 0.05], [rim, RIM]].filter(([x]) => x > 0); if (!parts.some(([x, most]) => x > most)) return;
+  const pts = [[0, 0], [0.3, 0.3], [STRAIGHT, STRAIGHT]]; let slope = 1;
+  const add = (x, most) => { const [x0, y0] = pts.at(-1); slope = Math.min(slope, Math.max(0.05, (Math.min(x, most) - y0) / (x - x0))); pts.push([+x.toFixed(4), +(y0 + slope * (x - x0)).toFixed(4)]); };
+  for (const [x, most] of parts.sort((a, b) => a[0] - b[0])) if (x - pts.at(-1)[0] >= APART && 1 - x >= APART) add(x, most);
+  add(1, Math.min(...parts.filter(([x, most]) => x > most && 1 - x < APART).map(([, most]) => most), 1));
+  await ops.curve(ctx, viewId, 'K', pts); log(`  [fixed finish] brightest parts ${[brightest, peak, rim].map(x => x?.toFixed(2) ?? '-').join(', ')} (object, small spot, thin rim): limited to ${top}, ${(top + 0.05).toFixed(2)} and ${RIM}`);
 }

@@ -53,3 +53,12 @@ test('a small spot that is full is eased back too', async () => {
   const p = picture([...nebula(0.5, 0.8), ...Array.from({ length: 3 }, () => [0.99, 0.5, 0.5, 0.003, 0.002])]); assert.ok(pictureLevels(p.rows).brightest < 0.86); assert.ok(pictureLevels(p.rows).peak > 0.98);
   await settleTop({}, 'V', 0.86, { ops: p }); const l = pictureLevels(p.rows); assert.ok(l.peak <= 0.915, String(l.peak)); assert.ok(l.brightest > 0.7, String(l.brightest));
 });
+
+// Rosette, 2026-12-24 (paid run aba957f6): rims a few pixels wide were full in 12.6 % of a 50 px block, which no block median shows.
+test('a thin rim that is full is eased back, and only what is brighter than the rest of the object', async () => {
+  const p = picture(nebula(0.5, 0.78)), before = pictureLevels(p.rows); await settleTop({}, 'V', 0.86, { ops: { ...p, spot: async () => 1 } }); assert.equal(p.curves.length, 1); const pts = p.curves[0][1], y = x => { const i = Math.max(1, pts.findIndex(q => q[0] >= x)), [a, b] = [pts[i - 1], pts[i]]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); };
+  assert.ok(y(1) <= 0.92 && y(1) > 0.88, `the rim: ${y(1)}`); assert.ok(Math.abs(y(before.brightest) - before.brightest) < 0.01, 'the object stays as bright as it was');
+  assert.ok(pts.every((q, i) => !i || (q[0] - pts[i - 1][0] >= 0.02 && q[1] > pts[i - 1][1])), JSON.stringify(pts)); const slope = pts.slice(1).map((q, i) => (q[1] - pts[i][1]) / (q[0] - pts[i][0])); assert.ok(slope.every((s, i) => !i || s <= slope[i - 1] + 1e-3), `no kink upwards: ${slope}`);
+  const fine = picture(nebula(0.5, 0.78)); await settleTop({}, 'V', 0.86, { ops: { ...fine, spot: async () => 0.91 } }); assert.deepEqual(fine.curves, []);
+  const all = picture(nebula(0.5, 0.99)); await settleTop({}, 'V', 0.86, { ops: { ...all, spot: async () => 1 } }); const l = pictureLevels(all.rows); assert.ok(l.brightest <= 0.865 && l.peak <= 0.915, `${l.brightest} ${l.peak}`);
+});

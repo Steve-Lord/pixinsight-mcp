@@ -39,6 +39,31 @@ export async function measureBlocks(ctx, viewId, max = 8000) {
     return JSON.stringify(blockRows(read, im.width, im.height, im.numberOfChannels, ${max})); })()`, `measure ${viewId}`));
 }
 
+/**
+ * ES5 function spotLevel(read, w, h, channels): of every 50 px block the level that 3 % of its pixels lie above, by the strongest
+ * channel; the highest of them. The burn scan of the quality gates calls a block burnt when this is over 0.95. Shows rims too thin for blockRows.
+ */
+export const SPOT_LEVEL = `function spotLevel(read, w, h, channels) {
+  var B = 50, C = channels < 3 ? 1 : 3, most = 0;
+  for (var j = 0; j < h; j += B) {
+    var bh = Math.min(B, h - j), s = []; for (var c = 0; c < C; c++) s.push(read(c, 0, j, w, bh));
+    for (var i = 0; i < w; i += B) {
+      var bw = Math.min(B, w - i), n = bw * bh, v = new Float32Array(n), k = 0;
+      for (var y = 0; y < bh; y++) for (var x = 0; x < bw; x++) { var p = y * w + i + x, m = s[0][p]; for (c = 1; c < C; c++) if (s[c][p] > m) m = s[c][p]; v[k++] = m; }
+      v.sort(); m = v[Math.max(0, n - 1 - Math.floor(n * 0.03))]; if (m > most) most = m;
+    }
+  }
+  return most;
+}`;
+
+/** The level of the brightest small spot of an open view (see SPOT_LEVEL). */
+export async function measureSpot(ctx, viewId) {
+  return +await run(ctx, `(function(){ ${SPOT_LEVEL}
+    var w = ImageWindow.windowById('${viewId}'); if (w.isNull) throw new Error('no view ${viewId}'); var im = w.mainView.image;
+    function read(c, x, y, bw, bh) { var a = new Float32Array(bw * bh); im.getSamples(a, new Rect(x, y, x + bw, y + bh), c); return a; }
+    return String(spotLevel(read, im.width, im.height, im.numberOfChannels)); })()`, `brightest spot of ${viewId}`);
+}
+
 /** NoiseXTerminator on a linear view, before the stretch. */
 export const cleanLinear = (ctx, viewId, strength) => run(ctx, `var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: strength })} ${rcExec(`ImageWindow.windowById('${viewId}').mainView`, `NXT before the stretch on ${viewId}`)}`, `clean ${viewId}`);
 

@@ -1,7 +1,7 @@
 // The GHS round worked out from the image: measuring, cleaning only when needed, applying, leaving versions out. No PixInsight.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BLOCK_ROWS, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
+import { BLOCK_ROWS, SPOT_LEVEL, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
 import { createPlannedStretch, matchToRed, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
 import { LOOKS, colourShare, paler } from '../agents/llm/stretch-plan.mjs';
 import { pictureLevels } from '../agents/ops/picture-levels.mjs';
@@ -16,6 +16,12 @@ test('blocks: medians per colour, spread and grain; empty blocks left out; never
   const rnd = (i => () => (i = (i * 16807) % 2147483647) / 2147483647)(7), g = () => (rnd() + rnd() + rnd() + rnd() - 2) * Math.sqrt(3), noisy = blockRows(reader(() => 0.2 + 0.01 * g()), 160, 160, 1, 1000), mean = k => noisy.reduce((s, r) => s + r[k], 0) / noisy.length;
   assert.ok(Math.abs(mean(1) - 0.01) < 0.001); assert.ok(Math.abs(mean(2) - 0.01) < 0.0015, `white noise: grain is its size (${mean(2)})`);
   assert.equal(blockRows(reader(x => (x === 20 ? 0 : 0.2)), 64, 16, 1, 1000).length, 3, 'a block with an empty pixel'); assert.ok(blockRows(reader(() => 0.2), 1600, 1600, 1, 900).length <= 900);
+});
+
+test('spot: the level 3 % of the pixels of the worst 50 px block lie above, by the strongest colour', () => {
+  const spot = new Function(`${SPOT_LEVEL}; return spotLevel;`)(), rim = (n) => reader((x, y, c) => (y === 60 && x >= 100 && x < 100 + n ? [0.99, 0.5, 0.5][c] : [0.4, 0.2, 0.2][c]));
+  assert.ok(Math.abs(spot(rim(50), 200, 150, 3) - 0.4) < 1e-6, '2 % of a block: a star or less'); const two = reader((x, y, c) => ((y === 60 || y === 61) && x >= 100 && x < 150 ? [0.99, 0.5, 0.5][c] : [0.4, 0.2, 0.2][c])); assert.ok(Math.abs(spot(two, 200, 150, 3) - 0.99) < 1e-6, '4 %: a rim');
+  assert.ok(Math.abs(spot(reader(() => 0.3), 130, 70, 1) - 0.3) < 1e-6, 'one channel, edges cut short');
 });
 
 /** A PixelMath expression as a JavaScript function of the pixel t and the values of other views. */
