@@ -17,7 +17,7 @@ import { execSync } from 'child_process';
 import { getStats, measureUniformity } from '../ops/stats.mjs';
 import { setiStretch, masStretch, asinhStretch, maskedCoreHdrmt } from '../ops/stretch.mjs';
 import { ghsTwoPassStretch } from '../ops/galaxy-finish.mjs';
-import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp, measureBackgroundNoise } from '../ops/subject-metrics.mjs';
+import { measureHaKnots, measureCoreContrast, measureNucleus, measureCoreAmp } from '../ops/subject-metrics.mjs';
 import { runGC } from '../ops/gradient.mjs';
 import { createLumMask } from '../ops/masks.mjs';
 import { savePreview } from '../ops/preview.mjs';
