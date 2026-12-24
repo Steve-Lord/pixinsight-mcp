@@ -45,12 +45,37 @@ not used for this: red burns out long before a red nebula is bright.
   curve (added while building: the curve that suits the Rosette made the Bubble neon red).
 - The Ha image is used without AI for emission nebulae, brought to the levels of the picture first.
 
+## Changes of 2026-12-24, after the paid Rosette run (aba957f6)
+Against the two Rosettes the user kept, the outer shell was 20 to 25 % too dim, the inner shell too pale and pink, and small rims stood
+at full brightness. What was changed, each with a test that failed first:
+- **Faint and middle parts are measured where they are wanted.** The goals were set for parts of the object as marked in the raw data,
+  but checked on what stood out in the finished curve. With the wrong parts measured, a bold version could come out darker than the middle one.
+- **A core turns pale only at its brightest spot, and only where there is one.** Whether there is one say the raw data (brightest parts
+  against bright parts: up to 1.4 none, from 2.2 a full one). The Rosette has none and keeps its colour. The first version halved
+  the colour at a fixed height; the Bubble's whole body turned pink, seen only on a close-up.
+- **The brightest parts flatten only as far as the data say**: 0.45 of the slope below them.
+- **Small burnt spots count.** Next to the medians of 16 px blocks a rim value is measured; the finishing steps ease it back to 0.92.
+- **No part is lifted far above the sky when it hardly stands out from the noise**: at most 0.02 / 0.035 / 0.045 (calm, middle, bold)
+  per unit of noise. In the user's pictures it is 0.01 to 0.08, middle 0.03. The bold M8 had lifted green and orange patches.
+- **Noise reduction before the stretch**: the weaker setting wins when it does about as well (the Bubble got 90 % for a difference of 0.003
+  and looked like plastic).
+
+Result on all 13 targets (real finishing steps, main version against this one):
+- Rosette, middle version: outer shell 0.45 at the top and 0.29 on the right (was 0.38 and 0.22; the kept pictures 0.47 and 0.27-0.30),
+  inner shell warm again, worst burnt block 0.2 % (was 12.7 %).
+- Worst burnt block of any nebula 4 % (M17), was up to 28 %.
+- Distance of the middle version from the user's pictures, calculated on the saved blocks: factor 1.32, was 1.40 (1 = equal).
+- The bold M8 has a quiet sky, the bold Canon M31 hardly any green halo, the bold Canon M33 with its red edges equals the middle one
+  and is not offered.
+Weaker than before or than the user's pictures: IC 1805's arc a little thinner, the middle of the Bubble paler, core of M8 still
+pinker, M17's olive sky and the greenish outer disc of the Canon M31 as before (uneven Canon skies).
+
 ## Approaches considered
 - Repairing the numbers of `ghs-fixed` per camera: the raw sky differs by a factor of 36 between targets; rejected by the user.
 - A formula from the raw levels: brightness in the user's pictures relates only loosely to the raw data; hence three versions.
 - One pass: missed the levels on most images; two or three passes hit them. Chosen: the sequence.
 
-## Result of the 13 targets (2026-12-24, real finishing steps, no tokens)
+## First result of the 13 targets (2026-12-24, before the changes above)
 Four pictures each (middle, bold, calm, bolder version of the middle one), none burnt out, no black patches, none left out. Two
 targets also as complete runs from the masters (`giga-run --no-ai`):
 - Rosette in narrowband: the red shell of the middle version is as bright as in the kept picture (red channel, middle of the object:
