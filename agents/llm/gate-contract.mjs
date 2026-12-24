@@ -96,10 +96,16 @@ export function isTournament(brief) { return brief?.decisionMode === 'tournament
 
 export function criticPolicy(brief) {
   if (isTournament(brief)) return null;   // tournament: side-by-side finish check (tools.mjs), no score threshold
+  if (brief?.warmStart) return null;      // a finished picture is changed as the user asked: the critic only advises
   if (gatePolicy(brief) !== 'defects') return null;
   const c = brief?.critic || {};
   return { minScore: Number.isFinite(c.minScore) ? c.minScore : 7.5, maxRejections: Number.isInteger(c.maxRejections) ? c.maxRejections : 2 };
 }
+/**
+ * What becomes of the limits a finish breaks. A steer is judged by the user, by eye (steering design, 2026-12-11): it is taken, and the
+ * limits it breaks are named. Everything else is refused.
+ */
+export function finishVerdict(brief, { failures }) { return brief?.steer ? { refused: [], broken: failures } : { refused: failures, broken: [] }; }
 export const LOOK_GATE_NOTE = 'Look gate: advice only under gatePolicy "defects" (judge it by eye).';
 
 function splitKey(key) {
@@ -275,9 +281,9 @@ export function buildGateTable(brief) {
     texApplies ? (texBlocking ? 'BLOCKING' : 'WARNING') : 'SKIPPED',
     texApplies ? (texBlocking ? emergency : 'Advisory until highlight_texture.blocking is calibrated.') : 'Applies to emission/galaxy/bright-core/multi-zone only.');
   const hasL = !!brief?.dataDescription?.channels?.L;
-  const lrgbAvoided = profile?.tools?.LRGB?.use === 'avoid';
+  const lrgbAvoided = profile?.tools?.LRGB?.use === 'avoid', needsL = hasL && !lrgbAvoided && !brief?.warmStart;
   add('l_usage', 'lrgb_combine', '-', 'L data incorporated (lrgb_combine or PixelMath L injection)',
-    hasL && !lrgbAvoided ? 'BLOCKING' : 'SKIPPED', hasL && !lrgbAvoided ? emergency : 'No L data, or profile avoids LRGB.');
+    needsL ? 'BLOCKING' : 'SKIPPED', needsL ? emergency : 'No L data, a profile that avoids LRGB, or a finished picture that has it already.');
   const minAes = gateThreshold(profile, 'aesthetic_gate.min_score', profile?.min_aesthetic ?? 6.0);
   const aesBlocking = profile?.aesthetic_gate?.blocking === true && Number.isFinite(profile?.aesthetic_gate?.min_score)
     && !starless && !narrowband;

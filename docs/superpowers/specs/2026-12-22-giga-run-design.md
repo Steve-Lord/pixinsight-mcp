@@ -53,7 +53,7 @@ sky level, one detail step for the kind of object, colour, one noise reduction, 
 - Giving the agent the newer finishing steps (white cores, green cast and so on). They stay separate commands.
 - Fewer comparisons by the critic, although it uses about three quarters of a run's new tokens (250,000 of 340,000, not
   counting text that is read again from the cache). The two test runs will show whether that is worth a design of its own.
-- New instructions for steering or for warm starts (`--base-run`). Both keep the old instructions.
+- New instructions for steering or for warm starts (`--base-run`). Both keep the old instructions. (Done on 2026-12-24: `prompts/touch-up-agent.mjs`, see SKILL.md.)
 - Fixed steps for every kind of object. See the table in part 2.
 
 ## Anti-goals (a failure even if it works)
@@ -424,7 +424,7 @@ Not shown by this: how a real agent works with the new text. That takes a paid r
 ## The agent's new instructions: where every old rule went (2026-12-22)
 
 The tournament's instructions are now their own text (`agents/llm/prompts/tournament-agent.mjs`), built from the target, the data, the
-contest's result, the user's taste and the fixed steps. The older text stays as it was for `decisionMode: "gates"`, steers and warm starts.
+contest's result, the user's taste and the fixed steps. The older text stays as it was for `decisionMode: "gates"`; steers and warm starts got their own on 2026-12-24.
 
 | Characters | Old | New |
 |---|---|---|

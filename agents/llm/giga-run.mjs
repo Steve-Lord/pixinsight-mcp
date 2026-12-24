@@ -110,6 +110,8 @@ async function main() {
     brief.noAi = true;
   }
   if (opts.steerOut) brief.steer = true;   // a steer sees the edge tools (crop_edges, region_mask; tool-scope steer_only)
+  // a finished picture is changed: its own instructions, limits and phase (the state machine begins in compose, WI-05)
+  if (opts.baseRun) brief.warmStart = { baseRun: opts.baseRun, intent: opts.intent || null, from: opts.steerFrom || null };
   // level_coverage finds the stack's coverage map beside the RGB master (or files.coverage)
   if (opts.steerOut) brief.coverageSource = { rgbPath: config.files?.RGB || config.files?.R || null, explicit: config.files?.coverage || null };
   // WI-08: explicit per-agent model table (CLI > config.models > defaults)
@@ -205,12 +207,14 @@ async function main() {
   let baseSelection = null;
   if (opts.baseRun) {
     console.log(`\n--- Phase 1 SKIPPED — warm-starting from base run ${opts.baseRun} ---`);
-    const loaded = await loadBaseRunAsPrep(ctx, opts.baseRun, config.files?.targetName || 'Target', { config, baseImage: opts.baseImage, baseStarless: opts.baseStarless, baseStars: opts.baseStars });
+    const loaded = await loadBaseRunAsPrep(ctx, opts.baseRun, config.files?.targetName || 'Target', { config, baseImage: opts.baseImage, baseStarless: opts.baseStarless, baseStars: opts.baseStars, splitDir: brief.dataDescription?.starless ? null : path.join(store.baseDir, 'prep', 'split') });
     prepResult = loaded.prepResult;
     baseSelection = loaded.selection;
     // the base image is a finished composition with its stars in: object stretches on it are refused (starStretchRefusal)
-    if (!brief.dataDescription?.starless) markStarsBlended(brief, 'rgb', true);
-    if (prepResult.views.starless) console.log('  Steer layers open: starless, stars');
+    if (!brief.dataDescription?.starless || prepResult.views.starless) markStarsBlended(brief, 'rgb', true);
+    if (prepResult.views.starless) console.log('  Layers open: starless, stars');
+    brief.warmStart.view = prepResult.views.starless || 'rgb';   // where the agent works
+    try { store.saveBrief(brief); } catch { /* */ }
     console.log(`  Loaded base winner: ${baseSelection.variant_id} (${baseSelection.variant_path})`);
     console.log(`  Active view: rgb  median=${prepResult.stats.rgb?.median?.toFixed(6)}`);
   } else {
@@ -282,10 +286,7 @@ async function main() {
   const systemPrompt = mainAgentPrompt(brief, config, { models: AGENT_MODELS, opts });
 
   // What preparation made and measured, with the diagnostic views
-  const message = await firstMessage({ ctx, brief, opts, prepResult, baseSelection });
-
-  // WI-05: warm start has no branch phase - the MCP-side state machine begins in compose.
-  if (opts.baseRun) brief.warmStart = { baseRun: opts.baseRun, intent: opts.intent || null };
+  const message = await firstMessage({ ctx, brief, prepResult, baseSelection });
 
   const { overview, crop } = brief._tournament?.pictureB || {}, bPaths = [overview, crop].filter(Boolean);   // the finished picture to beat
   const invPaths = (prepResult.inventory?.preview || []).slice(0, 2);   // hard-stretched deepest channel: overview + centre crop

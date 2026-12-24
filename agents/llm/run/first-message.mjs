@@ -3,10 +3,11 @@ import { measureUniformity } from '../../ops/stats.mjs';
 import { measureBackgroundFloor } from '../../ops/index.mjs';
 import { getChampions, extractLedgerGuidance, ledgerKey } from '../../ledger.mjs';
 import { isTournament } from '../gate-contract.mjs';
-import { steerRules } from '../steer-agent.mjs';
 
 const MEASURE = { uniformity: measureUniformity, sky: measureBackgroundFloor };
 const num = (v, digits) => (typeof v !== 'number' || !Number.isFinite(v) ? null : v !== 0 && Math.abs(v) < 1e-3 ? v.toExponential(2) : v.toFixed(digits));
+
+const get = async f => { try { return await f(); } catch { return null; } };   // a missing number is left out, the run goes on
 
 const VIEWS = {
   rgb: 'your picture, stretched, without stars', l: 'L, stretched, without stars', ha: 'Ha, stretched, without stars', s: 'SII, stretched, without stars', o: 'OIII, stretched, without stars',
@@ -16,7 +17,6 @@ const VIEWS = {
 /** In a tournament the instructions say what to do; this message only says what is there and what was measured. */
 async function tournamentMessage({ ctx, brief, prepResult, measure }) {
   const { views, stats, inventory: inv, baselineDetail: detail, narrowband: nb } = prepResult, t = brief._tournament?.winner ? brief._tournament : null;
-  const get = async f => { try { return await f(); } catch { return null; } };   // a missing number is left out, the run goes on
   const sky = num((await get(() => measure.sky(ctx, views.rgb)))?.bgLevel, 4), flat = num((await get(() => measure.uniformity(ctx, views.rgb)))?.score, 4);
   const line = (name, text) => (text ? `- ${name}: ${text}` : null), join = parts => parts.filter(Boolean).join(', ');
   const section = (title, lines) => { const l = lines.filter(Boolean); return l.length ? `## ${title}\n\n${l.join('\n')}` : null; };
@@ -46,8 +46,27 @@ async function tournamentMessage({ ctx, brief, prepResult, measure }) {
   ].filter(Boolean).join('\n\n');
 }
 
-export async function firstMessage({ ctx, brief, opts, prepResult, baseSelection, measure = MEASURE }) {
-  if (isTournament(brief) && !opts.baseRun) return tournamentMessage({ ctx, brief, prepResult, measure });
+/** A finished picture to change: what is open and what it measures. The user's request is in the instructions (prompts/touch-up-agent.mjs). */
+async function touchUpMessage({ ctx, brief, prepResult, baseSelection: from, measure }) {
+  const { views, stats, inventory: inv } = prepResult, noStars = !!brief.dataDescription?.starless, work = views.starless || views.rgb;
+  const what = { rgb: `the picture you begin with${noStars ? '' : ', with its stars'}`, starless: 'the same without its stars', stars: noStars ? 'what was taken out of it: not needed here' : 'its star layer, already stretched' };
+  const line = (name, text) => (text ? `- ${name}: ${text}` : null), section = (title, lines) => { const l = lines.filter(Boolean); return l.length ? `## ${title}\n\n${l.join('\n')}` : null; };
+  const channel = { l: 'L', ha: 'Ha', s: 'SII', o: 'OIII' };
+  return [
+    'The picture is open.',
+    section('Open in PixInsight', Object.entries(views).filter(([, id]) => id).map(([k, id]) => `- \`${id}\`: ${what[k] || (channel[k] ? `${channel[k]}, stretched, without stars` : k)}`)),
+    section('Measured', [
+      line('Median of `rgb`', num(stats?.rgb?.median, 4)), line('Brightest value of `rgb`', num(stats?.rgb?.max, 3)), line(`Sky level of \`${work}\``, num((await get(() => measure.sky(ctx, work)))?.bgLevel, 4)),
+      line(`Unevenness of the background of \`${work}\``, num((await get(() => measure.uniformity(ctx, work)))?.score, 4)), line('What the data hold', inv?.text),
+    ]),
+    section('Where it comes from', [line('File', from?.variant_path && `\`${from.variant_path}\``), line('What the agent that made it wrote', from?.notes && (typeof from.notes === 'string' ? from.notes : JSON.stringify(from.notes)))]),
+    `Pictures of \`rgb\` are listed at the end of this message: the whole field, the centre, a corner, and the background stretched hard${inv?.preview?.length ? '; after them the raw data, stretched hard, to show what lies in them' : ''}.`,
+  ].filter(Boolean).join('\n\n');
+}
+
+export async function firstMessage({ ctx, brief, prepResult, baseSelection, measure = MEASURE }) {
+  if (brief.warmStart) return touchUpMessage({ ctx, brief, prepResult, baseSelection, measure });
+  if (isTournament(brief)) return tournamentMessage({ ctx, brief, prepResult, measure });
   const inventoryText = (() => {
     const v = prepResult.inventory; if (!v) return '';
     const z = v.zones;
@@ -124,7 +143,7 @@ ${prepResult.narrowband ? `### NARROWBAND ${prepResult.narrowband.workflow} — 
 - Gradient: ${JSON.stringify(prepResult.narrowband.gradient)}
 ${prepResult.narrowband.prepParams ? `- Prep applied: NXT linear ${JSON.stringify(prepResult.narrowband.prepParams.nxtLinear)}, NXT post-stretch ${JSON.stringify(prepResult.narrowband.prepParams.nxtPost)}, stretch target ${prepResult.narrowband.prepParams.stretchTarget}, hueShift ${JSON.stringify(prepResult.narrowband.prepParams.hueShift)}, scnr ${JSON.stringify(prepResult.narrowband.prepParams.scnr)}, hGain ${prepResult.narrowband.prepParams.hGain}${prepResult.narrowband.cacheHit ? ' (channels restored from NB cache)' : ''}
 - Any NXT you apply is ON TOP of the prep's post-NXT above — lower it, or rebracket the channel from its linear starless snapshot with \`reload_narrowband_channel\` (channel S/H/O, nxt_post, stretch_target) if grain or smoothing looks wrong.
-` : ''}${prepResult.narrowband.warmStart ? '- WARM START: FILTER_S/Ha/O re-opened from the base run prep; `rgb` is the base winner.\n' : ''}${brief.dataDescription?.starless ? '' : `- Linear NB star layers on disk (not open): ${Object.values(prepResult.narrowband.starLayers || {}).join(', ')}\n`}${brief.dataDescription?.starless ? '- **STARLESS deliverable** — do not blend stars, do not crop/resample.' : ''}` : (prepResult.views.ha ? `### Ha available: \`${prepResult.views.ha}\` (stretched, starless)` : '')}
+` : ''}${brief.dataDescription?.starless ? '' : `- Linear NB star layers on disk (not open): ${Object.values(prepResult.narrowband.starLayers || {}).join(', ')}\n`}${brief.dataDescription?.starless ? '- **STARLESS deliverable** — do not blend stars, do not crop/resample.' : ''}` : (prepResult.views.ha ? `### Ha available: \`${prepResult.views.ha}\` (stretched, starless)` : '')}
 ${prepResult.views.stars ? `### Stars available: \`${prepResult.views.stars}\` (LINEAR, median=${(prepResult.stats.stars?.median ?? 0).toExponential(2)} — call stretch_stars, then check_star_layer_integrity, BEFORE any curves/rolloff/blend; stretch_stars refuses non-linear input so it is always safe to call first)` : ''}
 
 ### Diagnostic views saved on disk (RGB: overview / center_crop / corner_crop / bg_stretch; L in diagnostics/prep_l) — paths are listed at the end of this message. Read the overview and corner crop before branching (corner crop = coma/gradient check).
@@ -149,19 +168,6 @@ Reason: LHE amplifies brightness in bright shells, forcing clamping that destroy
 Use \`create_adaptive_zone_masks\` for zone-based processing.
 Use \`check_highlight_texture\` with reference checkpoints to verify texture preservation.
 ` : ''}
-${opts.baseRun ? `## WARM-START — TOUCH-UP MODE.
-The view \`rgb\` is a FINISHED, exported composition from a previous run (variant ${baseSelection?.variant_id}). You are NOT processing from scratch.
-Previous selection notes: ${baseSelection?.notes ? JSON.stringify(baseSelection.notes) : 'none'}
-
-### Touch-up request
-${opts.intent ? opts.intent : 'No explicit instruction — make a conservative, single targeted improvement only.'}
-
-${opts.steerOut ? steerRules({ starlessDeliverable: !!brief.dataDescription?.starless }) : `RULES:
-- Apply ONLY targeted, minimal touch-ups that serve the request. Do NOT re-stretch, re-combine, or rebuild from linear.
-- Preserve existing tonal balance, star treatment, and color unless the request explicitly targets them.
-- Measure first (get_stats / measure_* on \`rgb\`), make the smallest change that satisfies the intent, then save_variant and finish.
-- Quality gates still apply — do not regress core contrast, noise, saturation, or star quality.`}
-## Begin directly: measure \`rgb\`, then apply the touch-up.`
-  : `## Intake and prep are done. Begin with the branch generation mission.
-## Call recall_memory first, then start generating bracketed candidate sets.`}`;
+## Intake and prep are done. Begin with the branch generation mission.
+## Call recall_memory first, then start generating bracketed candidate sets.`;
 }

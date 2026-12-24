@@ -66,3 +66,41 @@ test('which instructions: the short ones in a tournament, with the taste, the ch
   const g = make({ RGB: '/m.xisf' }, { mode: 'gates' });
   assert.equal(mainAgentPrompt(g.brief, g.config, { models, opts: {}, prefsDir }), buildGigaOrchestratorPrompt(g.brief, g.config));
 });
+
+// ---- A finished picture to change: a steer, or a run started by hand from an earlier one ----
+const { buildTouchUpPrompt } = await import('../agents/llm/prompts/touch-up-agent.mjs');
+const LAYERS = { views: { rgb: 'rgb', starless: 'starless', stars: 'stars' }, stats: { rgb: { median: 0.1031, max: 0.97 } }, inventory, baseRun: 'run_x', baselineDetail: { rgb: { credible: 0.0123, weber: 0.2 } } };
+function touchUp(files, { steer = true, mode, cls = 'emission_nebula', view = 'starless' } = {}) {
+  const config = { classification: cls, files: { targetName: 'M33', ...files }, ...(mode ? { decisionMode: mode } : {}) }, brief = generateBrief(config, { intent: 'Darker sky, please.' });
+  if (steer) brief.steer = true; brief.warmStart = { baseRun: 'run_x', intent: 'Darker sky, please.', from: steer ? 'A (agent finish)' : null, view }; applyDecisionMode(brief, config, { warmStart: true }); return { config, brief };
+}
+const touched = (brief, prepResult, notes = null) => firstMessage({ ctx: {}, brief, opts: { baseRun: 'run_x' }, prepResult, baseSelection: { variant_id: 'variant_03', variant_path: '/r/variant_03/image.xisf', notes }, measure });
+
+test('a finished picture to change: facts only, for a steer and by hand, whatever the config says about the decision', async () => {
+  for (const how of [{}, { steer: false }, { mode: 'gates' }]) {
+    const { brief } = touchUp({ RGB: '/m.xisf' }, how), text = await touched(brief, LAYERS, 'soft curve, reduced stars');
+    assert.deepEqual(named(text).filter(t => !has(brief).has(t)), []); assert.doesNotMatch(text, OLD_WAY); assert.doesNotMatch(text, /undefined|null|NaN|\[object|Preparation is done/);
+    for (const part of ['`rgb`', '`starless`', '`stars`', '0.1031', '0.1417', '/r/variant_03/image.xisf', 'soft curve, reduced stars']) assert.ok(text.includes(part), part);
+    assert.doesNotMatch(text, /Darker sky/, 'the request is in the instructions, once'); assert.doesNotMatch(text, /linear|RULES|WARM-START/);
+  }
+});
+
+test('a finished narrowband picture to change: its channels are open too, and only the views that are there are named', async () => {
+  const { brief } = touchUp({ Ha: '/h.xisf', O: '/o.xisf', starless: true }), text = await touched(brief, { ...LAYERS, views: { ...LAYERS.views, ha: 'FILTER_Ha', o: 'FILTER_O' }, narrowband: { workflow: 'HOO', palette: 'hoo', gains: { o: 3.85 }, starLayers: {}, warmStart: true } });
+  assert.match(text, /`FILTER_Ha`/); assert.doesNotMatch(text, OLD_WAY); assert.doesNotMatch(text, /undefined|null|NaN/);
+  const bare = touchUp({ RGB: '/m.xisf', starless: true }, { steer: false, view: 'rgb' }), only = await touched(bare.brief, { views: { rgb: 'rgb' }, stats: { rgb: { median: 0.1 } } });
+  assert.doesNotMatch(only, /`starless`|`stars`|with its stars/);
+});
+
+test('which instructions for a finished picture: always the ones for changing it', () => {
+  const prefsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prefs-')), models = { giga_orchestrator: { maxTurns: 250 } }; fs.writeFileSync(path.join(prefsDir, 'taste.md'), '# My taste\n- Vivid, please.\n');
+  for (const how of [{}, { steer: false }, { mode: 'gates' }]) {
+    const { brief, config } = touchUp({ RGB: '/m.xisf' }, how), text = mainAgentPrompt(brief, config, { models, opts: { maxTurns: 45 }, prefsDir });
+    assert.equal(text, buildTouchUpPrompt(brief, config, { taste: '# My taste\n- Vivid, please.\n', notes: [], maxTurns: 45 })); assert.match(text, /Darker sky, please\./);
+  }
+});
+
+test('a finished picture to change: pictures of the raw data are named when they are listed', async () => {
+  const ask = async inventory => firstMessage({ ctx: {}, brief: { warmStart: { baseRun: 'r', view: 'starless' } }, prepResult: { views: { rgb: 'rgb', starless: 'starless', stars: 'stars' }, stats: {}, inventory }, baseSelection: {}, measure: { sky: async () => null, uniformity: async () => null } });
+  assert.match(await ask({ preview: ['/a.jpg', '/b.jpg'] }), /after them the raw data/); assert.doesNotMatch(await ask(null), /raw data/); assert.doesNotMatch(await ask({ preview: [] }), /raw data/);
+});

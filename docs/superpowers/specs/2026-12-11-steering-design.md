@@ -153,7 +153,7 @@ It does not resume the earlier conversation. It ends with `finish` as usual, and
 ## My calls (correct any)
 
 - Starless image and star layer are split from the composite with StarXTerminator on first steer and kept, so colour and star changes are independent and old runs are steerable.
-- The reading model is Haiku; agent steers are capped at 30 turns and are not blocked by the finish gates.
+- The reading model is Haiku; agent steers are capped at 30 turns (45 since 2026-12-15) and are not blocked by the finish gates (built only on 2026-12-24: until then `finish` refused them).
 - An agent steer starts fresh from the candidate's files with the run's brief, not by resuming the earlier agent conversation: simpler, and the old session may be gone.
 - Settling keeps only the final's XISF plus JPEGs and records.
 - The picker image route serves only files listed in a `steering.json` (or `finalists.json`), as today.

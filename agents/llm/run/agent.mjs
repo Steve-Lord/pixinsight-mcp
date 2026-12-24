@@ -8,6 +8,7 @@ import { isTournament } from '../gate-contract.mjs';
 import { preferencesDir, readPicks, readTaste, selectExamples } from '../preferences.mjs';
 import { buildGigaOrchestratorPrompt } from '../prompts/giga-orchestrator.mjs';
 import { buildTournamentPrompt } from '../prompts/tournament-agent.mjs';
+import { buildTouchUpPrompt } from '../prompts/touch-up-agent.mjs';
 
 /**
  * The turns the main agent gets. +20% on the table since 2026-10-30: the agents of the older way used whatever they had
@@ -17,11 +18,12 @@ export function mainAgentTurns(models, opts) {
   return Number.isFinite(opts.maxTurns) && opts.maxTurns > 0 ? opts.maxTurns : Math.round(models.giga_orchestrator.maxTurns * 1.2);
 }
 
-/** The main agent's instructions: the short ones in a tournament, with the user's taste and earlier choices; else the older ones. */
+/** The main agent's instructions, with the user's taste and earlier choices: for changing a finished picture, or for a tournament; else the older ones. */
 export function mainAgentPrompt(brief, config, { models, opts, prefsDir = preferencesDir() }) {
-  if (!isTournament(brief)) return buildGigaOrchestratorPrompt(brief, config);
+  const build = brief.warmStart ? buildTouchUpPrompt : isTournament(brief) ? buildTournamentPrompt : null;
+  if (!build) return buildGigaOrchestratorPrompt(brief, config);
   const { notes } = selectExamples({ dir: prefsDir, picks: readPicks(prefsDir), classification: brief.target.classification });
-  return buildTournamentPrompt(brief, config, { taste: readTaste(prefsDir), notes, maxTurns: mainAgentTurns(models, opts) });
+  return build(brief, config, { taste: readTaste(prefsDir), notes, maxTurns: mainAgentTurns(models, opts) });
 }
 
 /** Goes on with the session of a run whose PixInsight crashed. */

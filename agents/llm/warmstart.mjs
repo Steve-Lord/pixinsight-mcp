@@ -12,6 +12,7 @@ import crypto from 'crypto';
 import { GRADIENT_PROMPT_VERSION } from './prompts/gradient-agent.mjs';
 import { ArtifactStore } from '../artifact-store.mjs';
 import { getStats } from '../ops/stats.mjs';
+import { starSplit } from '../ops/finish-tools.mjs';
 import { readDetailBaseline } from '../ops/subject-metrics.mjs';
 import { openXisfAs, CACHE_DIR } from './prep-cache-util.mjs';
 import { detectNarrowbandWorkflow, computeNbCacheKey, resolveNbOptions } from './narrowband-prep.mjs';
@@ -83,8 +84,18 @@ export async function loadBaseRunAsPrep(ctx, baseRunId, targetName, opts = {}) {
   const baseline = readDetailBaseline(path.join(home, '.pixinsight-mcp', 'runs', baseRunId));
   if (baseline) prepResult.baselineDetail = baseline;
   try { const pm = JSON.parse(fs.readFileSync(path.join(home, '.pixinsight-mcp', 'runs', baseRunId, 'prep-metrics.json'), 'utf8')); if (pm.inventory) prepResult.inventory = pm.inventory; } catch { /* no inventory in the base run */ }
-  await openSteerLayers(ctx, prepResult, opts);
+  await openSteerLayers(ctx, prepResult, await layersOf(ctx, xisfPath, opts));
   return { prepResult, selection };
+}
+
+/**
+ * The files of a finished picture's starless and star layers. A steer hands them over; for a run started by hand (`splitDir`) the stars are
+ * taken out here, because brightening the object is refused on a picture with its stars.
+ */
+export async function layersOf(ctx, xisfPath, { baseStarless, baseStars, splitDir }, split = starSplit) {
+  if ((baseStarless && baseStars) || !splitDir) return { baseStarless, baseStars };
+  const s = await split(ctx, { input: xisfPath, outDir: splitDir, linear: false });
+  return { baseStarless: s.starless, baseStars: s.stars };
 }
 
 /**

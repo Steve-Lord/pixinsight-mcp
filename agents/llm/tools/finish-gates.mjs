@@ -727,7 +727,7 @@ async function evaluateFinishGatesInner(ctx, store, brief, viewId, agentName, op
   // Gate 10: L data must be incorporated — via lrgb_combine OR PixelMath L injection
   const hasL = !!(brief?.dataDescription?.channels?.L);
   const lrgbAvoided = brief?.processingProfile?.tools?.LRGB?.use === 'avoid';
-  if (hasL && !lrgbAvoided && mode !== 'backtest') {
+  if (hasL && !lrgbAvoided && mode !== 'backtest' && !brief?.warmStart) {   // a finished picture has its L already
     // Provenance-based (brief._lUsage); trace.jsonl is only a fallback when _lUsage is undefined.
     let lUsed = false;
     let traceContent = null;

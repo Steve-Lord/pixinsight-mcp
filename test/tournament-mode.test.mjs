@@ -70,3 +70,8 @@ test('applyDecisionMode: the core specialist is refused in tournament mode, allo
   assert.throws(() => applyDecisionMode(brief(), { decisionMode: 'tournament' }, { coreSpecialist: true }), /core-specialist/);
   assert.equal(applyDecisionMode(brief({ dataDescription: { starless: true } }), { decisionMode: 'tournament' }, { coreSpecialist: true }).mode, 'gates');
 });
+
+test('a finished picture to change is measured like the run it comes from: real faults count, looks are advice', () => {
+  for (const config of [{}, { decisionMode: 'tournament' }]) { const b = brief(); applyDecisionMode(b, config, { warmStart: true }); assert.equal(gatePolicy(b), 'defects'); assert.equal(isTournament(b), false); }
+  const g = brief(); applyDecisionMode(g, { decisionMode: 'gates' }, { warmStart: true }); assert.equal(gatePolicy(g), 'strict', 'a config that asks for the older way keeps its limits');
+});

@@ -4,32 +4,14 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { agentSteerArgs, steerIntent, findRunConfig, agentSteer, STEER_RULES, AGENT_STEER_MAX_TURNS } from '../agents/llm/steer-agent.mjs';
-
-test('the instruction carries the words and the starting image', () => {
-  const t = steerIntent({ label: 'A', how: 'agent finish (mas)' }, 'bring back the faint cloud without changing the colour');
-  assert.match(t, /USER STEER from A \(agent finish \(mas\)\)/);
-  assert.match(t, /"bring back the faint cloud without changing the colour"/);
-  // 2026-12-15 (IC1805 steer D, unchanged from A): fix what the words point at, visibly, or say it cannot
-  assert.match(t, /each problem the words (name|point at)/i);
-  assert.match(t, /before and after/i);
-  assert.match(t, /cannot be fixed.*say so/i);
-  assert.doesNotMatch(t, /smallest change/i);
-});
-
-test('the steer rules replace the minimal touch-up rules and name the edge tools', () => {
-  assert.match(STEER_RULES, /crop_edges/);
-  assert.match(STEER_RULES, /region_mask/);
-  assert.match(STEER_RULES, /visible/i);
-  assert.doesNotMatch(STEER_RULES, /minimal|smallest/i);
-});
+import { agentSteerArgs, findRunConfig, agentSteer, AGENT_STEER_MAX_TURNS } from '../agents/llm/steer-agent.mjs';
 
 test('the command line warm-starts from the image with a turn cap, no cleanup and its own output folder', () => {
   const a = agentSteerArgs({ configPath: '/c.json', runId: 'run_x', from: { label: 'A', how: 'h', xisf: '/a.xisf' }, words: 'w', outDir: '/o' });
   const val = (k) => a[a.indexOf(k) + 1];
   assert.equal(val('--config'), '/c.json'); assert.equal(val('--base-run'), 'run_x'); assert.equal(val('--base-image'), '/a.xisf');
   assert.equal(val('--max-turns'), '45'); assert.equal(val('--steer-out'), '/o'); assert.equal(val('--keep-runs'), '1000');
-  assert.match(val('--intent'), /USER STEER from A/);
+  assert.equal(val('--intent'), 'w', 'the words as they are: what to do with them is in touch-up-agent.mjs'); assert.equal(val('--steer-from'), 'A (h)');
   assert.match(a[0], /giga-run\.mjs$/);
   assert.ok(!a.includes('--base-starless') && !a.includes('--base-stars'));   // no split given, none passed
 });
@@ -44,15 +26,6 @@ test('the steer passes the starting image\'s starless and star layers when it ha
 
 test('a steer has 45 turns', () => {
   assert.equal(AGENT_STEER_MAX_TURNS, 45);
-});
-
-test('the steer rules work on the starless layer and set the stars back with star_protected_blend', () => {
-  assert.match(STEER_RULES, /`starless`/);
-  assert.match(STEER_RULES, /`stars`/);
-  assert.match(STEER_RULES, /star_protected_blend/);
-  assert.match(STEER_RULES, /reduction/);
-  assert.match(STEER_RULES, /check_star_layer_integrity/);
-  assert.doesNotMatch(STEER_RULES, /keep[^.\n]*stars/i);   // stars are no longer named as untouchable
 });
 
 test('findRunConfig finds the config whose outputDir is the run\'s output folder', () => {
@@ -81,24 +54,12 @@ test('a best-effort agent finish is labelled in plain words', async () => {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agst-'));
   const r = await agentSteer({ set: { runId: 'run_x', configPath: '/c.json' }, from: [{ label: 'A', xisf: '/a' }], words: 'w', outDir },
     { run: async () => { fs.writeFileSync(path.join(outDir, 'image.xisf'), 'x'); fs.writeFileSync(path.join(outDir, 'steer-result.json'), JSON.stringify({ summary: 'agent steer: RECOVERED best-effort (no passing finish)' })); return { code: 0 }; } });
-  assert.equal(r.summary, 'agent steer (best effort: its finish did not pass the gates)');
+  assert.equal(r.summary, 'agent steer (it ended without finishing: this is the best picture it had saved)');
 });
 
-// 2026-12-15 (IC1805 steers E-G): crops took the frame to 78 % and masked curves could not lift a sky-wide teal cast
-test('the steer rules level low-coverage zones instead of cropping them, and neutralise a sky-wide cast', () => {
-  assert.match(STEER_RULES, /run_background_neutralization/);
-  assert.match(STEER_RULES, /low-coverage[^\n]*level_coverage/i);
-  assert.match(STEER_RULES, /never mask the zone/);   // 2026-12-16 steer D: a masked zone curve drew a blue line across the top right
-  assert.match(STEER_RULES, /crop_edges[^\n]*thin/i);
-});
-
-// 2026-12-16 IC1805 run bb3002bf steers D and E: global curves after level_coverage brought the edge tint back
-// (16-sub strip gap B-R 0.009 in A -> 0.020): the sky passes come last on starless, after every curve
-test('the steer rules run level_coverage and the sky neutralisation last, after every curve, before the stars go back', () => {
-  assert.match(STEER_RULES, /level_coverage[^\n]*after every curve/i);
-  const order = STEER_RULES.indexOf('Order on `starless`');
-  assert.ok(order > 0, 'an explicit order line');
-  const line = STEER_RULES.slice(order, STEER_RULES.indexOf('\n', order));
-  assert.ok(line.indexOf('curves') < line.indexOf('level_coverage') && line.indexOf('level_coverage') < line.indexOf('run_background_neutralization')
-    && line.indexOf('run_background_neutralization') < line.indexOf('star_protected_blend'));
+test('the result says which limits the picture breaks, so that the user reads it beside the picture', async () => {
+  const { steerSummary } = await import('../agents/llm/run/final-picture.mjs');
+  assert.equal(steerSummary({ notes: 'Darker sky, smaller stars.' }), 'agent steer: Darker sky, smaller stars.');
+  assert.equal(steerSummary({ notes: 'Darker sky.', gates: { broken: ['burn_clip', 'saturation'] } }), 'agent steer: Darker sky. (breaks limits: burn_clip, saturation)');
+  assert.equal(steerSummary({}), 'agent steer');
 });

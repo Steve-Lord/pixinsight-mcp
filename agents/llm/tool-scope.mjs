@@ -69,9 +69,9 @@ const RULES = [
   },
   {
     id: 'starless',
-    reason: 'starless deliverable: the user adds the stars later',
+    reason: 'starless deliverable: the stars are added later, at the size of the whole picture',
     when: (b) => !!b?.dataDescription?.starless,
-    tools: ['stretch_stars', 'star_protected_blend', 'restore_star_color', 'check_star_layer_integrity'],
+    tools: ['stretch_stars', 'star_protected_blend', 'restore_star_color', 'check_star_layer_integrity', 'crop_edges'],
   },
 ];
 

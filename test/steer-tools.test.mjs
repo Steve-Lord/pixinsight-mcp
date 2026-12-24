@@ -75,6 +75,7 @@ test('the edge tools are shown to a steer only', () => {
   const names = (b) => buildToolSet('giga_orchestrator', [], { brief: b }).definitions.map(d => d.name);
   assert.ok(!names(brief).includes('crop_edges') && !names(brief).includes('region_mask'));
   assert.ok(names({ ...brief, steer: true }).includes('crop_edges') && names({ ...brief, steer: true }).includes('region_mask'));
+  const later = names({ ...brief, steer: true, dataDescription: { ...brief.dataDescription, starless: true } }); assert.ok(!later.includes('crop_edges') && later.includes('region_mask'), 'stars that come later have the size of the whole picture');
   assert.ok(!names(brief).includes('level_coverage') && names({ ...brief, steer: true }).includes('level_coverage'));
 });
 

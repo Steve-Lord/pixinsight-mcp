@@ -133,8 +133,15 @@ export async function makeFinalists({ ctx, store, brief, opts, finalSelection, o
   } catch (e) { console.error(`  [finalists] failed (${e.message}): exporting the agent's finish`); return null; }
 }
 
+/** One line on a steer for the user: the agent's own sentence and the limits the picture breaks. */
+export function steerSummary({ notes, gates } = {}, starsError = null) {
+  const said = notes ? String(typeof notes === 'string' ? notes : JSON.stringify(notes)).slice(0, 160) : '';
+  return `agent steer${said ? `: ${said}` : ''}${gates?.broken?.length ? ` (breaks limits: ${gates.broken.join(', ')})` : ''}${starsError ? ` (without its colour stars: ${starsError})` : ''}`;
+}
+
 /** A steer's result goes to its own folder: the user's <target>_giga export and the finalists stay as they are. */
-export function writeSteerResult({ store, opts, finalSelection, starsPlan, outputDir, targetName }) {
+export function writeSteerResult({ store, opts, finalSelection, starsPlan, outputDir, targetName }, addStars = addRgbStars) {
+  let starsError = null;
   try {
     if (!finalSelection || !fs.existsSync(finalSelection.variant_path)) throw new Error('the agent saved no final image');
     fs.mkdirSync(opts.steerOut, { recursive: true });
@@ -145,11 +152,10 @@ export function writeSteerResult({ store, opts, finalSelection, starsPlan, outpu
       fs.copyFileSync(finalSelection.variant_path, starlessOut);
       const reg = steerStarsReuse({ outputDir, targetName, baseRunId: opts.baseRun });
       if (reg) starsPlan.stars.reuseReg = reg;
-      try { addRgbStars(starsPlan, starlessOut, path.join(opts.steerOut, 'image')); }
-      catch (e) { console.error(`  [stars] steer result kept starless: ${e.message}`); fs.copyFileSync(starlessOut, path.join(opts.steerOut, 'image.xisf')); }
+      try { addStars(starsPlan, starlessOut, path.join(opts.steerOut, 'image')); }
+      catch (e) { starsError = e.message; console.error(`  [stars] steer result kept starless: ${e.message}`); fs.copyFileSync(starlessOut, path.join(opts.steerOut, 'image.xisf')); }
     } else fs.copyFileSync(finalSelection.variant_path, path.join(opts.steerOut, 'image.xisf'));
-    const notes = finalSelection.notes ? String(typeof finalSelection.notes === 'string' ? finalSelection.notes : JSON.stringify(finalSelection.notes)).slice(0, 160) : '';
-    fs.writeFileSync(path.join(opts.steerOut, 'steer-result.json'), JSON.stringify({ runId: store.runId, variant: finalSelection.variant_id, summary: `agent steer${notes ? `: ${notes}` : ''}` }, null, 2));
+    fs.writeFileSync(path.join(opts.steerOut, 'steer-result.json'), JSON.stringify({ runId: store.runId, variant: finalSelection.variant_id, summary: steerSummary(finalSelection, starsError) }, null, 2));
     console.log(`  Steer result: ${path.join(opts.steerOut, 'image.xisf')}`);
   } catch (e) { console.error(`  Steer result not written: ${e.message}`); process.exitCode = 1; }
 }

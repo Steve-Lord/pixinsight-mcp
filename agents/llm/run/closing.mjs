@@ -7,6 +7,11 @@ import { getCritiqueUsage } from '../aesthetic-critic.mjs';
 import { formatAgentTable, writeRunArtifacts } from '../run-artifacts.mjs';
 import { formatCriticalSummary } from '../tools.mjs';
 
+/** What to say when a run was to put separate RGB stars on its picture and did not. A steer says it with its own result (writeSteerResult). */
+export function missingStars({ opts, starsPlan, starredPath, starsError, pngPath }) {
+  return starsPlan?.stars && !starredPath && !opts.steerOut ? `RUN INCOMPLETE: the RGB stars were not added (${starsError || 'no export'}). Starless export only: ${pngPath}` : null;
+}
+
 export async function closeRun({ ctx, store, brief, opts, result, elapsed, runStatus, finalSelection, exportSource, agentRuns, starsPlan, starredPath, starsError, pngPath, startWindowIds }) {
   // Run memory optimizer after each run
   try {
@@ -44,11 +49,9 @@ export async function closeRun({ ctx, store, brief, opts, result, elapsed, runSt
   console.log(criticalBlock);
   console.log('-'.repeat(60));
   console.log(`  Run finished — review the flaws above; final judgment is yours.`);
-  if (starsPlan?.stars && !starredPath) {
-    console.log(`  RUN INCOMPLETE: the RGB stars were not added (${starsError || 'no export'}). Starless export only: ${pngPath}`);
-    process.exitCode = 3;
-  }
-  console.log(`  Final: ${starredPath || pngPath}`);
+  const incomplete = missingStars({ opts, starsPlan, starredPath, starsError, pngPath });
+  if (incomplete) { console.log(`  ${incomplete}`); process.exitCode = 3; }
+  console.log(`  Final: ${opts.steerOut ? path.join(opts.steerOut, 'image.xisf') : starredPath || pngPath}`);
   console.log(`  Run: ${store.baseDir}`);
   console.log(`  Duration: ${Math.round(elapsed / 1000)}s (${result.turnCount || 0} turns)`);
   console.log(`  Status: ${runStatus}${exportSource ? ` | export source: ${exportSource}` : ''}`);

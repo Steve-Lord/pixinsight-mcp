@@ -312,8 +312,8 @@ class StateMachine {
     }
 
     if (this.state === 'compose') {
-      // Only a PASSED finish moves to finalize; a 'FINISH REJECTED' leaves the state unchanged.
-      if (toolName === 'finish' && /^Finished \(quality gates PASSED\)/.test(resultSummary || '')) {
+      // Only an accepted finish moves to finalize; a 'FINISH REJECTED' leaves the state unchanged.
+      if (toolName === 'finish' && /^Finished\b/.test(resultSummary || '')) {
         this.transitionTo('finalize');
         return;
       }
