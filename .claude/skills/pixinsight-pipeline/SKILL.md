@@ -354,7 +354,8 @@ Every run ends with a labelled copy of each picture and two charts. The pictures
 - `/finalists` has a "Names" switch for the full view.
 - **Which names** (`agents/ops/sky-names.mjs`, no PixInsight): Messier, NGC/IC and Caldwell, joined to one object with one name. The main object
   is the run's name, else a well-known object over the middle of the picture. 10 names, 25 in fields wider than 10 degrees; Messier first, then
-  nicknames, NGC, IC, by brightness and size.
+  nicknames, NGC, IC, by brightness and size. In those wide fields a nebula with a nickname counts as much as a Messier object, and size counts
+  three times as much (2026-12-23, the user's wish: on the Milky Way mosaic M69 had a name and the North America Nebula had none).
 - **Where** they come from: the preparation notes the objects (`sky-objects.json` in the run's folder) while the picture has its coordinates,
   and moves them, and the field the charts show, with its crops. Names are placed once per run (`names.json`), so all its pictures and later steers carry the same ones.
 - Drawing: `agents/ops/sky-names-draw.mjs`; charts: `agents/ops/star-chart.mjs`; in a run: `agents/llm/run-names.mjs`, after the export.

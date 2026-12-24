@@ -53,7 +53,10 @@ function oneObject(g) {
     mag: mags.length ? Math.min(...mags) : null, d: home.d || Math.max(...g.map(e => e.d)), x: home.x, y: home.y, messier: /^M\d/.test(id) };
 }
 
-const importance = (o, S) => (o.messier ? 100 : 0) + (o.name ? 50 : 0) + (o.ids.some(i => /^NGC/.test(i)) ? 8 : 0) + 2 * Math.max(0, 14 - (o.mag ?? 14)) + 8 * Math.log10(1 + o.d / (0.01 * S));
+const WIDE = 10;   // degrees along the longer side
+/** In a wide field a nebula with a nickname counts as much as a Messier object, and size counts more: most clusters are only specks there. */
+const importance = (o, S, wide = false) => (o.messier ? 100 : 0) + (o.name ? 50 : 0) + (wide && o.name && !o.messier && /nebula|HII|supernova/i.test(o.type) ? 50 : 0)
+  + (o.ids.some(i => /^NGC/.test(i)) ? 8 : 0) + 2 * Math.max(0, 14 - (o.mag ?? 14)) + (wide ? 24 : 8) * Math.log10(1 + o.d / (0.01 * S));
 const NOT_A_NAME = /^(nebula|galaxy|cluster|mosaic|widefield|field|milkyway|test)$/;
 
 /** The object a run is about: its name looked up in the lists, else a well-known one over the middle of the picture, else null. */
@@ -68,14 +71,14 @@ export function mainObject(objects, runName, { width, height }) {
 
 /** The objects to name, the main one first, then by importance. `level(x, y)`: brightness 0..1, 0 only outside a mosaic's picture. */
 export function chooseNames(objects, { runName, width, height, scale, level, options = {} }) {
-  const S = Math.min(width, height), max = options.max ?? (scale * Math.max(width, height) / 3600 > 10 ? 25 : 10), list = v => [].concat(v ?? []).map(String);
+  const S = Math.min(width, height), wide = scale * Math.max(width, height) / 3600 > WIDE, max = options.max ?? (wide ? 25 : 10), byWeight = (a, b) => importance(b, S, wide) - importance(a, S, wide), list = v => [].concat(v ?? []).map(String);
   const known = t => objects.find(o => tidy(o.no) === tidy(t) || o.ids.some(i => tidy(i) === tidy(t)) || (o.name && tidy(o.name) === tidy(t)));
   const skip = new Set(list(options.skip).map(known)), add = list(options.add).map(t => [t, known(t)]), wanted = [...new Set(add.map(([, o]) => o).filter(Boolean))];
   let main = mainObject(objects, runName, { width, height }); if (skip.has(main)) main = null;
   const fits = o => o !== main && !wanted.includes(o) && !skip.has(o) && level(o.x, o.y) > 0
     && (o.d > 0 || (main && dist(o, main) < main.d / 2 && o.ids.some(i => /^NGC/.test(i))));   // no known size: only inside the main object (NGC 206 in M31)
-  const first = [main, ...wanted.filter(o => o !== main)].filter(Boolean), others = objects.filter(fits).sort((a, b) => importance(b, S) - importance(a, S));
-  const chosen = [...first, ...others.slice(0, Math.max(0, max - first.length))], rest = chosen.filter(o => o !== main).sort((a, b) => importance(b, S) - importance(a, S));
+  const first = [main, ...wanted.filter(o => o !== main)].filter(Boolean), others = objects.filter(fits).sort(byWeight);
+  const chosen = [...first, ...others.slice(0, Math.max(0, max - first.length))], rest = chosen.filter(o => o !== main).sort(byWeight);
   return { main, chosen: main ? [main, ...rest] : rest, unknown: add.filter(([, o]) => !o).map(([t]) => t) };
 }
 
@@ -109,7 +112,7 @@ export function placeNames({ main, chosen }, { width, height, measure, level }) 
       if (box[0] < edge || box[1] < edge || box[2] > width - edge || box[3] > height - edge) continue;
       const cost = (isMain ? 70 * out : out ? (ring ? 30 : 0) + 250 * out : 0) + (k === 0 ? 0 : k % 6 === 0 ? 3 : 6); if (best && cost - 40 >= best.cost) continue;
       if (labels.some(l => !apart(box, l.box, pad)) || keepOff.some(q => gap(box, q.x, q.y) < q.r + (q.o === o ? 0 : 6 * u))) continue;
-      const line = !isMain && (!ring || out > 0) ? lineTo(o, ring, box, u) : null;
+      const line = !isMain && (!ring || out > 0 || gap(box, o.x, o.y) > ring.r + 0.025 * S) ? lineTo(o, ring, box, u) : null;   // a long name placed diagonally is far away, too
       if (labels.some(l => l.line && lineGap(l.line, box, 4 * u) < 5 * u)) continue;
       if (line && (labels.some(l => lineGap(line, l.box, 4 * u) < 5 * u) || keepOff.some(q => q.o !== o && marks.get(q.o) && lineGap(line, [q.x, q.y, q.x, q.y], 2 * u) < q.r + 3 * u))) continue;
       const rough = unrest(box); if (rough === null) continue;
