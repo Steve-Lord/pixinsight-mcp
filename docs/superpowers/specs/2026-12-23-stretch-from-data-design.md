@@ -12,12 +12,14 @@ time, the other two mostly too dim. The user's rules:
 - An "over stretched and blown out pink version" of a nebula "is never going to be acceptable": leave it out, do not label it.
 
 ## What is fixed: the wanted result
-Levels of the STRONGEST colour channel in blocks without stars, the range of the user's own pictures: sky, faint (25 %), middle
-(60 %), bright (95 %) and brightest (99.5 %) part of the object. Three versions, `calm`, `middle` and `bold`, for nebulae and for
+Levels of the STRONGEST colour channel in blocks without stars, the range of the user's own pictures: sky, bright (95 %) and
+brightest (99.5 %) part of the object. Three versions, `calm`, `middle` and `bold`, for nebulae and for
 galaxies. Sky and brightest count most: they are what the eye calls "too dark", "grey" and "burnt out". Brightness (luminance) is
 not used for this: red burns out long before a red nebula is bright.
 
 ## What is worked out for each image
+0. How bright the faint (25 %) and middle parts (60 %) get: the place they have between sky and bright parts in the raw data, to a power
+   that depends on how far the object stands out from the sky (added while building: one fixed level made the Rosette thin).
 1. Blocks of 16 px of the linear starless image: median per channel, fine grain. The object is marked once, in these raw data.
 2. A search over black point and one to three GHS passes (the first aims between sky and faint, the second at the body, the third at
    the bright parts, each at the levels the pass before left). A further pass only when it brings the result clearly nearer.
@@ -33,6 +35,8 @@ not used for this: red burns out long before a red nebula is bright.
 - A run without AI measures every finished picture. Burnt out, sky much too dark or too bright, object much too dim: not offered,
   named in the log and the record. If nothing passes, the best one is offered with the fault named.
 - Runs with an agent: a burnt-out picture C falls back to the gentler curve, as it already does for clipping.
+- Colour strength and brightest parts of a nebula are brought to a wanted level by the finishing steps, instead of a fixed saturation
+  curve (added while building: the curve that suits the Rosette made the Bubble neon red).
 - The Ha image is used without AI for emission nebulae, brought to the levels of the picture first.
 
 ## Approaches considered

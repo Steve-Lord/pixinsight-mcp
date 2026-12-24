@@ -201,19 +201,19 @@ test('a failed stars step leaves that finalist starless, marked, and not the pic
 // B since 2026-12-23: the picture the run made before the agent started (agents/llm/picture-b.mjs).
 function withPictureB({ bracket = 'bolder', content = 'fixed steps', noStars = false, ...rest } = {}) {
   const s = setup({ bracket, ...rest }), xisf = path.join(s.dir, 'run/prep/picture_b/picture.xisf'); fs.mkdirSync(path.dirname(xisf), { recursive: true }); fs.writeFileSync(xisf, content);
-  s.args.brief._tournament.pictureB = { how: `fixed finish (ghs-fixed)${noStars ? ', no stars' : ''}`, xisf, starless: xisf, noStars, failed: [] }; return { ...s, xisf };
+  s.args.brief._tournament.pictureB = { how: `fixed finish (ghs-middle)${noStars ? ', no stars' : ''}`, xisf, starless: xisf, noStars, failed: [] }; return { ...s, xisf };
 }
 const build = (s, ops, more = {}) => buildFinalists({}, { ...s.args, ops, compare: preferB, evaluateDefects: async () => [], ...more });
 
 test('B is the picture the run made before the agent started', async () => {
   const ops = fakeOps(), s = withPictureB(), fin = await build(s, ops), B = fin.finalists[1];
-  assert.equal(B.how, 'fixed finish (ghs-fixed)'); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'fixed steps'); assert.deepEqual(B.defects, []); assert.equal(fin.criticPick.label, 'B');
+  assert.equal(B.how, 'fixed finish (ghs-middle)'); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'fixed steps'); assert.deepEqual(B.defects, []); assert.equal(fin.criticPick.label, 'B');
   assert.equal(fin.finalists[0].how, 'agent finish (ghs3)'); assert.equal(fs.readFileSync(fin.finalists[2].xisf, 'utf8'), 'agent+bolder'); assert.deepEqual(ops.openIds(), []);
 });
 
 test('a B without its stars says so and is not exported', async () => {
   const fin = await build(withPictureB({ noStars: true }), fakeOps()), B = fin.finalists[1];
-  assert.equal(B.how, 'fixed finish (ghs-fixed), no stars'); assert.ok(B.defects.includes('no stars')); assert.equal(fin.ranking[0], 'B'); assert.notEqual(fin.criticPick.label, 'B');
+  assert.equal(B.how, 'fixed finish (ghs-middle), no stars'); assert.ok(B.defects.includes('no stars')); assert.equal(fin.ranking[0], 'B'); assert.notEqual(fin.criticPick.label, 'B');
 });
 
 test('B is the runner-up\'s quick finish where the run made none', async () => {
@@ -222,12 +222,12 @@ test('B is the runner-up\'s quick finish where the run made none', async () => {
 
 test('B of an HOO picture gets its RGB stars like the others', async () => {
   const s = withPictureB(), st = starsDouble(), B = (await build(s, fakeOps(), { addStars: st.addStars })).finalists[1];
-  assert.equal(B.how, 'fixed finish (ghs-fixed)'); assert.deepEqual(B.defects, []); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'starred(fixed steps)');
+  assert.equal(B.how, 'fixed finish (ghs-middle)'); assert.deepEqual(B.defects, []); assert.equal(fs.readFileSync(B.xisf, 'utf8'), 'starred(fixed steps)');
 });
 
 test('an agent that ends with B itself is not sold as two pictures', async () => {
   const same = { overview: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id), crop: async (_c, id, f) => fs.writeFileSync(f, /_[AB]$/.test(id) ? 'same' : id) };
-  const fin = await build(withPictureB(), { ...fakeOps(), ...same }); assert.equal(fin.finalists[1].how, 'fixed finish (ghs-fixed), the same picture as A');
+  const fin = await build(withPictureB(), { ...fakeOps(), ...same }); assert.equal(fin.finalists[1].how, 'fixed finish (ghs-middle), the same picture as A');
   assert.doesNotMatch((await build(withPictureB(), fakeOps())).finalists[1].how, /same picture/);
 });
 

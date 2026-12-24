@@ -1,6 +1,6 @@
 {
  "run": "run_2026-12-11_8b431dc9",
- "_note": "The gradient came from the cache in that run, so the gradient agent makes one plain correction here. Since 2026-12-23 the agent first hands in picture B itself and is sent back; then it tries three of B's steps again, on B and on a copy, which the tools refuse; then come the recorded steps, on the untouched stretch. The verdicts about ghs-fixed are those of run 46eeb5e0 (2026-12-23): the December run knew only one GHS stretch.",
+ "_note": "The gradient came from the cache in that run, so the gradient agent makes one plain correction here. Since 2026-12-23 the agent first hands in picture B itself and is sent back; then it tries three of B's steps again, on B and on a copy, which the tools refuse; then come the recorded steps, on the untouched stretch. The December run knew only one GHS stretch. Of the three worked out from the image since 2026-12-23 (ghs-calm, ghs-middle, ghs-bold) the middle one wins here, with the verdicts run 46eeb5e0 gave its fixed GHS stretch; no judge has seen these pairs.",
  "says": {"gradient_agent": "GRADIENT RESULT: tool=GC views=M33"},
  "agents": {
   "gradient_agent": [
@@ -55,9 +55,11 @@
    {"a": "seti", "b": "ghs3", "winner": "ghs3", "confidence": "medium"},
    {"a": "seti", "b": "mas", "winner": "mas", "confidence": "medium"},
    {"a": "ghs3", "b": "mas", "winner": "ghs3", "confidence": "medium"},
-   {"a": "ghs-fixed", "b": "ghs-faint", "winner": "ghs-fixed", "confidence": "medium"},
-   {"a": "seti", "b": "ghs-fixed", "winner": "ghs-fixed", "confidence": "high"},
-   {"a": "ghs-fixed", "b": "mas", "winner": "ghs-fixed", "confidence": "medium"},
+   {"a": "ghs-calm", "b": "ghs-middle", "winner": "ghs-middle", "confidence": "medium"},
+   {"a": "ghs-calm", "b": "ghs-bold", "winner": "ghs-bold", "confidence": "low"},
+   {"a": "ghs-middle", "b": "ghs-bold", "winner": "ghs-middle", "confidence": "medium"},
+   {"a": "seti", "b": "ghs-middle", "winner": "ghs-middle", "confidence": "high"},
+   {"a": "ghs-middle", "b": "mas", "winner": "ghs-middle", "confidence": "medium"},
    {"a": "r8b4_same", "b": "baseline", "winner": "tie", "confidence": "low"},
    {"a": "r8b4_push", "b": "baseline", "winner": "r8b4_push", "confidence": "high"},
    {"a": "A", "b": "B", "winner": "A", "confidence": "high"},

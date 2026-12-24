@@ -18,7 +18,7 @@ const inventory = { view: 'M33', text: 'the disc reads 5 sigma out to 900 px', z
 const RGB = { views: { rgb: 'M33', stars: 'M33_stars' }, stats: { rgb: { median: 0.15, max: 0.98 }, stars: { median: 0.00004 } }, applied: [{ step: 'SXT linear', view: 'M33', params: { overlap: 0.2 } }, { step: 'Recipe tournament', view: 'M33', params: { ranking: ['ghs3', 'mas'], verdicts: [{ winner: 'tie' }] } }], inventory, baselineDetail: { rgb: { credible: 0.4, weber: 0.1 } } };
 const HOO = { views: { rgb: 'Rosette', ha: 'FILTER_Ha', o: 'FILTER_O' }, stats: { rgb: { median: 0.12, max: 0.9 }, ha: { median: 0.12 }, o: { median: 0.12 } }, applied: [],
   narrowband: { workflow: 'HOO', palette: 'hoo', gains: { o: 3.8512 }, initialBalance: 'cool 24%', gradient: {}, starLayers: {} } };
-const T = { winner: 'ghs3', runnerUp: 'mas', ranking: ['ghs3', 'mas'], failed: [{ recipe: 'seti', error: 'too noisy' }], candidates: { ghs3: { quickXisf: '/r/ghs3/quick.xisf', overview: '/r/ghs3.jpg', applied: { variant: 'ghs-fixed' } } } };
+const T = { winner: 'ghs3', runnerUp: 'mas', ranking: ['ghs3', 'mas'], failed: [{ recipe: 'seti', error: 'too noisy' }], candidates: { ghs3: { quickXisf: '/r/ghs3/quick.xisf', overview: '/r/ghs3.jpg', applied: { variant: 'ghs-middle' } } } };
 
 function make(files, { mode = 'tournament', t = T, cls = 'galaxy_spiral' } = {}) {
   const config = { classification: cls, files: { targetName: 'M33', ...files }, decisionMode: mode }, brief = generateBrief(config, {});
@@ -33,12 +33,12 @@ test('tournament: facts only, with the sky level the first step needs', async ()
   const { brief } = make({ RGB: '/m.xisf' }), text = await message(brief, RGB);
   assert.deepEqual(named(text).filter(t => !has(brief).has(t)), []);
   assert.doesNotMatch(text, OLD_WAY); assert.doesNotMatch(text, /undefined|null|NaN|\[object/);
-  for (const part of ['`M33`', '`M33_stars`', '0.1417', 'linear', 'ghs-fixed', '/r/ghs3/quick.xisf', 'seti (too noisy)', 'SXT linear', '5 sigma out to 900 px']) assert.ok(text.includes(part), part);
+  for (const part of ['`M33`', '`M33_stars`', '0.1417', 'linear', 'ghs-middle', '/r/ghs3/quick.xisf', 'seti (too noisy)', 'SXT linear', '5 sigma out to 900 px']) assert.ok(text.includes(part), part);
   assert.doesNotMatch(text, /Recipe tournament|verdicts/, 'the contest has its own section');
 });
 
 test('tournament with picture B: what the views are, where B is, nothing about a quick finish', async () => {
-  const B = { how: 'fixed finish (ghs-fixed), failed: run_nxt', xisf: '/r/picture_b/picture.xisf', starless: '/r/picture_b/starless.xisf', overview: '/r/picture_b/picture_b.jpg', crop: '/r/picture_b/picture_b_crop.jpg', noStars: false, failed: ['run_nxt'] };
+  const B = { how: 'fixed finish (ghs-middle), failed: run_nxt', xisf: '/r/picture_b/picture.xisf', starless: '/r/picture_b/starless.xisf', overview: '/r/picture_b/picture_b.jpg', crop: '/r/picture_b/picture_b_crop.jpg', noStars: false, failed: ['run_nxt'] };
   const { brief } = make({ RGB: '/m.xisf' }, { t: { ...T, pictureB: B } }), text = await message(brief, { ...RGB, views: { ...RGB.views, stretch: 'M33_stretch' }, stats: { ...RGB.stats, stretch: { median: 0.21 } } });
   for (const part of ['`M33`: your picture: B without its stars', '`M33_stretch`: ', '0.2100', B.xisf, B.overview, B.crop, B.how]) assert.ok(text.includes(part), part);
   assert.doesNotMatch(text, /quick finish/i); assert.doesNotMatch(text, OLD_WAY); assert.doesNotMatch(text, /undefined|null|NaN|\[object/); assert.deepEqual(named(text).filter(t => !has(brief).has(t)), []);
