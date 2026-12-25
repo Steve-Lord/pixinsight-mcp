@@ -1424,12 +1424,14 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **Measured on the 13**: detail of the richest tenth x1.1 (Bubble) to x2.4 (M31), M33 x1.3-1.4, Rosette x2.2; smoothest tenth and sky x1.00; mean
   brightness within 0.5 %; no new pixels above 0.95. Whole runs with `--no-ai` on M33 and the Rosette: same finalists as the day before, brightness and colour unchanged.
 - **Beside a bright knot the gain is held back too** (`beside`): without it the knots of M33 got a faint dark ring (0.029 deep in the rehearsal picture, 0.004 now).
-- **Is the detail real? Yes. Is its contrast natural? No** (2026-12-25, the user found it "a little over done"). Hubble's M33 (heic1901a, 4000 px, 0.30"/px) laid on the
-  Seestar grid within 0.1 px, tones matched on the smooth brightness, places with stars left out. The contrast the step added matches Hubble at 0.71 (0.02 when Hubble is
-  shifted aside) and our raw stack at 0.93. By size: 2-3 px 0.43, 4-6 px 0.69, 8-12 px 0.77, so the finest texture is the least certain. Real contrast at 2-8 px as a
-  multiple of Hubble's: raw stack 0.8-0.9, finished without the step 1.4-1.7, with half of it 1.8-1.9, with all of it 1.9-2.0. The finishing steps exaggerate before this one does.
-- Rosette, two nights: one night fully treated matches the other night's raw stack as well as raw matches raw (0.65, 0.64), so BXT and NXT made up nothing measurable.
-  Contrast as a multiple of the raw stack's: without the step 1.4, half 2.2, all 2.8. M31 against the raw Canon stack: added contrast 0.43 (shifted 0.00).
+- **Is the detail real? Mostly yes. Is its contrast natural? At full strength no** (2026-12-25, the user found it "a little over done"). Hubble's M33 (heic1901a,
+  4000 px, 0.30"/px) laid on the Seestar grid within 0.1 px, places with stars left out. The contrast the step added matches Hubble at 0.51 (0.02 with Hubble shifted
+  aside); the picture itself 0.8, before and after. Strength of 2-8 px detail relative to structures of 16-40 px, Hubble = 1, the raw Canon stack as independent
+  witness: raw stack 0.9 (2-3 px 0.5: blurred), finished without the step 1.1-1.2, half 1.2-1.4, full 1.3-1.5. To the eye Hubble is smoother than all of them.
+- Rosette, two nights: one night fully treated matches the other night's raw stack as well as raw matches raw (0.58-0.60, 0.58), so BXT and NXT made up nothing
+  measurable. The same strength, night 1 raw = 1: without the step 1.3, half 1.65, full 1.8.
+- **Do not match tones with a rising step table when two pictures differ in colour**: it flattened parts of Hubble's M33 and made our contrast look twice as strong as
+  Hubble's. Compare sizes within each picture (fine against large structures at the same brightness) and look at the matched picture.
 - Small dark dots that a starless picture already has (Rosette: a few round ones in the bright rim) become a little more visible too.
 
 ## Stretches from the data (2026-12-23, 13 targets: 4 galaxy stacks, 9 nebulae; Seestar and Canon)
