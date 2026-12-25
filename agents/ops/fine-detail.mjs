@@ -12,10 +12,12 @@ import { run } from './stretch-sequence.mjs';
  * Rosette (0.0153); both bring it to 0.042. `gain`: how much of the strength arrives in the measured detail. `most`: the strongest that was
  * looked at and good. `part`: how much of that strength is used. The user's choice of 2026-12-25 between none, half and all, seen beside Hubble's
  * M33: all of it felt "a little over done", and measured above natural contrast. `limit`: detail this strong is not raised, weaker detail not past it. `beside`: weight of the wider surroundings for that
- * limit, so that the edge of a bright knot is held back too (without it M33's knots got a faint dark ring). `clear`: detail counts from this many times the
+ * limit, so that the edge of a bright knot is held back too (without it M33's knots got a faint dark ring). `colour`: the strongest channel changes at most this many times as much as the brightness. In
+ * narrowband pictures the brightness is nearly all green and the red up to three times that, so dark red spots turned black; ordinary
+ * pictures rarely get there. `clear`: detail counts from this many times the
  * grain. `top`: brighter is burnt (quality gates); `room`: from this far below it the gain fades out.
  */
-export const FINE = { wanted: 0.042, gain: 0.8, most: 2.2, part: 0.5, limit: 0.07, beside: 2, clear: 1.5, top: 0.95, room: 0.25 };
+export const FINE = { wanted: 0.042, gain: 0.8, most: 2.2, part: 0.5, limit: 0.07, beside: 2, colour: 2, clear: 1.5, top: 0.95, room: 0.25 };
 
 /**
  * ES5 function detailRows(readY, readD, readF, w, h, max): [median brightness, strength of the detail, strength of the finest layer] of
@@ -53,16 +55,17 @@ export function finePlan(rows, amount = 1) {
 /**
  * The PixelMath, from the brightness `y`, its detail `d`, and around each pixel: mean squares of the detail `e` (further around: `w`) and of the finest layer `f`, brightness `s`.
  * r = strength of the detail there; its gain fades towards the sky, towards the grain, and towards FINE.limit. All channels grow alike, so colour stays.
+ * Darker goes by the factor that lighter would get (halved where the light would double), so small dark spots do not turn black.
  */
 export function fineExpressions({ sky, full, grain, strength }, { y, d, e, w, s, f }, { mono = false } = {}) {
-  const n = v => v.toFixed(10), { gain, limit, beside, clear, top, room } = FINE;
-  return { symbols: 'r,g,a,m,b,q', expression: [
+  const n = v => v.toFixed(10), { gain, limit, beside, colour, clear, top, room } = FINE;
+  return { symbols: 'r,g,a,m,x,q', expression: [
     `r=sqrt(max(${e},max(${beside}*${w},1.0e-12)))`,
     `g=min(${n(strength)},max(0,(${limit}/r-1)/${gain}))*min(1,max(0,(${s}-${n(sky)})/${n(full - sky)}))*max(0,1-${n((clear * grain) ** 2)}*${f}/max(${e},1.0e-12))`,
     `a=g*${d}`,
     `m=${mono ? '$T' : 'max($T[0],max($T[1],$T[2]))'}`,
-    `b=max(min(${y},${n(sky)}),${y}+a*iif(a>0,min(1,max(0,(${top}-m)/${room})),1))`,
-    `q=min(max(1,${top}/max(m,0.000001)),b/max(${y},0.000001))`, '$T*q'].join('; ') };
+    `x=a*iif(a>0,min(1,max(0,(${top}-m)/${room})),1)/max(${y},max(m/${colour},0.000001))`,
+    `q=iif(x>0,min(1+x,max(1,${top}/max(m,0.000001))),max(1/(1+abs(x)),min(1,${n(sky)}/max(${y},0.000001))))`, '$T*q'].join('; ') };
 }
 
 const HELPERS = ['y', 'd', 'e', 'w', 's', 'f'], names = id => Object.fromEntries(HELPERS.map(k => [k, `${id}__${k}`]));

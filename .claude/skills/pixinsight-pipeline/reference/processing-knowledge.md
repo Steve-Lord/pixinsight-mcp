@@ -1424,6 +1424,8 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - A target that is all detail near its grain (M17, short) gains little. That is right: raising it would raise the grain.
 - **Measured on the 13, at full strength**: detail of the richest tenth x1.1 (Bubble) to x2.4 (M31), M33 x1.3-1.4, Rosette x2.2; smoothest tenth and sky x1.00; mean
   brightness within 0.5 %; no new pixels above 0.95. Whole runs with `--no-ai` on M33 and the Rosette: same finalists as the day before, brightness and colour unchanged.
+- **Whole runs at half strength** (`--no-ai`): strength M33 A 0.54, B 0.40, C 0.52, D 1.10; Rosette 0.95-1.10. Same finalists, mean brightness within 0.0002, colour
+  unchanged, burnt pixels M33 D 0.038 -> 0.040 %, all others 0; on rings around 798 stars and knots of M33 A no change above 0.005.
 - **Beside a bright knot the gain is held back too** (`beside`): without it the knots of M33 got a faint dark ring (0.029 deep in the rehearsal picture, 0.004 now).
 - **Is the detail real? Mostly yes. Is its contrast natural? At full strength no** (2026-12-25, the user found it "a little over done"). Hubble's M33 (heic1901a,
   4000 px, 0.30"/px) laid on the Seestar grid within 0.1 px, places with stars left out. The contrast the step added matches Hubble at 0.51 (0.02 with Hubble shifted

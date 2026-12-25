@@ -41,14 +41,14 @@ test('nothing to sharpen: no object, or nothing in it but grain, however strong 
 function pixel(plan, { rgb, d, detail, finest = 0.01, wide = 0, mono = false, level }) {
   const Y = mono ? rgb[0] : 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], { expression, symbols } = fineExpressions(plan, { y: 'Y', d: 'D', e: 'E', w: 'W', s: 'S', f: 'F' }, { mono });
   const js = expression.replace(/\$T\[(\d)\]/g, 'T[$1]').replace(/\$T/g, 'T[k]').split(';').map(x => x.trim()), last = js.pop();
-  const f = new Function('T', 'k', 'Y', 'D', 'E', 'W', 'S', 'F', 'min', 'max', 'sqrt', 'iif', `var ${symbols}; ${js.join('; ')}; return ${last};`);
-  return rgb.map((_, k) => f(rgb, k, Y, d, detail ** 2, wide ** 2, level ?? Y, finest ** 2, Math.min, Math.max, Math.sqrt, (c, a, b) => (c ? a : b)));
+  const f = new Function('T', 'k', 'Y', 'D', 'E', 'W', 'S', 'F', 'min', 'max', 'sqrt', 'abs', 'iif', `var ${symbols}; ${js.join('; ')}; return ${last};`);
+  return rgb.map((_, k) => f(rgb, k, Y, d, detail ** 2, wide ** 2, level ?? Y, finest ** 2, Math.min, Math.max, Math.sqrt, Math.abs, (c, a, b) => (c ? a : b)));
 }
 const PLAN = { sky: 0.07, full: 0.24, grain: 0.3, detail: 0.015, strength: 1 }, of = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], same = (a, b, why) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${why}: ${a}`));
 
 test('detail grows, light and dark alike, and keeps its colour; grain and sky stay as they are', () => {
   const rgb = [0.5, 0.25, 0.2], up = pixel(PLAN, { rgb, d: 0.02, detail: 0.02 }), down = pixel(PLAN, { rgb, d: -0.02, detail: 0.02 });
-  assert.ok(of(up) - of(rgb) > 0.017 && of(up) - of(rgb) < 0.02, String(of(up) - of(rgb))); assert.ok(Math.abs(of(up) + of(down) - 2 * of(rgb)) < 1e-9, 'evenly'); for (const c of [up, down]) assert.ok(Math.abs(c[0] / c[1] - 2) < 1e-9 && Math.abs(c[0] / c[2] - 2.5) < 1e-9, 'same colour');
+  assert.ok(of(up) - of(rgb) > 0.017 && of(up) - of(rgb) < 0.02, String(of(up) - of(rgb))); assert.ok(Math.abs(of(up) * of(down) - of(rgb) ** 2) < 1e-9, 'by the same factor'); for (const c of [up, down]) assert.ok(Math.abs(c[0] / c[1] - 2) < 1e-9 && Math.abs(c[0] / c[2] - 2.5) < 1e-9, 'same colour');
   same(pixel(PLAN, { rgb, d: 0.004, detail: 0.004 }), rgb, 'grain'); same(pixel(PLAN, { rgb, d: 0.02, detail: 0.02, finest: 0.05 }), rgb, 'as strong, but in a grainy place'); same(pixel(PLAN, { rgb: [0.07, 0.07, 0.07], d: 0.01, detail: 0.03 }), [0.07, 0.07, 0.07], 'sky');
   assert.ok(pixel(PLAN, { rgb: [0.25], d: 0.02, detail: 0.02, mono: true })[0] > 0.265, 'one channel');
 });
@@ -56,6 +56,12 @@ test('detail grows, light and dark alike, and keeps its colour; grain and sky st
 test('detail that is strong already is left alone: dark globules do not turn into black holes', () => {
   const gain = (detail) => (pixel({ ...PLAN, strength: 2.2 }, { rgb: [0.4, 0.4, 0.4], d: -0.01, detail })[0] - 0.4) / -0.01, g = [0.012, 0.02, 0.035, 0.05, 0.07, 0.1].map(gain);
   assert.ok(g[1] > 1.5, `weak detail gets its share: ${g}`); assert.ok(g[2] < g[1] && g[3] < g[2], `less and less: ${g}`); assert.ok(g[3] < 0.6 && g[3] > 0.3, `still a little at 0.05: ${g}`); assert.ok(Math.abs(g[4]) < 1e-9 && Math.abs(g[5]) < 1e-9, `none: ${g}`);
+});
+
+test('small dark spots do not turn into black specks, nor do dark red ones of a narrowband picture', () => {
+  const spot = pixel(PLAN, { rgb: [0.2, 0.2, 0.2], d: -0.1, detail: 0.02, level: 0.3 })[0]; assert.ok(spot > 0.13 && spot < 0.15, `a deep dip gets a third darker, not half: ${spot}`);
+  const rgb = [0.457, 0.054, 0], red = pixel(PLAN, { rgb, d: -0.07, detail: 0.02, level: 0.25 }); assert.ok(red[0] > 0.34 && red[0] < 0.38, `its brightness is nearly all green, its red is three times that: ${red}`); assert.ok(Math.abs(red[0] / red[1] - rgb[0] / rgb[1]) < 1e-9, 'same colour');
+  const nebula = pixel(PLAN, { rgb: [0.4, 0.2, 0.2], d: -0.02, detail: 0.02 }), Y = of([0.4, 0.2, 0.2]); assert.ok(Math.abs(of(nebula) - Y / (1 + 0.0191 / Y)) < 0.0005, `the red of an ordinary picture is not held back: ${of(nebula)}`);
 });
 
 test('no dark ring around a bright knot: next to strong detail the gain is held back as well', () => {
@@ -68,7 +74,7 @@ test('bright parts do not burn out, and dark lanes do not fall below the sky', (
   let before = 0; const strong = { ...PLAN, strength: 2.2 };
   for (const v of [0.7, 0.8, 0.9, 0.94]) { const [r] = pixel(strong, { rgb: [v, v * 0.9, v * 0.9], d: 0.08, detail: 0.018 }); assert.ok(r >= v && r <= 0.95 + 1e-9, `${v} -> ${r}`); assert.ok(r > before, 'order of brightness stays'); before = r; }
   same(pixel(strong, { rgb: [0.97, 0.96, 0.96], d: 0.05, detail: 0.018 }), [0.97, 0.96, 0.96], 'what was there already is left alone');
-  const red = pixel(strong, { rgb: [0.9, 0.1, 0.1], d: 0.05, detail: 0.018 }); assert.ok(Math.abs(red[0] - 0.95) < 1e-9 && Math.abs(red[0] / red[1] - 9) < 1e-6, `a red nebula is stopped by its red, in its own colour: ${red}`);
+  const red = pixel(strong, { rgb: [0.9, 0.1, 0.1], d: 0.08, detail: 0.018 }); assert.ok(Math.abs(red[0] - 0.95) < 1e-9 && Math.abs(red[0] / red[1] - 9) < 1e-6, `a red nebula is stopped by its red, in its own colour: ${red}`);
   same(pixel(strong, { rgb: [0.12, 0.12, 0.12], d: -0.09, detail: 0.018, level: 0.3 }), [0.07, 0.07, 0.07], 'down to the sky'); same(pixel(strong, { rgb: [0.05, 0.05, 0.05], d: -0.09, detail: 0.018, level: 0.3 }), [0.05, 0.05, 0.05], 'one darker than the sky before stays as it was');
 });
 
