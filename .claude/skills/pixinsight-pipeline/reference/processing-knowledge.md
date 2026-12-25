@@ -1424,6 +1424,11 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - A target that is all detail near its grain (M17, short) gains little. That is right: raising it would raise the grain.
 - **Measured on the 13, at full strength**: detail of the richest tenth x1.1 (Bubble) to x2.4 (M31), M33 x1.3-1.4, Rosette x2.2; smoothest tenth and sky x1.00; mean
   brightness within 0.5 %; no new pixels above 0.95. Whole runs with `--no-ai` on M33 and the Rosette: same finalists as the day before, brightness and colour unchanged.
+- **Small dark spots stay dark spots** (found by the image check of the narrowband Rosette, 2026-12-25). `limit` looks at the surroundings, so a small dot in a smooth place
+  still got the full gain: at half strength single dots fell to 0.42 of their brightness (RGB Rosette), and dark red spots of the Ha/OIII picture turned black. There the
+  brightness is nearly all green and the red up to 3 times that (RGB nebulae: 1.5, 99 % below 2.3), so scaling all channels by the brightness halves the red. Now darker goes
+  by the factor that lighter would get (1/(1+x) instead of 1-x), and the strongest channel changes at most twice as much as the brightness (`colour`). Darkest dot 0.63;
+  added detail 1-5 % less; ordinary pictures change by more than 0.01 in under 0.1 % of their pixels.
 - **Whole runs at half strength** (`--no-ai`): strength M33 A 0.54, B 0.40, C 0.52, D 1.10; Rosette 0.95-1.10. Same finalists, mean brightness within 0.0002, colour
   unchanged, burnt pixels M33 D 0.038 -> 0.040 %, all others 0; on rings around 798 stars and knots of M33 A no change above 0.005.
 - **Beside a bright knot the gain is held back too** (`beside`): without it the knots of M33 got a faint dark ring (0.029 deep in the rehearsal picture, 0.004 now).
