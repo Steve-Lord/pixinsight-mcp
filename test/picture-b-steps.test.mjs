@@ -15,7 +15,7 @@ function brief(kind = 'emission', failed = []) {
 const argsOf = (kind, tool, channel) => { const { view_id, ...args } = FIXED_FINISHES[kind].steps.find(s => s.tool === tool && (!channel || s.args.channel === channel)).args; return args; };
 
 test('what the Rosette agent did a second time is refused on B, and nothing is run', async () => {
-  for (const [tool, channel] of [['run_curves', 'RGB'], ['shell_detail_enhance'], ['run_nxt']]) {
+  for (const [tool, channel] of [['run_curves', 'RGB'], ['shell_detail_enhance'], ['run_nxt'], ['sharpen_fine']]) {
     const c = ctx(), r = await T[tool].handler(c, null, brief(), { view_id: 'R', ...argsOf('emission', tool, channel) }, 'giga_orchestrator');
     assert.match(r.text, /^REFUSED: "R" holds picture B/, `${tool} ${channel || ''}`); assert.match(r.text, /_stretch/, 'and says how to do it differently'); assert.equal(c.codes.length, 0);
   }
@@ -43,8 +43,8 @@ test('a step B could not do is open; other pictures and runs without B are free'
 });
 
 test('the steps of B are kept without its star steps and without what failed', () => {
-  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, []).map(s => s.tool), ['run_curves', 'shell_detail_enhance', 'run_nxt']);
-  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, ['shell_detail_enhance']).map(s => s.tool), ['run_curves', 'run_nxt']);
+  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, []).map(s => s.tool), ['run_curves', 'shell_detail_enhance', 'run_nxt', 'sharpen_fine']);
+  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, ['shell_detail_enhance']).map(s => s.tool), ['run_curves', 'run_nxt', 'sharpen_fine']);
   assert.ok(doneSteps(FIXED_FINISHES.emission, []).every(s => !('view_id' in s.args)));
 });
 

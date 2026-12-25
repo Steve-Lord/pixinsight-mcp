@@ -1940,8 +1940,14 @@ export function buildPsfFieldPjsr(viewId, o = {}) {
         var ring=[]; for(var a=0;a<64;a++){var t=a/64*2*Math.PI; ring.push(img.sample(Math.round(px+R*Math.cos(t)),Math.round(py+R*Math.sin(t)),CH));}
         ring.sort(function(p,q){return p-q;}); var lb=ring[32];
         var amp=pk-lb; if(amp<20*sig) continue;
+        // The window follows the star: 3x the radius where its light has fallen to half (8 directions, the middle of them).
+        // A fixed window of 24 px also took in neighbours and nebula: 14-19 px for the 3 px stars of a Seestar.
+        var half=[]; for(var k=0;k<8;k++){ var ux0=[1,-1,0,0,1,-1,1,-1][k], uy0=[0,0,1,-1,1,-1,-1,1][k], len=k<4?1:Math.SQRT2, last=amp, rad=R;
+          for(var d0=1;d0*len<=R;d0++){ var v=img.sample(px+ux0*d0,py+uy0*d0,CH)-lb; if(v<=amp/2){ rad=len*(d0-1+(last-amp/2)/(last-v)); break; } last=v; }
+          half.push(rad); }
+        half.sort(function(p,q){return p-q;}); var rw=Math.min(R,Math.max(4,Math.ceil(3*(half[3]+half[4])/2)));
         var s0=0,sx1=0,sy1=0; var win=[];
-        for(var dy=-R;dy<=R;dy++)for(var dx=-R;dx<=R;dx++){ var v=img.sample(px+dx,py+dy,CH)-lb; if(v<0.08*amp) continue; s0+=v; sx1+=v*dx; sy1+=v*dy; win.push([dx,dy,v]); }
+        for(var dy=-rw;dy<=rw;dy++)for(var dx=-rw;dx<=rw;dx++){ var v=img.sample(px+dx,py+dy,CH)-lb; if(v<0.08*amp) continue; s0+=v; sx1+=v*dx; sy1+=v*dy; win.push([dx,dy,v]); }
         if(s0<=0||win.length<6) continue;
         var mx=sx1/s0, my=sy1/s0, ixx=0,iyy=0,ixy=0;
         for(var k=0;k<win.length;k++){var d=win[k]; var ex=d[0]-mx, ey=d[1]-my; ixx+=d[2]*ex*ex; iyy+=d[2]*ey*ey; ixy+=d[2]*ex*ey;}

@@ -234,7 +234,7 @@ The old "global unmasked inverted HDRMT (4 layers)" mandate for planetary nebula
 - **Banding (finish Gate 13)**: `measure_color_gradient` now also returns `band {axis,index,amp,channel,stepMax}` (per column/row MEAN chroma over background cells, least-squares line removed: a ramp = gradient, amp~0; a localized step = band) plus `cornerLumDelta`/`cornerChroma` (4-corner medians). Needs >= `min_bg_cells` (12) background cells else `insufficientBg`. Profile `gradient:{warn:0.012, block:0.020, band_block:null, min_bg_cells:12, blocking:false}`; warnings unless `blocking:true`. Fix a band on the FINAL image: `mask_ops` outer-field mask (inverted) then `run_per_channel_abe` poly_degree=1 with `mask_view_id` (ABE ignores an applied mask; the tool blends back via PixelMath), or redo the last lift_dust/inject_l_ifn with a gentler taper. Never re-run the linear gradient stage. Calibration images: ngc7023_best_of_both (green band at left) vs ngc7023_iter03 (clean).
 - **Chroma noise / mottle**: `measure_chroma_noise` (6x6 patches, clean/dust bands; Ca=R-L, Cb=B-L; chromaNoise, chromaToLumNoise, mottle16, mottle48; no sigma^2/64 correction because NXT correlates noise). Profile `noise:{max_chroma_to_lum:null,max_mottle48:null}` - warnings only when set. Remedy: chroma_smooth sigma 6-8 through the halo/dust mask or lift less upstream; never global desaturation.
 - **Highlight-texture baseline**: prep stores `brief._roi` + `brief._baselineTexture {rgb,l,ha}` (+ `baseline-texture.json`); star_protected_blend stashes `brief._preBlendTexture` of the STARLESS input. Finish no longer opens any variant XISF; retention thresholds come from profile `highlight_texture.min_retention/warn_retention`; baseline-relative failures are warnings unless `highlight_texture.blocking:true`.
-- **PSF field map**: `measure_psf_field` (LINEAR data; 2x binned detection + full-res moments, one temp window closed in finally) gives per-cell FWHM/ellipticity/orientation/skew, L/R and T/B asymmetry, verdict (uniform | radial coma | asymmetric - check tilt/backfocus at ratio >= 1.5) and a `crop_box` suggestion for the USER's crop (never crop the starless deliverable). Prep records before/after BXT-correct maps (`brief._psfPrep`). Not a gate.
+- **PSF field map**: `measure_psf_field` (LINEAR data; 2x binned detection + full-res moments, one temp window closed in finally) gives per-cell FWHM/ellipticity/orientation/skew, L/R and T/B asymmetry, verdict (uniform | radial coma | asymmetric - check tilt/backfocus at ratio >= 1.5) and a `crop_box` suggestion for the USER's crop (never crop the starless deliverable). Prep records before/after BXT-correct maps (`brief._psfPrep`). Not a gate. Until 2026-12-24 a fixed 24 px window also counted neighbours and nebula: Seestar stars of 3 px read 14-19 px and every run said "check tilt/backfocus". Now the window follows each star (3x its half-light radius; both the native and the PixInsight version, test/psf-field.test.mjs). Only light above 8 % of the peak counts, so it reads about a tenth below the true FWHM.
 
 
 ## Background-floor gate (2026-10-29, user-approved) and what the "crushed to black" measurements showed
@@ -1386,6 +1386,61 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **WBPP's "Drizzle Integration (1x) Fast"** is only the look-up table for the drop overlaps (`useLUT`), not fast integration (which
   skips local normalisation and drizzle). Against the exact way: 1-2 % of the noise, at most 0.2 % of a pixel. `seestar-stack` now
   sets it off (`g.setDrizzleFast( false )`), which costs 5-8 s.
+
+## What decides sharpness on Seestar data (2026-12-24, 1,477 subs of M33 and the Rosette)
+- **Focus first.** Star size (green, px) top / middle / bottom of the frame, 10 subs before and after a refocus with a break under 2 min:
+  1020 -> 1001 at the same 5 C: 2.98/3.38/4.36 -> 3.00/3.02/3.25. 1013 -> 1028: 3.53/3.65/3.99 -> 3.95/4.36/5.29, worse for the next
+  79 subs. Left alone while it cools from 10 to 6 C, the bottom goes from 3.99 to 4.40. Headers: `FOCUSPOS`, `CCD-TEMP`.
+- The bottom third is softer than the top in every group: about 10 % at a good focus position, up to 45 % at a bad one.
+- **BXT `sharpen_nonstellar` hardly matters**: 0.40, 0.70 and 0.90 look the same on both targets and carry the same detail (checked
+  between two independent nights of the Rosette). `sharpen_stars` does: width 2.88 -> 2.37 (correct only) -> 1.73 (0.25) -> 1.31 (0.50) on M33,
+  without dark rings.
+- A hand-set nebula width (`auto_nonstellar_psf` off, `nonstellar_diameter` 3 or 4.5 px) shows no visible difference either.
+- **`sharpen_stars` 0.50 costs small nebulae in a galaxy**: StarXTerminator then takes more of M33's compact knots for stars (44 instead of 48
+  regions put back; one blue knot shrinks to a faint dot, one pink nebula loses its core). On the Rosette it only makes the stars smaller
+  (bright quarter of the stars in the finished picture 2.23 -> 1.77 px). Default stays 0.25.
+- **Leaving out the worst subs is not worth it**: M33 from its sharpest 478 of 717 subs has stars only 3 % smaller (3.19 -> 3.10 px) with
+  17 % more noise. WBPP already gives poor subs less weight.
+- **Fine sharpening after the stretch is what adds visible detail** (built in the next day, see "Fine sharpening"). The trial: MultiscaleLinearTransform on the finished
+  picture without its stars, brightness only, layers 2-4 (2/4/8 px), masked by brightness so the sky keeps its grain. Biases .07/.07/.05 suit
+  M33 (detail +50 %), .15/.15/.10 the Rosette (+55 to 85 %). `reference/pjsr-processes.md` has the two traps: bias is not a percentage, and
+  deringing must be off. It raises contrast that is already there, grain in the bright parts included (Rosette +68 %).
+
+## Fine sharpening (2026-12-25, `sharpen_fine`, `agents/ops/fine-detail.mjs`; looked at on 13 finished starless pictures)
+- **What it raises**: detail 2-8 px across in the brightness, D = G(1) - 0.3 G(4.583) - 0.7 G(9.22) (blurs by that sigma; wavelet layers 2, 3 and
+  0.7 of 4). All channels are scaled alike, so colour stays. It takes about 1 s, last on the object, before the stars.
+- **The strength comes from the picture.** The trial's two settings chosen by eye differ by a factor of two (M33 1.0, Rosette 2.2), but both bring
+  the richest tenth of the object to the same detail, 0.042 (rms of D in 16 px blocks). So that is the fixed result: strength = (0.042 / detail - 1) / 0.8,
+  at most 2.2, the strongest that was looked at and good. **Half of that is used** (`part` 0.5): the user's choice of 2026-12-25 between none, half and all.
+  M33 and the Bubble get 0.4, most nebulae and M31 1.1.
+- **Strong detail is left alone** (`limit` 0.07). With one factor for the whole picture, dark globules and dust lanes (Rosette, M31, NGC281, Crescent,
+  IC1396, M8) turned into black specks with bright rims. Now the gain falls as the detail around a pixel gets stronger and is none from 0.07 on. Between
+  0.05 and 0.07 there is little to see in nebulae; M33 is closer to the trial's picture at 0.07.
+- **Grain is measured on the spot.** One grain level per picture (the smoothest tenth of the object) is wrong in both directions: NGC7000 has more grain in the
+  nebula than in the sky and got gritty, the Rosette has less and got too little. In pure grain, D is a fixed share of the finest layer (Y - G(0.7)), the same in
+  the sky and in the smooth parts of the object within 15 % (0.6-1.0 by data set). So the share is measured in the darkest fifth, and detail counts from
+  1.5 times that share of the finest layer around it. Smooth parts and sky keep their grain exactly.
+- **Ends**: the gain fades out between 0.70 and 0.95 of the strongest channel, and nothing falls below the sky level.
+- A target that is all detail near its grain (M17, short) gains little. That is right: raising it would raise the grain.
+- **Measured on the 13, at full strength**: detail of the richest tenth x1.1 (Bubble) to x2.4 (M31), M33 x1.3-1.4, Rosette x2.2; smoothest tenth and sky x1.00; mean
+  brightness within 0.5 %; no new pixels above 0.95. Whole runs with `--no-ai` on M33 and the Rosette: same finalists as the day before, brightness and colour unchanged.
+- **Small dark spots stay dark spots** (found by the image check of the narrowband Rosette, 2026-12-25). `limit` looks at the surroundings, so a small dot in a smooth place
+  still got the full gain: at half strength single dots fell to 0.42 of their brightness (RGB Rosette), and dark red spots of the Ha/OIII picture turned black. There the
+  brightness is nearly all green and the red up to 3 times that (RGB nebulae: 1.5, 99 % below 2.3), so scaling all channels by the brightness halves the red. Now darker goes
+  by the factor that lighter would get (1/(1+x) instead of 1-x), and the strongest channel changes at most twice as much as the brightness (`colour`). Darkest dot 0.63;
+  added detail 1-5 % less; ordinary pictures change by more than 0.01 in under 0.1 % of their pixels.
+- **Whole runs at half strength** (`--no-ai`): strength M33 A 0.54, B 0.40, C 0.52, D 1.10; Rosette 0.95-1.10. Same finalists, mean brightness within 0.0002, colour
+  unchanged, burnt pixels M33 D 0.038 -> 0.040 %, all others 0; on rings around 798 stars and knots of M33 A no change above 0.005.
+- **Beside a bright knot the gain is held back too** (`beside`): without it the knots of M33 got a faint dark ring (0.029 deep in the rehearsal picture, 0.004 now).
+- **Is the detail real? Mostly yes. Is its contrast natural? At full strength no** (2026-12-25, the user found it "a little over done"). Hubble's M33 (heic1901a,
+  4000 px, 0.30"/px) laid on the Seestar grid within 0.1 px, places with stars left out. The contrast the step added matches Hubble at 0.51 (0.02 with Hubble shifted
+  aside); the picture itself 0.8, before and after. Strength of 2-8 px detail relative to structures of 16-40 px, Hubble = 1, the raw Canon stack as independent
+  witness: raw stack 0.9 (2-3 px 0.5: blurred), finished without the step 1.1-1.2, half 1.2-1.4, full 1.3-1.5. To the eye Hubble is smoother than all of them.
+- Rosette, two nights: one night fully treated matches the other night's raw stack as well as raw matches raw (0.58-0.60, 0.58), so BXT and NXT made up nothing
+  measurable. The same strength, night 1 raw = 1: without the step 1.3, half 1.65, full 1.8.
+- **Do not match tones with a rising step table when two pictures differ in colour**: it flattened parts of Hubble's M33 and made our contrast look twice as strong as
+  Hubble's. Compare sizes within each picture (fine against large structures at the same brightness) and look at the matched picture.
+- Small dark dots that a starless picture already has (Rosette: a few round ones in the bright rim) become a little more visible too.
 
 ## Stretches from the data (2026-12-23, 13 targets: 4 galaxy stacks, 9 nebulae; Seestar and Canon)
 - **What went wrong before.** Run with the fixed finishing steps on 11 targets, the fixed GHS numbers burnt out 7 of 9 nebulae (up to 28 % of the

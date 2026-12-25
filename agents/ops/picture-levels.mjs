@@ -13,7 +13,7 @@ const at = (sorted, p) => { const i = (sorted.length - 1) * p / 100, k = Math.fl
 export function pictureLevels(rows) {
   const b = rows.map(r => r.length > 3 ? { L: 0.2126 * r[0] + 0.7152 * r[1] + 0.0722 * r[2], x: Math.max(r[0], r[1], r[2]) } : { L: r[0], x: r[0] }).filter(o => o.x > 0.002).sort((p, q) => p.L - q.L); if (!b.length) return null;
   const dark = b.slice(0, Math.max(1, Math.floor(b.length / 5))), base = at(dark.map(o => o.L), 50), dev = 1.4826 * at(up(dark.map(o => Math.abs(o.L - base))), 50), obj = up(b.filter(o => o.L > base * 1.25 + 3 * dev).map(o => o.x)), known = obj.length >= Math.max(8, 0.002 * b.length);
-  return { sky: at(up(dark.map(o => o.x)), 50), dark: b[Math.floor(b.length * 0.02)].L / base, area: obj.length / b.length, ...Object.fromEntries([['faint', 25], ['middle', 60], ['bright', 95], ['brightest', 99.5], ['peak', 99.95]].map(([k, p]) => [k, known ? at(obj, p) : null])), white: b.filter(o => o.x > 0.9).length / b.length };
+  return { sky: at(up(dark.map(o => o.x)), 50), dark: b[Math.floor(b.length * 0.02)].L / base, from: base * 1.25 + 3 * dev, area: obj.length / b.length, ...Object.fromEntries([['faint', 25], ['middle', 60], ['bright', 95], ['brightest', 99.5], ['peak', 99.95]].map(([k, p]) => [k, known ? at(obj, p) : null])), white: b.filter(o => o.x > 0.9).length / b.length };
 }
 
 /** Limits set 2026-12-23 between the user's own pictures (sky 0.047-0.133; bright parts 0.33 up, galaxies 0.60 up; darkest 2 % at 0.79 of the sky or more; brightest 0.85 and in galaxies 0.95 at most) and the burnt-out, black or grey ones of 11 test runs. */

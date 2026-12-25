@@ -9,7 +9,7 @@ const starred = () => { const b = {}; markStarsBlended(b, 'rgb', true); return b
 const lift = [[0, 0], [0.3, 0.38], [1, 1]];
 
 test('stretch and detail-lift tools are refused on a view with the stars in it', () => {
-  for (const name of ['seti_stretch', 'auto_stretch', 'run_lhe', 'run_hdrmt', 'lift_dust', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance', 'inject_l_ifn', 'lift_outer_disc']) {
+  for (const name of ['seti_stretch', 'auto_stretch', 'run_lhe', 'run_hdrmt', 'lift_dust', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance', 'sharpen_fine', 'inject_l_ifn', 'lift_outer_disc']) {
     assert.ok(STAR_STRETCH_TOOLS.includes(name), name);
     assert.match(starStretchRefusal(name, { view_id: 'rgb' }, starred()) || '', /^REFUSED: "rgb" has the stars in it/, name);
   }

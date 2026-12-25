@@ -19,9 +19,17 @@ test('each kind of target has its list and the stretch that comes first', () => 
 test('a stretch worked out from the image has its brightness already: the steps that set it are left out', () => {
   const kinds = f => f.steps.map(s => s.tool || Object.keys(s).find(k => !['level', 'planned'].includes(k))), e = FIXED_FINISHES.emission, g = FIXED_FINISHES.galaxy, h = FIXED_FINISHES.hoo;
   for (const f of [e, g, h]) { for (const old of ['seti', 'mas', 'ghs3', 'ghs-fixed']) { const o = finishAfter(f, old); assert.deepEqual(o.steps, f.steps.filter(s => !s.planned), 'the others keep every step'); assert.ok(!kinds(o).includes('top'), 'what a fixed stretch burnt out is not hidden'); } assert.ok(!kinds(finishAfter(f, 'ghs-bold')).includes('sky')); assert.equal(finishAfter(f, 'ghs-calm').kind, f.kind); }
-  assert.deepEqual(kinds(finishAfter(e, 'ghs-middle')), ['ha', 'shell_detail_enhance', 'colour', 'top', 'run_nxt', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.deepEqual(kinds(bolderSteps(finishAfter(e, 'ghs-middle'))), ['colour', 'top', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.equal(bolderSteps(e).kind, 'emission stars'); assert.ok(kinds(finishAfter(h, 'ghs-middle')).indexOf('top') > kinds(finishAfter(h, 'ghs-middle')).indexOf('shell_detail_enhance'), 'narrowband: the limit comes after the step that sharpens');
-  assert.equal(doneSteps(e).length, 3); assert.equal(doneSteps(finishAfter(e, 'ghs-middle')).length, 2); assert.equal(finishAfter(null, 'ghs-middle'), null);
+  assert.deepEqual(kinds(finishAfter(e, 'ghs-middle')), ['ha', 'shell_detail_enhance', 'colour', 'top', 'run_nxt', 'sharpen_fine', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.deepEqual(kinds(bolderSteps(finishAfter(e, 'ghs-middle'))), ['colour', 'top', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.equal(bolderSteps(e).kind, 'emission stars'); assert.ok(kinds(finishAfter(h, 'ghs-middle')).indexOf('top') > kinds(finishAfter(h, 'ghs-middle')).indexOf('shell_detail_enhance'), 'narrowband: the limit comes after the step that sharpens');
+  assert.equal(doneSteps(e).length, 4); assert.equal(doneSteps(finishAfter(e, 'ghs-middle')).length, 3); assert.equal(finishAfter(null, 'ghs-middle'), null);
   assert.deepEqual(doneSteps(finishAfter(e, 'ghs-middle'), [], true).slice(0, 2), [{ tool: 'ha_inject_red', args: { strength: 0.4, brightness_limit: 0.2, max_output: 0.85 } }, { tool: 'ha_inject_luminance', args: { strength: 0.25, max_output: 0.92 } }], 'an agent that starts from the picture does not put Ha in twice');
+});
+
+test('fine sharpening is the last thing done to the object, once, before its stars; the bolder copy has it already', () => {
+  for (const f of Object.values(FIXED_FINISHES)) for (const stretch of ['ghs-middle', 'seti']) {
+    const steps = finishAfter(f, stretch).steps, i = steps.findIndex(s => s.tool === 'sharpen_fine'), stars = steps.findIndex(s => Object.values(s.args || {}).includes('STARS'));
+    assert.equal(steps.filter(s => s.tool === 'sharpen_fine').length, 1, f.kind); assert.equal(i, (stars < 0 ? steps.length : stars) - 1, `${f.kind}: right before the stars`); assert.deepEqual(steps[i].args, { view_id: 'IMG' }, 'no fixed strength');
+    assert.ok(!bolderSteps(finishAfter(f, stretch)).steps.some(s => s.tool === 'sharpen_fine'));
+  }
 });
 
 test('the sky goes to one level, from above by the black point, from below by the midtones', () => {
@@ -53,9 +61,9 @@ const go = (b, kind, more = {}) => runFixedFinish({}, { finish: FIXED_FINISHES[k
 
 test('the steps run in order on the given view, the stars from their file, and the brief stays as it was', async () => {
   const b = bench(), own = brief('galaxy_spiral'), out = await go(b, 'galaxy', { brief: own });
-  assert.deepEqual(b.calls.map(c => c[0]), ['masked_galaxy_finish', 'adjust_levels', 'run_nxt', 'run_curves', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']);
+  assert.deepEqual(b.calls.map(c => c[0]), ['masked_galaxy_finish', 'adjust_levels', 'run_nxt', 'run_curves', 'sharpen_fine', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']);
   assert.equal(b.calls[0][1].view_id, 'V'); assert.deepEqual(b.calls[1][1], { view_id: 'V', shadows: 0.0818 }); const [[file, id]] = b.opened; assert.equal(file, starsFile);
-  assert.equal(b.calls[4][1].view_id, id); assert.equal(b.calls[7][1].target_id, 'V'); assert.equal(b.calls[7][1].stars_id, id); assert.deepEqual(b.closed, [id]);
+  assert.equal(b.calls[5][1].view_id, id); assert.equal(b.calls[8][1].target_id, 'V'); assert.equal(b.calls[8][1].stars_id, id); assert.deepEqual(b.closed, [id]);
   assert.deepEqual(out, { sky: 0.095, failed: [], starsBlended: true, haUsed: false }); assert.equal(own._touched, undefined); assert.ok(!JSON.stringify(FIXED_FINISHES).includes('"V"'));
 });
 
@@ -70,7 +78,7 @@ test('the Ha image is brought to the picture and goes into it before the other s
 
 test('colour and brightest parts are brought to their limits on the picture; when that breaks it is named', async () => {
   const b = bench(), f = finishAfter(FIXED_FINISHES.emission, 'ghs-middle'), run = (x) => runFixedFinish({}, { finish: f, brief: brief('emission_nebula'), store: null, view: 'V', tools: x.tools, ops: x.ops }); assert.deepEqual((await run(b)).failed, []);
-  assert.deepEqual(b.calls.map(c => c[0]), ['shell_detail_enhance', 'colour', 'top', 'run_nxt']); assert.deepEqual(b.calls[1][1], { id: 'V', v: 0.64 }); const bad = bench(); bad.ops.colour = async () => { throw new Error('no scan'); }; assert.deepEqual((await run(bad)).failed, ['colour']); assert.equal(bad.calls.at(-1)[0], 'run_nxt');
+  assert.deepEqual(b.calls.map(c => c[0]), ['shell_detail_enhance', 'colour', 'top', 'run_nxt', 'sharpen_fine']); assert.deepEqual(b.calls[1][1], { id: 'V', v: 0.64 }); const bad = bench(); bad.ops.colour = async () => { throw new Error('no scan'); }; assert.deepEqual((await run(bad)).failed, ['colour']); assert.equal(bad.calls.at(-1)[0], 'sharpen_fine');
 });
 
 test('a step that refuses or breaks is named, and the next one still runs', async () => {
@@ -79,9 +87,9 @@ test('a step that refuses or breaks is named, and the next one still runs', asyn
 });
 
 test('the picture without its stars is handed out once: before the first star step, or at the end where there is none', async () => {
-  for (const [kind, more, after] of [['galaxy', {}, 'run_curves'], ['hoo', {}, 'chroma_smooth'], ['emission', { starsFile: null }, 'run_nxt']]) {
+  for (const [kind, more] of [['galaxy', {}], ['hoo', {}], ['emission', { starsFile: null }]]) {
     const b = bench(); await go(b, kind, { ...more, onStarless: async () => { b.calls.push(['HANDED OUT']); } });
-    const at = b.calls.findIndex(c => c[0] === 'HANDED OUT'); assert.equal(b.calls.filter(c => c[0] === 'HANDED OUT').length, 1, kind); assert.equal(b.calls[at - 1][0], after, kind);
+    const at = b.calls.findIndex(c => c[0] === 'HANDED OUT'); assert.equal(b.calls.filter(c => c[0] === 'HANDED OUT').length, 1, kind); assert.equal(b.calls[at - 1][0], 'sharpen_fine', kind);
     assert.ok(!b.calls.slice(0, at).some(c => /star/.test(c[0])), kind); if (kind === 'galaxy') assert.equal(b.calls[at + 1][0], 'stretch_stars');
   }
 });

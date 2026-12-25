@@ -59,7 +59,7 @@ const ORDER = `
   stage_checkpoint check_tonal_presence check_star_layer_integrity check_bright_chroma measure_subject_detail
   check_core_contrast measure_psf_field measure_chroma_noise check_background_floor check_noise measure_dust_coverage
   masked_ha_lift lift_dust inject_l_ifn multi_scale_enhance masked_galaxy_finish submit_scores check_highlight_texture
-  shell_detail_enhance create_adaptive_zone_masks
+  shell_detail_enhance create_adaptive_zone_masks sharpen_fine
 `.trim().split(/\s+/);
 const ALL = { ...MEASURE, ...QUALITY, ...IMAGES, ...LINEAR, ...TONE, ...MASKS, ...STARS, ...DETAIL, ...LUMINANCE_HA, ...NARROWBAND, ...RUN };
 
@@ -115,7 +115,7 @@ wrapHandler('sho_combine', (b, i) => markPictureB(b, i.output_id, false));   // 
 // Saturation curves, per-channel colour curves, darkening curves and a black point stay allowed.
 // ============================================================================
 export const STAR_STRETCH_TOOLS = ['seti_stretch', 'auto_stretch', 'run_lhe', 'run_hdrmt', 'lift_outer_disc', 'lift_dust',
-  'inject_l_ifn', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance'];
+  'inject_l_ifn', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance', 'sharpen_fine'];
 const LIFT_EPS = 0.005;
 export function starStretchRefusal(name, input = {}, brief) {
   const v = input?.view_id || input?.target_id;
@@ -147,7 +147,7 @@ wrapHandler('run_sxt', (b, i) => markStarsBlended(b, i.view_id, false));   // SX
 // their settings, and so is each of its curves; another curve is a correction and allowed. On a copy of the untouched stretch all are open.
 // ============================================================================
 /** The tools of the lists in fixed-finish.mjs that do harm twice; neutralize_palette_background changes nothing the second time. */
-export const ONCE_ON_B = ['masked_galaxy_finish', 'shell_detail_enhance', 'run_nxt', 'chroma_smooth', 'ha_inject_red', 'ha_inject_luminance', 'run_curves'];
+export const ONCE_ON_B = ['masked_galaxy_finish', 'shell_detail_enhance', 'run_nxt', 'sharpen_fine', 'chroma_smooth', 'ha_inject_red', 'ha_inject_luminance', 'run_curves'];
 const SAME_CURVE = 0.005;
 const curveAt = (points, x) => { const p = points.slice().sort((a, b) => a[0] - b[0]), i = p.findIndex(([px]) => px >= x); if (i <= 0) return p.at(i)[1]; const [x0, y0] = p[i - 1], [x1, y1] = p[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); };
 const sameCurve = (a, b) => a?.length > 1 && b?.length > 1 && [...a, ...b].every(([x]) => Math.abs(curveAt(a, x) - curveAt(b, x)) <= SAME_CURVE);
@@ -214,7 +214,7 @@ export const AGENT_TOOL_EXCLUDES = {
 // operation — records it (drift attribution at finish) and appends the report to the tool result.
 const TOOL_STAGE = {
   run_lhe: 'local_contrast', run_hdrmt: 'local_contrast', multi_scale_enhance: 'local_contrast', masked_galaxy_finish: 'local_contrast', shell_detail_enhance: 'local_contrast',
-  run_nxt: 'detail_noise',
+  run_nxt: 'detail_noise', sharpen_fine: 'detail_noise',
   chroma_smooth: 'colour', run_scnr: 'colour',
   star_screen_blend: 'stars', star_protected_blend: 'stars',
 };

@@ -4,6 +4,7 @@ import { isTournament } from '../gate-contract.mjs';
 import { limitHdrmt, resolveLimits, limitMultiScale } from '../limits.mjs';
 import { getStats, multiScaleEnhance, shellDetailEnhance } from '../../ops/index.mjs';
 import { LIFT_DEFAULTS, maskedLiftView } from '../../ops/finish-tools.mjs';
+import { FINE, sharpenFine } from '../../ops/fine-detail.mjs';
 import { recordLUsage } from './l-usage.mjs';
 import { MASKED_GALAXY_DEFAULTS, maskedGalaxyFinish, maskedGalaxyReportText } from '../../ops/galaxy-finish.mjs';
 
@@ -490,6 +491,27 @@ export const TOOLS = {
           `  Max after: ${result.maxAfter?.toFixed(4)}, protection engaged: ${result.protectionEngaged}\n` +
           `  Params: medium=${result.params?.mediumSigma}/${result.params?.mediumAmount} large=${result.params?.largeSigma}/${result.params?.largeAmount} fine=${result.params?.fineSigma} knee=${result.params?.protectKnee}`
       };
+    }
+  },
+  sharpen_fine: {
+    category: 'detail',
+    definition: {
+      name: 'sharpen_fine',
+      description: 'Fine sharpening of the finished STARLESS picture: once, last before the stars, no noise reduction after it. Raises detail 2-8 px across where it stands out from the grain; grain, sky and colour stay. The strength is worked out from the picture.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          view_id: { type: 'string' },
+          amount: { type: 'number', description: 'Share of that strength (default 1; 0.3 softer to 1.5 stronger)' }
+        },
+        required: ['view_id']
+      }
+    },
+    handler: async (ctx, _store, _brief, { view_id, amount = 1 }) => {
+      let p; try { p = await sharpenFine(ctx, view_id, { amount: Math.min(1.5, Math.max(0.3, amount)) }); } catch (e) { return { type: 'text', text: `ERROR: sharpen_fine: ${e.message}` }; }
+      const n = v => v.toFixed(4), text = !p ? 'Nothing changed: no object stands out from the sky.' : !p.strength ? p.share > 0.002 ? `Nothing changed: the detail is ${n(p.detail)} already; from ${FINE.wanted} on it is crisp enough.` : 'Nothing changed: no detail stands out from the grain.'
+        : `Fine sharpening of ${view_id}: strength ${p.strength.toFixed(2)}. Detail in the richest tenth of the object was ${n(p.detail)}; it goes part of the way to ${FINE.wanted}, the crispest that still looked good. Detail stands out from the grain in ${Math.round(100 * p.share)} % of the object; the rest stayed as it was, and so did detail stronger than ${FINE.limit}.`;
+      return { type: 'text', text };
     }
   },
 };
