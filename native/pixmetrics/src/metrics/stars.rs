@@ -927,8 +927,16 @@ fn psf_field(img: &Image, p: &Value) -> Result<Value, String> {
         let mut ring: Vec<f64> = (0..64).map(|a| { let t = a as f64 / 64.0 * 2.0 * std::f64::consts::PI; s(jround(px as f64 + r as f64 * t.cos()), jround(py as f64 + r as f64 * t.sin())) }).collect();
         sort64(&mut ring); let lb = ring[32];
         let amp = pk - lb; if amp < 20.0 * sig { continue; }
+        // The window follows the star: 3x the radius where its light has fallen to half (8 directions, the middle of them).
+        // A fixed window of 24 px also took in neighbours and nebula: 14-19 px for the 3 px stars of a Seestar.
+        let mut half: Vec<f64> = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)].iter().enumerate().map(|(k, &(ux, uy))| {
+            let len = if k < 4 { 1.0 } else { std::f64::consts::SQRT_2 }; let (mut last, mut d) = (amp, 1i64);
+            while d as f64 * len <= r as f64 { let v = s(px + ux * d, py + uy * d) - lb; if v <= amp / 2.0 { return len * ((d - 1) as f64 + (last - amp / 2.0) / (last - v)); } last = v; d += 1; }
+            r as f64
+        }).collect();
+        sort64(&mut half); let rw = r.min(4.max((3.0 * (half[3] + half[4]) / 2.0).ceil() as i64));
         let (mut s0, mut sx1, mut sy1) = (0.0, 0.0, 0.0); let mut win: Vec<(f64, f64, f64)> = Vec::new();
-        for dy in -r..=r { for dx in -r..=r { let v = s(px + dx, py + dy) - lb; if v < 0.08 * amp { continue; } s0 += v; sx1 += v * dx as f64; sy1 += v * dy as f64; win.push((dx as f64, dy as f64, v)); } }
+        for dy in -rw..=rw { for dx in -rw..=rw { let v = s(px + dx, py + dy) - lb; if v < 0.08 * amp { continue; } s0 += v; sx1 += v * dx as f64; sy1 += v * dy as f64; win.push((dx as f64, dy as f64, v)); } }
         if s0 <= 0.0 || win.len() < 6 { continue; }
         let (mx, my) = (sx1 / s0, sy1 / s0);
         let (mut ixx, mut iyy, mut ixy) = (0.0, 0.0, 0.0);
@@ -1021,4 +1029,32 @@ fn summarize_psf(w: i64, h: i64, n_stars: usize, grid: &[Vec<(usize, f64, f64, f
         "best": { "col": best.1, "row": best.0, "fwhm": fw(best) }, "worst": { "col": worst.1, "row": worst.0, "fwhm": fw(worst) },
         "center_fwhm": onum(center_fwhm), "lr_ratio": onum(lr), "tb_ratio": onum(tb), "left_fwhm": onum(l), "right_fwhm": onum(r), "top_fwhm": onum(t), "bottom_fwhm": onum(b),
         "crop_box": crop.unwrap_or(Value::Null), "cells": cells, "details": details })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Stars of `fwhm` px every `step` px on a nearly flat sky, plus a broad glow of height `glow` in the middle (as in test/psf-field.test.mjs).
+    fn field(fwhm: f64, step: i64, glow: f64) -> Image {
+        let (w, h) = (640i64, 480i64); let mut img = Image::new(w as usize, h as usize, 1); let r = (2.0 * fwhm).ceil() as i64; let s2 = 2.0 * (fwhm / 2.3548).powi(2);
+        for y in 0..h { for x in 0..w {
+            let g = (-(((x - w / 2) * (x - w / 2) + (y - h / 2) * (y - h / 2)) as f64) / (2.0 * 60.0 * 60.0)).exp();
+            img.ch[0][(y * w + x) as usize] = (0.01 + 2e-5 * (((x * 7919 + y * 104729) % 101) as f64 / 50.0 - 1.0) + glow * g) as f32;
+        } }
+        for cy in (step..h - r).step_by(step as usize) { for cx in (step..w - r).step_by(step as usize) { for j in -r..=r { for i in -r..=r {
+            if cy + j >= 0 && cx + i >= 0 { img.ch[0][((cy + j) * w + cx + i) as usize] += (0.2 * (-((i * i + j * j) as f64) / s2).exp()) as f32; }
+        } } } }
+        img
+    }
+    /// Only light above 8 % of the peak counts, so a Gaussian star reads 0.88 of its real width.
+    fn near(img: &Image, fwhm: f64) -> Value {
+        let r = psf_field(img, &json!({ "cols": 4, "rows": 3 })).unwrap();
+        for c in r["cells"].as_array().unwrap().iter().flat_map(|row| row.as_array().unwrap()) {
+            let f = c["fwhm_med"].as_f64().unwrap(); assert!((f - 0.88 * fwhm).abs() < 0.06 * fwhm, "wanted about {:.1} px, got {f:.1}", 0.88 * fwhm);
+        }
+        r
+    }
+    #[test] fn psf_small_stars_close_together_keep_their_width() { near(&field(3.2, 18, 0.0), 3.2); }
+    #[test] fn psf_small_stars_on_a_nebula_keep_their_width() { assert_eq!(near(&field(3.2, 40, 0.1), 3.2)["verdict"], "uniform"); }
+    #[test] fn psf_large_stars_are_measured_whole() { near(&field(10.0, 60, 0.0), 10.0); }
 }
