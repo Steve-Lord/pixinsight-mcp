@@ -1,5 +1,5 @@
 // The fixed finishing steps: from a stretched starless image to a finished picture without AI. One list per kind of target,
-// with the numbers of the pictures the user picked (M33 8b431dc9, Rosette fac3fa8a, Rosette HOO 04bd553a). The steps are the
+// with the numbers of the pictures the user picked (M33 8b431dc9, Rosette fac3fa8a, Rosette HOO 04bd553a, Eastern Veil of 2026-12-25). The steps are the
 // agents' own tools, except five: `sky` measures the sky and brings it to one level, whatever stretch came before; `redIntoGreen`
 // mixes Ha into the green of an HOO picture, which turns its reds orange; `ha` brings the Ha image to the picture's own levels and puts
 // it into red and brightness (the settings of the approved IC1805, run bb3002bf); `colour` brings the colour strength of the object
@@ -14,6 +14,7 @@ import { closeImage } from '../ops/image-mgmt.mjs';
 import { mixRedIntoGreen } from '../ops/sho-palette.mjs';
 import { settleColour, settleTop } from '../ops/picture-levels.mjs';
 import { measureBackgroundFloor } from '../ops/subject-metrics.mjs';
+import { REMNANT } from '../ops/two-colours.mjs';
 
 /** The sky level of a finished picture. */
 export const SKY = 0.095;
@@ -22,10 +23,11 @@ const IMG = 'IMG', STARS = 'STARS';   // stand for the views a run gives
 const curve = (view_id, points, channel = 'RGB') => ({ tool: 'run_curves', args: { view_id, channel, points } });
 /** Last on the object, for every kind of target: its strength comes from the picture (agents/ops/fine-detail.mjs). */
 const FINE_DETAIL = { tool: 'sharpen_fine', args: { view_id: IMG } };
-const stars = blend => [
+/** `before`: a step on the finished star layer, right before it goes on. */
+const stars = (blend, ...before) => [
   { tool: 'stretch_stars', args: { view_id: STARS, midtone: 0.25, iterations: 4 } },
   curve(STARS, [[0, 0], [0.8, 0.8], [1, 0.93]]),
-  { tool: 'check_star_layer_integrity', args: { view_id: STARS } },
+  { tool: 'check_star_layer_integrity', args: { view_id: STARS } }, ...before,
   { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, ...blend } },
 ];
 
@@ -50,6 +52,17 @@ export const FIXED_FINISHES = {
     FINE_DETAIL,
     ...stars({ strength: 0.9, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1.5 }),
   ] },
+  remnant: { kind: 'remnant', first: 'ghs-middle', steps: [   // two gases, so red and teal are settled apart instead of one `colour`
+    { sky: SKY, level: true },
+    { ...curve(IMG, [[0, 0], [0.08, 0.05], [0.12, 0.085], [0.2, 0.17], [0.4, 0.4], [0.7, 0.72], [1, 1]]), level: true },
+    { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1, large_amount: 0.5 } },
+    { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.25, detail: 0.15, color_separation: true, denoise_color: 0.95 } },
+    { tool: 'even_sky', args: { view_id: IMG, level: REMNANT.sky } },
+    { tool: 'settle_red_teal', args: { view_id: IMG, red: REMNANT.red, teal: REMNANT.teal, hue: REMNANT.hue } },
+    { top: 0.86, planned: true },
+    FINE_DETAIL,
+    ...stars({ strength: 0.8, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 2.5 }, { tool: 'color_stars', args: { view_id: STARS, strength: 1.5 } }),
+  ] },
   hoo: { kind: 'hoo', first: 'seti', steps: [   // the RGB stars are added after it
     { redIntoGreen: 0.3 },
     { tool: 'neutralize_palette_background', args: { view_id: IMG } },
@@ -72,7 +85,7 @@ export const finishAfter = (finish, stretch) => finish && { ...finish, steps: fi
 export const haCalls = ({ luminance, ...red }) => [{ tool: 'ha_inject_red', args: red }, { tool: 'ha_inject_luminance', args: luminance }];
 const isStarStep = s => Object.values(s.args || {}).includes(STARS);
 /** What a bolder copy of a finished starless picture still needs: colour and brightest parts within their limits again, then the stars. */
-export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(s => 'colour' in s || 'top' in s || isStarStep(s)) });
+export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(s => 'colour' in s || s.tool === 'settle_red_teal' || 'top' in s || isStarStep(s)) });
 
 /** What a picture has behind it once the list ran, for the tools that refuse a second time: tool and settings of each step, without the star steps and what failed. */
 export const doneSteps = (finish, failed = [], haUsed = false) => finish.steps.flatMap(s => s.ha && haUsed ? haCalls(s.ha) : s).filter(s => s.tool && !isStarStep(s) && !failed.includes(s.tool)).map(({ tool, args: { view_id, ...args } }) => ({ tool, args }));
@@ -88,7 +101,7 @@ export const STARS_ONLY = { kind: 'stars', steps: [
 export function finishFor(brief) {
   const cls = String(brief?.target?.classification || ''), { narrowband, workflow } = brief?.dataDescription || {};
   if (narrowband) return cls === 'emission_nebula' && workflow === 'HOO' ? FIXED_FINISHES.hoo : null;
-  return cls.startsWith('galaxy') ? FIXED_FINISHES.galaxy : cls === 'emission_nebula' ? FIXED_FINISHES.emission : null;
+  return cls.startsWith('galaxy') ? FIXED_FINISHES.galaxy : cls === 'emission_nebula' ? FIXED_FINISHES.emission : cls === 'supernova_remnant' ? FIXED_FINISHES.remnant : null;
 }
 
 /** The list for picture B of a run with an agent, or null. A colour picture needs the run's linear star layer; an HOO picture gets its stars afterwards. */
@@ -121,10 +134,10 @@ const refused = text => /REFUSED|refused|BLOCKED|FAILED|^ERROR/.test(String(text
 
 /**
  * Runs a list on the stretched starless `view`. A step that refuses or breaks is named in `failed` and left out; the star steps
- * stop at the first that does. `starsFile` is the linear star layer, `haFile` the linear starless Ha image. `onStarless` is called once, when only star steps are left.
+ * stop at the first that does, except that stars without their colours go on white. `starsFile` is the linear star layer, `haFile` the linear starless Ha image. `onStarless` is called once, when only star steps are left.
  */
 export async function runFixedFinish(ctx, { finish, brief, store, view, starsFile = null, haFile = null, onStarless = async () => {}, tools = TOOL_CATALOG, ops = DEFAULT_OPS, log = () => {} }) {
-  const own = { ...brief, _starIntegrity: {}, _starsBlended: {} }, starView = `${view}_stars`, names = { [IMG]: view, [STARS]: starView }, failed = [];
+  const own = { ...brief, _starIntegrity: {}, _starsBlended: {}, _starsLinear: starsFile }, starView = `${view}_stars`, names = { [IMG]: view, [STARS]: starView }, failed = [];
   const hasStars = !!starsFile && fs.existsSync(starsFile) && finish.steps.some(isStarStep); let starsOk = hasStars, starsBlended = false, handedOut = false, haUsed = false;
   const step = async (tool, args) => {
     let text; try { text = (await tools[tool].handler(ctx, store, own, args, 'giga_orchestrator'))?.text; } catch (e) { text = `ERROR: ${e.message}`; }
@@ -146,7 +159,7 @@ export async function runFixedFinish(ctx, { finish, brief, store, view, starsFil
       if (isStarStep(s) && !handedOut) { handedOut = true; await onStarless(); }
       if (isStarStep(s) && !starsOk) continue;
       const ok = await step(s.tool, Object.fromEntries(Object.entries(s.args).map(([k, v]) => [k, names[v] ?? v])));
-      if (isStarStep(s)) { starsOk = ok; if (ok && s.tool === 'star_protected_blend') starsBlended = true; }
+      if (isStarStep(s) && s.tool !== 'color_stars') { starsOk = ok; if (ok && s.tool === 'star_protected_blend') starsBlended = true; }
     }
     if (!handedOut) await onStarless();
     return { sky: await ops.sky(ctx, view), failed, starsBlended, haUsed };

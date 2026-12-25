@@ -104,6 +104,7 @@ const tool = async (kit, c, make) => {
   const brief = fromRun(kit, c.brief, 'brief.json'), piece = !Object.values(c.views).some(f => f.startsWith('FULL_')), at = brief._inventory?.centre;
   if (piece && at) brief._inventory.centre = [at[0] - PIECE_AT[0], at[1] - PIECE_AT[1]];
   if (c.data) brief.dataDescription = { ...brief.dataDescription, ...c.data, channels: { ...brief.dataDescription.channels, ...c.data.channels } };
+  if (c.starsLinear) brief._starsLinear = kit.fixture(c.starsLinear);
   if (c.coverage) {   // the left fifth of the piece has 60 subs, the rest 100
     const f = path.join(kit.work, 'coverage.json'), w = 150; fs.writeFileSync(f, JSON.stringify({ factor: 8, w, h: w, grid: Array.from({ length: w * w }, (_, i) => (i % w < 30 ? 60 : 100)) })); brief.coverageSource = { explicit: f };
   }

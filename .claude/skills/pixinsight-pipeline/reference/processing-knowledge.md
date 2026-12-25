@@ -1469,3 +1469,16 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   x1.06-1.11, but M31's halo turned green on both cameras, because `halo_scnr` works between galaxy mask and disc mask. Not better.
 - PixInsight side: a mono copy carries the curve, three PixelMath expressions carry the colour; a fresh window made with `UndoFlag_NoSwapFile`
   came out black (the flag does not exist on V8): use `cloneImage`.
+
+## Supernova remnants: finishing steps of their own (2026-12-25, `fixed-finish.mjs` list `remnant`, `agents/ops/two-colours.mjs`)
+- **Why not the emission nebula's steps**: on the Eastern Veil one saturation step for all colour left the teal at half its strength
+  while the red was nearly right. Measured on the average colour ((max - min) / max): approved East red 0.57, teal 0.46; approved West
+  0.54 and 0.34; the richer East the user chose 0.58 and 0.48, red at a hue of 6-7 degrees (orange-red; from about 12 it looked like rust).
+- **Teal has a limit.** The Western Veil's teal is weak (0.22-0.25 after the stretch) and stops at 0.37-0.39 with the factor 2. The approved
+  West has 0.34, so this is enough; more only coloured the noise.
+- **Red must lead both other channels.** With "red ahead of green" alone the yellowish glow of unresolved stars below the Western Veil
+  was coloured as if it were Ha.
+- **Calm the sky's colour once, in the sky step.** Doing it inside the colour step as well faded faint wisps and soft edges twice.
+- **Star colours** come from the run's own linear star layer: it agrees with the master (correlation of red against blue 0.94), while the
+  stretched layer is nearly white (spread 0.025). 1.5 times the measured colour looked natural.
+- **Stars, reduction 2.5** instead of 2: starlight East 7.8 (approved and chosen pictures 7.2-8.9), West 11.1 (approved 7.9; 13.6 with 2).
