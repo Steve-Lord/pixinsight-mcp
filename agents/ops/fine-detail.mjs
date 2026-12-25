@@ -10,10 +10,11 @@ import { run } from './stretch-sequence.mjs';
 /**
  * `wanted`: detail in the richest tenth of the object. The strengths that looked best were 1.0 for M33 (detail 0.023) and 2.2 for the
  * Rosette (0.0153); both bring it to 0.042. `gain`: how much of the strength arrives in the measured detail. `most`: the strongest that was
- * looked at and good. `limit`: detail this strong is not raised, weaker detail not past it. `clear`: detail counts from this many times the
+ * looked at and good. `limit`: detail this strong is not raised, weaker detail not past it. `beside`: weight of the wider surroundings for that
+ * limit, so that the edge of a bright knot is held back too (without it M33's knots got a faint dark ring). `clear`: detail counts from this many times the
  * grain. `top`: brighter is burnt (quality gates); `room`: from this far below it the gain fades out.
  */
-export const FINE = { wanted: 0.042, gain: 0.8, most: 2.2, limit: 0.07, clear: 1.5, top: 0.95, room: 0.25 };
+export const FINE = { wanted: 0.042, gain: 0.8, most: 2.2, limit: 0.07, beside: 2, clear: 1.5, top: 0.95, room: 0.25 };
 
 /**
  * ES5 function detailRows(readY, readD, readF, w, h, max): [median brightness, strength of the detail, strength of the finest layer] of
@@ -49,21 +50,21 @@ export function finePlan(rows, amount = 1) {
 }
 
 /**
- * The PixelMath, from the brightness `y`, its detail `d`, and around each pixel: mean squares of the detail `e` and of the finest layer `f`, brightness `s`.
+ * The PixelMath, from the brightness `y`, its detail `d`, and around each pixel: mean squares of the detail `e` (further around: `w`) and of the finest layer `f`, brightness `s`.
  * r = strength of the detail there; its gain fades towards the sky, towards the grain, and towards FINE.limit. All channels grow alike, so colour stays.
  */
-export function fineExpressions({ sky, full, grain, strength }, { y, d, e, s, f }, { mono = false } = {}) {
-  const n = v => v.toFixed(10), { gain, limit, clear, top, room } = FINE;
+export function fineExpressions({ sky, full, grain, strength }, { y, d, e, w, s, f }, { mono = false } = {}) {
+  const n = v => v.toFixed(10), { gain, limit, beside, clear, top, room } = FINE;
   return { symbols: 'r,g,a,m,b,q', expression: [
-    `r=sqrt(max(${e},1.0e-12))`,
-    `g=min(${n(strength)},max(0,(${limit}/r-1)/${gain}))*min(1,max(0,(${s}-${n(sky)})/${n(full - sky)}))*max(0,1-${n((clear * grain) ** 2)}*${f}/(r*r))`,
+    `r=sqrt(max(${e},max(${beside}*${w},1.0e-12)))`,
+    `g=min(${n(strength)},max(0,(${limit}/r-1)/${gain}))*min(1,max(0,(${s}-${n(sky)})/${n(full - sky)}))*max(0,1-${n((clear * grain) ** 2)}*${f}/max(${e},1.0e-12))`,
     `a=g*${d}`,
     `m=${mono ? '$T' : 'max($T[0],max($T[1],$T[2]))'}`,
     `b=max(min(${y},${n(sky)}),${y}+a*iif(a>0,min(1,max(0,(${top}-m)/${room})),1))`,
     `q=min(max(1,${top}/max(m,0.000001)),b/max(${y},0.000001))`, '$T*q'].join('; ') };
 }
 
-const HELPERS = ['y', 'd', 'e', 's', 'f'], names = id => Object.fromEntries(HELPERS.map(k => [k, `${id}__${k}`]));
+const HELPERS = ['y', 'd', 'e', 'w', 's', 'f'], names = id => Object.fromEntries(HELPERS.map(k => [k, `${id}__${k}`]));
 const FIND = `function win(id) { var w = ImageWindow.windowById(id); if (w.isNull) throw new Error('no view ' + id); return w; }
   function math(w, expression, symbols) { var P = new PixelMath; P.expression = expression; P.symbols = symbols || ''; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = false; P.use64BitWorkingImage = true; if (!P.executeOn(w.mainView)) throw new Error('PixelMath failed'); }
   function grey(id, like, expression) { var o = ImageWindow.windowById(id); if (!o.isNull) o.forceClose(); var w = new ImageWindow(like.width, like.height, 1, 32, true, false, id); math(w, expression); return w; }
@@ -84,7 +85,7 @@ async function measure(ctx, id) {
 
 async function apply(ctx, id, plan) {
   const v = names(id), [rgb, mono] = [false, true].map(m => fineExpressions(plan, v, { mono: m }));
-  await run(ctx, `(function(){ ${FIND} var w = win('${id}'), e = win('${v.e}'), f = win('${v.f}'), s = win('${v.s}'); math(e, '${v.d}*${v.d}'); soft(e, 4); math(f, '$T*$T'); soft(f, 4); math(s, '${v.y}'); soft(s, 2);
+  await run(ctx, `(function(){ ${FIND} var w = win('${id}'), e = win('${v.e}'), f = win('${v.f}'), s = win('${v.s}'), o = grey('${v.w}', w.mainView.image, '${v.d}*${v.d}'); math(e, '${v.w}'); soft(e, 4); soft(o, 8); math(f, '$T*$T'); soft(f, 4); math(s, '${v.y}'); soft(s, 2);
     math(w, w.mainView.image.numberOfChannels < 3 ? '${mono.expression}' : '${rgb.expression}', '${rgb.symbols}'); return 'ok'; })()`, `fine sharpening of ${id}`);
 }
 

@@ -37,12 +37,12 @@ test('nothing to sharpen: no object, or nothing in it but grain, however strong 
   assert.equal(finePlan(blocks({ finest: 0.04, rich: 0.0125 })).strength, 0, 'a grainy object: its grain is not taken for detail'); assert.ok(finePlan(blocks({ rich: 0.0153 })).share > 0.7);
 });
 
-/** The PixelMath of the step, calculated here for one pixel. `detail`, `finest` = strength of both layers around it. */
-function pixel(plan, { rgb, d, detail, finest = 0.01, mono = false, level }) {
-  const Y = mono ? rgb[0] : 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], { expression, symbols } = fineExpressions(plan, { y: 'Y', d: 'D', e: 'E', s: 'S', f: 'F' }, { mono });
+/** The PixelMath of the step, calculated here for one pixel. `detail`, `finest` = strength of both layers around it, `wide` = of the detail in a wider surrounding. */
+function pixel(plan, { rgb, d, detail, finest = 0.01, wide = 0, mono = false, level }) {
+  const Y = mono ? rgb[0] : 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], { expression, symbols } = fineExpressions(plan, { y: 'Y', d: 'D', e: 'E', w: 'W', s: 'S', f: 'F' }, { mono });
   const js = expression.replace(/\$T\[(\d)\]/g, 'T[$1]').replace(/\$T/g, 'T[k]').split(';').map(x => x.trim()), last = js.pop();
-  const f = new Function('T', 'k', 'Y', 'D', 'E', 'S', 'F', 'min', 'max', 'sqrt', 'iif', `var ${symbols}; ${js.join('; ')}; return ${last};`);
-  return rgb.map((_, k) => f(rgb, k, Y, d, detail ** 2, level ?? Y, finest ** 2, Math.min, Math.max, Math.sqrt, (c, a, b) => (c ? a : b)));
+  const f = new Function('T', 'k', 'Y', 'D', 'E', 'W', 'S', 'F', 'min', 'max', 'sqrt', 'iif', `var ${symbols}; ${js.join('; ')}; return ${last};`);
+  return rgb.map((_, k) => f(rgb, k, Y, d, detail ** 2, wide ** 2, level ?? Y, finest ** 2, Math.min, Math.max, Math.sqrt, (c, a, b) => (c ? a : b)));
 }
 const PLAN = { sky: 0.07, full: 0.24, grain: 0.3, detail: 0.015, strength: 1 }, of = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], same = (a, b, why) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 1e-9, `${why}: ${a}`));
 
@@ -56,6 +56,12 @@ test('detail grows, light and dark alike, and keeps its colour; grain and sky st
 test('detail that is strong already is left alone: dark globules do not turn into black holes', () => {
   const gain = (detail) => (pixel({ ...PLAN, strength: 2.2 }, { rgb: [0.4, 0.4, 0.4], d: -0.01, detail })[0] - 0.4) / -0.01, g = [0.012, 0.02, 0.035, 0.05, 0.07, 0.1].map(gain);
   assert.ok(g[1] > 1.5, `weak detail gets its share: ${g}`); assert.ok(g[2] < g[1] && g[3] < g[2], `less and less: ${g}`); assert.ok(g[3] < 0.6 && g[3] > 0.3, `still a little at 0.05: ${g}`); assert.ok(Math.abs(g[4]) < 1e-9 && Math.abs(g[5]) < 1e-9, `none: ${g}`);
+});
+
+test('no dark ring around a bright knot: next to strong detail the gain is held back as well', () => {
+  const ring = wide => 0.14 - pixel({ ...PLAN, strength: 1.5 }, { rgb: [0.14, 0.14, 0.14], d: -0.02, detail: 0.02, wide })[0];
+  assert.ok(ring(0.01) > 0.01, 'ordinary surroundings'); assert.ok(Math.abs(ring(0.01) - ring(0.0)) < 1e-9, 'they change nothing'); assert.ok(Math.abs(ring(0.05)) < 1e-9, `beside a knot: ${ring(0.05)}`);
+  const grainy = pixel(PLAN, { rgb: [0.3, 0.3, 0.3], d: 0.005, detail: 0.004, wide: 0.02 }); assert.ok(Math.abs(grainy[0] - 0.3) < 1e-9, 'grain near detail is still grain');
 });
 
 test('bright parts do not burn out, and dark lanes do not fall below the sky', () => {
