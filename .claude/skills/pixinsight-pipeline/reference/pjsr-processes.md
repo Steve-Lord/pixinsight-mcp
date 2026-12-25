@@ -77,7 +77,7 @@ P.executeOn(ImageWindow.windowById('MyImage').mainView);
 - **HDRMT cannot recover already-clipped data** — if cores are pure white after stretch, HDRMT creates ringing artifacts. Use `hdrHeadroom` in the stretch step (0.10 for L, 0.05 for RGB) to keep cores below 1.0.
 
 ## MultiscaleLinearTransform (MLT) as fine sharpening
-Tried 2026-12-24 on finished M33 and Rosette pictures, not built into any run (results: processing-knowledge.md, "What decides sharpness").
+Tried 2026-12-24 on finished M33 and Rosette pictures. **The runs do not use it**: `sharpen_fine` (`agents/ops/fine-detail.mjs`, since 2026-12-25) does the same with blurs and PixelMath, where the strength means what it says and grain can be left out (processing-knowledge.md, "Fine sharpening").
 ```javascript
 var M = new MultiscaleLinearTransform;
 // per layer: [enabled, biasEnabled, bias, noiseReduction, threshold, amount, iterations]; layers 1, 2, 4, 8 px, then the rest

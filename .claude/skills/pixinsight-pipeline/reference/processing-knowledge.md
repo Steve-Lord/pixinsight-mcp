@@ -1401,10 +1401,29 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   (bright quarter of the stars in the finished picture 2.23 -> 1.77 px). Default stays 0.25.
 - **Leaving out the worst subs is not worth it**: M33 from its sharpest 478 of 717 subs has stars only 3 % smaller (3.19 -> 3.10 px) with
   17 % more noise. WBPP already gives poor subs less weight.
-- **Fine sharpening after the stretch is what adds visible detail** (trial only, not built in): MultiscaleLinearTransform on the finished
+- **Fine sharpening after the stretch is what adds visible detail** (built in the next day, see "Fine sharpening"). The trial: MultiscaleLinearTransform on the finished
   picture without its stars, brightness only, layers 2-4 (2/4/8 px), masked by brightness so the sky keeps its grain. Biases .07/.07/.05 suit
   M33 (detail +50 %), .15/.15/.10 the Rosette (+55 to 85 %). `reference/pjsr-processes.md` has the two traps: bias is not a percentage, and
   deringing must be off. It raises contrast that is already there, grain in the bright parts included (Rosette +68 %).
+
+## Fine sharpening (2026-12-25, `sharpen_fine`, `agents/ops/fine-detail.mjs`; looked at on 13 finished starless pictures)
+- **What it raises**: detail 2-8 px across in the brightness, D = G(1) - 0.3 G(4.583) - 0.7 G(9.22) (blurs by that sigma; wavelet layers 2, 3 and
+  0.7 of 4). All channels are scaled alike, so colour stays. It takes about 1 s, last on the object, before the stars.
+- **The strength comes from the picture.** The trial's two settings chosen by eye differ by a factor of two (M33 1.0, Rosette 2.2), but both bring
+  the richest tenth of the object to the same detail, 0.042 (rms of D in 16 px blocks). So that is the fixed result: strength = (0.042 / detail - 1) / 0.8,
+  at most 2.2, the strongest that was looked at and good. M33 and the Bubble get 0.8, most nebulae and M31 2.2.
+- **Strong detail is left alone** (`limit` 0.07). With one factor for the whole picture, dark globules and dust lanes (Rosette, M31, NGC281, Crescent,
+  IC1396, M8) turned into black specks with bright rims. Now the gain falls as the detail around a pixel gets stronger and is none from 0.07 on. Between
+  0.05 and 0.07 there is little to see in nebulae; M33 is closer to the trial's picture at 0.07.
+- **Grain is measured on the spot.** One grain level per picture (the smoothest tenth of the object) is wrong in both directions: NGC7000 has more grain in the
+  nebula than in the sky and got gritty, the Rosette has less and got too little. In pure grain, D is a fixed share of the finest layer (Y - G(0.7)), the same in
+  the sky and in the smooth parts of the object within 15 % (0.6-1.0 by data set). So the share is measured in the darkest fifth, and detail counts from
+  1.5 times that share of the finest layer around it. Smooth parts and sky keep their grain exactly.
+- **Ends**: the gain fades out between 0.70 and 0.95 of the strongest channel, and nothing falls below the sky level.
+- A target that is all detail near its grain (M17, short) gains little. That is right: raising it would raise the grain.
+- **Measured on the 13**: detail of the richest tenth x1.1 (Bubble) to x2.4 (M31), M33 x1.3-1.4, Rosette x2.2; smoothest tenth and sky x1.00; mean
+  brightness within 0.5 %; no new pixels above 0.95. Whole runs with `--no-ai` on M33 and the Rosette: same finalists as the day before, brightness and colour unchanged.
+- Small dark dots that a starless picture already has (Rosette: a few round ones in the bright rim) become a little more visible too.
 
 ## Stretches from the data (2026-12-23, 13 targets: 4 galaxy stacks, 9 nebulae; Seestar and Canon)
 - **What went wrong before.** Run with the fixed finishing steps on 11 targets, the fixed GHS numbers burnt out 7 of 9 nebulae (up to 28 % of the
