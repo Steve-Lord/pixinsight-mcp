@@ -14,10 +14,10 @@
 
 CoreApplication.ensureMinimumVersion( 1, 9, 5 );
 
-// Optional ImageSolver library (V8 edition, library mode) for the plate-solve
-// fallback used only when masters carry no WCS. Disabled by default to keep the
-// watcher minimal: uncomment the #define below to enable it (the include chain of
-// ImageSolver.js is replicated; the ImageSolver files come from mcp-solver-paths.jsh).
+// Optional ImageSolver library (V8 edition, library mode) for plate solving
+// through the bridge (agents/ops/plate-solve.mjs). Comment out the #define
+// below to leave it out. The include chain of ImageSolver.js is replicated;
+// the ImageSolver files come from mcp-solver-paths.jsh.
 #define MCP_WITH_SOLVER
 #ifdef MCP_WITH_SOLVER
 #define USE_SOLVER_LIBRARY

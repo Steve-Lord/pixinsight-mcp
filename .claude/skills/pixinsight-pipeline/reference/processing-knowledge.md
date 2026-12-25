@@ -58,7 +58,7 @@
 - SPCC with custom filter curves can produce purple/magenta backgrounds
 - Copy astrometry from R channel to RGB composite before SPCC
 - SCNR at 35% is a safe default for green cast removal
-- ImageSolver doesn't work via eval (needs #include) — copy astrometry instead
+- ImageSolver works through the watcher, which has it compiled in (agents/ops/plate-solve.mjs); copying the solution of a solved master is quicker where the geometry matches
 
 ### Pipeline Stability
 - PixInsight crashes under memory pressure — close images aggressively

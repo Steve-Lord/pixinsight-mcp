@@ -10,7 +10,7 @@ import { pjsrOrThrow } from './shared.mjs';
 import { nxtSettings, bxtSettings, BXT_SHARPEN_STARS_MAX } from '../../ops/rc-astro.mjs';
 import { NOISE_BG_HARD, NOISE_DUST_HARD, starMinContrast, gateThreshold, FWHM_HARD } from '../gate-contract.mjs';
 import { curvesOfRun } from '../../ops/spcc-profile.mjs';
-import { SEED_FN } from '../../ops/solver-seed.mjs';
+import { solveView } from '../../ops/plate-solve.mjs';
 import { neutralizeSky, findCoverageMap, stretchedSkyPass } from '../../ops/sky-coverage.mjs';
 
 export const SCNR_REFUSED_CLASSES = ['supernova_remnant', 'planetary_nebula'];
@@ -354,34 +354,12 @@ export const TOOLS = {
       }
     },
     handler: async (ctx, _store, _brief, input) => {
-      // ImageSolver is a SCRIPT library (V8 edition, ImageSolver 6.5.0), not a process:
-      // initialize(window) + solveImage(window). Compiled into the watcher only when
-      // MCP_WITH_SOLVER is defined in pjsr/pixinsight-mcp-watcher.js.
-      const n = v => (v == null || !Number.isFinite(+v) ? 'null' : String(+v));
-      const r = await ctx.pjsr(`${SEED_FN}
-        var w = ImageWindow.windowById('${input.view_id}');
-        var out = 'SOLVE_FAILED';
-        if (w.isNull) out = 'NO_VIEW';
-        else if (typeof ImageSolver === 'undefined') out = 'SOLVER_UNAVAILABLE';
-        else {
-          var P = new ImageSolver; var err = '';
-          try {
-            P.initialize(w); __seedSolver(P, ${n(input.center_ra)}, ${n(input.center_dec)}, ${n(input.pixel_scale)});
-            try { P.solverCfg.catalogMode = 2; P.solverCfg.autoMagnitude = true; P.solverCfg.tryExhaustiveInitialAlignment = true; } catch (e) {}
-            try { P.solverCfg.distortionCorrection = true; } catch (e) {}
-            try { P.solverCfg.showStars = false; P.solverCfg.generateErrorImg = false; P.solverCfg.showDistortion = false; P.solverCfg.showSimplifiedSurfaces = false; } catch (e) {}
-            P.solveImage(w);
-          } catch (e) { err = String(e); }
-          out = (w.hasAstrometricSolution ? 'SOLVED' : 'SOLVE_FAILED') + (err ? ' ' + err : '');
-        }
-        out;
-      `);
-      const out = (r.outputs?.consoleOutput || r.error?.message || '').split('\n')[0];
-      if (!out.startsWith('SOLVED')) {
-        const hint = out.includes('SOLVER_UNAVAILABLE')
-          ? 'The ImageSolver library is not compiled into the watcher (MCP_WITH_SOLVER). Use copy_astrometric_solution from a plate-solved master instead.'
-          : out.includes('NO_VIEW') ? 'View not found.' : 'The image may need initial coordinates (center_ra/center_dec) and a pixel_scale hint (no blind solve without a Gaia astrometric index), or more stars.';
-        return { type: 'text', text: `Plate solve failed: ${out}. ${hint}` };
+      const r = await solveView(ctx, { view: input.view_id, ra: input.center_ra, dec: input.center_dec, scale: input.pixel_scale });
+      if (!r.solved) {
+        const hint = r.missing ? 'Use copy_astrometric_solution from a plate-solved master instead.'
+          : r.noView ? 'View not found.'
+          : 'The image may need initial coordinates (center_ra/center_dec) and a pixel_scale hint (no blind solve without a Gaia astrometric index), or more stars.' + (r.had ? ' It still has the solution it had before.' : '');
+        return { type: 'text', text: `Plate solve failed: ${r.error.replace(/\.+$/, '')}. ${hint}` };
       }
       return { type: 'text', text: 'Plate solve complete. Astrometric solution added to image.' };
     }

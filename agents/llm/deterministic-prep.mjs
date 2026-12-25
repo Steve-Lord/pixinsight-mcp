@@ -36,7 +36,7 @@ import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebul
 import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { followCrop } from '../ops/sky-names-draw.mjs';
 import { noteObjects } from './run-names.mjs';
-import { SEED_FN } from '../ops/solver-seed.mjs';
+import { HEADER_FACTORS, solveView } from '../ops/plate-solve.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
 import { runRecipeStage, ghs3Params, saveView } from './recipe-stage.mjs';
@@ -1165,67 +1165,13 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   }
 
   if (!hasWCS) {
-    // Fallback only when masters lack a WCS. ImageSolver is a SCRIPT object, NOT
-    // a process: must use Init()/SolveImage() (not executeOn), read pixel scale
-    // from FITS keywords (XPIXSZ — NOT a hardcoded 1.88), persist via
-    // metadata.SaveProperties/SaveKeywords, and check hasAstrometricSolution.
-    log('  No WCS in masters — plate solving with ImageSolver (V8 script library)...');
-    // ImageSolver is a SCRIPT library compiled into the watcher only when MCP_WITH_SOLVER is
-    // defined (pjsr/pixinsight-mcp-watcher.js). V8 edition (ImageSolver 6.5.0):
-    // initialize(window) + solveImage(window); solveImage throws on failure and persists the
-    // solution itself. SEED SCALE: initialize() loads the user's last ImageSolver settings
-    // (their own 1520 mm scope) over the file's keywords, so a borrowed 459 mm dataset got a
-    // 4x wrong seed and never aligned (M101, 2026-10-29). We derive the seed from FOCALLEN/XPIXSZ
-    // (or config.files.pixelScale, arcsec/px) and bracket x2 / x0.5 / x4 / x0.25 if it fails.
-    // 2026-11-30: __seedSolver (ops/solver-seed.mjs) clears the remembered centre/scale when neither the image nor
-    // the masters give one, so the solve is blind (Gaia astrometric index) instead of seeded at the last target.
-    const pixelScaleHint = Number(F.pixelScale) > 0 ? Number(F.pixelScale) : 0;
-    const solveR = await ctx.pjsr(`${SEED_FN}
-      var w = ImageWindow.windowById('${targetName}');
-      var out = 'SOLVE_FAILED';
-      if (typeof ImageSolver === 'undefined') {
-        out = 'SOLVER_UNAVAILABLE';
-      } else {
-        function kwOf(win, n) { for (var i = 0; i < win.keywords.length; i++) if (win.keywords[i].name === n) return parseFloat(String(win.keywords[i].value).replace(/'/g, '')); return NaN; }
-        function kw(n) { return kwOf(w, n); }
-        // The combined image has no RA/DEC/FOCALLEN keywords when the masters carry no WCS, and then
-        // ImageSolver.initialize() falls back to its SAVED settings, i.e. the centre of the LAST target it
-        // solved (IC5146 got M101's coordinates on 2026-10-30 and failed). Read the seed from the R master.
-        var mRA = kw('RA'), mDEC = kw('DEC'), mFL = kw('FOCALLEN'), mPX = kw('XPIXSZ');
-        if (!(mRA >= 0) || !(mDEC > -91)) {
-          var mf = '${referenceMasterPath(F).replace(/'/g, "\\'")}';
-          if (mf && File.exists(mf)) {
-            var ma = ImageWindow.open(mf); var mw = ma[0];
-            mRA = kwOf(mw, 'RA'); mDEC = kwOf(mw, 'DEC'); if (!(mFL > 0)) mFL = kwOf(mw, 'FOCALLEN'); if (!(mPX > 0)) mPX = kwOf(mw, 'XPIXSZ');
-            for (var mi = 0; mi < ma.length; mi++) ma[mi].forceClose();
-          }
-        }
-        var hint = ${pixelScaleHint};
-        var fl = mFL, px = mPX;
-        var base = hint > 0 ? hint : ((fl > 0 && px > 0) ? 206.265 * px / fl : 0);
-        // No scale: one attempt with only the image's own values (blind with a Gaia astrometric index).
-        var seeds = base > 0 ? [base, base * 2, base * 0.5, base * 4, base * 0.25] : [null];
-        var hasC = mRA >= 0 && mDEC > -91;
-        var err = '', tried = [];
-        for (var k = 0; k < seeds.length && !w.hasAstrometricSolution; k++) {
-          var P = new ImageSolver;
-          try {
-            P.initialize(w); __seedSolver(P, hasC ? mRA : null, hasC ? mDEC : null, seeds[k]);
-            try { P.solverCfg.catalogMode = 2; P.solverCfg.autoMagnitude = true; P.solverCfg.tryExhaustiveInitialAlignment = true; } catch (e) {}
-            try { P.solverCfg.showStars = false; P.solverCfg.generateErrorImg = false; P.solverCfg.showDistortion = false; P.solverCfg.showSimplifiedSurfaces = false; } catch (e) {}
-            P.solveImage(w);
-          } catch (e) { err = String(e); }
-          tried.push(seeds[k] ? seeds[k].toFixed(3) : 'image-only');
-        }
-        out = (w.hasAstrometricSolution ? 'SOLVED' : 'SOLVE_FAILED') + ' seeds=' + tried.join('/') + ' centre=' + (hasC ? mRA.toFixed(3) + ',' + mDEC.toFixed(3) : 'none (blind)') + (err && !w.hasAstrometricSolution ? ' ' + err : '');
-      }
-      out;
-    `);
-    const solved = (solveR.outputs?.consoleOutput || '').includes('SOLVED');
-    const solveOut = (solveR.outputs?.consoleOutput || solveR.error?.message || '').split('\n')[0];
-    log('  Plate solve: ' + (solved ? 'SUCCESS' : (solveOut.includes('SOLVER_UNAVAILABLE')
-      ? 'SOLVER_UNAVAILABLE (define MCP_WITH_SOLVER in the watcher to enable the fallback) — SPCC may not work'
-      : 'FAILED (' + solveOut + ') — SPCC may not work')));
+    // Only when the masters carry no solution. Centre and scale come from the keywords of the combined image, or of the
+    // reference master (the combined image has none when the masters were not solved); config.files.pixelScale
+    // (arcsec/px) wins over the header, which is off for borrowed or drizzled sets. Nothing known: a blind solve.
+    log('  No WCS in masters — plate solving with ImageSolver...');
+    const s = await solveView(ctx, { view: targetName, scale: Number(F.pixelScale) > 0 ? F.pixelScale : null, hintFile: referenceMasterPath(F), factors: HEADER_FACTORS });
+    const tried = s.tried.map(v => (v ? v.toFixed(3) + '"/px' : 'blind')).join(', '), centre = s.hint?.ra != null ? `RA ${s.hint.ra.toFixed(3)} Dec ${s.hint.dec.toFixed(3)}` : 'none';
+    log('  Plate solve: ' + (s.solved ? `SUCCESS (centre hint ${centre}; ${tried})` : `FAILED (${s.error}; centre hint ${centre}${tried ? '; tried ' + tried : ''}) — SPCC may not work`));
   }
 
   // SPCC curves: resolved at the start of prep (prepareSpccCurves).
