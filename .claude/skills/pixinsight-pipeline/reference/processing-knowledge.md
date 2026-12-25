@@ -1387,6 +1387,25 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   skips local normalisation and drizzle). Against the exact way: 1-2 % of the noise, at most 0.2 % of a pixel. `seestar-stack` now
   sets it off (`g.setDrizzleFast( false )`), which costs 5-8 s.
 
+## What decides sharpness on Seestar data (2026-12-24, 1,477 subs of M33 and the Rosette)
+- **Focus first.** Star size (green, px) top / middle / bottom of the frame, 10 subs before and after a refocus with a break under 2 min:
+  1020 -> 1001 at the same 5 C: 2.98/3.38/4.36 -> 3.00/3.02/3.25. 1013 -> 1028: 3.53/3.65/3.99 -> 3.95/4.36/5.29, worse for the next
+  79 subs. Left alone while it cools from 10 to 6 C, the bottom goes from 3.99 to 4.40. Headers: `FOCUSPOS`, `CCD-TEMP`.
+- The bottom third is softer than the top in every group: about 10 % at a good focus position, up to 45 % at a bad one.
+- **BXT `sharpen_nonstellar` hardly matters**: 0.40, 0.70 and 0.90 look the same on both targets and carry the same detail (checked
+  between two independent nights of the Rosette). `sharpen_stars` does: width 2.88 -> 2.37 (correct only) -> 1.73 (0.25) -> 1.31 (0.50) on M33,
+  without dark rings.
+- A hand-set nebula width (`auto_nonstellar_psf` off, `nonstellar_diameter` 3 or 4.5 px) shows no visible difference either.
+- **`sharpen_stars` 0.50 costs small nebulae in a galaxy**: StarXTerminator then takes more of M33's compact knots for stars (44 instead of 48
+  regions put back; one blue knot shrinks to a faint dot, one pink nebula loses its core). On the Rosette it only makes the stars smaller
+  (bright quarter of the stars in the finished picture 2.23 -> 1.77 px). Default stays 0.25.
+- **Leaving out the worst subs is not worth it**: M33 from its sharpest 478 of 717 subs has stars only 3 % smaller (3.19 -> 3.10 px) with
+  17 % more noise. WBPP already gives poor subs less weight.
+- **Fine sharpening after the stretch is what adds visible detail** (trial only, not built in): MultiscaleLinearTransform on the finished
+  picture without its stars, brightness only, layers 2-4 (2/4/8 px), masked by brightness so the sky keeps its grain. Biases .07/.07/.05 suit
+  M33 (detail +50 %), .15/.15/.10 the Rosette (+55 to 85 %). `reference/pjsr-processes.md` has the two traps: bias is not a percentage, and
+  deringing must be off. It raises contrast that is already there, grain in the bright parts included (Rosette +68 %).
+
 ## Stretches from the data (2026-12-23, 13 targets: 4 galaxy stacks, 9 nebulae; Seestar and Canon)
 - **What went wrong before.** Run with the fixed finishing steps on 11 targets, the fixed GHS numbers burnt out 7 of 9 nebulae (up to 28 % of the
   picture above 0.9), and `ghs-body` burnt out more. The user: "there is no magic fixed measurement stretches which can work, there are only

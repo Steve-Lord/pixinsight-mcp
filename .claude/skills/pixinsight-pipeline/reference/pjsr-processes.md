@@ -76,6 +76,20 @@ P.executeOn(ImageWindow.windowById('MyImage').mainView);
 - **Galaxy fields: apply maskGamma=1.5** to the luminance mask before use — lighter than LHE gamma because HDRMT already has a built-in luminance mask. See "Mask Gamma Compression" section below.
 - **HDRMT cannot recover already-clipped data** — if cores are pure white after stretch, HDRMT creates ringing artifacts. Use `hdrHeadroom` in the stretch step (0.10 for L, 0.05 for RGB) to keep cores below 1.0.
 
+## MultiscaleLinearTransform (MLT) as fine sharpening
+Tried 2026-12-24 on finished M33 and Rosette pictures, not built into any run (results: processing-knowledge.md, "What decides sharpness").
+```javascript
+var M = new MultiscaleLinearTransform;
+// per layer: [enabled, biasEnabled, bias, noiseReduction, threshold, amount, iterations]; layers 1, 2, 4, 8 px, then the rest
+M.layers = [[true,true,0,false,3,1,1],[true,true,0.07,false,3,1,1],[true,true,0.07,false,3,1,1],[true,true,0.05,false,3,1,1],[true,true,0,false,3,1,1]];
+M.transform = MultiscaleLinearTransform.prototype.StarletTransform;
+M.toLuminance = true; M.toChrominance = false; M.linear = false; M.deringing = false;
+```
+- **The bias is not a percentage.** Measured with a brightness mask: 0.07 gives 25-50 % more detail at 2-4 px, 0.15 gives 55-100 %, 0.30 about 200 % on M33.
+- **Leave deringing off.** With `deringing = true, deringingDark = 0.1` only the bright side grows (+15 to 23 %), dark lanes stay or fade, and the
+  picture gets 2 % brighter; the galaxy then looks full of worms.
+- Run it without the stars (StarXTerminator with unscreen, then `~(~$T*~stars)`): the round trip alone changes nothing.
+
 ## MorphologicalTransformation
 Morphological operations for star size control.
 
