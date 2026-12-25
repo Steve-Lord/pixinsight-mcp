@@ -1411,7 +1411,8 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   0.7 of 4). All channels are scaled alike, so colour stays. It takes about 1 s, last on the object, before the stars.
 - **The strength comes from the picture.** The trial's two settings chosen by eye differ by a factor of two (M33 1.0, Rosette 2.2), but both bring
   the richest tenth of the object to the same detail, 0.042 (rms of D in 16 px blocks). So that is the fixed result: strength = (0.042 / detail - 1) / 0.8,
-  at most 2.2, the strongest that was looked at and good. M33 and the Bubble get 0.8, most nebulae and M31 2.2.
+  at most 2.2, the strongest that was looked at and good. **Half of that is used** (`part` 0.5): the user's choice of 2026-12-25 between none, half and all.
+  M33 and the Bubble get 0.4, most nebulae and M31 1.1.
 - **Strong detail is left alone** (`limit` 0.07). With one factor for the whole picture, dark globules and dust lanes (Rosette, M31, NGC281, Crescent,
   IC1396, M8) turned into black specks with bright rims. Now the gain falls as the detail around a pixel gets stronger and is none from 0.07 on. Between
   0.05 and 0.07 there is little to see in nebulae; M33 is closer to the trial's picture at 0.07.
@@ -1421,7 +1422,7 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   1.5 times that share of the finest layer around it. Smooth parts and sky keep their grain exactly.
 - **Ends**: the gain fades out between 0.70 and 0.95 of the strongest channel, and nothing falls below the sky level.
 - A target that is all detail near its grain (M17, short) gains little. That is right: raising it would raise the grain.
-- **Measured on the 13**: detail of the richest tenth x1.1 (Bubble) to x2.4 (M31), M33 x1.3-1.4, Rosette x2.2; smoothest tenth and sky x1.00; mean
+- **Measured on the 13, at full strength**: detail of the richest tenth x1.1 (Bubble) to x2.4 (M31), M33 x1.3-1.4, Rosette x2.2; smoothest tenth and sky x1.00; mean
   brightness within 0.5 %; no new pixels above 0.95. Whole runs with `--no-ai` on M33 and the Rosette: same finalists as the day before, brightness and colour unchanged.
 - **Beside a bright knot the gain is held back too** (`beside`): without it the knots of M33 got a faint dark ring (0.029 deep in the rehearsal picture, 0.004 now).
 - **Is the detail real? Mostly yes. Is its contrast natural? At full strength no** (2026-12-25, the user found it "a little over done"). Hubble's M33 (heic1901a,

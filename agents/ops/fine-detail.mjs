@@ -10,11 +10,12 @@ import { run } from './stretch-sequence.mjs';
 /**
  * `wanted`: detail in the richest tenth of the object. The strengths that looked best were 1.0 for M33 (detail 0.023) and 2.2 for the
  * Rosette (0.0153); both bring it to 0.042. `gain`: how much of the strength arrives in the measured detail. `most`: the strongest that was
- * looked at and good. `limit`: detail this strong is not raised, weaker detail not past it. `beside`: weight of the wider surroundings for that
+ * looked at and good. `part`: how much of that strength is used. The user's choice of 2026-12-25 between none, half and all, seen beside Hubble's
+ * M33: all of it felt "a little over done", and measured above natural contrast. `limit`: detail this strong is not raised, weaker detail not past it. `beside`: weight of the wider surroundings for that
  * limit, so that the edge of a bright knot is held back too (without it M33's knots got a faint dark ring). `clear`: detail counts from this many times the
  * grain. `top`: brighter is burnt (quality gates); `room`: from this far below it the gain fades out.
  */
-export const FINE = { wanted: 0.042, gain: 0.8, most: 2.2, limit: 0.07, beside: 2, clear: 1.5, top: 0.95, room: 0.25 };
+export const FINE = { wanted: 0.042, gain: 0.8, most: 2.2, part: 0.5, limit: 0.07, beside: 2, clear: 1.5, top: 0.95, room: 0.25 };
 
 /**
  * ES5 function detailRows(readY, readD, readF, w, h, max): [median brightness, strength of the detail, strength of the finest layer] of
@@ -39,14 +40,14 @@ const at = (values, p) => { const s = [...values].sort((a, b) => a - b); return 
 /**
  * What the picture asks for, from its detailRows; null without an object. grain = detail that comes with every bit of the finest layer
  * where there is only grain (the darkest fifth; on 13 targets the object has the same within 15 %). detail = that of the object's richest
- * tenth, share = how much of the object has detail clear of its grain. strength = what brings the richest to FINE.wanted, times `amount`;
+ * tenth, share = how much of the object has detail clear of its grain. strength = FINE.part of what brings the richest to FINE.wanted, times `amount`;
  * 0 when it is that crisp already or nothing is clear of the grain. The step works from the brightness `sky` up, fully from `full` on.
  */
 export function finePlan(rows, amount = 1) {
   const l = pictureLevels(rows.map(([y]) => [y])); if (l?.middle == null) return null;
   const dark = [...rows].sort((a, b) => a[0] - b[0]).slice(0, Math.max(1, Math.floor(rows.length / 5))), grain = at(dark.map(([, d, f]) => d / Math.max(f, 1e-9)), 50);
   const object = rows.filter(([y]) => y > l.from), detail = at(object.map(r => r[1]), 90), share = object.filter(([, d, f]) => d > FINE.clear * grain * f).length / object.length;
-  return { sky: l.sky, full: l.middle, grain, detail, share, strength: share > 0.002 ? amount * Math.min(FINE.most, Math.max(0, (FINE.wanted / detail - 1) / FINE.gain)) : 0 };
+  return { sky: l.sky, full: l.middle, grain, detail, share, strength: share > 0.002 ? amount * FINE.part * Math.min(FINE.most, Math.max(0, (FINE.wanted / detail - 1) / FINE.gain)) : 0 };
 }
 
 /**

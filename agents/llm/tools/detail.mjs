@@ -509,8 +509,8 @@ export const TOOLS = {
     },
     handler: async (ctx, _store, _brief, { view_id, amount = 1 }) => {
       let p; try { p = await sharpenFine(ctx, view_id, { amount: Math.min(1.5, Math.max(0.3, amount)) }); } catch (e) { return { type: 'text', text: `ERROR: sharpen_fine: ${e.message}` }; }
-      const n = v => v.toFixed(4), text = !p ? 'Nothing changed: no object stands out from the sky.' : !p.strength ? p.share > 0.002 ? `Nothing changed: the detail is ${n(p.detail)} already (wanted ${FINE.wanted}).` : 'Nothing changed: no detail stands out from the grain.'
-        : `Fine sharpening of ${view_id}: strength ${p.strength.toFixed(2)}. Detail in the richest tenth of the object was ${n(p.detail)} (wanted ${FINE.wanted}). Detail stands out from the grain in ${Math.round(100 * p.share)} % of the object; the rest stayed as it was, and so did detail stronger than ${FINE.limit}.`;
+      const n = v => v.toFixed(4), text = !p ? 'Nothing changed: no object stands out from the sky.' : !p.strength ? p.share > 0.002 ? `Nothing changed: the detail is ${n(p.detail)} already; from ${FINE.wanted} on it is crisp enough.` : 'Nothing changed: no detail stands out from the grain.'
+        : `Fine sharpening of ${view_id}: strength ${p.strength.toFixed(2)}. Detail in the richest tenth of the object was ${n(p.detail)}; it goes part of the way to ${FINE.wanted}, the crispest that still looked good. Detail stands out from the grain in ${Math.round(100 * p.share)} % of the object; the rest stayed as it was, and so did detail stronger than ${FINE.limit}.`;
       return { type: 'text', text };
     }
   },

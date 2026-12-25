@@ -19,11 +19,11 @@ test('rows: brightness, detail and finest layer of each block, without the edge 
 /** Blocks of a picture: `sky` empty ones, then an object of `n` blocks. Grain in the detail layer is 0.3 of the finest layer everywhere; detail runs from the grain to `rich`. */
 const blocks = ({ sky = 600, n = 400, level = 0.24, finest = 0.01, rich = 0.02 }) => [...Array.from({ length: sky }, (_, i) => [0.07 * (1 + 0.02 * ((i % 11) / 5 - 1)), 0.003 * (1 + 0.1 * ((i % 7) / 3 - 1)), 0.01]), ...Array.from({ length: n }, (_, i) => { const t = i / (n - 1), g = 0.3 * finest; return [level * (0.7 + 0.6 * ((i * 0.618) % 1)), t < 0.15 ? g : g + (rich - g) * (t - 0.15) / 0.75, finest]; })];
 
-test('the strength follows from the picture: the richest tenth of the object gets the wanted detail, up to a limit', () => {
+test('the strength follows from the picture: half of what would bring the richest tenth of the object to the crispest detail that looked good', () => {
   const rosette = finePlan(blocks({ rich: 0.0153 })), m33 = finePlan(blocks({ rich: 0.023 }));
   assert.ok(Math.abs(rosette.detail - 0.0153) < 0.0005, String(rosette.detail)); assert.ok(Math.abs(rosette.grain - 0.3) < 0.01, `grain in the detail for every bit in the finest layer: ${rosette.grain}`);
-  assert.ok(Math.abs(rosette.strength - 2.2) < 0.1, `the Rosette was good at 2.2: ${rosette.strength}`); assert.ok(Math.abs(m33.strength - 1.0) < 0.1, `M33 at 1.0: ${m33.strength}`);
-  assert.equal(finePlan(blocks({ rich: 0.01 })).strength, FINE.most, 'weak detail is not forced'); assert.equal(finePlan(blocks({ rich: 0.05 })).strength, 0, 'crisp already');
+  assert.ok(Math.abs(rosette.strength - 1.1) < 0.05, `the user chose half of the Rosette's 2.2: ${rosette.strength}`); assert.ok(Math.abs(m33.strength - 0.5) < 0.05, `and of M33's 1.0: ${m33.strength}`);
+  assert.equal(finePlan(blocks({ rich: 0.01 })).strength, FINE.most / 2, 'weak detail is not forced'); assert.equal(finePlan(blocks({ rich: 0.05 })).strength, 0, 'crisp already');
   const half = finePlan(blocks({ rich: 0.0153 }), 0.5); assert.ok(Math.abs(half.strength - rosette.strength / 2) < 1e-9, 'a softer version is a share of it');
 });
 
@@ -84,8 +84,8 @@ test('the agents have it as a tool: named strength, amount within limits, refuse
   const { TOOL_CATALOG, buildToolSet } = await import('../agents/llm/tools.mjs'), t = TOOL_CATALOG.sharpen_fine; assert.deepEqual(t.definition.input_schema.required, ['view_id']);
   assert.ok(buildToolSet('giga_orchestrator').definitions.some(d => d.name === 'sharpen_fine'));
   const sent = [], ctx = { pjsr: async (code) => { sent.push(code); return { outputs: { consoleOutput: /detailRows\(read/.test(code) ? JSON.stringify(blocks({ rich: 0.0153 })) : 'ok' } }; }, listImages: async () => [] };
-  const { text } = await t.handler(ctx, null, {}, { view_id: 'V' }); assert.match(text, /strength 2\.\d+/); assert.match(text, /0\.015\d.*0\.042/); assert.ok(sent.some(c => c.includes("win('V')") && /\$T\*q/.test(c)));
-  const half = (await t.handler(ctx, null, {}, { view_id: 'V', amount: 0.5 })).text; assert.match(half, /strength 1\.\d+/); assert.match((await t.handler(ctx, null, {}, { view_id: 'V', amount: 9 })).text, /strength 3\.\d+/, 'at most one and a half times what the picture asks for');
+  const { text } = await t.handler(ctx, null, {}, { view_id: 'V' }); assert.match(text, /strength 1\.[01]\d/); assert.match(text, /0\.015\d.*0\.042/); assert.ok(sent.some(c => c.includes("win('V')") && /\$T\*q/.test(c)));
+  const half = (await t.handler(ctx, null, {}, { view_id: 'V', amount: 0.5 })).text; assert.match(half, /strength 0\.5\d/); assert.match((await t.handler(ctx, null, {}, { view_id: 'V', amount: 9 })).text, /strength 1\.6\d/, 'at most one and a half times what the picture asks for');
   const flat = { ...ctx, pjsr: async () => ({ outputs: { consoleOutput: '[]' } }) }; assert.match((await t.handler(flat, null, {}, { view_id: 'V' })).text, /nothing changed/i);
   const broken = { ...ctx, pjsr: async (c) => (/detailRows/.test(c) ? { status: 'error', error: { message: 'no view V' } } : { outputs: { consoleOutput: 'ok' } }) }; assert.match((await t.handler(broken, null, {}, { view_id: 'V' })).text, /^ERROR.*no view V/);
 });
