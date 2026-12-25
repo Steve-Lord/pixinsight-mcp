@@ -20,6 +20,8 @@ export const SKY = 0.095;
 
 const IMG = 'IMG', STARS = 'STARS';   // stand for the views a run gives
 const curve = (view_id, points, channel = 'RGB') => ({ tool: 'run_curves', args: { view_id, channel, points } });
+/** Last on the object, for every kind of target: its strength comes from the picture (agents/ops/fine-detail.mjs). */
+const FINE_DETAIL = { tool: 'sharpen_fine', args: { view_id: IMG } };
 const stars = blend => [
   { tool: 'stretch_stars', args: { view_id: STARS, midtone: 0.25, iterations: 4 } },
   curve(STARS, [[0, 0], [0.8, 0.8], [1, 0.93]]),
@@ -34,6 +36,7 @@ export const FIXED_FINISHES = {
     { sky: SKY, level: true },
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.15 } },
     curve(IMG, [[0, 0], [0.3, 0.3], [0.6, 0.6], [0.85, 0.85], [1, 0.92]]),
+    FINE_DETAIL,
     ...stars({ strength: 0.85, reduction: 2.5 }),
   ] },
   emission: { kind: 'emission', first: 'ghs-middle', steps: [
@@ -44,6 +47,7 @@ export const FIXED_FINISHES = {
     { colour: 0.64 },
     { top: 0.86, planned: true },
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.25, detail: 0.15, color_separation: true, denoise_color: 0.95 } },
+    FINE_DETAIL,
     ...stars({ strength: 0.9, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1.5 }),
   ] },
   hoo: { kind: 'hoo', first: 'seti', steps: [   // the RGB stars are added after it
@@ -57,6 +61,7 @@ export const FIXED_FINISHES = {
     { tool: 'neutralize_palette_background', args: { view_id: IMG } },
     { sky: SKY, level: true },
     { tool: 'chroma_smooth', args: { view_id: IMG, sigma: 7 } },
+    FINE_DETAIL,
   ] },
 };
 

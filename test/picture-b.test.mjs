@@ -63,7 +63,7 @@ test('the agent starts from B without its stars; the stretch before the steps st
   assert.deepEqual(b.prepResult.views, { rgb: 'M33', stars: 'M33_stars', stretch: 'M33_stretch' });
   assert.equal(b.prepResult.stats.rgb.median, 'stretch+steps'.length, 'measured again'); assert.equal(b.prepResult.stats.stretch.median, 'stretch'.length); assert.equal(b.prepResult.stats.stars.median, 2);
   const kept = b.saved.at(-1); assert.equal(kept._tournament.pictureB.how, 'fixed finish (ghs-middle)', 'the tool server and a resumed run read it from the saved brief');
-  assert.deepEqual(kept._holdsPictureB, { M33: true }, 'its steps are done: the tools refuse them a second time'); assert.deepEqual(kept._tournament.pictureB.steps.map(s => s.tool), ['masked_galaxy_finish', 'run_nxt', 'run_curves']);
+  assert.deepEqual(kept._holdsPictureB, { M33: true }, 'its steps are done: the tools refuse them a second time'); assert.deepEqual(kept._tournament.pictureB.steps.map(s => s.tool), ['masked_galaxy_finish', 'run_nxt', 'run_curves', 'sharpen_fine']);
   assert.equal(kept._maskedNxt, undefined, 'the stretch put back into this view may have its one noise reduction');
 });
 

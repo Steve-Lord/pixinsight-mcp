@@ -109,6 +109,7 @@ function stepParts(brief, config) {
   return { object: todo.filter(s => !onStars(s)).map(say), done: todo.filter(s => !onStars(s)).map(s => doneText(s, config, 'sky' in s && s !== firstSky)), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).flatMap(s => s.ha ? haCalls(s.ha).map(c => c.tool) : s.tool), sky: !!firstSky };
 }
 
+const FINE_TEXT = f => f.has('sharpen_fine') && 'Last on the object, once: `sharpen_fine`. It works its strength out from the picture.';
 /** Where no list was tested: the order that works, with settings that did well on single targets. */
 function order(f) {
   const curve = points => call('run_curves', { channel: 'RGB', points }), stars = f.starless ? [] : [`Stars last, with the tools' own settings: ${STAR_STEPS.map(s => `\`${s.tool}\``).join(', ')}.`];
@@ -119,13 +120,13 @@ function order(f) {
     f.has('shell_detail_enhance') && `Detail: ${call('shell_detail_enhance', { medium_amount: 0.6, large_amount: 0.4 })}.`,
     `Grain: ${call('run_nxt', { denoise: 0.35, detail: 0.1 })}, once.`,
     `Colour blotches at 1:1: ${call('chroma_smooth', { sigma: 8 })}.`,
-    'A neutral sky after everything that moves colour: `neutralize_palette_background`.', ...stars,
+    'A neutral sky after everything that moves colour: `neutralize_palette_background`.', FINE_TEXT(f), ...stars,
   ].filter(Boolean);
   return [
     `Sky and tone: a dark grey sky, not a black one (\`check_background_floor\`, \`adjust_levels\`), then one curve with \`run_curves\` that sets the object off from it.`,
     f.clusters || !f.has('shell_detail_enhance') ? null : `Detail where the object has structure: ${call('shell_detail_enhance', { medium_amount: 1, large_amount: 0.5 })}. Leave smooth parts smooth.`,
     'Colour: one gentle curve with `run_curves` on channel S.',
-    `Grain: ${call('run_nxt', { denoise: 0.3, detail: 0.1 })}, once, before the stars.`, ...stars,
+    `Grain: ${call('run_nxt', { denoise: 0.3, detail: 0.1 })}, once, before the stars.`, FINE_TEXT(f), ...stars,
   ].filter(Boolean);
 }
 

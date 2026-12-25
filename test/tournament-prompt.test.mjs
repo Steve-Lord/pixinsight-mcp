@@ -230,3 +230,9 @@ test('turns: the real number', () => {
   assert.match(promptFor('galaxy_spiral', 'colour', RESULT['ghs3 won'], { options: { maxTurns: 120 } }).text, /120 turns/);
   assert.equal(TOURNAMENT_DEFAULTS.maxAgentComparisons, 6);
 });
+
+test('fine sharpening is named last before the stars, also for a target without a list of its own', () => {
+  for (const [cls, data] of [['galaxy_spiral', 'colour'], ['emission_nebula', 'colour'], ['reflection_nebula', 'colour']]) {
+    const { text } = promptFor(cls, data, RESULT['ghs3 won']), i = text.indexOf('`sharpen_fine`'); assert.ok(i > 0, cls); assert.ok(i > text.indexOf('`run_nxt') && i < text.indexOf('stretch_stars', i), `${cls}: after the noise reduction, before the stars`);
+  }
+});

@@ -29,8 +29,9 @@ Your picture has been through these steps, in this order. They come from the pic
 - sky brought to 0.095
 - `run_nxt` {denoise: 0.3, detail: 0.15}
 - `run_curves` {channel: "RGB", points: [[0,0],[0.3,0.3],[0.6,0.6],[0.85,0.85],[1,0.92]]}
+- `sharpen_fine`
 
-Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies `masked_galaxy_finish`, `run_nxt` and the curves above are refused.
+Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies `masked_galaxy_finish`, `run_nxt`, `sharpen_fine` and the curves above are refused.
 
 The stars are left. They come last; in B they were done like this:
 
