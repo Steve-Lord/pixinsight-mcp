@@ -3,25 +3,38 @@
 // ============================================================================
 
 /**
- * Run GradientCorrection on a view (with cleanup of model images).
+ * PJSR: runs the process P on a view, then `ok` tells whether it worked and `why` what PixInsight said. A refused process answers false
+ * without an error and gives its reason only in the console ("Insufficient data to sample gradient", 2026-12-26: that counted as applied).
+ */
+const askPjsr = view => `var ok = false, why = ''; try { console.beginLog(); } catch (e) {}
+    try { ok = P.executeOn(${view}); } finally { try { why = String(console.endLog()); } catch (e) {} }
+    why = (why.replace(/<[^>]*>/g, '').match(/\\*\\*\\* Error:\\s*([^\\n]*)/) || [])[1] || 'PixInsight gave no reason';`;
+
+/**
+ * Run GradientCorrection on a view (with cleanup of model images). Returns { applied: true } or { applied: false, reason }: refused, the
+ * image is as it was.
  */
 export async function runGC(ctx, viewId) {
   const beforeIds = (await ctx.listImages()).map(i => i.id);
   const r = await ctx.pjsr(`
     var P = new GradientCorrection;
-    P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+    ${askPjsr(`ImageWindow.windowById('${viewId}').mainView`)}
+    JSON.stringify(ok ? { applied: true } : { applied: false, reason: why });
   `);
-  if (r.status === 'error') ctx.log('  [GC] WARN: ' + r.error?.message);
+  let result; try { result = r.status === 'error' ? null : JSON.parse(r.outputs.consoleOutput); } catch { /* no answer */ }
+  result ||= { applied: false, reason: r.error?.message || 'no answer from PixInsight' };
+  if (!result.applied) ctx.log(`  [GC] WARN: GradientCorrection changed nothing on ${viewId}: ${result.reason}`);
   // Close any model images GC may produce
   const newImgs = await ctx.detectNewImages(beforeIds);
   if (newImgs.length > 0) {
     const closeIds = newImgs.map(i => "'" + i.id + "'").join(',');
     await ctx.pjsr(`var ids=[${closeIds}];for(var i=0;i<ids.length;i++){var w=ImageWindow.windowById(ids[i]);if(w&&!w.isNull)w.forceClose();processEvents();}`);
   }
+  return result;
 }
 
 /**
- * Run AutomaticBackgroundExtractor on a view.
+ * Run AutomaticBackgroundExtractor on a view. Throws when it fails or PixInsight refuses it.
  */
 export async function runABE(ctx, viewId, opts = {}) {
   const polyDegree = opts.polyDegree ?? 4;
@@ -50,7 +63,8 @@ export async function runABE(ctx, viewId, opts = {}) {
     P.replaceTarget = true;
     P.correctedImageId = '';
     P.verbosity = 0;
-    P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+    ${askPjsr(`ImageWindow.windowById('${viewId}').mainView`)}
+    if (!ok) throw new Error(why);
   `);
   // PI 1.9.x renamed/removed several ABE prototype enum constants (.Subtract, .f32, .SameAsTarget
   // -> 'unsigned integer value expected'). A failed ABE must surface, not log a WARN: a silent
@@ -120,7 +134,8 @@ export async function runPerChannelABE(ctx, viewId, opts = {}) {
       P.discardModel = true;
       P.replaceTarget = true;
       P.verbosity = 0;
-      P.executeOn(cw.mainView);
+      ${askPjsr('cw.mainView')}
+      if (!ok) throw new Error(chans[i].slice(-1) + ': ' + why);   // before anything is put back: some channels levelled and others not would tint the sky
       processEvents();
     }
 
