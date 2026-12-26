@@ -317,7 +317,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
     log(`\n[NB-PREP] Linear processing ${m.key} (${m.id})...`);
 
     const levelled = nb.skySurface ? await levelSky(ctx, m.id) : null, isLevel = levelled && (levelled.applied || levelled.slope != null);
-    if (levelled) log(`  Sky: ${levelled.applied ? `slope of ${(1e5 * levelled.slope).toFixed(1)}e-5 taken out, ${(levelled.slope / levelled.noise).toFixed(0)} times the noise around it` : levelled.reason + (isLevel ? ", left as it is" : "")}`);
+    if (levelled) log(`  Sky: ${levelled.applied ? `slope of ${(1e5 * levelled.slope).toFixed(1)}e-5 taken out, ${(levelled.slope / levelled.noise).toFixed(0)} times the noise around it` : levelled.reason + (isLevel ? ', left as it is' : '')}`);
     const g0 = isLevel ? null : await backgroundGrid(ctx, m.id);
     if (isLevel) {
       result.narrowband.gradient[m.key] = { surface: levelled.slope, noise: levelled.noise, applied: levelled.applied };

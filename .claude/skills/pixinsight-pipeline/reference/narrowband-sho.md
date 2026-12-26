@@ -23,6 +23,12 @@ Example config: `PACMAN_SHO_agentic.json`.
 2. **Measured gradient**: compute an 8×8 grid of cell medians in units of pixel σ. Apply GC only if the border-cell spread
    exceeds `gradientEdgeSigma` (1.5σ). NB backgrounds are often flat, and GC on an Ha field with a frame-wide faint halo
    eats real signal. (PACMAN: spread ≤ 0.3σ on all three channels, so GC was skipped.)
+   **Supernova remnants** take another way (`narrowband.skySurface`, on for that class): a smooth surface through the sky blocks
+   (`ops/sky-surface.mjs`, degree 2) is subtracted, whatever the noise of a pixel. It needs open sky in six of the nine ninths of the
+   frame and sky blocks that stray from the surface at most 1.5 times as much as neighbours differ (Seestar Veil East 1.2, Rosette 1.7:
+   nebula everywhere, no surface); otherwise the GC rule above holds. Seestar Veil East, 26 min: spread 1.4σ, so GC was skipped, yet the
+   slope was 51 % (Ha) and 40 % (OIII) of the nebula's signal and tinted the sky red to teal. With GC forced 12 % and 17 % stayed, with the
+   surface 2 %. The slope also spoiled the stretches: it counted as faint nebula, two of five came out burnt and with black holes.
 3. BXT correct → BXT sharpen (nonstellar 0.60, stars 0.25) → NXT linear (H 0.25, S/O 0.35).
 4. SXT linear (`stars=true`, no unscreen). NB star layers are **saved linear to disk** (`stars_linear_<ch>.xisf`) and closed.
    Before that, nebulae and small galaxies SXT took for stars go back into all channels (see "Nebulae back from the star layers").

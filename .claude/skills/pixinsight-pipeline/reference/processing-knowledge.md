@@ -1485,4 +1485,16 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **Whole runs with `--no-ai` on both** (2026-12-25, six pictures each, no failed step): East A is close to the picture the user chose (red 0.583
   against 0.58, teal 0.505 against 0.479, sky 0.055 against 0.060). West A is brighter and more vivid than the approved one (brightest parts
   0.56 against 0.34, red 0.577 against 0.536, sky 0.058 against 0.039); its picture E (mas) comes nearest to the approved look.
-- **Not tried**: remnants in HOO (Seestar LP data), which still get only the stretch; a separate Ha master; an agent run with the three tools.
+- **Not tried**: a separate Ha master; an agent run with the three tools.
+- In HOO: next section.
+
+## Supernova remnants in HOO (2026-12-25, list `hooRemnant`, tried on a Seestar Veil East: 79 x 20 s with the LP filter)
+- **The sky came first.** A slope half as high as the nebula was the cause of nearly every fault: red to teal sky, the red filaments one hard
+  flat colour, black holes, two stretches burnt. See narrowband-sho.md, prep step 2. Try the sky before touching a curve.
+- **Then the curve.** The planner holds faint parts back near the noise (power 1.6, tuned on nebulae that fill the frame). On thin filaments
+  that left bright threads on black. In proportion to their light (`goalOf`, `proportional`) the veils between them stay.
+- **No shell detail**: the detail measures 0.059 (calm) and 0.070 (middle) from the stretch alone, the wanted level is 0.042.
+- **Whole run with `--no-ai`** (93d47c93, 3 min, no failed step): middle, bold, calm, mas and a bolder A offered, seti too dim (its nebula stays at
+  0.15). Red 0.60, teal 0.50, hue 6, sky 0.056, as in the colour pictures. The RGB stars (starlight 5.2) needed no reduction.
+- 26 minutes are enough to judge the steps, hardly for a picture to keep: the faint parts lean on 60-90 % noise reduction.
+- **Not tried**: SHO remnants (stretched only, but with the level sky and the proportional curve), an agent run, the user's pick.
