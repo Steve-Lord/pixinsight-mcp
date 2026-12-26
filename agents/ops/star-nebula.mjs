@@ -9,7 +9,8 @@
 // NGC 592: the names drawn on the finished picture stood beside empty circles).
 //
 // Which spots are no stars is told by the Gaia catalogue (star-catalogue.mjs). This file has the fallback by shape, for pictures without a
-// plate solution or catalogue, and the moving itself.
+// plate solution or catalogue, and the moving itself. Where the catalogue fails because the stars run together, nothing is done: there
+// the shape took M22, M23 and a cluster in Aquila for nebulae (three wide Milky Way fields, 2026-12-26).
 //
 // What tells them from stars by shape, measured on 30 star layers: 12 taken from the real preparation right before this step (M33,
 // Rosette, M31, M42, IC 1396, and seven crowded Milky Way fields), 18 made with fewer steps. The only finds are 13 in M33,
@@ -31,7 +32,7 @@
 //    and more, real finds at 0.18 or less.
 // ============================================================================
 import { connectedParts, measurePart, coveredShare, brightLevel, softWeight, fillUnderStars, starLayerPartsPjsr } from './star-layer-parts.mjs';
-import { findNebulaeByCatalogue, findNebulaeTogether, STAR_CATALOGUE_DEFAULTS } from './star-catalogue.mjs';
+import { findNebulaeByCatalogue, findNebulaeTogether, catalogueReaderPjsr, CATALOGUE_MAX_G, STAR_CATALOGUE_DEFAULTS } from './star-catalogue.mjs';
 
 export const STAR_NEBULA_DEFAULTS = {
   noiseK: [4, 5.6, 8],  // a part of the star layer = connected pixels above noiseK x the starless noise ... Low limits hold a
@@ -134,6 +135,9 @@ export function moveNebulae(stars, starless, weight) {
   return sum;
 }
 
+/** The options of the comparison with Gaia: the defaults, how far the list goes, the caller's. */
+const catalogueOptions = (opts, catalogue) => ({ ...STAR_CATALOGUE_DEFAULTS, endG: CATALOGUE_MAX_G, listG: catalogue?.maxG || CATALOGUE_MAX_G, exclude: opts.exclude || [], ...(opts.catalogue || {}) });
+
 /**
  * PJSR: do both on the linear views `starlessId` and `starsId`; prints { applied, by, parts, stars, matched, level, moved, reason, catalogueReason }.
  * opts = STAR_NEBULA_DEFAULTS to override, opts.catalogue = those of STAR_CATALOGUE_DEFAULTS, or false = by shape only.
@@ -144,6 +148,7 @@ export function restoreNebulaePjsr(starlessId, starsId, opts = {}, catalogue = n
   return `
 ${starLayerPartsPjsr()}
 ${findNebulaeByCatalogue.toString()}
+${use ? catalogueReaderPjsr(catalogue) : ''}
 ${findNebulaeInStars.toString()}
 ${moveNebulae.toString()}
 (function () {
@@ -162,9 +167,9 @@ var __noise = layerNoise(__M, __W, __H), __r = null, __by = 'catalogue', __why =
 var __file = ${use ? JSON.stringify(catalogue.file) : 'null'};
 if (__file) {
   try {
-    var __cat = JSON.parse(File.readTextFile(__file)).stars.map(function (s) { return [s[0] - ${Number(catalogue?.x0) || 0}, s[1] - ${Number(catalogue?.y0) || 0}, s[2]]; });
-    __r = findNebulaeByCatalogue(__L, __W, __H, __noise, __cat, ${JSON.stringify({ ...STAR_CATALOGUE_DEFAULTS, exclude: opts.exclude || [], ...(catOpts || {}) })});
-    if (__r.reason) { __why = __r.reason; __r = null; }
+    var __list = readCatalogueStars();
+    __r = findNebulaeByCatalogue(__L, __W, __H, __noise, __list, ${JSON.stringify(catalogueOptions(opts, catalogue))}, ${use ? 'fainterStars' : 'null'});
+    if (__r.reason && !__r.crowded) { __why = __r.reason; __r = null; }
   } catch (e) { __why = String(e); __r = null; }
 }
 if (!__r) { __by = 'shape'; __r = findNebulaeInStars(__L, __W, __H, __noise, ${JSON.stringify({ ...STAR_NEBULA_DEFAULTS, ...shape })}); }
@@ -197,11 +202,12 @@ export function restoreNebulaeReport(id, r) {
  * goes back in all of them. By catalogue only: by shape, a double star in the OIII of the Rosette counted as a nebula.
  */
 export function restoreNebulaeTogetherPjsr(pairs, opts = {}, catalogue) {
-  const o = { ...STAR_CATALOGUE_DEFAULTS, exclude: opts.exclude || [], ...(opts.catalogue || {}) };
+  const o = catalogueOptions(opts, catalogue);
   return `
 ${starLayerPartsPjsr()}
 ${findNebulaeByCatalogue.toString()}
 ${findNebulaeTogether.toString()}
+${catalogueReaderPjsr(catalogue)}
 ${moveNebulae.toString()}
 (function () {
 var pairs = ${JSON.stringify(pairs)}, W = 0, H = 0, rc;
@@ -211,8 +217,8 @@ var layers = pairs.map(function (p) {
   var B = new Float32Array(W * H), L = new Float32Array(W * H); v[0].image.getSamples(B, rc, 0); v[1].image.getSamples(L, rc, 0);
   return { starless: v[0], stars: v[1], B: B, L: L, noise: layerNoise(B, W, H) };
 });
-var list = JSON.parse(File.readTextFile(${JSON.stringify(catalogue.file)})).stars.map(function (s) { return [s[0] - ${Number(catalogue.x0) || 0}, s[1] - ${Number(catalogue.y0) || 0}, s[2]]; });
-var r = findNebulaeTogether(layers, W, H, list, ${JSON.stringify(o)}), out = { applied: false, boxes: r.boxes, layers: [] };
+var list = readCatalogueStars();
+var r = findNebulaeTogether(layers, W, H, list, ${JSON.stringify(o)}, fainterStars), out = { applied: false, boxes: r.boxes, layers: [] };
 r.layers.forEach(function (f, n) {
   var l = layers[n], moved = 0;
   if (f.weight) {

@@ -216,8 +216,9 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
 - **Nebulae and small galaxies back from the star layer** (`agents/ops/star-catalogue.mjs`, `star-nebula.mjs`, 2026-12-23): SXT takes
   compact nebulae (M33: NGC 604, NGC 592, IC 133), star clouds and small galaxies for stars. Right after SXT (RGB, L, linear Ha) prep moves
   them back while both layers are linear. The Gaia catalogue decides: what its stars do not explain is no star. Prep asks for the stars after
-  SPCC, before the crops drop the coordinates (`catalogue-stars.json` in the run folder: x, y, G on the uncropped picture, about 1.5 s).
-  Without a plate solution or catalogue the older rule by shape is used; the log says which, and why.
+  SPCC, before the crops drop the coordinates (`catalogue-stars.json` in the run folder: x, y, G, RA, Dec on the uncropped picture, down to G 17 or
+  one star per 25 px, 1-3 s). Without a plate solution or catalogue the older rule by shape is used; the log says which, and why. Where the
+  stars run together nothing is moved. Star clusters, glows and spikes of bright stars stay stars (2026-12-26).
   Opt out with `config.prep.starNebulae = false`; `config.prep.starNebulaeOptions = { catalogue: {...} | false, ...limits by shape }`.
   Narrowband preparation does it too (2026-12-24), by catalogue only: what one channel finds goes back in every channel, so its colour stays
   right (reference/narrowband-sho.md, "Nebulae back from the star layers").
