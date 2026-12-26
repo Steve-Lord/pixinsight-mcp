@@ -31,6 +31,16 @@ const stars = (blend, ...before) => [
   { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, ...blend } },
 ];
 
+/** The parts both kinds of supernova remnant share. Two gases, so red and teal are settled apart instead of one `colour`. */
+const LEVELS = [{ sky: SKY, level: true }, { ...curve(IMG, [[0, 0], [0.08, 0.05], [0.12, 0.085], [0.2, 0.17], [0.4, 0.4], [0.7, 0.72], [1, 1]]), level: true }];
+const TWO_GASES = [
+  { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.25, detail: 0.15, color_separation: true, denoise_color: 0.95 } },
+  { tool: 'even_sky', args: { view_id: IMG, level: REMNANT.sky } },
+  { tool: 'settle_red_teal', args: { view_id: IMG, red: REMNANT.red, teal: REMNANT.teal, hue: REMNANT.hue } },
+  { top: 0.86, planned: true },
+  FINE_DETAIL,
+];
+
 /** `first`: the stretch whose picture is A. `level`: the step sets the brightness; `planned`: only after a stretch worked out from the image; see finishAfter. */
 export const FIXED_FINISHES = {
   galaxy: { kind: 'galaxy', first: 'ghs-middle', steps: [
@@ -52,17 +62,13 @@ export const FIXED_FINISHES = {
     FINE_DETAIL,
     ...stars({ strength: 0.9, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1.5 }),
   ] },
-  remnant: { kind: 'remnant', first: 'ghs-middle', steps: [   // two gases, so red and teal are settled apart instead of one `colour`
-    { sky: SKY, level: true },
-    { ...curve(IMG, [[0, 0], [0.08, 0.05], [0.12, 0.085], [0.2, 0.17], [0.4, 0.4], [0.7, 0.72], [1, 1]]), level: true },
+  remnant: { kind: 'remnant', first: 'ghs-middle', steps: [
+    ...LEVELS,
     { tool: 'shell_detail_enhance', args: { view_id: IMG, medium_amount: 1, large_amount: 0.5 } },
-    { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.25, detail: 0.15, color_separation: true, denoise_color: 0.95 } },
-    { tool: 'even_sky', args: { view_id: IMG, level: REMNANT.sky } },
-    { tool: 'settle_red_teal', args: { view_id: IMG, red: REMNANT.red, teal: REMNANT.teal, hue: REMNANT.hue } },
-    { top: 0.86, planned: true },
-    FINE_DETAIL,
+    ...TWO_GASES,
     ...stars({ strength: 0.8, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 2.5 }, { tool: 'color_stars', args: { view_id: STARS, strength: 1.5 } }),
   ] },
+  hooRemnant: { kind: 'hoo remnant', first: 'ghs-middle', steps: [...LEVELS, ...TWO_GASES] },   // crisp enough without the detail step (Seestar Veil East); the RGB stars are added after it
   hoo: { kind: 'hoo', first: 'seti', steps: [   // the RGB stars are added after it
     { redIntoGreen: 0.3 },
     { tool: 'neutralize_palette_background', args: { view_id: IMG } },
@@ -100,7 +106,7 @@ export const STARS_ONLY = { kind: 'stars', steps: [
 /** The list for a target, or null: such a picture is only stretched. */
 export function finishFor(brief) {
   const cls = String(brief?.target?.classification || ''), { narrowband, workflow } = brief?.dataDescription || {};
-  if (narrowband) return cls === 'emission_nebula' && workflow === 'HOO' ? FIXED_FINISHES.hoo : null;
+  if (narrowband) return workflow !== 'HOO' ? null : cls === 'emission_nebula' ? FIXED_FINISHES.hoo : cls === 'supernova_remnant' ? FIXED_FINISHES.hooRemnant : null;
   return cls.startsWith('galaxy') ? FIXED_FINISHES.galaxy : cls === 'emission_nebula' ? FIXED_FINISHES.emission : cls === 'supernova_remnant' ? FIXED_FINISHES.remnant : null;
 }
 

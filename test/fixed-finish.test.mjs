@@ -12,14 +12,14 @@ import { REMNANT } from '../agents/ops/two-colours.mjs';
 const brief = (classification, dataDescription = { workflow: 'RGB' }) => ({ target: { classification }, dataDescription, processingProfile: {} }), HOO = { workflow: 'HOO', narrowband: true, starless: true };
 
 test('each kind of target has its list and the stretch that comes first', () => {
-  assert.deepEqual([finishFor(brief('galaxy_spiral')), finishFor(brief('galaxy_edge_on')), finishFor(brief('emission_nebula')), finishFor(brief('emission_nebula', HOO)), finishFor(brief('supernova_remnant'))].map(f => [f.kind, f.first]),
-    [['galaxy', 'ghs-middle'], ['galaxy', 'ghs-middle'], ['emission', 'ghs-middle'], ['hoo', 'seti'], ['remnant', 'ghs-middle']]);
-  for (const b of [brief('emission_nebula', { workflow: 'SHO', narrowband: true }), brief('reflection_nebula'), brief('star_cluster'), brief('supernova_remnant', HOO), brief('galaxy_spiral', HOO)]) assert.equal(finishFor(b), null);
+  assert.deepEqual([finishFor(brief('galaxy_spiral')), finishFor(brief('galaxy_edge_on')), finishFor(brief('emission_nebula')), finishFor(brief('emission_nebula', HOO)), finishFor(brief('supernova_remnant')), finishFor(brief('supernova_remnant', HOO))].map(f => [f.kind, f.first]),
+    [['galaxy', 'ghs-middle'], ['galaxy', 'ghs-middle'], ['emission', 'ghs-middle'], ['hoo', 'seti'], ['remnant', 'ghs-middle'], ['hoo remnant', 'ghs-middle']]);
+  for (const b of [brief('emission_nebula', { workflow: 'SHO', narrowband: true }), brief('reflection_nebula'), brief('star_cluster'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true }), brief('galaxy_spiral', HOO)]) assert.equal(finishFor(b), null);
 });
 
 test('a stretch worked out from the image has its brightness already: the steps that set it are left out', () => {
   const kinds = f => f.steps.map(s => s.tool || Object.keys(s).find(k => !['level', 'planned'].includes(k))), e = FIXED_FINISHES.emission, g = FIXED_FINISHES.galaxy, h = FIXED_FINISHES.hoo;
-  for (const f of [e, g, h, FIXED_FINISHES.remnant]) { for (const old of ['seti', 'mas', 'ghs3', 'ghs-fixed']) { const o = finishAfter(f, old); assert.deepEqual(o.steps, f.steps.filter(s => !s.planned), 'the others keep every step'); assert.ok(!kinds(o).includes('top'), 'what a fixed stretch burnt out is not hidden'); } assert.ok(!kinds(finishAfter(f, 'ghs-bold')).includes('sky')); assert.equal(finishAfter(f, 'ghs-calm').kind, f.kind); }
+  for (const f of [e, g, h, FIXED_FINISHES.remnant, FIXED_FINISHES.hooRemnant]) { for (const old of ['seti', 'mas', 'ghs3', 'ghs-fixed']) { const o = finishAfter(f, old); assert.deepEqual(o.steps, f.steps.filter(s => !s.planned), 'the others keep every step'); assert.ok(!kinds(o).includes('top'), 'what a fixed stretch burnt out is not hidden'); } assert.ok(!kinds(finishAfter(f, 'ghs-bold')).includes('sky')); assert.equal(finishAfter(f, 'ghs-calm').kind, f.kind); }
   assert.deepEqual(kinds(finishAfter(e, 'ghs-middle')), ['ha', 'shell_detail_enhance', 'colour', 'top', 'run_nxt', 'sharpen_fine', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.deepEqual(kinds(bolderSteps(finishAfter(e, 'ghs-middle'))), ['colour', 'top', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.equal(bolderSteps(e).kind, 'emission stars'); assert.ok(kinds(finishAfter(h, 'ghs-middle')).indexOf('top') > kinds(finishAfter(h, 'ghs-middle')).indexOf('shell_detail_enhance'), 'narrowband: the limit comes after the step that sharpens');
   assert.equal(doneSteps(e).length, 4); assert.equal(doneSteps(finishAfter(e, 'ghs-middle')).length, 3); assert.equal(finishAfter(null, 'ghs-middle'), null);
   assert.deepEqual(doneSteps(finishAfter(e, 'ghs-middle'), [], true).slice(0, 2), [{ tool: 'ha_inject_red', args: { strength: 0.4, brightness_limit: 0.2, max_output: 0.85 } }, { tool: 'ha_inject_luminance', args: { strength: 0.25, max_output: 0.92 } }], 'an agent that starts from the picture does not put Ha in twice');
@@ -40,7 +40,7 @@ test('the sky goes to one level, from above by the black point, from below by th
 
 test('every step is a tool that exists, with arguments the tool knows', () => {
   for (const [kind, { steps }] of Object.entries(FIXED_FINISHES)) for (const s of steps) {
-    if ('sky' in s) { assert.equal(s.sky, SKY); continue; } if ('ha' in s) { assert.equal(kind, 'emission'); assert.deepEqual(s.ha, { strength: 0.4, brightness_limit: 0.2, max_output: 0.85, luminance: { strength: 0.25, max_output: 0.92 } }); for (const { tool, args } of haCalls(s.ha)) for (const a of Object.keys(args)) assert.ok(TOOL_CATALOG[tool].definition.input_schema.properties[a], `${tool} has no ${a}`); continue; } if ('colour' in s || 'top' in s) { assert.ok(kind === 'emission' || (['hoo', 'remnant'].includes(kind) && 'top' in s)); assert.ok((s.colour ?? s.top) > 0.5 && (s.colour ?? s.top) < 0.9); continue; } if ('redIntoGreen' in s) { assert.ok(kind === 'hoo' && s.redIntoGreen > 0 && s.redIntoGreen < 0.5); continue; }
+    if ('sky' in s) { assert.equal(s.sky, SKY); continue; } if ('ha' in s) { assert.equal(kind, 'emission'); assert.deepEqual(s.ha, { strength: 0.4, brightness_limit: 0.2, max_output: 0.85, luminance: { strength: 0.25, max_output: 0.92 } }); for (const { tool, args } of haCalls(s.ha)) for (const a of Object.keys(args)) assert.ok(TOOL_CATALOG[tool].definition.input_schema.properties[a], `${tool} has no ${a}`); continue; } if ('colour' in s || 'top' in s) { assert.ok(kind === 'emission' || (['hoo', 'remnant', 'hooRemnant'].includes(kind) && 'top' in s)); assert.ok((s.colour ?? s.top) > 0.5 && (s.colour ?? s.top) < 0.9); continue; } if ('redIntoGreen' in s) { assert.ok(kind === 'hoo' && s.redIntoGreen > 0 && s.redIntoGreen < 0.5); continue; }
     const def = TOOL_CATALOG[s.tool]?.definition.input_schema; assert.ok(def, `${kind}: ${s.tool}`);
     for (const a of Object.keys(s.args)) assert.ok(def.properties[a], `${kind}: ${s.tool} has no ${a}`); for (const r of def.required || []) assert.ok(r in s.args, `${kind}: ${s.tool} needs ${r}`);
   }
@@ -139,4 +139,12 @@ test('the star colours come from the linear star layer of the run; without them 
 
 test('the bolder copy of a remnant gets its two colours back to their strength, and no second detail or sky step', () => {
   assert.deepEqual(bolderSteps(finishAfter(FIXED_FINISHES.remnant, 'ghs-middle')).steps.map(s => s.tool || Object.keys(s)[0]), ['settle_red_teal', 'top', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'color_stars', 'star_protected_blend']);
+});
+
+test('a dual-band remnant: the same colours, no shell detail (it is crisp from the stretch), no star step (the RGB stars go on afterwards)', async () => {
+  const f = finishAfter(FIXED_FINISHES.hooRemnant, 'ghs-middle'), b = bench(), out = await go(b, 'hoo remnant', { finish: f, brief: brief('supernova_remnant', HOO), starsFile: null }), at = n => b.calls.find(c => c[0] === n)[1];
+  assert.deepEqual(b.calls.map(c => c[0]), ['run_nxt', 'even_sky', 'settle_red_teal', 'top', 'sharpen_fine']); assert.deepEqual([out.failed, out.starsBlended], [[], false]);
+  assert.deepEqual(at('even_sky'), { view_id: 'V', level: REMNANT.sky }); assert.deepEqual(at('settle_red_teal'), { view_id: 'V', red: REMNANT.red, teal: REMNANT.teal, hue: REMNANT.hue });
+  assert.deepEqual(bolderSteps(f).steps.map(s => s.tool || Object.keys(s)[0]), ['settle_red_teal', 'top']);
+  const old = finishAfter(FIXED_FINISHES.hooRemnant, 'seti').steps.map(s => s.tool || Object.keys(s)[0]); assert.deepEqual(old, ['sky', 'run_curves', 'run_nxt', 'even_sky', 'settle_red_teal', 'sharpen_fine']);
 });
