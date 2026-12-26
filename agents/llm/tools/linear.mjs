@@ -39,7 +39,8 @@ export const TOOLS = {
       }
     },
     handler: async (ctx, _store, _brief, input) => {
-      await runGC(ctx, input.view_id);
+      const gc = await runGC(ctx, input.view_id);
+      if (!gc.applied) return { type: 'text', text: `GC changed NOTHING on ${input.view_id}: ${gc.refused ? 'PixInsight refused it' : 'it failed'} (${gc.reason}). The image is as it was; measure it and use another tool if a gradient is left.` };
       const stats = await getStats(ctx, input.view_id);
       return { type: 'text', text: `GC complete. Stats: median=${stats.median.toFixed(6)}, MAD=${stats.mad.toFixed(6)}${await envelopeNote(ctx, _brief, input.view_id)}` };
     }

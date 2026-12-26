@@ -145,3 +145,8 @@ test('finish: sky fit, split, star colour, lift without the stars, outline', asy
 test('finish: wants the mosaic first, and a picture of the same size', async () => {
   const b = bench(), f = path.join(b.dir, 'x.xisf'); save(f, panel('X', 0, 0)); await assert.rejects(finishWidefield(b.file, f, b.opts), /without --finish first/); await buildWidefield(b.file, b.opts); await assert.rejects(finishWidefield(b.file, f, b.opts), /400x320/); await assert.rejects(finishWidefield(b.file, path.join(b.dir, 'no.xisf'), b.opts), /not found/);
 });
+test('the log says when a panel was flattened by ABE alone', async () => {
+  const b = bench(), said = [], tools = { ...b.tools, prepare: async (c, p, to) => { await b.tools.prepare(c, p, to); return p.id === 'B' ? 'by ABE alone, PixInsight refused GradientCorrection: too little data' : null; } };
+  await buildWidefield(b.file, { ...b.opts, tools, log: m => said.push(String(m)) });
+  assert.match(said.find(m => m.startsWith('panel B')), /flattened \(by ABE alone, PixInsight refused GradientCorrection: too little data\)/); assert.match(said.find(m => m.startsWith('panel A')), /flattened and calibrated/);
+});

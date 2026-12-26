@@ -68,13 +68,23 @@ function wfSave(w, p) { if (File.exists(p)) File.remove(p); if (!w.saveAs(p, fal
 `;
 const LONG = { timeout: 1800000 };
 
+/**
+ * Takes the gradient out of an open panel: GradientCorrection, then ABE degree 1 per channel. Where PixInsight refuses the first (too
+ * little data in a small panel) ABE does it alone: returns a line that says so, else null. Any other failure stops the mosaic.
+ */
+export async function flattenPanel(ctx, id) {
+  const gc = await runGC(ctx, id); if (!gc.applied && !gc.refused) throw new Error(`GradientCorrection: ${gc.reason}`);
+  const abe = await runPerChannelABE(ctx, id, { polyDegree: 1 }); if (abe.status === 'error') throw new Error(`ABE: ${abe.error?.message || 'no answer from PixInsight'}`);
+  return gc.applied ? null : `by ABE alone, PixInsight refused GradientCorrection: ${gc.reason}`;
+}
+
 export const piTools = {
-  /** One panel, flat and colour-calibrated: GradientCorrection, ABE degree 1 per channel, optional NoiseXTerminator, SPCC with its camera's curves. */
+  /** One panel, flat and colour-calibrated: flattenPanel, optional NoiseXTerminator, SPCC with its camera's curves. Returns flattenPanel's line. */
   async prepare(ctx, p, to, { work }) {
-    const id = `WF_${p.id}`; let warned = null; const strict = Object.create(ctx, { log: { value: (m) => { if (/WARN/.test(m)) warned ||= String(m).trim(); ctx.log?.(m); } } }), sure = (what) => { if (warned) throw new Error(`${what}: ${warned}`); };
+    const id = `WF_${p.id}`;
     try {
       const o = parseResult(await ctx.pjsr(`${OPEN}var w = wfOpen(${q(p.master)}, '${id}'); JSON.stringify({ solved: w.hasAstrometricSolution });`), 'open'); if (!o.solved) throw new Error('PixInsight finds no plate solution in the master');
-      await runGC(strict, id); sure('GradientCorrection'); await runPerChannelABE(strict, id, { polyDegree: 1 }); sure('ABE');
+      const flattened = await flattenPanel(ctx, id);
       if (p.denoise) { const n = parseResult(await ctx.pjsr(`var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: p.denoise.amount, detail: p.denoise.detail ?? 0.15 })} JSON.stringify({ ok: P.executeOn(ImageWindow.windowById('${id}').mainView) });`, LONG), 'NoiseXTerminator'); if (!n.ok) throw new Error('NoiseXTerminator failed'); }
       const data = path.join(work, `curves-${p.id}.json`); fs.writeFileSync(data, JSON.stringify(loadSpccCurves(p.spcc)));   // never the file run_spcc shares
       const s = parseResult(await ctx.pjsr(`${OPEN}var w = ImageWindow.windowById('${id}'), c = JSON.parse(File.readLines(${q(data)}).join('')), P = new SpectrophotometricColorCalibration; P.applyCalibration = true; P.narrowbandMode = false;
@@ -82,7 +92,7 @@ export const piTools = {
         P.blueFilterTrCurve = c.blue; P.blueFilterName = ${q(p.spcc.blue)}; P.deviceQECurve = c.qe; P.deviceQECurveName = ${q(p.spcc.qe)}; P.catalogId = 'GaiaDR3SP'; P.autoLimitMagnitude = true; P.psfStructureLayers = 5; P.psfMinSNR = 20;
         P.psfChannelSearchTolerance = 2; P.psfAllowClusteredSources = true; P.generateGraphs = false; P.generateStarMaps = false; P.generateTextFiles = false; var ok = false, err = ''; try { ok = P.executeOn(w.mainView); } catch (e) { err = String(e); }
         if (ok) wfSave(w, ${q(to)}); JSON.stringify({ ok: ok, err: err, solved: w.hasAstrometricSolution });`, LONG), 'SPCC');
-      if (!s.ok) throw new Error(`the colour calibration (SPCC) failed${s.err ? `: ${s.err}` : ''}`); if (!s.solved) throw new Error('the plate solution was lost while preparing');
+      if (!s.ok) throw new Error(`the colour calibration (SPCC) failed${s.err ? `: ${s.err}` : ''}`); if (!s.solved) throw new Error('the plate solution was lost while preparing'); return flattened;
     } finally { await ctx.pjsr(`var w = ImageWindow.windowById('${id}'); if (!w.isNull) w.forceClose(); 'closed';`).catch(() => {}); }
   },
   /** Size, scale (arcsec per pixel at the centre) and the sky position of 81 points on each side. */
@@ -113,8 +123,8 @@ async function preparePanels(ctx, plan, files, tools, work, log) {
     if (p.prepared) { out.push(p.master); continue; }
     const f = path.join(files.panels, `${p.id}.xisf`), note = `${f}.json`, made = JSON.stringify(madeOf(p)); if (fs.existsSync(f) && fs.existsSync(note) && fs.readFileSync(note, 'utf8') === made) { log(`panel ${p.id}: unchanged, used again`); out.push(f); continue; }
     const t = Date.now(), part = path.join(work, `${p.id}.xisf`); fs.rmSync(f, { force: true });   // the note stays, so that the place is known to be ours
-    try { await tools.prepare(ctx, p, part, { work }); } catch (e) { throw new Error(`panel ${p.id}: ${e.message}`); }
-    writeText(note, made); fs.renameSync(part, f); log(`panel ${p.id}: flattened${p.denoise ? ', denoised' : ''} and calibrated (${((Date.now() - t) / 1000).toFixed(0)} s)`); out.push(f);
+    let how; try { how = await tools.prepare(ctx, p, part, { work }); } catch (e) { throw new Error(`panel ${p.id}: ${e.message}`); }
+    writeText(note, made); fs.renameSync(part, f); log(`panel ${p.id}: flattened${how ? ` (${how})` : ''}${p.denoise ? ', denoised' : ''} and calibrated (${((Date.now() - t) / 1000).toFixed(0)} s)`); out.push(f);
   }
   return out;
 }

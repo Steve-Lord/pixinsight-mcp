@@ -484,7 +484,7 @@ async function runGC(viewId) {
   const beforeIds = (await listImages()).map(i => i.id);
   const r = await pjsr(`
     var P = new GradientCorrection;
-    P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+    if (!P.executeOn(ImageWindow.windowById('${viewId}').mainView)) throw new Error('PixInsight refused it and changed nothing; the reason is in its console');
   `);
   if (r.status === 'error') log('  [GC] WARN: ' + r.error.message);
   // Close any model images GC may produce
@@ -525,7 +525,7 @@ async function runABE(viewId, opts = {}) {
     P.correctedImageId = '';
     P.correctedImageSampleFormat = AutomaticBackgroundExtractor.prototype.SameAsTarget;
     P.verbosity = 0;
-    P.executeOn(ImageWindow.windowById('${viewId}').mainView);
+    if (!P.executeOn(ImageWindow.windowById('${viewId}').mainView)) throw new Error('PixInsight refused it and changed nothing; the reason is in its console');
   `);
   if (r.status === 'error') log('  [ABE] WARN: ' + r.error.message);
   // Close any residual model images
@@ -1946,7 +1946,7 @@ async function run() {
     log('\n==== PHASE 7c1: Ha GC (gradient correction on linear Ha) ====');
     r = await pjsr(`
       var P = new GradientCorrection;
-      P.executeOn(ImageWindow.windowById('Ha_work').mainView);
+      if (!P.executeOn(ImageWindow.windowById('Ha_work').mainView)) throw new Error('PixInsight refused it and changed nothing; the reason is in its console');
     `);
     log('  ' + (r.status === 'error' ? 'WARN: ' + r.error.message : 'Done.'));
     await savePreview('Ha_work', 'ha_gc');

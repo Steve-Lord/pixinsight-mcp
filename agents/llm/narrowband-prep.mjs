@@ -322,10 +322,9 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
     if (isLevel) {
       result.narrowband.gradient[m.key] = { surface: levelled.slope, noise: levelled.noise, applied: levelled.applied };
     } else if (g0.edgeSpread > nb.gradientEdgeSigma) {
-      await runGC(ctx, m.id);
-      const g1 = await backgroundGrid(ctx, m.id);
-      log(`  Gradient: border spread ${g0.edgeSpread.toFixed(2)}σ → GC → ${g1.edgeSpread.toFixed(2)}σ`);
-      result.narrowband.gradient[m.key] = { before: g0.edgeSpread, after: g1.edgeSpread, applied: true };
+      const gc = await runGC(ctx, m.id), g1 = gc.applied ? await backgroundGrid(ctx, m.id) : null, was = `border spread ${g0.edgeSpread.toFixed(2)}σ`;
+      log(g1 ? `  Gradient: ${was} → GC → ${g1.edgeSpread.toFixed(2)}σ` : `  Gradient: ${was}, but GC was not applied (${gc.reason}): it stays in the image`);
+      result.narrowband.gradient[m.key] = g1 ? { before: g0.edgeSpread, after: g1.edgeSpread, applied: true } : { before: g0.edgeSpread, applied: false, refused: gc.reason };
     } else {
       log(`  Gradient: border spread ${g0.edgeSpread.toFixed(2)}σ ≤ ${nb.gradientEdgeSigma}σ — flat, GC skipped (protects faint halo)`);
       result.narrowband.gradient[m.key] = { before: g0.edgeSpread, applied: false };
