@@ -30,8 +30,8 @@ test('detail and noise reduction are refused with other settings too; a curve on
   yes('adjust_levels', { midtones: 0.45 }); yes('multi_scale_enhance', {}); yes('chroma_smooth', { sigma: 6 });
 });
 
-test('every tool of the lists is covered; only the sky colour may be neutralised again, which changes nothing twice', () => {
-  const used = new Set(Object.values(FIXED_FINISHES).flatMap(f => doneSteps(f).map(s => s.tool))); assert.deepEqual([...used].filter(t => !ONCE_ON_B.includes(t)), ['neutralize_palette_background']);
+test('every tool of the lists is covered; only the sky colour of a palette and the red and teal of a remnant may be brought to their value again, which changes little or nothing twice', () => {
+  const used = new Set(Object.values(FIXED_FINISHES).flatMap(f => doneSteps(f).map(s => s.tool))); assert.deepEqual([...used].filter(t => !ONCE_ON_B.includes(t)), ['settle_red_teal', 'neutralize_palette_background']);
   assert.equal(fixedStepRefusal('neutralize_palette_background', { view_id: 'R' }, brief('hoo')), null);
   const withHa = brief(); withHa._tournament.pictureB.steps = doneSteps(FIXED_FINISHES.emission, [], true); assert.match(fixedStepRefusal('ha_inject_red', { target_id: 'R', ha_id: 'H', strength: 0.3 }, withHa) || '', /^REFUSED/, 'Ha goes in once'); assert.equal(fixedStepRefusal('ha_inject_red', { target_id: 'R', ha_id: 'H', strength: 0.3 }, brief()), null, 'but where the steps had none, it may');
 });

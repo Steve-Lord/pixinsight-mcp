@@ -20,6 +20,7 @@ import { TOOLS as STARS } from './tools/stars.mjs';
 import { TOOLS as DETAIL } from './tools/detail.mjs';
 import { TOOLS as LUMINANCE_HA } from './tools/luminance-ha.mjs';
 import { TOOLS as NARROWBAND } from './tools/narrowband.mjs';
+import { REMNANT_TOOLS } from './tools/remnant.mjs';
 import { TOOLS as RUN } from './tools/run.mjs';
 export { dataToolExcludes } from './tool-scope.mjs';
 export { tournamentFinishCheck, tournamentCompareWith } from './tournament-agent.mjs';
@@ -59,9 +60,9 @@ const ORDER = `
   stage_checkpoint check_tonal_presence check_star_layer_integrity check_bright_chroma measure_subject_detail
   check_core_contrast measure_psf_field measure_chroma_noise check_background_floor check_noise measure_dust_coverage
   masked_ha_lift lift_dust inject_l_ifn multi_scale_enhance masked_galaxy_finish submit_scores check_highlight_texture
-  shell_detail_enhance create_adaptive_zone_masks sharpen_fine
+  shell_detail_enhance create_adaptive_zone_masks sharpen_fine even_sky settle_red_teal color_stars
 `.trim().split(/\s+/);
-const ALL = { ...MEASURE, ...QUALITY, ...IMAGES, ...LINEAR, ...TONE, ...MASKS, ...STARS, ...DETAIL, ...LUMINANCE_HA, ...NARROWBAND, ...RUN };
+const ALL = { ...MEASURE, ...QUALITY, ...IMAGES, ...LINEAR, ...TONE, ...MASKS, ...STARS, ...DETAIL, ...LUMINANCE_HA, ...NARROWBAND, ...REMNANT_TOOLS, ...RUN };
 
 export const TOOL_CATALOG = Object.fromEntries([...new Set([...ORDER, ...Object.keys(ALL)])].map(name => [name, ALL[name]]));
 
@@ -115,7 +116,7 @@ wrapHandler('sho_combine', (b, i) => markPictureB(b, i.output_id, false));   // 
 // Saturation curves, per-channel colour curves, darkening curves and a black point stay allowed.
 // ============================================================================
 export const STAR_STRETCH_TOOLS = ['seti_stretch', 'auto_stretch', 'run_lhe', 'run_hdrmt', 'lift_outer_disc', 'lift_dust',
-  'inject_l_ifn', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance', 'sharpen_fine'];
+  'inject_l_ifn', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance', 'sharpen_fine', 'even_sky', 'settle_red_teal'];
 const LIFT_EPS = 0.005;
 export function starStretchRefusal(name, input = {}, brief) {
   const v = input?.view_id || input?.target_id;
@@ -146,8 +147,8 @@ wrapHandler('run_sxt', (b, i) => markStarsBlended(b, i.view_id, false));   // SX
 // as too saturated to look realistic. On a picture that holds B the detail tools and the noise reduction of the list are refused, whatever
 // their settings, and so is each of its curves; another curve is a correction and allowed. On a copy of the untouched stretch all are open.
 // ============================================================================
-/** The tools of the lists in fixed-finish.mjs that do harm twice; neutralize_palette_background changes nothing the second time. */
-export const ONCE_ON_B = ['masked_galaxy_finish', 'shell_detail_enhance', 'run_nxt', 'sharpen_fine', 'chroma_smooth', 'ha_inject_red', 'ha_inject_luminance', 'run_curves'];
+/** The tools of the lists in fixed-finish.mjs that do harm twice; neutralize_palette_background changes nothing the second time, settle_red_teal little. */
+export const ONCE_ON_B = ['masked_galaxy_finish', 'shell_detail_enhance', 'run_nxt', 'sharpen_fine', 'even_sky', 'chroma_smooth', 'ha_inject_red', 'ha_inject_luminance', 'run_curves'];
 const SAME_CURVE = 0.005;
 const curveAt = (points, x) => { const p = points.slice().sort((a, b) => a[0] - b[0]), i = p.findIndex(([px]) => px >= x); if (i <= 0) return p.at(i)[1]; const [x0, y0] = p[i - 1], [x1, y1] = p[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); };
 const sameCurve = (a, b) => a?.length > 1 && b?.length > 1 && [...a, ...b].every(([x]) => Math.abs(curveAt(a, x) - curveAt(b, x)) <= SAME_CURVE);
@@ -170,7 +171,7 @@ for (const name of ONCE_ON_B) {
 export const AGENT_TOOL_CATEGORIES = {
   // Mega-agent: everything except 'readiness' (no reopening 60 MP masters; recovery via load_variant)
   // and the critic-only 'scoring' category.
-  giga_orchestrator: ['calibration', 'star_removal', 'measurement', 'preview', 'image_mgmt', 'gradient', 'denoise', 'sharpen', 'stretch', 'masks', 'detail', 'curves', 'lrgb', 'ha_injection', 'stars', 'narrowband', 'artifacts', 'memory', 'control', 'quality_gate'],
+  giga_orchestrator: ['calibration', 'star_removal', 'measurement', 'preview', 'image_mgmt', 'gradient', 'denoise', 'sharpen', 'stretch', 'masks', 'detail', 'curves', 'lrgb', 'ha_injection', 'stars', 'narrowband', 'remnant', 'artifacts', 'memory', 'control', 'quality_gate'],
   readiness: ['measurement', 'readiness', 'image_mgmt', 'memory', 'control'],
   rgb_cleanliness: ['measurement', 'preview', 'image_mgmt', 'gradient', 'denoise', 'sharpen', 'stretch', 'calibration', 'star_removal', 'memory', 'artifacts', 'control'],
   luminance_detail: ['measurement', 'preview', 'image_mgmt', 'detail', 'masks', 'denoise', 'sharpen', 'stretch', 'gradient', 'calibration', 'readiness', 'star_removal', 'memory', 'artifacts', 'control'],
@@ -215,7 +216,7 @@ export const AGENT_TOOL_EXCLUDES = {
 const TOOL_STAGE = {
   run_lhe: 'local_contrast', run_hdrmt: 'local_contrast', multi_scale_enhance: 'local_contrast', masked_galaxy_finish: 'local_contrast', shell_detail_enhance: 'local_contrast',
   run_nxt: 'detail_noise', sharpen_fine: 'detail_noise',
-  chroma_smooth: 'colour', run_scnr: 'colour',
+  chroma_smooth: 'colour', run_scnr: 'colour', even_sky: 'colour', settle_red_teal: 'colour',
   star_screen_blend: 'stars', star_protected_blend: 'stars',
 };
 const STAGE_ORDER = ['tone', 'local_contrast', 'detail_noise', 'colour', 'stars'];

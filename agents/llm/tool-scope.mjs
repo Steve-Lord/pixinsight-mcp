@@ -56,6 +56,12 @@ const RULES = [
     tools: ['masked_galaxy_finish', 'trim_disc_hue'],
   },
   {
+    id: 'not_remnant',
+    reason: 'one sky, red and teal apart and star colours: tested on supernova remnants in true colour only',
+    when: (b) => !!b?.dataDescription?.narrowband || b?.target?.classification !== 'supernova_remnant',
+    tools: ['even_sky', 'settle_red_teal', 'color_stars'],
+  },
+  {
     id: 'broadband',
     reason: 'palette-finish and mono-starless repair tools are narrowband-only',
     when: (b) => !b?.dataDescription?.narrowband,
@@ -71,7 +77,7 @@ const RULES = [
     id: 'starless',
     reason: 'starless deliverable: the stars are added later, at the size of the whole picture',
     when: (b) => !!b?.dataDescription?.starless,
-    tools: ['stretch_stars', 'star_protected_blend', 'restore_star_color', 'check_star_layer_integrity', 'crop_edges'],
+    tools: ['stretch_stars', 'color_stars', 'star_protected_blend', 'restore_star_color', 'check_star_layer_integrity', 'crop_edges'],
   },
 ];
 
