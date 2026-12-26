@@ -56,10 +56,12 @@ export function sceneOf(rows) {
  * A part that hardly stands out from the noise gets no more than perNoise allows, so that the sky's own patches are not lifted (M8).
  * The brightest parts go no further above the bright ones than a curve that flattens towards the top takes them: about half as steep
  * as between middle and bright parts. A shell without a core (Rosette: 1.1 times, not the 1.4 of WANTED) is left room for its body.
+ * proportional: no power and no perNoise. For thin filaments on an open, level sky (dual-band supernova remnants): held back, the faint
+ * veils between them went dark and the bright ones stood alone with hard edges (Seestar Veil East, 2026-12-25).
  */
-export function goalOf(scene, look, { nebula }) {
+export function goalOf(scene, look, { nebula, proportional = false }) {
   const w = WANTED[nebula ? 'nebula' : 'galaxy'][look], [faint, middle, bright, brightest] = scene.parts, span = bright - scene.sky, power = w.lift * clip(2.2 - 0.45 * Math.log(Math.max(span / Math.max(scene.sigma, 1e-9), 1e-3)), 0.65, 1.6);
-  const level = (x, least) => w.sky + Math.min((w.bright - w.sky) * Math.max(least / w.lift, clip((x - scene.sky) / span, 0, 1) ** power), Math.max(0.2 * least, w.perNoise * (x - scene.sky) / Math.max(scene.sigma, 1e-9)));
+  const share = x => clip((x - scene.sky) / span, 0, 1), level = proportional ? x => w.sky + (w.bright - w.sky) * share(x) : (x, least) => w.sky + Math.min((w.bright - w.sky) * Math.max(least / w.lift, share(x) ** power), Math.max(0.2 * least, w.perNoise * (x - scene.sky) / Math.max(scene.sigma, 1e-9)));
   const mid = level(middle, 0.14), slope = (w.bright - mid) / Math.max(bright - middle, 0.1 * span);
   return { sky: w.sky, faint: level(faint, 0.07), middle: mid, bright: w.bright, brightest: Math.min(w.brightest, w.bright + Math.max(FLATTER * slope * (brightest - bright), 0.04 * w.bright)) };
 }

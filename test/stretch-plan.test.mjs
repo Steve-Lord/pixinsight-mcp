@@ -147,3 +147,14 @@ test('parts that hardly stand out from the noise are not lifted far above the sk
   assert.ok(goalOf(m8, 'ghs-bold', { nebula: true }).faint < 0.13, 'with 0.14 the patches still showed'); assert.ok(goalOf(rosette, 'ghs-middle', { nebula: true }).faint > 0.165, 'a body well above the noise is not held back');
   const none = goalOf(scene(3, 0, 0, 1, 1.2), 'ghs-middle', { nebula: true }); assert.ok(none.faint > none.sky && none.middle > none.faint, 'faint parts no brighter than the sky: still usable');
 });
+
+test('proportional: thin filaments get the brightness their own light gives them, nothing is held back near the noise', () => {
+  // the Seestar Veil East, Ha: parts 18, 38, 142 and 221 above a sky with noise 22 (all 1e-5)
+  const s = { sky: 0.0428, sigma: 22.3e-5, parts: [18, 38, 142, 221].map(x => 0.0428 + x * 1e-5) };
+  for (const look of LOOKS) {
+    const held = goalOf(s, look, { nebula: true }), g = goalOf(s, look, { nebula: true, proportional: true }), part = i => (s.parts[i] - s.sky) / (s.parts[2] - s.sky);
+    assert.deepEqual([g.sky, g.bright], [held.sky, held.bright]); for (const [k, i] of [['faint', 0], ['middle', 1]]) { assert.ok(Math.abs((g[k] - g.sky) / (g.bright - g.sky) - part(i)) < 1e-9, `${look} ${k}`); assert.ok(g[k] > held[k]); }
+    assert.ok(g.brightest > g.bright && g.brightest <= WANTED.nebula[look].brightest);
+  }
+  assert.deepEqual(goalOf(s, 'ghs-middle', { nebula: true, proportional: false }), goalOf(s, 'ghs-middle', { nebula: true }));
+});
