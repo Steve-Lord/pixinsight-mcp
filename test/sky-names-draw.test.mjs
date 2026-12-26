@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { skyObjectsPjsr, saveSkyObjects, fieldOf, followCrop, skyFor, measurePjsr, makePlan, drawPjsr, drawNames, markOurs, isOurs, exportNames } from '../agents/ops/sky-names-draw.mjs';
+import { skyObjectsPjsr, saveSkyObjects, fieldOf, followCrop, skyFor, measurePjsr, makePlan, drawPjsr, drawNames, markOurs, isOurs, exportNames, addProfile } from '../agents/ops/sky-names-draw.mjs';
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'names-')), M33 = new URL('./fixtures/sky-names/m33.json', import.meta.url);
 const answer = o => ({ status: 'success', outputs: { consoleOutput: JSON.stringify(o) } });
@@ -11,7 +11,7 @@ function stand(over = {}) {
   const f = JSON.parse(fs.readFileSync(M33, 'utf8')), g = [...Buffer.from(f.level.data, 'base64')], calls = [], wide = {}; for (let i = 32; i < 127; i++) wide[String.fromCharCode(i)] = 0.55;
   return { calls, pjsr: async (code) => {
     calls.push(code); parses(code); if (over.fail?.test(code)) return { status: 'error', error: { message: 'out of memory' } };
-    if (/save\(/.test(code)) { fs.writeFileSync(JSON.parse(/var out = ("[^"]*")/.exec(code)[1]), Buffer.from([0xff, 0xd8, 0xff, 0xd9])); return answer({ ok: true }); }
+    if (/save\(/.test(code)) { fs.writeFileSync(JSON.parse(/var out = ("[^"]*")/.exec(code)[1]), Buffer.from([0xff, 0xd8, 0xff, 0xd9])); return answer({ ok: true, icc: over.icc ?? null }); }
     return answer({ width: f.width, height: f.height, cell: f.level.cell, w: f.level.w, h: f.level.h, level: g, regular: wide, bold: wide, ...over.picture });
   } };
 }
@@ -54,6 +54,32 @@ test('drawNames: writes a JPEG marked as ours, and refuses a picture of another 
   const d = dir(), ctx = stand(), plan = await makePlan(ctx, { xisf: '/p.xisf', file: skyFile(d), runName: 'M33' }), jpg = path.join(d, 'p_names.jpg');
   assert.equal(await drawNames(ctx, { xisf: '/p.xisf', plan, jpg }), jpg); assert.ok(isOurs(jpg)); const code = ctx.calls.at(-1); assert.ok(code.includes('NGC 604') && code.includes('Triangulum Galaxy')); assert.match(code, /finally[^}]*forceClose/);
   assert.match(drawPjsr('/p.xisf', plan, jpg), /W !== 2062/); await assert.rejects(drawNames(stand({ fail: /./ }), { xisf: '/p.xisf', plan, jpg }), /out of memory/);
+});
+
+/** The colour profile inside a JPEG, put together from its numbered parts; null when it has none. */
+function profileIn(file) {
+  const b = fs.readFileSync(file), parts = [], tag = Buffer.from('ICC_PROFILE\0', 'latin1');
+  for (let at = 2; b[at] === 0xff && b[at + 1] !== 0xda && b[at + 1] !== 0xd9;) {
+    const size = b.readUInt16BE(at + 2), body = b.subarray(at + 4, at + 2 + size);
+    if (b[at + 1] === 0xe2 && body.subarray(0, 12).equals(tag)) { parts[body[12] - 1] = body.subarray(14); assert.ok(body[12] >= 1 && body[12] <= body[13]); }
+    at += 2 + size;
+  }
+  return parts.length ? Buffer.concat(parts) : null;
+}
+
+test('drawNames: the labelled copy has the colour profile of its picture, so that both look the same', async () => {
+  const d = dir(), icc = Buffer.from(Array.from({ length: 536 }, (_, i) => i % 251)), file = skyFile(d), at = { xisf: '/p.xisf' }, jpg = path.join(d, 'p_names.jpg');
+  const plan = await makePlan(stand(), { ...at, file, runName: 'M33' }), ctx = stand({ icc: icc.toString('base64') });
+  await drawNames(ctx, { ...at, plan, jpg }); assert.match(ctx.calls.at(-1), /w\.iccProfile/); assert.deepEqual(profileIn(jpg), icc); assert.ok(isOurs(jpg), 'still marked as ours');
+  await drawNames(stand(), { ...at, plan, jpg }); assert.equal(profileIn(jpg), null, 'a picture without a profile: a copy without one'); assert.ok(isOurs(jpg));
+});
+
+test('addProfile: after the JFIF header, the rest of the file unchanged; a long profile in numbered parts', () => {
+  const j = path.join(dir(), 'a.jpg'), jfif = Buffer.from([0xff, 0xe0, 0, 4, 1, 2]), rest = Buffer.from([0xff, 0xda, 0, 2, 7, 7, 0xff, 0xd9]), long = Buffer.alloc(150_000, 'profile');
+  for (const icc of [Buffer.from('short'), long]) {
+    fs.writeFileSync(j, Buffer.concat([Buffer.from([0xff, 0xd8]), jfif, rest])); addProfile(j, icc); const b = fs.readFileSync(j);
+    assert.deepEqual(b.subarray(2, 8), jfif); assert.deepEqual(b.subarray(-rest.length), rest); assert.deepEqual(profileIn(j), icc);
+  }
 });
 
 test('scripts: quotes in a path or a name stay inside their string', () => {

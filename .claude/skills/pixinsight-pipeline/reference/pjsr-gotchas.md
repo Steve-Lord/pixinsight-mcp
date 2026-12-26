@@ -482,6 +482,9 @@ that PixelMath composites lose) are in pjsr-processes.md, xterminator-tools.md a
 - Finished pictures have no plate solution. `picture.copyAstrometricSolution(master)` works while both have the same size in pixels: on
   M33, 83 Gaia stars to G 11.5 land on the picture's stars with a median offset of 0.13 px.
 - Drawing on a `Bitmap`: the class is `Graphics` (there is no `VectorGraphics`), and the multiply code is `ImageOp.Mul`.
+- `Bitmap.save()` writes **no colour profile**, while `ImageWindow.saveAs()` embeds the window's (Display P3 here), so the same pixels look paler
+  in the bitmap's file. `w.iccProfile` (ByteArray, core >= 1.9.6.1717; `isEmpty` when the file had none) gives the profile, and `addProfile`
+  in `agents/ops/sky-names-draw.mjs` puts it into a JPEG without touching the pixels (2026-12-26).
 - A chart needs no picture: set `centerRA`, `centerDec`, `rotation`, `mirrored`, `fieldWidth`, `fieldOutline` ({ra, dec} points) by number after
   `new SkyChartEngine; SetDefaults()`. `autoDSOLimit = false` with `dsoLimitMagnitude` keeps faint objects (IC 133) on it.
 - Beside an open PixInsight the chart script has no Gaia stars (own settings). It can borrow the files: `g.command = 'configure'` with the

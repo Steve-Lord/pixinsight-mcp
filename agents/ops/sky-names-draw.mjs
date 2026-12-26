@@ -140,13 +140,25 @@ export function drawPjsr(file, plan, out) {
     s.selectedChannel = 3; var G = Matrix.gaussianFilter(Math.max(1, ${SHADOW} * u)), v = G.rowVector(G.rows >> 1); s.convolveSeparable(v, v); s.apply(1.6, ImageOp.Mul); s.truncate(0, 1); s.resetSelections();
     var picture = image.render(), P = new Graphics(picture); P.drawBitmap(0, 0, s.render(1, true)); P.drawBitmap(0, 0, ink); P.end(); s.free();
     if (File.exists(out)) File.remove(out); picture.save(out, ${QUALITY}); if (!File.exists(out)) throw new Error('could not write ' + out);
-    return JSON.stringify({ ok: true });
+    var icc = image.isColor ? w.iccProfile : null;   // a bitmap has no colour profile: drawNames puts the picture's into the file
+    return JSON.stringify({ ok: true, icc: icc && !icc.isEmpty ? icc.toBase64().toString() : null });
   } finally { w.forceClose(); } })();`;
 }
 
-/** Draws the names on a copy of the picture, a full-size JPEG. Throws when it cannot. */
+/** Puts a colour profile into a JPEG that has none, after its JFIF header, in numbered parts of 64 KB at most; the picture itself stays as it is. */
+export function addProfile(jpg, icc) {
+  const b = fs.readFileSync(jpg), at = b.readUInt16BE(2) === 0xffe0 ? 4 + b.readUInt16BE(4) : 2, PART = 65519, n = Math.ceil(icc.length / PART);
+  const parts = Array.from({ length: n }, (_, i) => {
+    const part = icc.subarray(i * PART, (i + 1) * PART), head = Buffer.from('\xff\xe2\0\0ICC_PROFILE\0\0\0', 'latin1');
+    head.writeUInt16BE(part.length + 16, 2); head[16] = i + 1; head[17] = n; return Buffer.concat([head, part]);
+  });
+  fs.writeFileSync(jpg, Buffer.concat([b.subarray(0, at), ...parts, b.subarray(at)]));
+}
+
+/** Draws the names on a copy of the picture, a full-size JPEG with the picture's colour profile. Throws when it cannot. */
 export async function drawNames(ctx, { xisf, plan, jpg }) {
   const o = await ask(ctx, drawPjsr(xisf, plan, jpg)); if (o.reason) throw new Error(o.reason);
+  if (o.icc) addProfile(jpg, Buffer.from(o.icc, 'base64'));
   markOurs(jpg); return jpg;
 }
 

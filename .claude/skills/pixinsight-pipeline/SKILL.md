@@ -355,7 +355,7 @@ Every run ends with a labelled copy of each picture and two charts. The pictures
 
 | File | What it is |
 |---|---|
-| `<picture>_names.jpg` | full-size copy with a few well-chosen names, the main object in bold |
+| `<picture>_names.jpg` | full-size copy with a few well-chosen names, the main object in bold, and the picture's colour profile (copies made before 2026-12-26 have none and look slightly paler) |
 | `<target>_<run>_chart.pdf`, `_where.pdf` | the field as a chart; where it lies in the sky |
 | `<target>_giga_names.jpg`, `_chart.pdf`, `_where.pdf` | the same for the exported picture; a pick replaces them |
 
