@@ -3,16 +3,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runABE, runGC, runPerChannelABE } from '../agents/ops/gradient.mjs';
+import { flattenPanel } from '../agents/ops/widefield-run.mjs';
 import { TOOLS } from '../agents/llm/tools/linear.mjs';
 
 const SAID = '<b>x</b>Computing gradient model:  52%\n<end>*** Error: Insufficient data to sample gradient, channel 0\nReading swap files...\n';
 /** Runs the code a step sends in a small stand-in for PixInsight, where the gradient steps answer `ok`. */
-function pixInsight({ ok = true, said = SAID } = {}) {
+function pixInsight({ ok = true, abe = ok, said = SAID } = {}) {
   const logs = [], done = [], windows = new Map(), win = id => ({ isNull: false, mainView: { id, image: { width: 9, height: 9, numberOfChannels: 3, isColor: true } }, forceClose() { windows.delete(id); } });
   windows.set('V', win('V'));
-  const step = name => function () { this.executeOn = (v) => { done.push(`${name} ${v.id}`); return ok; }; };
+  const step = (name, works = ok) => function () { this.executeOn = (v) => { done.push(`${name} ${v.id}`); return works; }; };
   const world = {
-    GradientCorrection: step('GC'), AutomaticBackgroundExtractor: step('ABE'), processEvents() {}, console: { beginLog() {}, endLog: () => (ok ? 'done\n' : said) },
+    GradientCorrection: step('GC'), AutomaticBackgroundExtractor: step('ABE', abe), processEvents() {}, console: { beginLog() {}, endLog: () => (ok ? 'done\n' : said) },
     ImageWindow: { windowById: id => windows.get(id) || { isNull: true } }, PixelMath: step('PixelMath'),
     ChannelExtraction: Object.assign(function () { this.executeOn = () => { for (const [, id] of this.channels) windows.set(id, win(id)); return true; }; }, { prototype: {} }),
     ChannelCombination: Object.assign(function () { this.executeOn = (v) => { done.push(`combined into ${v.id}`); return true; }; }, { prototype: {} }),
@@ -26,8 +27,8 @@ test('a correction that worked says so and warns of nothing', async () => {
 });
 test('a correction PixInsight refused is not applied, and its reason is passed on', async () => {
   const pi = pixInsight({ ok: false }), r = await runGC(pi.ctx, 'V');
-  assert.deepEqual(r, { applied: false, reason: 'Insufficient data to sample gradient, channel 0' });
-  assert.match(pi.logs.join('\n'), /WARN: GradientCorrection changed nothing on V: Insufficient data to sample gradient/, 'the mosaic command stops at a line with WARN');
+  assert.deepEqual(r, { applied: false, refused: true, reason: 'Insufficient data to sample gradient, channel 0' });
+  assert.match(pi.logs.join('\n'), /WARN: GradientCorrection changed nothing on V: Insufficient data to sample gradient/,);
 });
 test('a refusal without a word of explanation is still a refusal', async () => {
   const r = await runGC(pixInsight({ ok: false, said: '' }).ctx, 'V'); assert.equal(r.applied, false); assert.match(r.reason, /no reason/);
@@ -46,4 +47,10 @@ test('ABE per channel: when one channel is refused, none is put back', async () 
 test('the agent hears that nothing happened', async () => {
   const pi = pixInsight({ ok: false }), text = (await TOOLS.run_gradient_correction.handler(pi.ctx, null, {}, { view_id: 'V' })).text;
   assert.match(text, /changed NOTHING/); assert.match(text, /Insufficient data to sample gradient/); assert.doesNotMatch(text, /complete/i);
+});
+test('a mosaic panel PixInsight refuses is flattened by ABE alone, and that is said; without ABE the mosaic stops', async () => {
+  const good = pixInsight(); assert.equal(await flattenPanel(good.ctx, 'V'), null); assert.ok(good.done.includes('combined into V'));
+  const one = pixInsight({ ok: false, abe: true }), note = await flattenPanel(one.ctx, 'V'); assert.match(note, /ABE alone/); assert.match(note, /Insufficient data to sample gradient/); assert.ok(one.done.includes('combined into V'));
+  await assert.rejects(flattenPanel(pixInsight({ ok: false }).ctx, 'V'), /^Error: ABE: .*Insufficient data/);
+  await assert.rejects(flattenPanel({ ...pixInsight().ctx, pjsr: async () => ({ status: 'error', error: { message: 'boom' } }) }, 'V'), /GradientCorrection: boom/, 'a fault in the script is no refusal');
 });

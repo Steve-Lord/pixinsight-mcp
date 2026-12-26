@@ -310,7 +310,7 @@ Scenarios on a fresh PI+watcher: T1 (open 60 MP via open_image, idle, gc()) → 
 
 ## executeOn() returning false is a FAILURE, not an exception
 - Unlicensed RC-Astro tools (and rejected PixelMath) make `P.executeOn(view)` return false with the bridge status still 'ok'. Always check it: `rcExec()` (agents/ops/rc-astro.mjs) in prep snippets, `execOrThrow()` (tools.mjs prelude) in agent tools.
-- GradientCorrection and ABE do it too, with the reason only in the console: "Insufficient data to sample gradient" (GC on 1200 px pieces, 2026-12-26), "Insufficient background samples" (ABE on an empty image). `runGC` (agents/ops/gradient.mjs) returns `{ applied, reason }` and logs a WARN; `runABE` throws; `runPerChannelABE` puts nothing back when one channel is refused. The text comes from `console.beginLog()` / `String(console.endLog())` without a file name.
+- GradientCorrection and ABE do it too, with the reason only in the console: "Insufficient data to sample gradient" (GC on 1200 px pieces, 2026-12-26), "Insufficient background samples" (ABE on an empty image). `runGC` (agents/ops/gradient.mjs) returns `{ applied, reason }` and logs a WARN; `runABE` throws; `runPerChannelABE` puts nothing back when one channel is refused; the mosaic command goes on with ABE alone where GC is refused and says so. The text comes from `console.beginLog()` / `String(console.endLog())` without a file name.
 - `UndoFlag_NoSwapFile` is not defined on the V8 runtime; call `view.beginProcess()` without a flag.
 
 ## saveAs() into a missing folder returns false, no exception (2026-12-18, PI 1.9.6)

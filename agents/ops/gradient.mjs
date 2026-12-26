@@ -11,15 +11,15 @@ const askPjsr = view => `var ok = false, why = ''; try { console.beginLog(); } c
     why = (why.replace(/<[^>]*>/g, '').match(/\\*\\*\\* Error:\\s*([^\\n]*)/) || [])[1] || 'PixInsight gave no reason';`;
 
 /**
- * Run GradientCorrection on a view (with cleanup of model images). Returns { applied: true } or { applied: false, reason }: refused, the
- * image is as it was.
+ * Run GradientCorrection on a view (with cleanup of model images). Returns { applied: true } or { applied: false, reason }: the
+ * image is as it was; `refused` when PixInsight itself turned it down, else the script failed.
  */
 export async function runGC(ctx, viewId) {
   const beforeIds = (await ctx.listImages()).map(i => i.id);
   const r = await ctx.pjsr(`
     var P = new GradientCorrection;
     ${askPjsr(`ImageWindow.windowById('${viewId}').mainView`)}
-    JSON.stringify(ok ? { applied: true } : { applied: false, reason: why });
+    JSON.stringify(ok ? { applied: true } : { applied: false, refused: true, reason: why });
   `);
   let result; try { result = r.status === 'error' ? null : JSON.parse(r.outputs.consoleOutput); } catch { /* no answer */ }
   result ||= { applied: false, reason: r.error?.message || 'no answer from PixInsight' };

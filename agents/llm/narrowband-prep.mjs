@@ -323,7 +323,7 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
       result.narrowband.gradient[m.key] = { surface: levelled.slope, noise: levelled.noise, applied: levelled.applied };
     } else if (g0.edgeSpread > nb.gradientEdgeSigma) {
       const gc = await runGC(ctx, m.id), g1 = gc.applied ? await backgroundGrid(ctx, m.id) : null, was = `border spread ${g0.edgeSpread.toFixed(2)}σ`;
-      log(g1 ? `  Gradient: ${was} → GC → ${g1.edgeSpread.toFixed(2)}σ` : `  Gradient: ${was}, but PixInsight refused GC (${gc.reason}): it stays in the image`);
+      log(g1 ? `  Gradient: ${was} → GC → ${g1.edgeSpread.toFixed(2)}σ` : `  Gradient: ${was}, but GC was not applied (${gc.reason}): it stays in the image`);
       result.narrowband.gradient[m.key] = g1 ? { before: g0.edgeSpread, after: g1.edgeSpread, applied: true } : { before: g0.edgeSpread, applied: false, refused: gc.reason };
     } else {
       log(`  Gradient: border spread ${g0.edgeSpread.toFixed(2)}σ ≤ ${nb.gradientEdgeSigma}σ — flat, GC skipped (protects faint halo)`);
