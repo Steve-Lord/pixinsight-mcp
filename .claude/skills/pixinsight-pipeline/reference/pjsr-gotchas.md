@@ -118,6 +118,7 @@ for (var i = 0; i < wins.length; i++) {
 Without these: "Cannot execute instance in the global context" error.
 
 ## PixelMath Limitations
+- A number in exponent notation right before a sign is not read: `1.5e-4+$T` and `1.5e-4-$T` make `executeOn()` return false, while `1.5e-4*$T`, `(1.5e-4)+$T` and `1.5e-4 + $T` work (checked 2026-12-25, PI 1.9.6). In generated formulas write `toFixed(12)`
 - **No `pow()` function** — use `exp(exponent * ln(base))` instead
 - **`^` operator** works for fractional/negative exponents
 - Negative numbers must be wrapped: `(-1.859)` not `-1.859` in some contexts

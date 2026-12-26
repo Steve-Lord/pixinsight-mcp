@@ -33,6 +33,7 @@ import { setiStretch } from '../ops/stretch.mjs';
 import { shoCombine, shoHueShift, measurePaletteBalance } from '../ops/sho-palette.mjs';
 import { repairStarResiduals, starLeftoversReport } from '../ops/star-leftovers.mjs';
 import { runGC, runSCNR } from '../ops/gradient.mjs';
+import { levelSky } from '../ops/sky-surface.mjs';
 import { runNbTournament } from './nb-recipes.mjs';
 import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { restoreNebulaeTogether, restoreNebulaeTogetherReport } from '../ops/star-nebula.mjs';
@@ -41,7 +42,7 @@ const __filename = fileURLToPath(import.meta.url);
 const SHO_PALETTE_PATH = path.join(path.dirname(__filename), '..', 'ops', 'sho-palette.mjs');
 
 /** Channel-affecting nb options: ONLY these enter the cache key (palette/hGain/hueShift/scnr only drive the cheap composite). */
-export const NB_CHANNEL_OPTION_KEYS = ['nxtLinear', 'nxtPost', 'bxtNonstellar', 'gradientEdgeSigma', 'repairStarResiduals', 'forceAlign', 'stretchTarget', 'bxtEnlarged', 'starNebulae', 'starNebulaeOptions'];
+export const NB_CHANNEL_OPTION_KEYS = ['nxtLinear', 'nxtPost', 'bxtNonstellar', 'gradientEdgeSigma', 'skySurface', 'repairStarResiduals', 'forceAlign', 'stretchTarget', 'bxtEnlarged', 'starNebulae', 'starNebulaeOptions'];
 
 /**
  * Cache key of the narrowband channel chain (pure; no PixInsight).
@@ -52,7 +53,7 @@ export function computeNbCacheKey(F, nb, target, headroom) {
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(__filename, 'utf-8'));
   try { hash.update(fs.readFileSync(SHO_PALETTE_PATH, 'utf-8')); } catch { hash.update('no-sho-palette'); }
-  for (const f of ['star-nebula', 'star-catalogue', 'star-layer-parts', 'star-leftovers']) hash.update(fs.readFileSync(new URL(`../ops/${f}.mjs`, import.meta.url), 'utf-8'));
+  for (const f of ['star-nebula', 'star-catalogue', 'star-layer-parts', 'star-leftovers', 'sky-surface']) hash.update(fs.readFileSync(new URL(`../ops/${f}.mjs`, import.meta.url), 'utf-8'));
   hash.update(`S:${fileFingerprint(F.S)}|Ha:${fileFingerprint(F.Ha || F.H)}|O:${fileFingerprint(F.O)}|`);
   hash.update(`starless:${F.starless !== false}|target:${target}|headroom:${headroom}|`);
   const opt = {};
@@ -113,6 +114,8 @@ export function resolveNbOptions(F, brief, workflow, prep = {}) {
     scnr: { amount: 0.6, preserveLightness: true },
     stretchTarget: null,          // per-channel median after stretch (default: profile target)
     gradientEdgeSigma: 1.5,       // apply GC only if border-cell spread exceeds this (pixel sigmas)
+    // A supernova remnant is thin and stands on open sky: its slope is taken out whatever the noise of a pixel (ops/sky-surface.mjs), GC only where that finds no sky
+    skySurface: brief?.target?.classification === 'supernova_remnant',
     // NXT strengths come from brief.processingProfile.tools.NXT (narrowband_palette):
     // denoise_linear / denoise_post_stretch scalars plus optional *_per_channel {H,S,O}.
     // SII is usually the weakest channel (PACMAN: span/noise 4 vs Ha 18) and gets a
@@ -313,8 +316,12 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
   for (const m of masters) {
     log(`\n[NB-PREP] Linear processing ${m.key} (${m.id})...`);
 
-    const g0 = await backgroundGrid(ctx, m.id);
-    if (g0.edgeSpread > nb.gradientEdgeSigma) {
+    const levelled = nb.skySurface ? await levelSky(ctx, m.id) : null, isLevel = levelled && (levelled.applied || levelled.slope != null);
+    if (levelled) log(`  Sky: ${levelled.applied ? `slope of ${(1e5 * levelled.slope).toFixed(1)}e-5 taken out, ${(levelled.slope / levelled.noise).toFixed(0)} times the noise around it` : levelled.reason + (isLevel ? ", left as it is" : "")}`);
+    const g0 = isLevel ? null : await backgroundGrid(ctx, m.id);
+    if (isLevel) {
+      result.narrowband.gradient[m.key] = { surface: levelled.slope, noise: levelled.noise, applied: levelled.applied };
+    } else if (g0.edgeSpread > nb.gradientEdgeSigma) {
       await runGC(ctx, m.id);
       const g1 = await backgroundGrid(ctx, m.id);
       log(`  Gradient: border spread ${g0.edgeSpread.toFixed(2)}σ → GC → ${g1.edgeSpread.toFixed(2)}σ`);

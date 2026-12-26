@@ -32,9 +32,9 @@ export function skyBlocks({ W, H, ch }, { min = 0 } = {}) {
   return out;
 }
 
-const curve = (x, y, W, H) => { const u = 2 * x / W - 1, v = 2 * y / H - 1; return [1, u, v, u * u, u * v, v * v]; };
+export const terms = (x, y, W, H) => { const u = 2 * x / W - 1, v = 2 * y / H - 1; return [1, u, v, u * u, u * v, v * v]; };
 /** Least squares by the normal equations, Gauss-Jordan with pivoting. */
-function solve(A, b) {
+export function solve(A, b) {
   const n = A[0].length; let M = Array.from({ length: n }, (_, i) => [...Array.from({ length: n }, (_, j) => A.reduce((s, r) => s + r[i] * r[j], 0)), A.reduce((s, r, k) => s + r[i] * b[k], 0)]);
   for (let i = 0; i < n; i++) {
     let p = i; for (let r = i; r < n; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r; [M[i], M[p]] = [M[p], M[i]];
@@ -47,7 +47,7 @@ function solve(A, b) {
 export function fitSky(blocks, W, H, { part = 0.3 } = {}) {
   const L = b => lum(b[2], b[3], b[4]), sky = blocks.slice().sort((p, q) => L(p) - L(q)).slice(0, Math.floor(blocks.length * part));
   if (sky.length < 12) throw new Error(`only ${sky.length} sky blocks: too few for a sky surface`);
-  const A = sky.map(b => curve(b[0], b[1], W, H)), coef = [0, 1, 2].map(c => solve(A, sky.map(b => b[2 + c]))), value = (c, x, y) => curve(x, y, W, H).reduce((s, f, i) => s + coef[c][i] * f, 0);
+  const A = sky.map(b => terms(b[0], b[1], W, H)), coef = [0, 1, 2].map(c => solve(A, sky.map(b => b[2 + c]))), value = (c, x, y) => terms(x, y, W, H).reduce((s, f, i) => s + coef[c][i] * f, 0);
   const T = sky.reduce((s, b) => s + (0.2126 * value(0, b[0], b[1]) + 0.7152 * value(1, b[0], b[1]) + 0.0722 * value(2, b[0], b[1])), 0) / sky.length;
   const cast = []; for (const x of [0, W / 2, W]) for (const y of [0, H / 2, H]) { const [r, g, b] = [0, 1, 2].map(c => value(c, x, y)); cast.push({ x, y, rg: r - g, bg: b - g }); }
   return { coef, T, used: sky.length, blocks: blocks.length, cast };
