@@ -1482,3 +1482,7 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **Star colours** come from the run's own linear star layer: it agrees with the master (correlation of red against blue 0.94), while the
   stretched layer is nearly white (spread 0.025). 1.5 times the measured colour looked natural.
 - **Stars, reduction 2.5** instead of 2: starlight East 7.8 (approved and chosen pictures 7.2-8.9), West 11.1 (approved 7.9; 13.6 with 2).
+- **Whole runs with `--no-ai` on both** (2026-12-25, six pictures each, no failed step): East A is close to the picture the user chose (red 0.583
+  against 0.58, teal 0.505 against 0.479, sky 0.055 against 0.060). West A is brighter and more vivid than the approved one (brightest parts
+  0.56 against 0.34, red 0.577 against 0.536, sky 0.058 against 0.039); its picture E (mas) comes nearest to the approved look.
+- **Not tried**: remnants in HOO (Seestar LP data), which still get only the stretch; a separate Ha master; an agent run with the three tools.
