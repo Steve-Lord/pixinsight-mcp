@@ -9,6 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { runPixInsight } from './pi-launch.mjs';
 import { readXisf } from './mosaic.mjs';
+import { fitSky } from './finish-field.mjs';
 
 export const LEAK = Object.freeze({ g: 0.36, b: 0.28 });
 
@@ -53,20 +54,38 @@ File.writeTextFile( RESULT, JSON.stringify( res ) );
 const quantile = (sorted, p) => sorted[Math.floor(p * (sorted.length - 1))];
 const sort = a => Float64Array.from(a).sort();
 
-/** Lowest G/R and B/R in the bright nebula: the 10th percentile over the brightest 20 % of R blocks (sky removed). */
+const curve = (u, v) => [1, u, v, u * u, u * v, v * v];
+/**
+ * The blocks [x, y, R, G, B] without their sky. The sky is a surface through the blocks that do not stand above it (fitSky, repeated), so
+ * a slope from red to blue across the frame does not count as nebula. Where sky shows in fewer than six of the nine ninths of the
+ * picture (a nebula that fills the frame, like the Rosette) it is one level, the 5th percentile. `noise`: of the red in the sky blocks.
+ */
+function withoutSky(blocks, W, H) {
+  const at = b => curve(2 * b[0] / W - 1, 2 * b[1] / H - 1), cells = bs => new Set(bs.map(b => `${Math.floor(3 * b[0] / W)},${Math.floor(3 * b[1] / H)}`)).size, mad = v => 1.4826 * quantile(sort(v.map(Math.abs)), 0.5);
+  const level = () => { const sky = [2, 3, 4].map(c => quantile(sort(blocks.map(b => b[c])), 0.05)); return { R: blocks.map(b => sky.map((s, c) => b[2 + c] - s)), noise: 0 }; };
+  let sky = blocks, rest = null;
+  for (let i = 0; i < 12; i++) {
+    if (sky.length < 30 || cells(sky) < 6) return level();
+    const { coef } = fitSky(sky, W, H, { part: 1 }); rest = b => coef.map((a, c) => b[2 + c] - at(b).reduce((s, f, k) => s + a[k] * f, 0));
+    const sum = b => rest(b).reduce((s, v) => s + v, 0), mid = quantile(sort(sky.map(sum)), 0.5), s = mad(sky.map(b => sum(b) - mid)), next = blocks.filter(b => sum(b) < 1.5 * s && sum(b) > -3.5 * s);
+    if (next.length === sky.length) break; sky = next;
+  }
+  return sky.length < 0.25 * blocks.length || cells(sky) < 6 ? level() : { R: blocks.map(rest), noise: mad(sky.map(b => rest(b)[0])) };
+}
+
+/** Lowest G/R and B/R in the bright nebula: the 10th percentile over the brightest 20 % of R blocks that stand clear of the noise (sky removed). */
 export function measureLeak({ W, H, data }) {
-  const n = W * H, B = 32, blocks = [[], [], []];
-  for (let y = 0; y + B <= H; y += B) for (let x = 0; x + B <= W; x += B) for (let c = 0; c < 3; c++) {
+  const n = W * H, B = 32, blocks = [];
+  for (let y = 0; y + B <= H; y += B) for (let x = 0; x + B <= W; x += B) blocks.push([x + B / 2, y + B / 2, ...[0, 1, 2].map(c => {
     const v = [];
     for (let j = 0; j < B; j += 2) for (let i = 0; i < B; i += 2) v.push(data[c * n + (y + j) * W + x + i]);
-    blocks[c].push(quantile(sort(v), 0.5));
-  }
-  if (!blocks[0].length) return null;
-  const [R, G, Bl] = blocks.map(b => { const sky = quantile(sort(b), 0.05); return b.map(v => v - sky); });
-  const cut = quantile(sort(R), 0.8);
-  if (!(cut > 0)) return null;
-  const bright = R.map((_, i) => i).filter(i => R[i] >= cut), low = ch => quantile(sort(bright.map(i => ch[i] / R[i])), 0.1);
-  return { g: low(G), b: low(Bl) };
+    return quantile(sort(v), 0.5);
+  })]);
+  if (!blocks.length) return null;
+  const { R: rest, noise } = withoutSky(blocks, W, H), cut = Math.max(quantile(sort(rest.map(r => r[0])), 0.8), 15 * noise), bright = rest.filter(r => r[0] >= cut);
+  if (!(cut > 0) || bright.length < 8) return null;
+  const low = c => quantile(sort(bright.map(r => r[c] / r[0])), 0.1);
+  return { g: low(1), b: low(2) };
 }
 
 export function leakWarning(measured, used) {

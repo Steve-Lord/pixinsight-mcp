@@ -146,7 +146,7 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
   - This gives OIII in the inner bowl only, with an orange-red Ha halo (iteration 03; prep suggested o_gain 3.85).
   - A global least-squares fit of G on R (0.47 / 0.39) over-subtracts: the central OIII inflates it, and the bright Ha filaments turn dark.
   - The leak is the sensor + filter response, not processing. The raw CFA photosites of 60 s subs show the same ratios, and the drizzle and plain masters are identical.
-  - `dual-band` measures the ratios the same way and warns when they differ by more than 25 % from the ones used; it never applies them by itself. The Rosette reads 0.37 / 0.28, the Veil East LP master (79 x 20 s) 0.19 / 0.22; whether that is noise or real is not known yet.
+  - `dual-band` measures the ratios the same way and warns when they differ by more than 25 % from the ones used; it never applies them by itself. The Rosette reads 0.35 / 0.27, the Veil East LP master (79 x 20 s) 0.40 / 0.32: the same leak, so the factors hold for the camera and filter. Until 2026-12-25 the Veil read 0.20 / 0.20, because the check took one sky level for the whole frame and that sky slopes from red to blue; it now fits a sky surface first.
   - For other cameras or filters refit the ratios and pass `--leak-g` / `--leak-b`. Watch the extra ringing and the background colour gradient that the high O gain brings out.
   - **HOO nebula on an RGB background and stars** (2026-12-09 Rosette). The HOO run's sky came out navy and its stars read cyan on the orange halo; the colour run's sky and stars are neutral. To combine them:
     1. Run the colour config too, then SXT (unscreen) its final.
