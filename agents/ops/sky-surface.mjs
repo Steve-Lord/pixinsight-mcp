@@ -1,6 +1,7 @@
-// The sky of a linear image as a smooth surface through the blocks that show nothing but sky. Two users: the preparation of a dual-band
-// supernova remnant takes its slope out before anything else (Seestar Veil East, 2026-12-25: the slope was half as high as the nebula;
+// The sky of a linear image as a smooth surface through the blocks that show nothing but sky. Two users: the preparation of
+// narrowband channels takes the slope out before anything else (Seestar Veil East, 2026-12-25: the slope was half as high as the nebula;
 // GradientCorrection left a quarter of it, this surface no more than the noise), and the leak check of agents/ops/dual-band.mjs.
+// The class of the target does not matter, open sky does: masters of the Rosette, IC1805, NGC 2024, IC1396, M17 and M45 are refused in every channel.
 // Degree 2 is enough: 3 and 4 were no better on sky blocks that the fit had not seen.
 import { solve, terms } from './finish-field.mjs';
 import { run } from './stretch-sequence.mjs';
@@ -44,6 +45,6 @@ export async function levelSky(ctx, viewId) {
   // the six factors of the surface around its middle, from its values: a u + b v + c u^2 + d u v + e v^2
   const [l, r, t, b, k] = [at(-1, 0), at(1, 0), at(0, -1), at(0, 1), at(1, 1)].map(v => v - middle), a1 = (r - l) / 2, b1 = (b - t) / 2, a2 = (r + l) / 2, b2 = (b + t) / 2, ab = k - a1 - b1 - a2 - b2;
   const u = `(2*(x()+0.5)/${W}-1)`, v = `(2*(y()+0.5)/${H}-1)`, surface = `${u}*(${e(a1)}+${u}*(${e(a2)})+${v}*(${e(ab)}))+${v}*(${e(b1)}+${v}*(${e(b2)}))`;
-  await run(ctx, `var w = ImageWindow.windowById('${viewId}'), P = new PixelMath; P.expression = 'max(0, $T-(${surface}))'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; if (!P.executeOn(w.mainView)) throw new Error('PixelMath refused'); 'ok';`, `level the sky of ${viewId}`);
+  await run(ctx, `var w = ImageWindow.windowById('${viewId}'), P = new PixelMath; P.expression = 'iif($T==0, 0, max(0, $T-(${surface})))'; P.useSingleExpression = true; P.createNewImage = false; P.rescale = false; P.truncate = true; if (!P.executeOn(w.mainView)) throw new Error('PixelMath refused'); 'ok';`, `level the sky of ${viewId}`);
   return { applied: true, slope, noise };
 }

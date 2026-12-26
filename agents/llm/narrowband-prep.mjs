@@ -114,8 +114,8 @@ export function resolveNbOptions(F, brief, workflow, prep = {}) {
     scnr: { amount: 0.6, preserveLightness: true },
     stretchTarget: null,          // per-channel median after stretch (default: profile target)
     gradientEdgeSigma: 1.5,       // apply GC only if border-cell spread exceeds this (pixel sigmas)
-    // A supernova remnant is thin and stands on open sky: its slope is taken out whatever the noise of a pixel (ops/sky-surface.mjs), GC only where that finds no sky
-    skySurface: brief?.target?.classification === 'supernova_remnant',
+    // The slope of the sky is taken out wherever enough open sky shows, whatever the class and the noise of a pixel (ops/sky-surface.mjs measures it); else the GC rule above
+    skySurface: true,
     // NXT strengths come from brief.processingProfile.tools.NXT (narrowband_palette):
     // denoise_linear / denoise_post_stretch scalars plus optional *_per_channel {H,S,O}.
     // SII is usually the weakest channel (PACMAN: span/noise 4 vs Ha 18) and gets a

@@ -24,6 +24,10 @@ test('a nebula that fills the frame gives no surface: its own light would be tak
 test('sky in one corner only gives no surface either', () => {
   const b = picture(50).map(([x, y, v]) => [x, y, x < 420 && y < 320 ? v : v + 1e-3 + 4e-4 * Math.sin(x / 90) * Math.cos(y / 70)]); assert.equal(skySurface(b, W, H), null);
 });
+test('an empty edge, as registering leaves it, does not bend the surface', () => {
+  const whole = skySurface(picture(50), W, H), s = skySurface(picture(50).map(([x, y, v]) => [x, y, x < 100 ? 0 : v]), W, H); assert.ok(s);
+  for (const [x, y] of [[140, 20], [1260, 20], [640, 480], [140, 940], [1260, 940]]) assert.ok(Math.abs(s.at(x, y)[0] - whole.at(x, y)[0]) < 2.5e-5, `${x},${y}`);
+});
 test('too few blocks give no surface', () => { assert.equal(skySurface(picture(50).slice(0, 20), W, H), null); });
 test('every channel has its own surface', () => {
   const b = picture(50).map(([x, y, v]) => [x, y, v, 0.05 - (v - 0.043) * 0.5]), s = skySurface(b, W, H); assert.equal(s.at(640, 480).length, 2); assert.ok(s.at(20, 480)[1] > s.at(1260, 480)[1]);
@@ -33,9 +37,10 @@ const fake = (blocks, fail = null) => { const sent = []; return { sent, ctx: { l
 test('levelSky takes the slope out and keeps the level', async () => {
   const f = fake(picture(50)), r = await levelSky(f.ctx, 'V'); assert.equal(r.applied, true); assert.equal(f.sent.length, 2);
   const e = f.sent[1].match(/P\.expression = '([^']+)'/)[1]; assert.doesNotMatch(e, /\de[-+]?\d/, 'PixelMath cannot read 1.5e-4+x');
-  const value = (T, x, y) => new Function('$T', 'x', 'y', 'max', `return ${e}`)(T, () => x, () => y, Math.max);
+  const value = (T, x, y) => new Function('$T', 'x', 'y', 'max', 'iif', `return ${e}`)(T, () => x, () => y, Math.max, (c, a, b) => (c ? a : b));
   const after = [[20, 20], [1260, 20], [640, 480], [20, 940], [1260, 940]].map(([x, y]) => value(slope(x + 0.5, y + 0.5), x, y));
   assert.ok(Math.max(...after) - Math.min(...after) < 5e-5, after.join(' ')); assert.ok(Math.abs(after[2] - 0.043) < 1e-4);
+  assert.equal(value(0, 20, 20), 0, 'an empty edge stays empty');
 });
 test('levelSky changes nothing without a surface, or when the sky is level already', async () => {
   const full = fake(cloudy()), r = await levelSky(full.ctx, 'V'); assert.equal(r.applied, false); assert.match(r.reason, /sky/); assert.equal(full.sent.length, 1);
