@@ -8,7 +8,10 @@ export const PIECE_AT = [480, 1300];   // left, top: the Rosette's west rim, wit
 const G = 'rosette-rgb/run/giga_orchestrator', H = 'rosette-hoo/run', at = (d, n) => `${d}/variant_0${n}/image.xisf`;
 export const WHOLE = { FULL_LIN: 'rosette-rgb/master_RGB.xisf', FULL_NEB: at(G, 8), FULL_FIN: at(G, 9), FULL_HOO: at(`${H}/giga_orchestrator`, 7) };
 const PIECES = { NEB: at(G, 8), NEB2: at(G, 5), STR: at(G, 7), PAL: at(`${H}/giga_orchestrator`, 3), HA: `${H}/prep/FILTER_Ha.xisf`, OX: `${H}/prep/FILTER_O.xisf`, STH: `${H}/prep/stars_linear_H.xisf` };
-const MONO = { mR: '$T[0]', mG: '$T[1]', mB: '$T[2]', mL: '($T[0]+$T[1]+$T[2])/3', mH: 'max(0,$T[0]-0.5*$T[1])+0.002', mO: 'max(0,0.6*$T[1]+0.6*$T[2]-0.3*$T[0])+0.002', mS: '0.4*$T[0]+0.1*$T[1]' };
+/** A leaning filament of `height` on `sky`, a fine pattern instead of noise, and what in `from` stands far above its level (stars). */
+const filament = (sky, height, from) => `${sky}+${height}*exp(0-((x()-0.45*w()-0.3*(y()-0.5*h()))/(0.04*w()))^2)+0.00008*sin(12.9898*x()+78.233*y())*sin(39.425*x()-11.135*y())+max(0,${from}-1.1*med(${from}))`;
+const MONO = { mR: '$T[0]', mG: '$T[1]', mB: '$T[2]', mL: '($T[0]+$T[1]+$T[2])/3', mH: 'max(0,$T[0]-0.5*$T[1])+0.002', mO: 'max(0,0.6*$T[1]+0.6*$T[2]-0.3*$T[0])+0.002', mS: '0.4*$T[0]+0.1*$T[1]',
+  mVH: filament('0.043+0.0004*x()/w()-0.0002*y()/h()', 0.0016, '$T[0]'), mVO: filament('0.03-0.0002*x()/w()+0.0003*y()/h()', 0.0009, '$T[1]') };
 
 const PANELS = { PA: [[0, 900], ['$T[0]', '$T[1]', '$T[2]']], PB: [[400, 1500], ['0.9*$T[0]+0.0004', '$T[1]+0.0002', '1.2*$T[2]']], PC: [[800, 2300], ['1.1*$T[0]+0.0003', '1.1*$T[1]+0.0003', '1.1*$T[2]+0.0003']] };   // PC shares sky with PB only
 

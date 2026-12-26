@@ -31,6 +31,13 @@ test('nxtPost / stretchTarget / input files change the key', () => {
   assert.notEqual(key({}, F2), k0);
 });
 
+test('every narrowband target is measured for a sloping sky, whatever its class; switching that off changes the key', () => {
+  const f = { S: 'x', Ha: 'y', O: 'z' }, of = classification => resolveNbOptions(f, { target: { classification } }, 'HOO').nb;
+  for (const c of ['supernova_remnant', 'emission_nebula', 'planetary_nebula']) assert.equal(of(c).skySurface, true, c); assert.equal(resolveNbOptions(f, undefined, 'HOO').nb.skySurface, true);
+  const off = resolveNbOptions({ ...f, narrowband: { skySurface: false } }, { target: { classification: 'emission_nebula' } }, 'HOO').nb; assert.equal(off.skySurface, false);
+  assert.notEqual(computeNbCacheKey(f, of('emission_nebula'), 0.12, 0.08), computeNbCacheKey(f, off, 0.12, 0.08));
+});
+
 test('profile NXT is honoured (per-channel wins over scalar)', () => {
   const { nb } = resolveNbOptions(F, brief, 'SHO');
   assert.equal(nb.nxtPost.S, 0.6);

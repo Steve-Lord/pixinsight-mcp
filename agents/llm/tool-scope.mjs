@@ -57,8 +57,8 @@ const RULES = [
   },
   {
     id: 'not_remnant',
-    reason: 'one sky, red and teal apart and star colours: tested on supernova remnants in true colour only',
-    when: (b) => !!b?.dataDescription?.narrowband || b?.target?.classification !== 'supernova_remnant',
+    reason: 'one sky, red and teal apart and star colours: tested on supernova remnants in true colour and in HOO only',
+    when: (b) => b?.target?.classification !== 'supernova_remnant' || (!!b?.dataDescription?.narrowband && b.dataDescription.workflow !== 'HOO'),
     tools: ['even_sky', 'settle_red_teal', 'color_stars'],
   },
   {

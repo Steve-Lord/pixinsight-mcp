@@ -20,7 +20,17 @@ Example config: `PACMAN_SHO_agentic.json`.
 
 ## Prep order (per channel, H = alignment reference)
 1. Open the masters and close crop_mask windows. Run StarAlignment only when the geometry differs from H.
-2. **Measured gradient**: compute an 8×8 grid of cell medians in units of pixel σ. Apply GC only if the border-cell spread
+2. **Sky slope first, wherever open sky shows** (`narrowband.skySurface`, on for every class; false switches it off): a smooth surface
+   through the sky blocks (`ops/sky-surface.mjs`, degree 2) is subtracted, whatever the noise of a pixel. It needs open sky in six of the
+   nine ninths of the frame and sky blocks that stray from the surface at most 1.5 times as much as neighbours differ. Measured
+   2026-12-26: accepted on the Seestar Veil East (1.2 and 1.1 times); refused, because nebula is everywhere, on the Rosette (Ha, OIII),
+   IC1805 (Ha) and NGC 2024 (Ha). Until that day it was only on for supernova remnants, for want of tests on other targets.
+   Seestar Veil East, 26 min: border spread 1.4σ, so the GC rule below skipped GC, yet the slope was 51 % (Ha) and 40 % (OIII) of the
+   nebula's signal and tinted the sky red to teal. With GC forced 12 % and 17 % stayed, with the surface 2 %. The slope also spoiled the
+   stretches: it counted as faint nebula, two of five came out burnt and with black holes.
+   Colour (RGB) masters do not take this way: Bubble and M42 were accepted in some channels and refused in others, and levelling only
+   some of them would tint the sky. It would have to decide for the three together.
+   **Where the surface is refused, the GC rule**: compute an 8×8 grid of cell medians in units of pixel σ. Apply GC only if the border-cell spread
    exceeds `gradientEdgeSigma` (1.5σ). NB backgrounds are often flat, and GC on an Ha field with a frame-wide faint halo
    eats real signal. (PACMAN: spread ≤ 0.3σ on all three channels, so GC was skipped.)
 3. BXT correct → BXT sharpen (nonstellar 0.60, stars 0.25) → NXT linear (H 0.25, S/O 0.35).
@@ -146,7 +156,7 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
   - This gives OIII in the inner bowl only, with an orange-red Ha halo (iteration 03; prep suggested o_gain 3.85).
   - A global least-squares fit of G on R (0.47 / 0.39) over-subtracts: the central OIII inflates it, and the bright Ha filaments turn dark.
   - The leak is the sensor + filter response, not processing. The raw CFA photosites of 60 s subs show the same ratios, and the drizzle and plain masters are identical.
-  - `dual-band` measures the ratios the same way and warns when they differ by more than 25 % from the ones used; it never applies them by itself. The Rosette reads 0.37 / 0.28, the Veil East LP master (79 x 20 s) 0.19 / 0.22; whether that is noise or real is not known yet.
+  - `dual-band` measures the ratios the same way and warns when they differ by more than 25 % from the ones used; it never applies them by itself. The Rosette reads 0.35 / 0.27, the Veil East LP master (79 x 20 s) 0.40 / 0.32: the same leak, so the factors hold for the camera and filter. Until 2026-12-25 the Veil read 0.20 / 0.20, because the check took one sky level for the whole frame and that sky slopes from red to blue; it now fits a sky surface first.
   - For other cameras or filters refit the ratios and pass `--leak-g` / `--leak-b`. Watch the extra ringing and the background colour gradient that the high O gain brings out.
   - **HOO nebula on an RGB background and stars** (2026-12-09 Rosette). The HOO run's sky came out navy and its stars read cyan on the orange halo; the colour run's sky and stars are neutral. To combine them:
     1. Run the colour config too, then SXT (unscreen) its final.

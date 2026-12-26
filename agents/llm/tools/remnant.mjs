@@ -1,4 +1,4 @@
-// The tools for supernova remnants in true colour (agents/ops/two-colours.mjs), used by the fixed finish and by the agent alike.
+// The tools for supernova remnants in true colour and in HOO (agents/ops/two-colours.mjs), used by the fixed finish and by the agent alike.
 import { REMNANT, evenSky, onPixels, ownStarColour, settleTwoColours } from '../../ops/two-colours.mjs';
 import { readPicture } from '../../ops/finish-field.mjs';
 

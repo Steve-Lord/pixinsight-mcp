@@ -218,3 +218,10 @@ test('the default save makes the folder and fails when saveAs returns false', as
   assert.ok(fs.existsSync(path.dirname(file)), 'recipe folder made');
   assert.match(scripts[0], /if \(!w\.saveAs\(/, 'a false saveAs throws');
 });
+
+test('only a supernova remnant is stretched in proportion', async () => {
+  const seen = [], ops = () => fakeOps({ planned: o => { seen.push(o.proportional); return fakePlanned()(o); } });
+  for (const proportional of [true, undefined]) await createNbStretchers({ ctx: {}, ...setup(), ops: ops(), proportional }).planGhs(); assert.deepEqual(seen, [true, true, false, false]);
+  const asked = async classification => { let got; const t = tournamentSetup(); t.brief.target = { classification }; await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'V', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: { ...t.deps, createNbStretchers: o => { got = o.proportional; return t.deps.createNbStretchers(o); } } }); return got; };
+  assert.equal(await asked('supernova_remnant'), true); assert.equal(await asked('emission_nebula'), false);
+});

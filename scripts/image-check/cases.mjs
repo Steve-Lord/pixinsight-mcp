@@ -31,6 +31,7 @@ export const rehearsalFile = id => path.join(STEPS, '..', `rehearsal-${id}.json`
 export const MONO = [
   { id: 'lrgb', files: { L: 'mL', R: 'mR', G: 'mG', B: 'mB', Ha: 'mH' }, classification: 'galaxy_spiral' },
   { id: 'sho', files: { S: 'mS', Ha: 'mH', O: 'mO' }, classification: 'emission_nebula' },
+  { id: 'remnant', files: { Ha: 'mVH', O: 'mVO' }, classification: 'supernova_remnant', more: { palette: 'HOO' } },
 ];
 
 const PIECE = 'a 1200 px piece of ';
@@ -44,6 +45,7 @@ export const FIXTURES = {
   PA: 'the west piece of the solved Rosette master', PB: 'the middle piece, with other gains and sky levels', PC: 'the east piece, brighter, touching only the middle one',
   FULL_LIN: 'the whole linear Rosette master', FULL_NEB: 'the whole starless Rosette', FULL_FIN: 'the whole finished Rosette', FULL_HOO: 'the whole finished HOO Rosette',
   mL: 'made-up L', mR: 'red of LIN', mG: 'green of LIN', mB: 'blue of LIN', mH: 'made-up Ha', mO: 'made-up OIII', mS: 'made-up SII',
+  mVH: 'a made-up filament on a sloping sky, Ha, with the bright stars of LIN', mVO: 'the same in OIII, another slope',
 };
 
 const W = { view_id: 'W' }, neb = { W: 'NEB' }, lin = { W: 'LIN' }, pal = { W: 'PAL', FILTER_Ha: 'HA', FILTER_O: 'OX' };

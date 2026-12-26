@@ -10,10 +10,10 @@ import { REMNANT } from '../agents/ops/two-colours.mjs';
 const NAMES = ['even_sky', 'settle_red_teal', 'color_stars'], brief = (classification, dataDescription = { workflow: 'RGB', channels: {} }) => ({ target: { classification }, dataDescription, processingProfile: {} });
 const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolSet(agent, [], { brief: b }).definitions.map(d => d.name)), not = withheldTools(agent, b); return NAMES.filter(n => own.has(n) && !not.has(n)); };
 
-test('only the agent of a remnant in true colour has them, and no star tool where the stars come later', () => {
+test('only the agent of a remnant in true colour or in HOO has them, and no star tool where the stars come later', () => {
   assert.deepEqual(NAMES, Object.keys(REMNANT_TOOLS)); assert.deepEqual(has(brief('supernova_remnant')), NAMES);
-  for (const b of [brief('emission_nebula'), brief('galaxy_spiral'), brief('supernova_remnant', { workflow: 'HOO', narrowband: true, channels: {} })]) assert.deepEqual(has(b), [], b.target.classification);
-  assert.deepEqual(has(brief('supernova_remnant', { workflow: 'RGB', channels: {}, starless: true })), NAMES.slice(0, 2)); for (const a of ['core_specialist', 'gradient_agent', 'composition']) assert.deepEqual(has(brief('supernova_remnant'), a), [], a);
+  for (const b of [brief('emission_nebula'), brief('galaxy_spiral'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true, channels: {} }), brief('emission_nebula', { workflow: 'HOO', narrowband: true, starless: true, channels: {} })]) assert.deepEqual(has(b), [], b.target.classification);
+  for (const more of [{ workflow: 'RGB' }, { workflow: 'HOO', narrowband: true }]) assert.deepEqual(has(brief('supernova_remnant', { ...more, channels: {}, starless: true })), NAMES.slice(0, 2)); for (const a of ['core_specialist', 'gradient_agent', 'composition']) assert.deepEqual(has(brief('supernova_remnant'), a), [], a);
 });
 
 const colour = (strength, hue) => ({ strength, hue, blocks: 50 });

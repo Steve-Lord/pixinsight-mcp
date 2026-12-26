@@ -95,3 +95,8 @@ test('the Ha image is stretched to the levels the red of the picture has', async
   assert.deepEqual(ops.calls.filter(c => !/PIC/.test(c)), ['apply Ha true true']); assert.ok(Math.abs(info.levels.sky / red.sky - 1) < 0.15, `${info.levels.sky} ${red.sky}`); assert.ok(Math.abs(info.levels.bright / red.bright - 1) < 0.25, `${info.levels.bright} ${red.bright}`);
   await assert.rejects(matchToRed({}, 'Ha', 'PIC', { ops: { ...ops, measure: async () => Array.from({ length: 500 }, () => [0.07, 0.07, 0.07, 0.001, 0.001]) } }), /no object/);
 });
+
+test('proportional reaches the goal', async () => {
+  const levels = async o => { const p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops: fakeOps(4.5e-5), looks: ['ghs-middle'], ...o }); await p.measure('M'); return p.plans['ghs-middle'].levels.middle; };
+  assert.ok(Math.abs(await levels({ proportional: true }) - await levels({})) > 0.005);
+});

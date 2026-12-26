@@ -33,6 +33,15 @@ test('measures the leak on a synthetic Ha-only nebula', () => {
   const m = measureLeak(haOnly(0.36, 0.28));
   assert.ok(Math.abs(m.g - 0.36) < 0.01, `g ${m.g}`); assert.ok(Math.abs(m.b - 0.28) < 0.01, `b ${m.b}`);
 });
+test('a thin nebula on a sky that slopes from red to blue is measured as it is', () => {   // the Seestar Veil East read 0.20 / 0.20
+  const W = 1280, H = 640, n = W * H, data = new Float32Array(3 * n); let s = 7; const noise = () => { s = (s * 16807) % 2147483647; return 2e-4 * (s / 2147483647 - 0.5); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, u = 2 * x / W - 1, v = 2 * y / H - 1, ha = 0.0015 * Math.exp(-((x - 500 - 80 * v) ** 2) / (2 * 45 ** 2));
+    data[i] = 0.043 - 6e-4 * u + 1e-4 * v * v + ha + noise(); data[n + i] = 0.0438 + 0.36 * ha + noise(); data[2 * n + i] = 0.0444 + 6e-4 * u + 1e-4 * u * v + 0.28 * ha + noise();
+  }
+  const m = measureLeak({ W, H, C: 3, data });
+  assert.ok(Math.abs(m.g - 0.36) < 0.05, `g ${m.g}`); assert.ok(Math.abs(m.b - 0.28) < 0.05, `b ${m.b}`);
+});
 test('measures nothing on an empty sky', () => {
   const flat = { W: 64, H: 64, C: 3, data: new Float32Array(3 * 64 * 64).fill(0.03) };
   assert.equal(measureLeak(flat), null);
