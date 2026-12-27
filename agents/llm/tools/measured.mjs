@@ -1,6 +1,6 @@
 // The finishing steps of a nebula that work towards a wanted result (agents/llm/finish-goals.mjs) and find out from the picture how strongly
 // they have to act. Used by the fixed finish and by the agent alike; they take a goal, never an amount.
-import { detailWanted, goalsFor, wantedLevels } from '../finish-goals.mjs';
+import { detailWanted, goalsFor, MOST_DETAIL, wantedLevels } from '../finish-goals.mjs';
 import { LOOKS } from '../stretch-plan.mjs';
 import { calmNoise } from '../../ops/calm-noise.mjs';
 import { checkFinish, settleGases } from '../../ops/finish-check.mjs';
@@ -21,7 +21,7 @@ export function measuredHandlers(parts = {}) {
       const r = await p.onPixels(ctx, view_id, img => p.calmNoise(img, { grain })); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}`;
     }),
     raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain }) => {
-      const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(0.8, gain)), r = await p.onPixels(ctx, view_id, img => p.raiseDetail(img, { gain: want, grain })); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
+      const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => p.raiseDetail(img, { gain: want, grain })); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
     }),
     settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
       const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels(wanted)}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;

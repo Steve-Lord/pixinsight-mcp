@@ -38,7 +38,7 @@ function bench(answers = {}) {
 test('they take the goals of the kind of target and the look, and say what was measured, wanted and reached', async () => {
   const { calls, h } = bench(), b = brief('emission_nebula', RGB, { _tournament: { scenes: { rgb: { ...scene(0.004), colour: { all: { strength: 0.42 }, red: { strength: 0.42, share: 0.9 }, teal: null } } } } }), run = async (n, more = {}) => (await h[n]({}, null, b, { view_id: 'V', ...more })).text;
   assert.match(await run('calm_noise'), /0\.0063, wanted 0\.002 at most.*80 %.*0\.0010/s); assert.deepEqual(calls.splice(0), ['V', ['calm', { grain: 0.002 }]]);
-  assert.match(await run('raise_detail', { gain: 3 }), /40 % more contrast, wanted 80 %/); assert.deepEqual(calls.splice(0), ['V', ['detail', { gain: 0.8, grain: 0.002 }]]);
+  assert.match(await run('raise_detail', { gain: 3 }), /40 % more contrast, wanted 120 %/); assert.deepEqual(calls.splice(0), ['V', ['detail', { gain: 1.2, grain: 0.002 }]]);
   await run('raise_detail'); assert.deepEqual(calls.splice(0), ['V', ['detail', { gain: detailWanted(b), grain: 0.002 }]]);
   assert.match(await run('settle_tone', { look: 'ghs-bold' }), /0\.07 \/ 0\.10 \/ 0\.20 \/ 0\.50 \/ 0\.70, wanted 0\.07 .*After 2 curves: .*0\.64/s); assert.deepEqual(calls.splice(0), ['V', ['tone', wantedLevels(b, 'ghs-bold')]]);
   assert.match(await run('settle_colour'), /strength of V: 0\.30 to 0\.55, wanted 0\.59 \(raw data 0\.42\); hue of the hydrogen 1\.0 to 5\.0 degrees, wanted 5/); assert.deepEqual(calls.splice(0), ['V', ['colour', goalsFor(b)]]);

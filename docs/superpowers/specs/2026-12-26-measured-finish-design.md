@@ -110,15 +110,16 @@ better picture, and the colour goals still hold: Ha must make a picture clearer,
 only where a place is no livelier than
 that. Threads and rims stand out from it and stay, also those that differ in colour alone (M42). Bright gas can be structure everywhere (M42), so the very finest differences between neighbours set
 a limit to what counts as noise. The first goal, 0.001, was read off earlier pictures and made gas look like wax.
+Broad patches of colour (10 to 30 px) that differ no more than the calm places do go out whole, or the next two steps make stains of them.
 
 **Larger detail.** The curve from raw light to picture presses bright cores together and takes contrast from the detail in them. The step gives that
-back: 40 % more contrast for a nebula shown nearly in proportion, up to 80 % where a core was pressed hard, in every channel by itself. How much of
+back: 40 % more contrast for a nebula shown nearly in proportion, up to 120 % where a core was pressed hard, in every channel by itself. How much of
 that a place gets follows from how far its structure stands above the grain, and
 the whole step is held back when the grain in the object would pass its goal. No place loses more than 40 % of its height above the sky, or black
 rims appear in the faint glow beside bright edges (Bubble, Crescent, Veil).
 
 **Tone.** One power curve per target from height above the sky in the raw data to height in the picture. Its power is the mean of two: the one that brings
-the middle of the object to where the eye sees it as an object (0.30), and the one that makes the bright parts glow (0.70); never below 0.3 (flat and
+the middle of the object to where the eye sees it as an object (0.30), and the one that makes the bright parts glow (0.70); never below 0.25 (flat and
 grey) or above 1.1 (dark lanes tear open). Faint and middle parts are held down where they hardly stand clear of the noise. The brightest parts go to
 0.86, but wide bright areas of a red nebula without a core stay below the level where their red would turn pink; the paler the red, the lower.
 A single narrowband channel without a core ends at the glow

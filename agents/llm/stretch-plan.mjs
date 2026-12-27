@@ -102,7 +102,7 @@ export function goalOf(scene, look, { nebula, proportional = false, wanted = nul
  */
 export const FINISHED = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.24, glow: 0.64, brightest: 0.80 }), 'ghs-middle': Object.freeze({ body: 0.30, glow: 0.70, brightest: 0.86 }), 'ghs-bold': Object.freeze({ body: 0.36, glow: 0.76, brightest: 0.90 }) });
 /** The one curve from raw light to the finished picture: height above the sky to a power. 1 = in proportion; below FULLEST a picture looks flat and grey, above PLAIN dark lanes tear open. */
-const FULLEST = 0.3, PLAIN = 1.1;
+const FULLEST = 0.25, PLAIN = 1.1;
 /** Height above the sky the weakest channel of glowing hydrogen may reach: more, and red turns to pink. The user never accepts blown-out pink. */
 const PINK = 0.2;
 /**

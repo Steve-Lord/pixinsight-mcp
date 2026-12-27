@@ -75,3 +75,10 @@ test('detail that shows in colour only gains as well, each channel where it stan
   const tint = ch => { let a = 0, b = 0; for (let y = 40; y < 440; y++) for (let x = 300; x < 600; x++) { const k = y * W + x, t = wave(x, y); a += (ch[0][k] - ch[1][k]) * t; b += t * t; } return a / b; }; const more = tint(r.ch) / tint(img.ch); assert.ok(more > 1.25 && more < 1.55, `gain ${more}`);
   for (const c of [0, 1, 2]) near(average(r.ch[c], [300, 40, 600, 440]), average(img.ch[c], [300, 40, 600, 440]), 0.004, `level ${c}`); near(spread(r.ch[2], [460, 40, 600, 440]) / spread(img.ch[2], [460, 40, 600, 440]), 1, 0.05, 'a channel with nothing but grain');
 });
+
+test('broad patches of colour that are no more than unevenness go, whatever the brightness needs; a coloured band stays', () => {
+  const rnd = random(11), size = 14, cols = Math.ceil(W / size) + 2, knots = Array.from({ length: cols * (Math.ceil(H / size) + 2) }, () => 2 * rnd() - 1), blend = (x, y) => { const i = Math.floor(x / size), j = Math.floor(y / size), u = x / size - i, v = y / size - j, at = (a, b) => knots[b * cols + a]; return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v; };
+  const gas = (x, y) => { const v = x < 260 ? 0.07 : 0.2, d = 0.012 * blend(x, y) + (Math.abs(x - 540) < 12 ? 0.08 : 0); return [v + d, v, v - d]; }, img = picture(gas, 0.006), r = calmNoise(img, { grain: 0.0025 }), tint = ch => ch[0].map((v, k) => v - ch[2][k]), patches = ch => { const c = tint(ch), means = []; for (let y = 40; y < 440; y += 14) for (let x = 300; x < 480; x += 14) means.push(average(c, [x, y, x + 7, y + 7])); const m = means.reduce((a, b) => a + b) / means.length; return Math.sqrt(means.reduce((a, b) => a + (b - m) ** 2, 0) / means.length); };
+  assert.ok(r.share < 0.9, `the brightness needs only ${r.share}`); assert.ok(patches(r.ch) < 0.65 * patches(img.ch), `${patches(r.ch)} of ${patches(img.ch)}`);
+  const band = ch => average(tint(ch), [534, 40, 546, 440]) - average(tint(ch), [490, 40, 510, 440]); assert.ok(band(r.ch) > 0.9 * band(img.ch), `${band(r.ch)} of ${band(img.ch)}`);
+});

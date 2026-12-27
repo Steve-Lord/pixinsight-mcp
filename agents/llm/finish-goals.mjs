@@ -55,8 +55,10 @@ export function wantedLevels(brief, look = 'ghs-middle') {
   const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'brightest', 'area'].map(k => [k, Math.max(...all.map(l => l[k]))]));
 }
 
-/** How much more contrast the larger detail needs: what the curve from raw light to picture took from it (finishLevels power), 40 to 80 %. */
-export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(brief), powers = g ? scenesOf(brief).map(s => finishLevels(s, look, g).power) : []; return powers.length ? Math.min(0.8, Math.max(0.4, 1 / Math.min(...powers) - 1)) : 0.4; }
+/** The most the larger detail may gain. More than this lights the core of M42 up; at 0.8 its threads ran together. */
+export const MOST_DETAIL = 1.2;
+/** How much more contrast the larger detail needs: what the curve from raw light to picture took from it (finishLevels power), 40 % to MOST_DETAIL. */
+export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(brief), powers = g ? scenesOf(brief).map(s => finishLevels(s, look, g).power) : []; return powers.length ? Math.min(MOST_DETAIL, Math.max(0.4, 1 / Math.min(...powers) - 1)) : 0.4; }
 
 /** Does a separate Ha master go into the linear picture, before the stretch? For hydrogen nebulae and remnants in colour; a galaxy gets its Ha laid over the finished picture. */
 export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(brief));

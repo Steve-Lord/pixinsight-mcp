@@ -4,7 +4,7 @@
 import { grainOf } from './finish-measure.mjs';
 import { brightness, clamp } from './pixels.mjs';
 
-const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, RARE = 0.01, LEAVE = 0.3;
+const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, BROAD = 16, SOFT = 3, RARE = 0.01, LEAVE = 0.3;
 
 /** Mean over a square of 2 r + 1 px. */
 function box(a, W, H, r) {
@@ -29,8 +29,12 @@ function round(L, W, H, r, by = L) {
 export function calmNoise(img, { grain }) {
   const { W, H, ch } = img, before = grainOf(img); if (!(before > grain)) return { ch, before, after: before, share: 0 };
   // Colour is treated like brightness: what differs from its surroundings by more than noise does is structure (the red threads of M42 are no brighter than the blue gas beside them)
-  const L = brightness(img), quiet = a => round(round(a, W, H, COLOUR, L), W, H, 1, L), calm = round(round(L, W, H, 2), W, H, 1), full = ch.map(a => quiet(a.map((v, k) => v - L[k])));
-  const mixed = share => ({ W, H, ch: ch.map((a, c) => a.map((v, k) => (ch[0][k] > 0 || ch[1][k] > 0 || ch[2][k] > 0 ? clamp(v + share * (calm[k] + full[c][k] - v)) : v))) });
+  const L = brightness(img), quiet = a => round(round(a, W, H, COLOUR, L), W, H, 1, L), calm = round(round(L, W, H, 2), W, H, 1);
+  // Patches of colour some 10 to 30 px wide that differ no more than the calm places do go out whole, however little the brightness needs: the steps for detail and colour
+  // would multiply them into stains (Horsehead, M8), and no gas looks like wax for want of them
+  // Only what is broad: in so large a square a thin thread counts for nothing and would go with it (M42).
+  const even = ch.map(a => { const own = a.map((v, k) => v - L[k]), broad = box(box(own, W, H, SOFT), W, H, SOFT), flat = round(broad, W, H, BROAD, L); return own.map((v, k) => v + flat[k] - broad[k]); }), full = even.map(quiet);
+  const mixed = share => ({ W, H, ch: ch.map((a, c) => a.map((v, k) => (ch[0][k] > 0 || ch[1][k] > 0 || ch[2][k] > 0 ? clamp(L[k] + even[c][k] + share * (calm[k] - L[k] + full[c][k] - even[c][k])) : v))) });
   const goal = Math.max(grain, LEAVE * before); let lo = 0, hi = 1, best = mixed(1), after = grainOf(best), share = 1; for (let i = 0; i < 6 && Math.abs(after - goal) > 0.05 * goal && (after < goal || share < 1); i++) { if (after < goal) hi = share; else lo = share; share = (lo + hi) / 2; best = mixed(share); after = grainOf(best); }
   return { ch: best.ch, before, after, share };
 }

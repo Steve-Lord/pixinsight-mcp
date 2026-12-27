@@ -1544,6 +1544,10 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
 - **Order:** colour before tone, since colour moves the strongest channel by up to 10 %, while tone scales the three alike.
 - **Bright gas can be structure everywhere** (M42): its calmest third is no noise. The very finest differences between neighbours, scaled to the sky, set the limit.
 - **Detail raised by 80 % digs black rims** into the faint glow beside bright edges (Bubble, Crescent, Veil). Limiting the loss to 40 % of the height above the sky cured it.
+- **Threads that run together at 1:1** (M42) were not lost in the noise step but never got their contrast back: the limit of 80 % for the larger detail was too low for a core
+  pressed that hard. At 120 % they are as clear as with the old steps; at 200 % the core glares. Look at 1:1, not only at the whole frame.
+- **Faint patches of colour 10 to 30 px wide** in the stretched picture (Horsehead, M8, M42) pass a noise step that works on 3 to 7 px; detail then colour multiply them into red, blue and violet stains.
+  They go out in one broad round (33 px squares) on the smoothed colour. On the unsmoothed colour that round took 57 % of thin coloured threads with it.
 - **Star layers of HDR data** have stars 5000 times weaker than the bright ones; a curve hung on the stars found swells the bright ones to blue balls. Shares of all pixels work for every target.
 - **Thin rims** escape block medians. A gain worked out from the soft surroundings drove rims 3-6 px wide to 1 and cut them off flat (`easeTop`, tone.mjs).
 - **Threads that differ in colour alone** (M42's red ones, no brighter than the blue gas): a 5 px blur of the colour kept 45 % of them, detail raised in brightness only passed them by. Both steps now work on

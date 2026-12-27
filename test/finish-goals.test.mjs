@@ -1,7 +1,7 @@
 // The wanted results of finished nebulae (agents/llm/finish-goals.mjs): wishes in one place, the rest from the raw data of the target.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detailWanted, GOALS, goalsFor, GRAIN, kindOf, MOST_COLOUR } from '../agents/llm/finish-goals.mjs';
+import { detailWanted, GOALS, goalsFor, GRAIN, kindOf, MOST_COLOUR, MOST_DETAIL } from '../agents/llm/finish-goals.mjs';
 
 const brief = (classification, data = {}) => ({ target: { classification }, dataDescription: data }), HOO = { workflow: 'HOO', narrowband: true }, SHO = { workflow: 'SHO', narrowband: true };
 
@@ -39,5 +39,5 @@ test('red and teal of a remnant follow from its raw data too, each on its own; r
 
 test('larger detail gets back what the curve took from it', () => {
   const at = parts => detailWanted({ ...brief('emission_nebula'), _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-6, area: 0.5, parts } } } }), shell = at([0.0018, 0.0039, 0.0081, 0.011]), core = at([0.00101, 0.00106, 0.002, 0.011]);
-  assert.equal(shell, 0.4); assert.ok(core > 0.6 && core <= 0.8, `${core}`); assert.equal(detailWanted(brief('emission_nebula')), 0.4); assert.equal(detailWanted(brief('galaxy_spiral')), 0.4);
+  assert.equal(shell, 0.4); assert.ok(core > 1 && core <= MOST_DETAIL, `${core}`); assert.equal(at([0.001001, 0.001004, 0.00103, 0.011]), MOST_DETAIL); assert.equal(MOST_DETAIL, 1.2); assert.equal(detailWanted(brief('emission_nebula')), 0.4); assert.equal(detailWanted(brief('galaxy_spiral')), 0.4);
 });
