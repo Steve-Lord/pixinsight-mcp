@@ -32,9 +32,9 @@ function pointsOf(now, wanted) {
  * comes down. Never steeper than GENTLE, the height above the sky as a power of what it was: a faint glow lifted off the sky ends in a contour.
  */
 function bodyOf(now, sky, bright, wanted) {
-  const h = k => now[k] - now.sky, top = bright - sky, all = h('faint') > 0.003 && h('bright') > 1.2 * h('faint') && top > 0; if (!all) return {};
-  const power = clamp(1 + Math.log(top / h('bright')) / Math.log(h('bright') / h('faint')), ...GENTLE), on = (k, p) => sky + top * (h(k) / h('bright')) ** p;
-  return Object.fromEntries(['faint', 'middle'].map(k => [k, Math.max(on(k, GENTLE[1]), Math.min(on(k, power), wanted[k] ?? 1))]));
+  const h = k => now[k] - now.sky, top = bright - sky, none = { faint: null, middle: null }; if (!(h('bright') > 0.01 && top > 0)) return none;
+  const power = !(h('faint') > 0.003 && h('bright') > 1.2 * h('faint')) ? 1 : clamp(1 + Math.log(top / h('bright')) / Math.log(h('bright') / h('faint')), ...GENTLE), on = (k, p) => sky + top * (h(k) / h('bright')) ** p;
+  return Object.fromEntries(['faint', 'middle'].map(k => !(h(k) > 0.003) ? [k, null] : [k, Math.max(on(k, GENTLE[1]), Math.min(on(k, power), wanted[k] ?? 1))]));
 }
 
 /**
@@ -43,11 +43,11 @@ function bodyOf(now, sky, bright, wanted) {
  */
 export function settleTone(img, wanted) {
   const { W, H } = img; let ch = img.ch, now = levelsOf(img, wanted.area), rounds = 0; const before = now; if (!now) return { ch, before, after: now, rounds };
-  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])); if (aim.bright != null && !wanted.noLift) Object.assign(aim, bodyOf(before, aim.sky ?? before.sky, aim.bright, wanted)); const off = l => Math.max(Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0);
-  let miss = off(now); while (rounds < ROUNDS && miss > CLOSE) {
+  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])); if (aim.bright != null && !wanted.noLift) Object.assign(aim, bodyOf(before, aim.sky ?? before.sky, aim.bright, wanted)); const parts = l => [Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0], off = l => Math.max(...parts(l)), all = l => parts(l).reduce((s, v) => s + v, 0);   // a part that cannot be reached does not stop the others
+  let miss = all(now); while (rounds < ROUNDS && off(now) > CLOSE) {
     const table = curve(pointsOf(now, aim)), strongest = ch[0].map((v, k) => Math.max(v, ch[1][k], ch[2][k])), g = soft(strongest, W, H, 1.5), next = ch.map(a => new Float32Array(a.length));
     for (let k = 0; k < g.length; k++) { const s = strongest[k]; if (!(s > 0)) continue; const v = clamp(Math.max(g[k], 0.25 * s)), i = Math.min(STEPS - 1, Math.floor(v * STEPS)), y = table[i] + (table[i + 1] - table[i]) * (v * STEPS - i), t = Math.min(y / v, 1 / s); for (let c = 0; c < 3; c++) next[c][k] = ch[c][k] * t; }
-    const l = levelsOf({ W, H, ch: next }, wanted.area), left = off(l); if (left >= miss) break; ch = next; now = l; miss = left; rounds++;
+    const l = levelsOf({ W, H, ch: next }, wanted.area), left = all(l); if (left >= miss - 0.001) break; ch = next; now = l; miss = left; rounds++;
   }
   return { ch, before, after: now, rounds };
 }
