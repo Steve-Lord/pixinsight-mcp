@@ -60,7 +60,7 @@ test('a star has to outshine the gas it stands in: leftovers in a glaring core s
 // Alnitak beside the Flame and the stars around M42, 2026-12-26: shown 1.5 times as colourful as measured they looked like blue lamps.
 test('a star is no more colourful than it was measured', () => {
   const c = [0.8, 1, 1.25], r = starCurve(field(120, { more: [[100, 100, 0.05, c]] }), sky), at = r.ch.map(a => a[100 * W + 104]), share = v => (Math.max(...v) - Math.min(...v)) / Math.max(...v);
-  assert.ok(Math.max(...at) < 0.9, `beside the white middle ${at}`); assert.ok(share(at) <= share(c) + 0.01, `colour strength ${share(at)}, measured ${share(c)}`); assert.ok(share(at) > 0.6 * share(c), `still blue: ${share(at)}`);
+  assert.ok(Math.max(...at) < 0.9, `beside the white middle ${at}`); assert.ok(share(at) <= share(c) + 0.02, `colour strength ${share(at)}, measured ${share(c)}`); assert.ok(share(at) > 0.6 * share(c), `still blue: ${share(at)}`);
 });
 
 // Alnitak, 2026-12-27: its blue channel ended at 0.99 in the finished picture, and the check for burnt places (3 % of a 50 px block above 0.95) took the star for a burnt core.

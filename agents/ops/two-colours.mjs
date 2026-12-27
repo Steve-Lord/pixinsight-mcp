@@ -99,7 +99,8 @@ export function mixGases(img, share) {
 /**
  * Gives the stretched star layer the colours of the linear one from the same run (on the Eastern Veil they agree with those of the
  * master, correlation 0.94). `strength`: 1 = as measured. The average of the bright stars is white; green lies midway between red and
- * blue, as in finish-field.mjs starColour; a clipped star is white. The brightness of every pixel stays.
+ * blue, as in finish-field.mjs starColour; a clipped core, which has no colour of its own, takes that of the light
+ * around it. The brightness of every pixel stays.
  */
 export function ownStarColour(linear, stars, strength) {
   const { W, H } = stars, N = W * H; if (linear.W !== W || linear.H !== H) throw new Error(`the linear star layer (${linear.W}x${linear.H}) and the stretched one (${W}x${H}) differ in size`);
@@ -107,8 +108,10 @@ export function ownStarColour(linear, stars, strength) {
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const k = y * W + x, v = g[k]; if (v > 0 && full[k] < 0.01 && v > g[k - 1] && v >= g[k + 1] && v > g[k - W] && v >= g[k + W]) peaks.push(k); }
   if (!peaks.length) throw new Error('no star with a colour in the linear star layer'); peaks.sort((a, b) => g[b] - g[a]); peaks.length = Math.min(2000, peaks.length);
   const balance = [0, 2].map(c => 1 / median(peaks.map(k => blurred[c][k] / Math.max(blurred[1][k], 1e-9)))), lim = z => clamp(z, 0.35, 2.2), ch = [0, 1, 2].map(() => new Float32Array(N));
+  const beside = [0, 2].map(c => soft(linear.ch[c].map((v, k) => (full[k] < 0.02 ? v : 0)), W, H, 2.5));
   for (let k = 0; k < N; k++) {
-    const l = lum(stars.ch[0][k], stars.ch[1][k], stars.ch[2][k]); if (!(l > 0)) continue; const r = Math.max(0, blurred[0][k] * balance[0]), b = Math.max(0, blurred[2][k] * balance[1]), m = (r + b) / 2, on = strength * Math.min(1, l / 0.1) * (1 - Math.min(1, 4 * full[k]));
+    const l = lum(stars.ch[0][k], stars.ch[1][k], stars.ch[2][k]); if (!(l > 0)) continue; const clipped = Math.min(1, 4 * full[k]), of = (own, around) => own + (around * (blurred[0][k] + blurred[2][k]) / Math.max(beside[0][k] + beside[1][k], 1e-9) - own) * clipped;
+    const r = Math.max(0, of(blurred[0][k], beside[0][k]) * balance[0]), b = Math.max(0, of(blurred[2][k], beside[1][k]) * balance[1]), m = (r + b) / 2, on = strength * Math.min(1, l / 0.1);
     const f = m > 0 ? [1 + on * (lim(r / m) - 1), 1, 1 + on * (lim(b / m) - 1)] : [1, 1, 1], y = lum(...f), c = f.map(v => l * v / Math.max(y, 0.2) - l), fit = Math.min(1, Math.max(0, 1 - l) / Math.max(...c, 1e-6), l / Math.max(-Math.min(...c), 1e-6)); c.forEach((v, i) => { ch[i][k] = clamp(l + v * fit); });
   }
   return { ch, stars: peaks.length };

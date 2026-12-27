@@ -76,12 +76,13 @@ test('no channel passes white or falls to black, however strong the colour', () 
   const r = settleTwoColours(nebula({ red: [0.97, 0.5, 0.55], teal: [0.02, 0.16, 0.15] }), { ...REMNANT, red: 0.9, teal: 0.95 }); for (const a of r.ch) { let lo = 1, hi = 0; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } assert.ok(lo > 0 && hi <= 1, `${lo} ${hi}`); }
 });
 
-test('the stars take their colour from the linear star layer; brightness stays, a clipped star is white', () => {
-  const w = 200, h = 160, spots = [[40, 40, [0.05, 0.03, 0.015]], [100, 40, [0.015, 0.03, 0.05]], [160, 40, [0.03, 0.03, 0.03]], [40, 110, [1, 0.99, 0.6]], [100, 110, [0.03, 0.03, 0.03]], [160, 110, [0.035, 0.03, 0.025]]];
+test('the stars take their colour from the linear star layer; brightness stays, a clipped core takes the colour beside it', () => {
+  const w = 200, h = 160, spots = [[40, 40, [0.05, 0.03, 0.015]], [100, 40, [0.015, 0.03, 0.05]], [160, 40, [0.03, 0.03, 0.03]], [40, 110, [8, 5, 2.5]], [100, 110, [0.03, 0.03, 0.03]], [160, 110, [0.035, 0.03, 0.025]], [70, 75, [6, 6, 6]]];
   const make = f => { const ch = [0, 1, 2].map(() => new Float32Array(w * h)); for (const [x, y, c] of spots) for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) f(c, Math.exp(-(i * i + j * j) / 6)).forEach((v, k) => { ch[k][(y + j) * w + x + i] = v; }); return { W: w, H: h, ch }; };
-  const linear = make((c, g) => c.map(v => v * g)), white = make((c, g) => [0.7 * g, 0.7 * g, 0.7 * g]), { ch, stars } = ownStarColour(linear, white, 1.5), at = (x, y) => ch.map(a => a[y * w + x]);
-  assert.ok(at(40, 40)[0] > 1.3 * at(40, 40)[2], 'red star'); assert.ok(at(100, 40)[2] > 1.3 * at(100, 40)[0], 'blue star'); const n = at(100, 110); near(n[0] / n[2], 1, 0.12, 'white star'); const c = at(40, 110); near(c[0] / c[2], 1, 0.02, 'clipped star');
-  assert.equal(stars, 5, 'the clipped one does not count for the balance'); for (const [x, y] of spots) near(lum(ch, y * w + x), 0.7, 0.03, 'brightness'); assert.ok(ch.every(a => a[0] === 0), 'no light where there is no star');
+  const linear = make((c, g) => c.map(v => Math.min(0.99, v * g))), white = make((c, g) => [0.7 * g, 0.7 * g, 0.7 * g]), { ch, stars } = ownStarColour(linear, white, 1.5), at = (x, y) => ch.map(a => a[y * w + x]);
+  assert.ok(at(40, 40)[0] > 1.3 * at(40, 40)[2], 'red star'); assert.ok(at(100, 40)[2] > 1.3 * at(100, 40)[0], 'blue star'); const n = at(100, 110); near(n[0] / n[2], 1, 0.12, 'white star'); // 500 to 3000 stars a field are clipped, the ones one sees (M52, 2026-12-27): they came out white, though the light round the core still has the colour
+  const c = at(40, 110), pale = at(70, 75); assert.ok(c[0] > 1.3 * c[2], `clipped orange star ${c}`); near(pale[0] / pale[2], 1, 0.12, 'clipped white star');
+  assert.equal(stars, 5, 'the clipped ones do not count for the balance'); for (const [x, y] of spots) near(lum(ch, y * w + x), 0.7, 0.03, 'brightness'); assert.ok(ch.every(a => a[0] === 0), 'no light where there is no star');
 });
 
 test('a step on the pixels of a view goes through a file and leaves nothing behind', async () => {
