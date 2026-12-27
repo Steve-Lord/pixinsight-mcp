@@ -12,6 +12,10 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-26-measured-finish-design.md`
 
+> **Changed on 2026-12-26, while building.** Goals no longer come from the approved pictures (Task 2 as written below is overtaken): brightness, colour and detail
+> follow from the raw data of each target, see "What is still fixed" in the design. Colour runs before tone. The sheets compare today's program and the new
+> one; earlier pictures only help to find faults.
+
 ## Global constraints
 - Free runs only. Any run with an agent needs the user's yes. No merge, no push without the user's word.
 - One picture at a time, at most about 2 GB for the finish on top of PixInsight, at most about a minute more per picture.
