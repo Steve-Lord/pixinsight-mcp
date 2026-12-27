@@ -121,7 +121,7 @@ function order(f) {
 const TWO_VERSIONS = 'Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.';
 
 /** The steps that work towards goals (tools/measured.mjs), for the agent. */
-const towards = f => `${['settle_tone', 'settle_colour', 'settle_red_teal', 'check_finish'].filter(f.has).map(t => `\`${t}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')} measure the picture and bring brightness and colour to those of the pictures the user approved. They may run again: \`check_finish\` last, after anything that moved tone or colour. A brightness or colour you chose on purpose they take back.`;
+const towards = f => `${['settle_tone', 'settle_colour', 'settle_red_teal', 'check_finish'].filter(f.has).map(t => `\`${t}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')} measure the picture and bring brightness and colour to what the raw data of this target call for. They may run again: \`check_finish\` last, after anything that moved tone or colour. A brightness or colour you chose on purpose they take back.`;
 
 /** With picture B: what was done to the picture, what is left, and how to do a step differently. */
 function stepsAfterB(brief, config, f) {

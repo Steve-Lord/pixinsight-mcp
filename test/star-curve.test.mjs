@@ -48,3 +48,10 @@ test('stars far below the grain of ordinary data do not make the bright ones swe
   const deep = field(500, { seed: 11 }); for (const a of deep.ch) for (let k = 0; k < N; k++) a[k] *= 0.01; const both = wide(field(90, { more })); for (let c = 0; c < 3; c++) for (let k = 0; k < N; k++) both.ch[c][k] += deep.ch[c][k];
   const lit = r => { let n = 0; for (let k = 0; k < N; k++) if (lum(r.ch, k) > 0.3) n++; return n / N; }, a = lit(starCurve(both, sky)); assert.ok(a < 0.012, `${(100 * a).toFixed(2)} % of the picture is bright star`); assert.ok(a > 0.001);
 });
+
+// M42, 2026-12-26: specks left over in the star layer of its glaring core were lifted like stars in the dark sky and stood there as greenish dots.
+test('a star has to outshine the gas it stands in: leftovers in a glaring core stay unseen, bright stars there and all stars over dark sky stay', () => {
+  const more = [[90, 100, 0.004, [1, 1, 1]], [300, 100, 0.004, [1, 1, 1]], [360, 300, 0.4, [1, 1, 1]], [90, 300, 0.4, [1, 1, 1]]], layer = field(120, { more }), core = { W, H, ch: [0, 1, 2].map(() => Float32Array.from({ length: N }, (_, k) => (k % W < 200 ? 0.07 : 0.85))) };
+  const dark = starCurve(layer, sky), r = starCurve(layer, core), at = (s, x, y) => lum(s.ch, y * W + x); assert.ok(at(dark, 300, 100) > 0.3, 'over dark sky it is a star'); assert.ok(at(r, 300, 100) < 0.35 * at(dark, 300, 100), `in the core ${at(r, 300, 100)} of ${at(dark, 300, 100)}`);
+  assert.ok(at(r, 360, 300) > 0.8 * at(dark, 360, 300), 'a bright star there stays'); assert.ok(Math.abs(at(r, 90, 100) - at(dark, 90, 100)) < 0.02 && Math.abs(at(r, 90, 300) - at(dark, 90, 300)) < 0.02);
+});

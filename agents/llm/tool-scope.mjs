@@ -65,7 +65,7 @@ const RULES = [
   },
   {
     id: 'no_goals',
-    reason: 'steps that work towards a wanted result: no picture the user approved says how this kind of target should look',
+    reason: 'steps that work towards a wanted result: they are made for hydrogen nebulae and supernova remnants, in colour or HOO',
     when: (b) => !goalsFor(b),
     tools: ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'settle_red_teal', 'check_finish', 'curve_stars'],
   },

@@ -39,3 +39,16 @@ test('a nebula that fills the frame, a black border and bright cores', () => {
   const cut = picture((x, y) => (y < 60 ? null : nebula(x, y)), 0.004); for (const o of [calmNoise(cut, { grain: 0.001 }), raiseDetail(cut, { gain: 0.4, grain: 0.004 })]) { for (const a of o.ch) assert.ok(a.subarray(0, 60 * W).every(v => v === 0)); near(average(brightness(o), [20, 61, 220, 70]), 0.07, 0.002, 'beside the border'); }
   const core = picture((x, y) => { const v = Math.hypot(x - 450, y - 240) < 60 ? 0.97 : 0.3; return [v, v, v]; }, 0.001), c = raiseDetail(core, { gain: 0.4, grain: 0.001 }); assert.ok(c.ch[0].every(v => v <= 1)); near(average(c.ch[0], [430, 220, 470, 260]), 0.97, 0.005, 'core');
 });
+
+// M42, 2026-12-26: its bright gas is structure everywhere, so the calmest third of it is structure too; taken for noise, the gas turned to wax.
+test('gas that is full of fine structure everywhere keeps it: how noisy a brightness is, the very finest differences say', () => {
+  const W = 480, H = 320, N = W * H; let s = 3; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }, bell = () => { let v = 0; for (let i = 0; i < 12; i++) v += rnd(); return v - 6; };
+  const threads = (x, y) => 0.02 * Math.sin(x / 1.9 + 3 * Math.sin(y / 23)) * Math.sin(y / 2.3 + 2 * Math.sin(x / 31)), clean = Float32Array.from({ length: N }, (_, k) => { const x = k % W, y = (k / W) | 0; return x < 300 ? 0.07 : 0.5 + threads(x, y); }), noisy = clean.map(v => v + 0.005 * bell());
+  const r = calmNoise({ W, H, ch: [noisy, noisy, noisy].map(a => Float32Array.from(a)) }, { grain: 0.002 }), kept = () => { let a = 0, b = 0; for (let y = 10; y < H - 10; y++) for (let x = 320; x < W - 10; x++) { const k = y * W + x, t = clean[k] - 0.5; a += (r.ch[0][k] - 0.5) * t; b += t * t; } return a / b; };
+  assert.ok(kept() > 0.8, `${(100 * kept()).toFixed(0)} % of the threads are left`); assert.ok(r.after < 0.0025, `and the sky is calm: ${r.after}`);
+});
+
+test('some grain always stays, however much there was', () => {
+  const W = 320, H = 240; let s = 5; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }, a = Float32Array.from({ length: W * H }, () => { let v = 0; for (let i = 0; i < 12; i++) v += rnd(); return 0.07 + 0.02 * (v - 6) / 1; });
+  const r = calmNoise({ W, H, ch: [a, a, a].map(x => Float32Array.from(x)) }, { grain: 0.002 }); assert.ok(r.after > 0.25 * r.before && r.after < 0.36 * r.before, `${r.after} of ${r.before}`);
+});

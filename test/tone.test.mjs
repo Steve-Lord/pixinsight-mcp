@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { settleTone, levelsOf } from '../agents/ops/tone.mjs';
-import { finishLevels, goalOf, sceneOf, WANTED } from '../agents/llm/stretch-plan.mjs';
+import { FINISHED, finishLevels, goalOf, sceneOf, vivid, WANTED } from '../agents/llm/stretch-plan.mjs';
 import { measureFinish } from '../agents/ops/finish-measure.mjs';
-import { GOALS, goalsFor } from '../agents/llm/finish-goals.mjs';
+import { goalsFor } from '../agents/llm/finish-goals.mjs';
 
 function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 const W = 640, H = 480, N = W * H, near = (a, b, part, what) => assert.ok(Math.abs(a - b) <= part * b, `${what}: ${a} instead of ${b}`);
@@ -42,9 +42,26 @@ test('no part is lifted more than two and a half times, and without a wish for t
   const flat = { W, H, ch: [0, 1, 2].map(() => new Float32Array(N).fill(0.08)) }, f = settleTone(flat, WISH); near(f.after.sky, 0.07, 0.1, 'sky without an object');
 });
 
-test('the wanted levels: sky, bright and brightest from the goals, the body from the raw data', () => {
-  const raw = (top, core) => sceneOf(Array.from({ length: 2400 }, (_, i) => { const t = Math.max(0, i / 2400 - 0.4) / 0.6, v = 0.001 + 0.004 * top * t ** 2 + (i > 2370 ? core : 0); return [1.4 * v, v, 0.9 * v, 3e-5, 3e-5]; })), goals = goalsFor({ target: { classification: 'emission_nebula' } }, 'ghs-middle');
-  const cored = raw(1, 0.02), l = finishLevels(cored, 'ghs-middle', goals); assert.deepEqual([l.sky, l.bright, l.brightest], [goals.sky, goals.bright, goals.brightest]); assert.equal(l.area, cored.area); assert.ok(l.sky < l.faint && l.faint < l.middle && l.middle < l.bright);
-  const shell = finishLevels(raw(1, 0), 'ghs-middle', goals); assert.ok(shell.brightest < goals.brightest - 0.04, `a nebula without a core is not forced up: ${shell.brightest}`); assert.ok(finishLevels(cored, 'ghs-bold', goalsFor({ target: { classification: 'emission_nebula' } }, 'ghs-bold')).bright > l.bright);
-  assert.deepEqual(goalOf(cored, 'ghs-middle', { nebula: true }).bright, WANTED.nebula['ghs-middle'].bright, 'the stretch itself aims where it did'); assert.ok(GOALS.remnant);
+/** Raw blocks: 40 % sky, then light rising to `top` as a power, a core on the last ones; `c` the colour, noise small. */
+const raw = ({ power = 2, core = 0, c = [1.4, 1, 0.9], noise = 3e-6 } = {}) => sceneOf(Array.from({ length: 2400 }, (_, i) => { const t = Math.max(0, i / 2400 - 0.4) / 0.6, v = 0.004 * t ** power + (i > 2370 ? core : 0); return [...c.map(x => 0.001 + v * x), noise, noise]; })), GOAL = goalsFor({ target: { classification: 'emission_nebula' } }), SEE = 'ghs-middle';
+
+test('the wanted levels come from the raw data: a shell without a core stays nearly in proportion, a glaring core is pressed together', () => {
+  const shell = raw({ power: 1.6 }), l = finishLevels(shell, SEE, GOAL), core = finishLevels(raw({ core: 0.06 }), SEE, GOAL); assert.ok(l.power > 0.8 && core.power < 0.5, `${l.power} ${core.power}`); assert.equal(l.sky, GOAL.sky); assert.equal(l.area, shell.area);
+  for (const s of [l, core]) assert.ok(s.sky < s.faint && s.faint < s.middle && s.middle < s.bright && s.bright < s.brightest); const share = (shell.parts[2] - shell.sky) / (shell.parts[3] - shell.sky), now = (l.bright - l.sky) / (l.brightest - l.sky); assert.ok(Math.abs(now - share) < 0.12, 'bright parts keep their place');
+  const [calm, , bold] = ['ghs-calm', SEE, 'ghs-bold'].map(k => finishLevels(raw({ core: 0.02 }), k, GOAL)); assert.ok(bold.middle > calm.middle && bold.bright > calm.bright && bold.brightest > calm.brightest);
+});
+
+test('wide bright areas of pale red are not driven into pink; strong red and a real core may go to the top', () => {
+  const pale = finishLevels(raw({ power: 1, c: [1, 0.6, 0.6] }), SEE, GOAL), strong = finishLevels(raw({ power: 1, c: [1, 0.15, 0.15] }), SEE, GOAL), core = finishLevels(raw({ core: 0.06, c: [1, 0.6, 0.6] }), SEE, GOAL);
+  assert.ok(pale.brightest < 0.65, `${pale.brightest}`); assert.ok(strong.brightest > pale.brightest + 0.1); assert.equal(core.brightest, FINISHED[SEE].brightest);
+});
+
+test('what hardly stands out from the noise is not lifted like a real glow, in thin filaments it is', () => {
+  const quiet = finishLevels(raw({}), SEE, GOAL), noisy = finishLevels(raw({ noise: 7e-4 }), SEE, GOAL); assert.ok(noisy.middle < quiet.middle - 0.02, `${noisy.middle} ${quiet.middle}`); assert.ok(finishLevels(raw({ noise: 7e-4 }), SEE, GOAL, { proportional: true }).middle > noisy.middle);
+});
+
+test('the raw data say how strong the colours are: hydrogen, teal, and the whole body', () => {
+  const red = raw({ c: [1, 0.4, 0.35] }).colour, blue = raw({ c: [0.4, 0.8, 1] }).colour; assert.ok(Math.abs(red.red.strength - 0.65) < 0.02 && red.red.share > 0.95, JSON.stringify(red)); assert.equal(red.teal, null); assert.ok(Math.abs(red.all.strength - 0.65) < 0.02);
+  assert.equal(blue.red, null); assert.ok(Math.abs(blue.teal.strength - 0.6) < 0.02); assert.ok(vivid(0.3) / 0.3 > vivid(0.7) / 0.7 && vivid(0.7) > vivid(0.3));
+  const cored = raw({ core: 0.02 }); assert.equal(goalOf(cored, SEE, { nebula: true }).bright, WANTED.nebula[SEE].bright, 'the stretch itself aims where it did');
 });

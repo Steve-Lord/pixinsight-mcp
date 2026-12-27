@@ -3,6 +3,7 @@
 // follows from the data (goalOf). The black
 // point and one to three GHS passes, each aimed at its own brightness range, are searched for every image. Pure arithmetic on a
 // table of block medians; the PixInsight side is agents/ops/stretch-sequence.mjs.
+import { hueOf, redLead } from '../ops/hue.mjs';
 import { computeGHSCoefficients, ghsValue } from '../ops/stretch.mjs';
 
 export const LOOKS = Object.freeze(['ghs-calm', 'ghs-middle', 'ghs-bold']);
@@ -50,7 +51,18 @@ export function sceneOf(rows) {
     const off = dark.map(o => { const m = (o.r[0] + o.r[1] + o.r[2]) / 3; return [o.r[0] - m, o.r[1] - m, o.r[2] - m]; }), mid = [0, 1, 2].map(k => med(off.map(x => x[k]))); uneven = off.reduce((s, x) => s + Math.max(...x.map((v, k) => Math.abs(v - mid[k]))), 0) / off.length;
   }
   const at = [5, 15, 25, 40, 60, 75, 85, 92, 97].map(p => pct(obj, p));
-  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts: [25, 60, 95, 99.5].map(p => pct(obj, p)), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
+  const parts = [25, 60, 95, 99.5].map(p => pct(obj, p));
+  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts, ...(mono ? {} : { colour: colourOf(ok.map(o => o.r), sky, shift, 0.3 * (parts[2] - sky)) }), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
+}
+
+/**
+ * The colours the data themselves show in the body of the object, above a neutral sky: { all, red, teal }, each { strength, hue, share } or null; all = every place of the body alike. Strength =
+ * (strongest - weakest) / strongest channel; share = part of the body that has this colour. red is weighted with how far it leads, as in finish-measure.mjs.
+ */
+export function colourOf(rows, sky, shift, from) {
+  const body = rows.map(r => [0, 1, 2].map(k => Math.max(0, r[k] - shift[k] - sky))).filter(c => Math.max(...c) > from); if (body.length < 12) return { all: null, red: null, teal: null };
+  const mean = weight => { let sum = 0, s = 0; const c = [0, 0, 0]; for (const p of body) { const w = weight(...p), hi = Math.max(...p); if (!(w > 0)) continue; sum += w; s += w * (hi - Math.min(...p)) / hi; p.forEach((v, k) => { c[k] += w * v; }); } return sum / body.length < 0.02 ? null : { strength: s / sum, hue: hueOf(...c), share: sum / body.length }; };
+  return { all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
 }
 
 /**
@@ -71,8 +83,32 @@ export function goalOf(scene, look, { nebula, proportional = false, wanted = nul
   return { sky: w.sky, faint: level(faint, 0.07), middle: mid, bright: w.bright, brightest: Math.min(w.brightest, w.bright + Math.max(FLATTER * slope * (brightest - bright), 0.04 * w.bright)) };
 }
 
-/** The wanted levels of the FINISHED nebula: sky, bright and brightest parts from `goals` (finish-goals.mjs), its body from the raw data as in goalOf; `area` = share of the frame that is object. */
-export const finishLevels = (scene, look, { sky, bright, brightest }, { proportional = false } = {}) => ({ ...goalOf(scene, LOOKS.includes(look) ? look : 'ghs-middle', { nebula: true, proportional, wanted: { sky, bright, brightest } }), area: scene.area });
+/**
+ * What a finished nebula should be, whatever the target: brightest = its brightest parts, just below white; body = how far up from the sky towards them the
+ * middle of the object lies, where the eye sees structure best; glow = the same for its bright parts.
+ */
+export const FINISHED = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.24, glow: 0.64, brightest: 0.80 }), 'ghs-middle': Object.freeze({ body: 0.30, glow: 0.70, brightest: 0.86 }), 'ghs-bold': Object.freeze({ body: 0.36, glow: 0.76, brightest: 0.90 }) });
+/** The one curve from raw light to the finished picture: height above the sky to a power. 1 = in proportion; below FULLEST a picture looks flat and grey, above PLAIN dark lanes tear open. */
+const FULLEST = 0.3, PLAIN = 1.1;
+/** Height above the sky the weakest channel of glowing hydrogen may reach: more, and red turns to pink. The user never accepts blown-out pink. */
+const PINK = 0.2;
+/**
+ * Colour strength in the finished picture for one in the raw data. The bare ratios look dusty on a screen, most of all the weak ones: those gain most, strong ones
+ * hardly. The same for every target, so what is paler in the data stays paler.
+ */
+export const vivid = s => 0.9 * (1 - Math.exp(-2.3 * s / 0.9));
+/**
+ * The wanted levels of the FINISHED nebula, from its raw data alone. The brightest parts go to the top; everything else keeps its place in the light the
+ * camera caught, on one curve; its power is half way between the one that puts the middle of the object at `body` and the one that puts its bright parts at `glow`. So a shell without a core (Rosette, NGC7000) comes out nearly in
+ * proportion, and only a nebula with a glaring core (M42) is pressed together. What hardly stands out from the noise gets no more than perNoise allows.
+ * A nebula without a core has wide bright areas, and those stay below PINK, the paler its red the lower; a real core may go on to the top (coreShare).
+ */
+export function finishLevels(scene, look, { sky }, { proportional = false } = {}) {
+  const key = LOOKS.includes(look) ? look : 'ghs-middle', { body, glow, brightest: white } = FINISHED[key], { perNoise } = WANTED.nebula[key], [faint, middle, bright, top] = scene.parts, height = x => Math.max(x - scene.sky, 0), share = x => clip(height(x) / Math.max(height(top), 1e-12), 1e-4, 1);
+  const red = scene.colour?.red, limit = red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = red ? clip(red.share, 0, 1) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))) : 0, brightest = white - wide * Math.max(0, white - limit);
+  const to = (wish, x) => Math.log(wish) / Math.min(Math.log(share(x)), -1e-3), power = clip((clip(to(body, middle), FULLEST, PLAIN) + clip(to(glow, bright), FULLEST, PLAIN)) / 2, FULLEST, PLAIN), level = (x, held) => sky + Math.min((brightest - sky) * share(x) ** power, held ? perNoise * height(x) / Math.max(scene.sigma, 1e-9) : 1);
+  return { sky, faint: level(faint, !proportional), middle: level(middle, !proportional), bright: level(bright), brightest, power, area: scene.area };
+}
 
 /** The blocks of an image (raw or cleaned) as the search needs them: brightness, how far the strongest colour lies above it, grain at scene.at. */
 export function tableOf(rows, scene, max = 1500) {

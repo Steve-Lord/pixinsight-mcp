@@ -1,6 +1,6 @@
 // The fixed finishing steps: from a stretched starless image to a finished picture without AI. One list per kind of target. A galaxy's
 // has the numbers of the picture the user picked (M33 8b431dc9). A nebula's has none: every step measures the picture and works towards
-// the levels, colours and grain of the pictures the user approved (finish-goals.mjs, tools/measured.mjs). The steps are the agents' own
+// the levels and colours that the raw data of the target give (finish-goals.mjs, tools/measured.mjs). The steps are the agents' own
 // tools, except `sky`: it measures the sky and brings it to one level, whatever stretch came before.
 import fs from 'node:fs';
 import { TOOL_CATALOG } from './tools.mjs';
@@ -27,7 +27,7 @@ const stars = blend => [
 
 /** A nebula, starless: one even sky, less grain, more larger detail, then colour and tone to their goals, fine detail, and a last check that repairs what the later steps moved. Colour goes first: it moves the strongest channel, while tone scales the three alike. */
 const towards = colour => [
-  ...['even_sky', 'calm_noise', 'raise_detail'].map(tool => ({ tool, args: { view_id: IMG } })),
+  ...['even_sky', 'calm_noise'].map(tool => ({ tool, args: { view_id: IMG } })), { tool: 'raise_detail', args: { view_id: IMG, look: LOOK } },
   { tool: colour, args: { view_id: IMG } }, { tool: 'settle_tone', args: { view_id: IMG, look: LOOK } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } },
 ];
 /** Its stars: how bright they become follows from the star layer, so they go on as they are. */

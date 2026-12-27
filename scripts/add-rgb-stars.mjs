@@ -24,7 +24,7 @@ import { createBridgeContext } from '../agents/ops/bridge.mjs';
 import { TOOL_CATALOG } from '../agents/llm/tools.mjs';
 import { curveOf, REGISTERED, starPrepArgs } from '../agents/llm/rgb-stars-step.mjs';
 import { onPixels } from '../agents/ops/pixels.mjs';
-import { holdBack, starCurve } from '../agents/ops/star-curve.mjs';
+import { holdBack, outshine, starCurve } from '../agents/ops/star-curve.mjs';
 import { readPicture, writePicture } from '../agents/ops/finish-field.mjs';
 
 const args = process.argv.slice(2);
@@ -56,7 +56,7 @@ if (!reuseReg) {
 await pj(`var w = ImageWindow.windowById(${q(target)}); if (!w.isNull) w.forceClose();
   var s = ImageWindow.windowById(${q(target + '_stars')}); if (s.isNull) throw new Error('star layer not open');
   s.saveAs(${q(linear)}, false, false, false, false); s.mainView.id = "RGBST"; "ok";`, 'save linear stars');
-if (measured) { const r = await onPixels(ctx, 'RGBST', img => starCurve(img, null)); log(`${r.stars} stars stretched from their own levels (faint ${r.faint.toExponential(1)}, bright ${r.bright.toExponential(1)})`); }
+if (measured) { const r = await onPixels(ctx, 'RGBST', img => starCurve(img, null)); fs.writeFileSync(`${reg}.json`, JSON.stringify({ span: r.bright / r.faint })); log(`${r.stars} stars stretched from their own levels (faint ${r.faint.toExponential(1)}, bright ${r.bright.toExponential(1)})`); }
 else {
 const brief = { target: { classification: 'emission_nebula' }, processingProfile: { stars: {} } };
 const st = await TOOL_CATALOG.stretch_stars.handler(ctx, null, brief, { view_id: 'RGBST', midtone: 0.22, iterations: 5 });
@@ -72,7 +72,8 @@ await pj(`var w = ImageWindow.windowById("RGBST"); w.saveAs(${q(stretched)}, fal
 if (!fs.existsSync(reg)) throw new Error('registered star layer missing: ' + reg);
 let layer = reg;
 if (measured) {   // now that they lie on each other: faint stars back where they would crowd the sky of this picture
-  const stars = readPicture(reg), r = holdBack(stars, readPicture(starless)); layer = `${out}_stars_now.xisf`; writePicture(layer, { ...stars, ch: r.ch }, { like: reg, png: false });
+  const stars = readPicture(reg), picture = readPicture(starless), told = `${reg}.json`, span = fs.existsSync(told) ? JSON.parse(fs.readFileSync(told, 'utf8')).span : null;   // a layer from before 2026-12-27 has none
+  const r = holdBack(span ? { ...stars, ...outshine(stars, picture, span) } : stars, picture); layer = `${out}_stars_now.xisf`; writePicture(layer, { ...stars, ch: r.ch }, { like: reg, png: false });
   log(`stars cover ${r.cover == null ? 'no open sky' : `${(100 * r.cover).toFixed(1)} % of the open sky`}${r.held ? ', faint ones held back' : ''}`);
 }
 log(`registered → ${path.basename(reg)}; ${measured ? 'own colours' : `colour: peak ${peak}, ${satPasses} saturation pass(es)`}; screen blend`);

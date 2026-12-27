@@ -25,7 +25,7 @@ test('a nebula: every step finds its strength in the picture; the list holds no 
   const lists = { emission: [...OBJECT('settle_colour'), ...STARS], remnant: [...OBJECT('settle_red_teal'), ...STARS], hoo: OBJECT('settle_red_teal'), hooRemnant: OBJECT('settle_red_teal') };   // the RGB stars of HOO are added after it
   for (const [kind, steps] of Object.entries(lists)) for (const stretch of ['ghs-calm', 'ghs-middle', 'ghs-bold', 'seti', 'mas']) {
     const f = finishAfter(FIXED_FINISHES[kind], stretch); assert.deepEqual(kinds(f), steps, `${kind} ${stretch}`); assert.equal(f.measured, true); const own = f.steps.slice(0, 7); assert.ok(own.every(s => Object.values(s.args).every(v => typeof v === 'string')), 'no number in it');
-    assert.deepEqual(own.filter(s => s.args.look).map(s => [s.tool, s.args.look]), ['settle_tone', 'check_finish'].map(t => [t, stretch.startsWith('ghs-') ? stretch : 'ghs-middle']));
+    assert.deepEqual(own.filter(s => s.args.look).map(s => [s.tool, s.args.look]), ['raise_detail', 'settle_tone', 'check_finish'].map(t => [t, stretch.startsWith('ghs-') ? stretch : 'ghs-middle']));
   }
   assert.ok(!JSON.stringify(FIXED_FINISHES.galaxy).includes('look')); assert.deepEqual(doneSteps(finishAfter(FIXED_FINISHES.emission, 'ghs-bold')).map(s => s.tool), OBJECT('settle_colour'));
 });

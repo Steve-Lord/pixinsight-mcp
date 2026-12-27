@@ -1,10 +1,10 @@
 // Takes grain out of a stretched starless picture until its sky has no more than wanted. How much noise there is at each brightness is read
 // from the calmest places of that brightness in the picture itself; whatever varies more than that is structure and stays. After the
-// scripts behind the 22 pictures the user approved on 2026-12-26.
+// scripts behind the export2 pictures of 2026-12-26.
 import { grainOf } from './finish-measure.mjs';
 import { brightness, clamp, ramp, soft } from './pixels.mjs';
 
-const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 5, RARE = 0.01;
+const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 5, RARE = 0.01, LEAVE = 0.3;
 
 /** Mean over a square of 2 r + 1 px. */
 function box(a, W, H, r) {
@@ -16,17 +16,21 @@ function box(a, W, H, r) {
 function round(L, W, H, r) {
   const m = box(L, W, H, r), q = box(L.map(v => v * v), W, H, r), v = q.map((s, k) => Math.max(0, s - m[k] * m[k])), level = k => clamp(Math.floor(m[k] * LEVELS), 0, LEVELS - 1), some = Array.from({ length: LEVELS }, () => []);
   for (let k = 0; k < L.length; k += 5) if (m[k] > 0 && v[k] > 0) some[level(k)].push(v[k]); const all = some.reduce((n, s) => n + s.length, 0), own = some.map(s => (s.length ? OVER * Float32Array.from(s).sort()[Math.floor(s.length * CALM)] : Infinity)), known = own.map((n, i) => [i, n]).filter(([i]) => some[i].length > Math.max(20, RARE * all)); if (!known.length) return L;
+  // Bright places are few and full of structure, and their calmest third is structure too (M42 turned to wax). The very finest differences between neighbours hold
+  // hardly any of it: how much noise they mean for a square is read from the sky, where there is nothing else, and no brightness counts as noisier than that says.
+  const h = box(L, W, H, 1).map((s, k) => (L[k] - s) ** 2), fine = box(h, W, H, r), tiny = Array.from({ length: LEVELS }, () => []); for (let k = 0; k < L.length; k += 5) if (m[k] > 0 && v[k] > 0) tiny[level(k)].push(fine[k]);
+  const third = a => Float32Array.from(a).sort()[Math.floor(a.length * CALM)], base = some.map((s, i) => [s.length, i]).sort((a, b) => b[0] - a[0])[0][1], per = third(some[base]) / Math.max(third(tiny[base]), 1e-12); for (const e of known) { e[1] = own[e[0]] = Math.min(own[e[0]], OVER * per * third(tiny[e[0]])); }
   // a brightness that few places have may be found in threads only, where nothing is calm: it never counts as noisier than its neighbours
   const between = some.map((_, i) => { const lo = known.filter(([j]) => j <= i).pop(), hi = known.find(([j]) => j >= i); if (!lo) return hi[1]; if (!hi || hi[0] === lo[0]) return lo[1]; return lo[1] + (hi[1] - lo[1]) * (i - lo[0]) / (hi[0] - lo[0]); }), noise = between.map((n, i) => (known.some(([j]) => j === i) ? n : Math.min(n, own[i])));
   return L.map((l, k) => (v[k] > 0 ? m[k] + Math.max(0, v[k] - noise[level(k)]) / v[k] * (l - m[k]) : l));
 }
 
-/** Returns { ch, before, after, share }: grain of the sky before and after, share = how much of the smoothed picture went in; 0 = the grain was no more than `grain`. */
+/** Returns { ch, before, after, share }: grain of the sky before and after, share = how much of the smoothed picture went in; 0 = the grain was no more than `grain`. LEAVE of the grain always stays: without any, gas looks like wax. */
 export function calmNoise(img, { grain }) {
   const { W, H, ch } = img, before = grainOf(img); if (!(before > grain)) return { ch, before, after: before, share: 0 };
   const L = brightness(img), calm = round(round(L, W, H, 2), W, H, 1), full = ch.map(a => { const d = a.map((v, k) => v - L[k]), s = soft(d, W, H, COLOUR); return { d, s }; });
   // colour that stands out from its surroundings is real; the rest is taken from them
   const keep = L.map((_, k) => ramp(Math.max(...full.map(({ d, s }) => Math.abs(d[k] - s[k]))), 0.05, 0.13)), mixed = share => ({ W, H, ch: ch.map((a, c) => a.map((v, k) => (ch[0][k] > 0 || ch[1][k] > 0 || ch[2][k] > 0 ? clamp(v + share * (calm[k] + full[c].s[k] + keep[k] * (full[c].d[k] - full[c].s[k]) - v)) : v))) });
-  let lo = 0, hi = 1, best = mixed(1), after = grainOf(best), share = 1; for (let i = 0; i < 6 && Math.abs(after - grain) > 0.05 * grain && (after < grain || share < 1); i++) { if (after < grain) hi = share; else lo = share; share = (lo + hi) / 2; best = mixed(share); after = grainOf(best); }
+  const goal = Math.max(grain, LEAVE * before); let lo = 0, hi = 1, best = mixed(1), after = grainOf(best), share = 1; for (let i = 0; i < 6 && Math.abs(after - goal) > 0.05 * goal && (after < goal || share < 1); i++) { if (after < goal) hi = share; else lo = share; share = (lo + hi) / 2; best = mixed(share); after = grainOf(best); }
   return { ch: best.ch, before, after, share };
 }
