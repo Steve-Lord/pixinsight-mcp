@@ -58,3 +58,20 @@ test('more detail digs no dark rim beside a bright edge: the faint glow there st
   const img = picture((x, y) => (x < 200 ? (y < 200 && x > 60 && x < 90 ? [0.06, 0.06, 0.06] : [0.07, 0.07, 0.07]) : x < 320 ? [0.13, 0.09, 0.09] : [0.7, 0.35, 0.33]), 0.001), r = raiseDetail(img, { gain: 0.8, grain: 0.002 }), b = brightness(r);
   const rim = average(b, [296, 40, 316, 440]), glow = average(brightness(img), [296, 40, 316, 440]); assert.ok(rim - 0.07 > 0.55 * (glow - 0.07), `the rim is at ${rim}, the glow was at ${glow}`); near(average(b, [65, 40, 85, 160]), 0.06, 0.002, 'dark lane'); assert.ok(average(b, [322, 40, 330, 440]) > average(brightness(img), [322, 40, 330, 440]) + 0.03, 'the bright side still gains');
 });
+
+// M42, 2026-12-26: its red threads are as bright as the blue-green gas around them; smoothed over 5 px they were gone, and the picture looked soft.
+test('threads that differ in colour only are structure too, and coloured grain goes', () => {
+  const W = 480, H = 320, N = W * H; let s = 7; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }, bell = () => { let v = 0; for (let i = 0; i < 12; i++) v += rnd(); return v - 6; }, red = (x, y) => (Math.abs(((x + 12 * Math.sin(y / 19)) % 24) - 12) < 1.6 ? 0.045 : 0);
+  // red up, green down, so that the brightness stays the same
+  const clean = [0, 1, 2].map(() => new Float32Array(N)); for (let k = 0; k < N; k++) { const x = k % W, y = (k / W) | 0, d = x < 300 ? 0 : red(x, y), l = x < 300 ? 0.07 : 0.3; clean[0][k] = l + d; clean[1][k] = l - d * 0.2126 / 0.7152; clean[2][k] = l; }
+  const img = { W, H, ch: clean.map(a => a.map(v => v + 0.006 * bell())) }, r = calmNoise(img, { grain: 0.002 }), tint = ch => { let a = 0, b = 0, m = 0, n = 0; for (let y = 10; y < H - 10; y++) for (let x = 320; x < W - 10; x++) { m += clean[0][y * W + x] - clean[1][y * W + x]; n++; } m /= n; for (let y = 10; y < H - 10; y++) for (let x = 320; x < W - 10; x++) { const k = y * W + x, t = clean[0][k] - clean[1][k] - m; a += (ch[0][k] - ch[1][k]) * t; b += t * t; } return a / b; };
+  assert.ok(tint(r.ch) > 0.8, `${(100 * tint(r.ch)).toFixed(0)} % of the red threads are left`);
+  const speckle = ch => { const v = []; for (let y = 10; y < H - 10; y++) for (let x = 10; x < 280; x++) v.push(ch[0][y * W + x] - ch[1][y * W + x]); const m = v.reduce((p, q) => p + q, 0) / v.length; return Math.sqrt(v.reduce((p, q) => p + (q - m) ** 2, 0) / v.length); }; assert.ok(speckle(r.ch) < 0.5 * speckle(img.ch), `coloured grain ${speckle(r.ch)} of ${speckle(img.ch)}`);
+});
+
+// M42 again: today's program raised detail in every channel, so red stood out from blue; raised in the brightness alone the picture looked flat.
+test('detail that shows in colour only gains as well, each channel where it stands clear of its own grain', () => {
+  const wave = (x, y) => 0.05 * Math.sin(2 * Math.PI * x / 14) * Math.sin(2 * Math.PI * y / 40), img = picture((x, y) => { if (x < 260) return [0.07, 0.07, 0.07]; const d = wave(x, y); return [0.34 + d, 0.3 - d * 0.2126 / 0.7152, 0.3]; }, 0.002), r = raiseDetail(img, { gain: 0.4, grain: 0.002 });
+  const tint = ch => { let a = 0, b = 0; for (let y = 40; y < 440; y++) for (let x = 300; x < 600; x++) { const k = y * W + x, t = wave(x, y); a += (ch[0][k] - ch[1][k]) * t; b += t * t; } return a / b; }; const more = tint(r.ch) / tint(img.ch); assert.ok(more > 1.25 && more < 1.55, `gain ${more}`);
+  for (const c of [0, 1, 2]) near(average(r.ch[c], [300, 40, 600, 440]), average(img.ch[c], [300, 40, 600, 440]), 0.004, `level ${c}`); near(spread(r.ch[2], [460, 40, 600, 440]) / spread(img.ch[2], [460, 40, 600, 440]), 1, 0.05, 'a channel with nothing but grain');
+});

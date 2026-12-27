@@ -41,7 +41,8 @@ export function settleHydrogen(img, { colour, hue }, { teal = measureTwoColours(
   for (let i = 0; i < ROUNDS; i++) {
     const warm = short(measured(start)) <= NEAR.hue ? 0 : reach(w => measured(turned(start, w)).hue ?? 90, aim.hue, 0, 2), k = reach(x => measured(turned(start, warm, x)).strength, aim.strength, ...K), out = ch.map(a => new Float32Array(a.length));
     for (let p = 0; p < r.length; p++) {
-      const lead = redLead(r[p], g[p], b[p]), s = warmer(r[p], g[p], b[p], warm, lead), f = stronger(...s, k, l.sky, height), c = warmer(ch[0][p], ch[1][p], ch[2][p], warm, lead), hi = Math.max(c[0], c[1], c[2]); for (let j = 0; j < 3; j++) out[j][p] = clamp(hi - (hi - c[j]) * f);
+      const lead = redLead(r[p], g[p], b[p]), s = warmer(r[p], g[p], b[p], warm, lead), f = stronger(...s, k, l.sky, height), c = warmer(ch[0][p], ch[1][p], ch[2][p], warm, lead), hi = Math.max(c[0], c[1], c[2]), top = Math.max(s[0], s[1], s[2]);
+      for (let j = 0; j < 3; j++) out[j][p] = clamp(f > 1 ? c[j] - (top - s[j]) * (f - 1) : hi - (hi - c[j]) * f);   // what is added comes from the smoothed colour, or the grain would grow with it
     }
     const after = measured(rowsOf({ W, H, ch: out })), miss = Math.abs(after.strength - colour) + short(after) / 60; if (!best || miss < best.miss) best = { ch: out, after, k, warm, miss }; if (done(after)) break;
     aim.strength += colour - after.strength; if (warm > 0) aim.hue += short(after);

@@ -41,3 +41,10 @@ test('pale star light stays pale where the gas is strong in colour: each place g
 test('a green cast goes, real teal stays', () => {
   const cast = nebula([1, 0.6, 0.7], { other: [0.5, 0.7, 0.5] }), r = settleHydrogen(cast, GOAL, { teal: false }), g = mean(r.ch, PATCH); assert.ok(g[1] <= 1.03 * (g[0] + g[2]) / 2, `green ${g}`); const t = nebula([1, 0.6, 0.7], { other: [0.4, 0.75, 0.7] }), kept = settleHydrogen(t, GOAL, { teal: true }); assert.ok(Math.abs(mean(kept.ch, PATCH)[1] / mean(t.ch, PATCH)[1] - 1) < 0.02);
 });
+
+// M42, 2026-12-26: purple gas, where red and blue are equally strong, broke into red and blue speckle: the grain was multiplied with the colour.
+test('stronger colour multiplies the colour of a place, not its grain', () => {
+  const img = nebula([1, 0.72, 0.8], { other: [1, 0.86, 0.995], level: 0.4, grain: 0.006 }), r = settleHydrogen(img, GOAL), [x0, y0, x1, y1] = [420, 180, 480, 300];
+  const speckle = ch => { const v = []; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = y * W + x; v.push(ch[0][k] - ch[2][k]); } const m = v.reduce((p, q) => p + q, 0) / v.length; return Math.sqrt(v.reduce((p, q) => p + (q - m) ** 2, 0) / v.length); };
+  const was = strength(mean(img.ch, PATCH)), is = strength(mean(r.ch, PATCH)); assert.ok(is > 1.4 * was, `colour ${was} to ${is}`); assert.ok(speckle(r.ch) < 1.2 * speckle(img.ch), `speckle ${speckle(img.ch)} to ${speckle(r.ch)}`);
+});
