@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// What finished pictures measure (agents/ops/finish-measure.mjs): the goals in agents/llm/finish-goals.mjs were read this way, and a
-// trial is judged with it. Starless pictures, or --stars <folder>: takes the stars off first and keeps the layers there.
+// What finished pictures measure (agents/ops/finish-measure.mjs): to judge a trial, or to look for the
+// fault in a picture. Starless pictures, or --stars <folder>: takes the stars off first and keeps the layers there.
 //   node scripts/finish-levels.mjs [--stars <folder>] [--json] <picture.xisf|png> ...
 import fs from 'node:fs';
 import path from 'node:path';

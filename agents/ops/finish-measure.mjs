@@ -8,7 +8,6 @@ import { hueOf, redLead } from './hue.mjs';
 import { lum, rowsOf } from './pixels.mjs';
 export { hueOf, redLead };
 
-
 const LEAST = 0.02;   // of the object; less red than this is noise, not hydrogen
 const mid = a => { const s = Float64Array.from(a).sort(), h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 
@@ -16,7 +15,7 @@ const mid = a => { const s = Float64Array.from(a).sort(), h = s.length >> 1; ret
 export const bodyFrom = l => l.sky + 0.3 * (l.bright - l.sky);
 /**
  * Colour strength and hue of the glowing hydrogen in the object, weighted by redLead; null without any. Strength = (strongest - weakest) channel
- * against the strongest one's height above the sky: the same measure as in the raw data (stretch-plan.mjs lightOf), so the two can be compared.
+ * against the strongest one's height above the sky: the same measure as in the raw data (stretch-plan.mjs colourOf), so the two can be compared.
  * `body` (bodyFrom): measured there, where there is enough of it; next to the sky every colour is uncertain.
  */
 export function hydrogenOf(rows, from, sky, body = null) {
