@@ -51,8 +51,8 @@ const run = (classification, scene) => ({ ...brief(classification), _tournament:
 
 test('a galaxy: a full disc, a core below white, the middle a quarter of the way up', () => {
   const m33 = wantedLevels(run('galaxy_spiral', M33)), m31 = wantedLevels(run('galaxy_spiral', M31)); for (const l of [m33, m31]) { about(l.sky, 0.07, 1e-9); about(l.brightest, 0.92, 1e-9); about(l.middle, 0.28, 0.02, 'middle'); assert.ok(l.faint > l.sky + 0.02 && l.faint < l.middle); }
-  about(m33.bright, 0.79, 0.01, 'M33'); about(m31.bright, 0.63, 0.01, 'M31: its core outshines the disc far more'); about(m33.glow, 0.835, 0.01, 'what the stretch has already may stay up to the wish'); assert.equal(m33.peak, true); assert.ok(!('peak' in wantedLevels(run('emission_nebula', M31))));
-  const calm = wantedLevels(run('galaxy_spiral', M33), 'ghs-calm'), bold = wantedLevels(run('galaxy_spiral', M33), 'ghs-bold'); about(calm.bright, 0.73, 0.01); about(calm.brightest, 0.88, 1e-9); about(bold.bright, 0.83, 0.01); about(bold.brightest, 0.94, 1e-9); assert.ok(!sameLevels(calm, m33) && !sameLevels(m33, bold), `three pictures to choose from: ${[calm, m33, bold].map(l => l.middle.toFixed(3))}`); assert.ok(calm.middle < m33.middle && m33.middle < bold.middle);
+  about(m33.bright, 0.77, 0.01, 'M33, as in the picture the user chose'); about(m31.bright, 0.63, 0.01, 'M31: its core outshines the disc far more'); about(m33.glow, 0.77, 0.01, 'what the stretch has already may stay up to the wish'); assert.equal(m33.peak, true); assert.ok(!('peak' in wantedLevels(run('emission_nebula', M31))));
+  const calm = wantedLevels(run('galaxy_spiral', M33), 'ghs-calm'), bold = wantedLevels(run('galaxy_spiral', M33), 'ghs-bold'); about(calm.bright, 0.70, 0.01); about(calm.brightest, 0.88, 1e-9); about(bold.bright, 0.83, 0.01); about(bold.brightest, 0.94, 1e-9); assert.ok(!sameLevels(calm, m33) && !sameLevels(m33, bold), `three pictures to choose from: ${[calm, m33, bold].map(l => l.middle.toFixed(3))}`); assert.ok(calm.middle < m33.middle && m33.middle < bold.middle);
 });
 
 test('its outer light is lifted as far as it is clear of the unevenness of the sky, however faint against the noise', () => {

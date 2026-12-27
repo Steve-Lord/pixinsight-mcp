@@ -28,6 +28,8 @@ function skyOf(img) {
   return { ...fit, even: true };
 }
 
+/** The darkest a pixel of the picture gets: 0 in every channel means the black border (rowsOf and others leave such blocks out). */
+const DARKEST = 1e-4;
 /**
  * One grey sky of the level `wanted`. A slope is taken out only where sky is seen all over the picture. From the brightness SAME on the
  * picture keeps its own. Colour in the empty sky is calmed to QUIET; what is brighter than the sky or clearly more coloured than its
@@ -36,8 +38,8 @@ function skyOf(img) {
 export function evenSky(img, wanted) {
   const { W, H } = img, fit = skyOf(img), ch = subtractSky(img, fit), d = clamp(fit.T - wanted, -0.06, 0.06), L = brightness({ ch }), near = soft(L, W, H, 4), tint = [0, 2].map(c => soft(ch[c].map((v, k) => v - ch[1][k]), W, H, 8)), colour = tint[0].map((v, k) => Math.hypot(v, tint[1][k])), some = colour.filter((_, k) => k % 7 === 0 && near[k] < 1.05 * fit.T), usual = some.length ? median(some) : 0;
   for (let k = 0; k < L.length; k++) {
-    if (!(img.ch[0][k] > 0 || img.ch[1][k] > 0 || img.ch[2][k] > 0)) { for (const a of ch) a[k] = 0; continue; }   // a black border stays
-    const l = L[k], to = l - d * (1 - ramp(l, 1.05 * fit.T, SAME)), keep = Math.max(ramp(near[k], 1.12 * fit.T, 1.9 * fit.T), ramp(colour[k], 3 * usual, 6 * usual + 1e-6)), c = (l > fit.T ? 1 : to / Math.max(l, 1e-4)) * (QUIET + (1 - QUIET) * keep); for (const a of ch) a[k] = clamp(to + (a[k] - l) * c);
+    if (!(img.ch[0][k] > 0 || img.ch[1][k] > 0 || img.ch[2][k] > 0)) { const v = near[k] > 0.75 * fit.T ? DARKEST : 0; for (const a of ch) a[k] = v; continue; }   // a black border stays; an empty pixel in the midst of sky is grain
+    const l = L[k], to = l - d * (1 - ramp(l, 1.05 * fit.T, SAME)), keep = Math.max(ramp(near[k], 1.12 * fit.T, 1.9 * fit.T), ramp(colour[k], 3 * usual, 6 * usual + 1e-6)), c = (l > fit.T ? 1 : to / Math.max(l, 1e-4)) * (QUIET + (1 - QUIET) * keep); for (const a of ch) a[k] = clamp(to + (a[k] - l) * c, DARKEST);
   }
   return { ch, even: fit.even, before: fit.T };
 }

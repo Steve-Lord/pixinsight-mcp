@@ -37,6 +37,8 @@ const LUMA = [0.2126, 0.7152, 0.0722], clip = (x, a, b) => x < a ? a : x > b ? b
 const pct = (sorted, p) => { const i = (sorted.length - 1) * p / 100, k = Math.floor(i); return k + 1 < sorted.length ? sorted[k] + (sorted[k + 1] - sorted[k]) * (i - k) : sorted[k]; };
 const up = (a) => Float64Array.from(a).sort(), med = (a) => pct(up(a), 50), lum = (r) => r.length > 3 ? LUMA[0] * r[0] + LUMA[1] * r[1] + LUMA[2] * r[2] : r[0];
 
+/** For the colours of a galaxy: how many times the unevenness of the sky the brightest 2 %, 5 % ... of the picture stand above it (colour.own.steady). */
+const STEPS_UP = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
 /**
  * What the picture holds, from its blocks: rows [r, g, b, spread, grain] or, for one channel, [value, spread, grain].
  * sky = middle of the darkest fifth; the object = blocks clearly above it, marked once, before any cleaning.
@@ -53,7 +55,8 @@ export function sceneOf(rows) {
   }
   const at = [5, 15, 25, 40, 60, 75, 85, 92, 97].map(p => pct(obj, p));
   const parts = [25, 60, 95, 99.5].map(p => pct(obj, p));
-  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts, ...(mono ? {} : { colour: colourOf(ok.map(o => o.r), sky, shift, Math.max(0.3 * (parts[2] - sky), Math.min(5 * uneven, 0.8 * (parts[2] - sky))), uneven) }), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
+  const colour = mono ? null : colourOf(ok.map(o => o.r), sky, shift, Math.max(0.3 * (parts[2] - sky), Math.min(5 * uneven, 0.8 * (parts[2] - sky))), uneven); if (colour?.own && uneven > 0) colour.own.steady = STEPS_UP.map(p => [p, (ok[Math.min(ok.length - 1, Math.floor((1 - p) * ok.length))].L - sky) / uneven]).filter(x => x[1] > 0);
+  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts, ...(mono ? {} : { colour }), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
 }
 
 /**
@@ -106,7 +109,7 @@ export const FINISHED = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.24, 
  * The same for a galaxy: body = its middle, a quarter of the way up; glow = its bright inner disc, high up. The user chose the fuller M33 four times; the brightest parts of that and of their M31 end at 0.92 and 0.89. Here the two hold apart, each with a
  * curve of its own: half way between them, as for nebulae, M33 stayed thin and dark outside its core. least: the flattest curve allowed for the bright parts, or the core of M31 would spread over its disc.
  */
-export const FINISHED_GALAXY = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.21, glow: 0.82, brightest: 0.88, least: 0.25 }), 'ghs-middle': Object.freeze({ body: 0.25, glow: 0.90, brightest: 0.92, least: 0.25 }), 'ghs-bold': Object.freeze({ body: 0.31, glow: 0.93, brightest: 0.94, least: 0.20 }) });
+export const FINISHED_GALAXY = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.21, glow: 0.78, brightest: 0.88, least: 0.25 }), 'ghs-middle': Object.freeze({ body: 0.25, glow: 0.82, brightest: 0.92, least: 0.25 }), 'ghs-bold': Object.freeze({ body: 0.31, glow: 0.87, brightest: 0.94, least: 0.20 }) });
 /** The one curve from raw light to the finished picture: height above the sky to a power. 1 = in proportion; below FULLEST a picture looks flat and grey, above PLAIN dark lanes tear open. */
 const FULLEST = 0.25, PLAIN = 1.1, NEARLY = 0.08;
 /** Height above the sky the weakest channel of glowing hydrogen may reach: more, and red turns to pink. The user never accepts blown-out pink. */

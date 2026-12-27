@@ -5,8 +5,8 @@ import { pictureLevels } from './picture-levels.mjs';
 import { FEW, MOST, across, along, channels, logs, ownColour, pinker, starLight } from './own-colour.mjs';
 import { clamp, lum, ramp, rowsOf, soft } from './pixels.mjs';
 
-/** K: small differences grow so many times. TRUST: from which height above the sky, against that of the bright parts, a colour may change; next to the sky it is mostly the sky's own. CALM: sigma of the colours in clear and in faint places. GAS: pink that lies so many times further off the colours of stars than half of the places do, LEAST at least, is hydrogen, and grows like the rest. PALE: so much of the growth bright places are spared, or the core turns into orange with blue islands (M33). */
-const K = [1, 5], TRUST = [0.05, 0.3], CALM = [2, 8], CLEAR = [0.1, 0.35], NEAR = 0.05, FAINTEST = 0.02, GAS = 4, LEAST = 0.05, HIGHEST = 0.98, PALE = 0.5;
+/** K: small differences grow so many times. TRUST: from which height above the sky, against that of the bright parts, a colour may change; next to the sky it is mostly the sky's own. CALM: sigma of the colours in clear and in faint places. GAS: pink that lies so many times further off the colours of stars than half of the places do, LEAST at least, is hydrogen, and grows like the rest. PALE: so much of the growth bright places are spared, or the core turns into orange with blue islands (M33). SURE: differences grow from the first so many times the unevenness of the sky above it, fully from the second; all of one brightness alike, or a galaxy falls apart into grey with coloured islands. */
+const K = [1, 5], TRUST = [0.05, 0.3], CALM = [2, 8], CLEAR = [0.1, 0.35], NEAR = 0.05, FAINTEST = 0.02, GAS = 4, LEAST = 0.05, HIGHEST = 0.98, PALE = 0.5, SURE = [10, 30];
 const grown = (d, k) => (d > 1e-6 ? Math.max(1, MOST * (1 - Math.exp(-k * d / MOST)) / d) : 1);
 /** Height of a place whose colour goes from `is` to `to`: as bright to the eye as before. With the strongest channel kept, the grey between yellow and blue would be brighter than both, a pale rim around every blue cloud. */
 const asBright = (v, is, to, sky) => { const rise = v * (lum(...is) / lum(...to) - 1), room = Math.max(1e-6, HIGHEST - sky - v); return rise > 0 ? v + room * (1 - Math.exp(-rise / room)) : v + rise; };
@@ -14,6 +14,15 @@ const asBright = (v, is, to, sky) => { const rise = v * (lum(...is) / lum(...to)
 const reach = (f, wanted, lo, hi) => { if (f(hi) <= wanted) return hi; if (f(lo) >= wanted) return lo; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (f(m) < wanted) lo = m; else hi = m; } return hi; };
 /** The same of the brightest `part` of the rows of a picture. */
 export const ownOf = (rows, sky, part) => { const some = rows.map(r => [r[0] - sky, r[1] - sky, r[2] - sky]).sort((a, b) => Math.max(...b) - Math.max(...a)); return ownColour(some.slice(0, Math.max(FEW, Math.round(part * some.length)))); };
+
+/**
+ * How many times the unevenness of the sky a place of a picture stands above it, from its height there: `steady` of the raw data says it of the brightest 2 %, 5 % ... of the blocks, and a curve keeps their order.
+ * `heights`: of the blocks of the picture, brightest first.
+ */
+function timesAbove(steady, heights) {
+  const at = (steady || []).map(([p, times]) => [Math.log(Math.max(heights[Math.min(heights.length - 1, Math.floor(p * heights.length))], 1e-4)), Math.log(times)]).reverse().filter((x, i, a) => !i || x[0] > a[i - 1][0] + 1e-6), n = at.length; if (n < 2) return () => Infinity;
+  return h => { const x = Math.log(Math.max(h, 1e-4)); if (x <= at[0][0]) return Math.exp(at[0][1] + x - at[0][0]); if (x >= at[n - 1][0]) return Math.exp(at[n - 1][1]); let i = 0; while (x > at[i + 1][0]) i++; return Math.exp(at[i][1] + (at[i + 1][1] - at[i][1]) * (x - at[i][0]) / (at[i + 1][0] - at[i][0])); };
+}
 
 /** What of it is off in a picture, as offGoal names it. */
 export function offOwn(img, goals) {
@@ -23,7 +32,8 @@ export function offOwn(img, goals) {
 /** `goals`: { sky, green, own: wantedOwn of the raw data }. The brightness of a place stays. Returns { ch, before, after, k }: own colours before and after, k = how many times small differences grew. Without `own` only the green goes. */
 export function settleGalaxy(img, { sky, green = 0, own = null }) {
   const { W, H, ch } = img, rows = rowsOf(img), l = pictureLevels(rows), none = { ch, before: null, after: null, k: 1 }; if (l?.bright == null) return none; const part = own?.part ?? 0.25, before = ownOf(rows, sky, part), aim = own && before ? own : null, height = l.bright - sky; if (!before) return none; const scatter = rows.filter(r => Math.max(...r.slice(0, 3)) - sky > CLEAR[1] * height).map(([r, g, b]) => Math.abs(across(logs([r - sky, g - sky, b - sky])) - across(before.tint))).sort((a, b) => a - b), limit = Math.max(LEAST, GAS * (scatter[scatter.length >> 1] ?? 0));
-  const turn = (c, most, h) => { if (!aim) return channels(c, green); const k = 1 + (most - 1) * (1 - PALE * ramp(sky + h * height, 0.5, 0.9)), t = ramp(h, ...TRUST), clear = ramp(h, ...CLEAR), d = [c[0] - before.tint[0], c[1] - before.tint[1]], x = along(d), gas = Math.max(0, -across(d) - limit), pink = pinker(clear * gas * (grown(gas, k) - 1)), more = starLight(x * (grown(Math.abs(x), k) - 1)).map((v, i) => v + pink[i]), to = c.map((v, i) => v + t * (aim.tint[i] + d[i] + more[i] - v)), fade = pinker((1 - clear) * across(to));
+  const times = timesAbove(own?.steady, rows.map(r => Math.max(r[0], r[1], r[2]) - sky).sort((a, b) => b - a));
+  const turn = (c, most, h) => { if (!aim) return channels(c, green); const k = 1 + (most - 1) * (1 - PALE * ramp(sky + h * height, 0.5, 0.9)), t = ramp(h, ...TRUST), clear = ramp(h, ...CLEAR), d = [c[0] - before.tint[0], c[1] - before.tint[1]], x = along(d), gas = Math.max(0, -across(d) - limit), pink = pinker(clear * gas * (grown(gas, k) - 1)), more = starLight(x * (grown(Math.abs(x), 1 + (k - 1) * ramp(times(h * height), ...SURE)) - 1)).map((v, i) => v + pink[i]), to = c.map((v, i) => v + t * (aim.tint[i] + d[i] + more[i] - v)), fade = pinker((1 - clear) * across(to));
     return channels(to.map((v, i) => v + fade[i]), green); };   // next to the sky what lies across the colours of stars is the sky's, and fades
   const rowsWith = k => rows.map(([r, g, b]) => { const p = [r - sky, g - sky, b - sky], v = Math.max(...p); return v > 0 ? turn(logs(p), k, v / height).map(x => sky + v * x) : [r, g, b]; }), k = aim ? reach(x => ownOf(rowsWith(x), sky, part)?.spread ?? 0, aim.spread, ...K) : 1;
   const [fine, wide] = CALM.map(s => ch.map(a => soft(a, W, H, s))), out = ch.map(a => Float32Array.from(a));

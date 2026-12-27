@@ -1,6 +1,7 @@
 // The PixInsight side of the stretches worked out from the image (agents/llm/stretch-plan.mjs): measure the blocks, clean, apply.
 import { nxtSettings, rcExec } from './rc-astro.mjs';
 import { ghsApplyPasses } from './galaxy-finish.mjs';
+import { cloneImage } from './image-mgmt.mjs';
 import { EASE, coreShare, curveOf } from '../llm/stretch-plan.mjs';
 
 /**
@@ -66,18 +67,17 @@ export async function measureSpot(ctx, viewId) {
 
 /** NoiseXTerminator on a linear view, before the stretch. */
 const cleanAll = (ctx, viewId, strength) => run(ctx, `var P = new NoiseXTerminator; ${nxtSettings('P', { denoise: strength })} ${rcExec(`ImageWindow.windowById('${viewId}').mainView`, `NXT before the stretch on ${viewId}`)}`, `clean ${viewId}`);
-/** From how many times the noise above the sky a place needs no cleaning: in part from the first, not at all from the second. Behind the curve its grain is out of sight there. */
-const SPARED = [8, 25];
+/** From how many times the noise above the sky the brightness of a place needs no cleaning: in part from the first, not at all from the second. Behind the curve its grain is out of sight there. GENTLY: how strongly its colour is cleaned. */
+const SPARED = [8, 25], GENTLY = 0.4;
 /**
- * The same, with `keep` = { sky, sigma } of the scene only where the noise shows: what stands far above it stays as it was. Cleaned like the faint parts, the core of M33 lost its fine texture and
- * looked like a map of smooth patches (2026-12-27).
+ * The same, with `keep` = { sky, sigma } of the scene (a colour view) only where the noise shows. What stands far above it keeps its brightness as it was, and its colour is cleaned gently. Cleaned like the faint parts, the
+ * core of M33 lost its fine texture and looked like a map of smooth patches; left as it was, its grain stood out in blue and orange specks (2026-12-27).
  */
 export async function cleanLinear(ctx, viewId, strength, keep = null) {
-  if (!keep) return cleanAll(ctx, viewId, strength); const raw = `${viewId}__raw`, close = `var o = ImageWindow.windowById('${raw}'); if (!o.isNull) o.forceClose();`, [lo, hi] = SPARED.map(n => (keep.sky + n * keep.sigma).toFixed(12));
+  if (!keep) return cleanAll(ctx, viewId, strength); const raw = `${viewId}__raw`, soft = `${viewId}__soft`, close = [raw, soft].map(v => `var o = ImageWindow.windowById('${v}'); if (!o.isNull) o.forceClose();`).join(' '), [lo, hi] = SPARED.map(n => (keep.sky + n * keep.sigma).toFixed(12)), light = v => `(0.2126*${v}[0]+0.7152*${v}[1]+0.0722*${v}[2])`;
   try {
-    await run(ctx, `${close} var s = ImageWindow.windowById('${viewId}'); if (s.isNull) throw new Error('no view ${viewId}'); var im = s.mainView.image; var n = new ImageWindow(im.width, im.height, im.numberOfChannels, 32, true, im.isColor, '${raw}'); n.mainView.beginProcess(UndoFlag_NoSwapFile); n.mainView.image.assign(im); n.mainView.endProcess(); 'ok';`, `copy of ${viewId}`);
-    await cleanAll(ctx, viewId, strength);
-    await run(ctx, `var s = ImageWindow.windowById('${viewId}'), im = s.mainView.image, L = im.isColor ? '(0.2126*$T[0]+0.7152*$T[1]+0.0722*$T[2])' : '$T'; var P = new PixelMath; P.expression = 'k=min(1,max(0,(LIGHT-${lo})/(${hi}-${lo})));k*${raw}+(1-k)*$T'.replace('LIGHT', L); P.symbols = 'k'; P.useSingleExpression = true; P.createNewImage = false; P.use64BitWorkingImage = true; P.rescale = false; P.truncate = true; if (!P.executeOn(s.mainView)) throw new Error('PixelMath failed'); 'ok';`, `bright parts of ${viewId}`);
+    await cloneImage(ctx, viewId, raw); await cloneImage(ctx, viewId, soft); await cleanAll(ctx, soft, GENTLY); await cleanAll(ctx, viewId, strength);
+    await run(ctx, `var P = new PixelMath; P.expression = 'k=min(1,max(0,(${light('$T')}-${lo})/(${hi}-${lo})));y=${light(raw)}/max(${light(soft)},0.000000001);k*${soft}*y+(1-k)*$T'; P.symbols = 'k,y'; P.useSingleExpression = true; P.createNewImage = false; P.use64BitWorkingImage = true; P.rescale = false; P.truncate = true; if (!P.executeOn(ImageWindow.windowById('${viewId}').mainView)) throw new Error('PixelMath failed'); 'ok';`, `bright parts of ${viewId}`);
   } finally { await ctx.pjsr(`${close} 'ok';`); }
 }
 

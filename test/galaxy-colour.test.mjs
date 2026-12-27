@@ -5,6 +5,7 @@ import { ownOf, settleGalaxy } from '../agents/ops/galaxy-colour.mjs';
 import { ownColour, wantedOwn } from '../agents/ops/own-colour.mjs';
 import { checkFinish, settleGases } from '../agents/ops/finish-check.mjs';
 import { rowsOf } from '../agents/ops/pixels.mjs';
+import { sceneOf } from '../agents/llm/stretch-plan.mjs';
 
 const W = 640, H = 480, N = W * H, SKY = 0.07, X = 320, Y = 240;
 /** Yellow in the middle, less so outwards, as M31's raw data (B/R 0.76 to 0.86), stretched: every place keeps its raw colour. `green` = a cast on top; `cloud` = a red gas cloud; `grain` per channel. */
@@ -71,4 +72,21 @@ test('without raw data only the green goes; the colour step and the last check u
   const img = galaxy(), none = settleGalaxy(img, { sky: SKY, green: 0, levels: 'galaxy' }); assert.ok(Math.abs(blue(at(none.ch, 0)) - blue(at(img.ch, 0))) < 0.02);
   const g = goals(img), a = settleGases(img, g); assert.ok(blue(at(a.ch, 0)) < blue(at(img.ch, 0)) - 0.04); const wanted = { sky: SKY, bright: 0.5, glow: 0.9, brightest: 0.9, peak: true };
   const late = checkFinish(img, g, wanted); assert.ok(late.done.includes('colour'), String(late.done)); const fine = checkFinish({ W, H, ch: a.ch }, g, wanted); assert.ok(!fine.done.includes('colour'), String(fine.done)); assert.ok(!fine.off.some(o => /colour/.test(o.what)), JSON.stringify(fine.off));
+});
+
+// M31, 2026-12-27: its outer light is a little redder in the raw data (B/R 0.67 against 0.76), hardly more than the unevenness of the sky there; made three times stronger it became brown patches.
+test('a difference in colour grows only as far as it is surer than the unevenness of the sky', () => {
+  const img = galaxy(), outer = k => { const x = k % W, y = (k / W) | 0; return Math.hypot(x - X, y - Y) > 170 && x < X; }; for (let k = 0; k < N; k++) if (outer(k)) { const h = img.ch[0][k] - SKY; img.ch[1][k] = SKY + 0.86 * h; img.ch[2][k] = SKY + 0.72 * h; }
+  const levels = rowsOf(img).map(r => Math.max(r[0], r[1], r[2])).sort((a, b) => b - a), steady = f => [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map(p => [p, (levels[Math.floor(p * levels.length)] - SKY) * f]), g = goals(img), run = f => settleGalaxy(img, { ...g, own: { ...g.own, steady: steady(f) } }).ch;
+  const b = (ch, d) => blue(at(ch, d)), sure = run(4000), unsure = run(150); assert.ok(b(img.ch, -190) - b(sure, -190) > 0.05, `as sure as the core it grows: ${b(img.ch, -190)} ${b(sure, -190)}`); assert.ok(Math.abs(b(unsure, -190) - b(img.ch, -190)) < 0.035, `else it stays: ${b(img.ch, -190)} ${b(unsure, -190)}`);
+  assert.ok(b(unsure, 0) < b(img.ch, 0) - 0.04, 'the core, far above the sky, gains all the same');
+  // small and large differences of one brightness grow alike: with only the large ones growing, M33 fell apart into grey with blue and orange islands
+  const pic = galaxy({ core: [1, 0.95, 0.9], disc: [1, 0.95, 0.9], grain: 0 }), spot = (dy, b) => { for (let k = 0; k < N; k++) if (Math.hypot(k % W - X - 60, ((k / W) | 0) - Y - dy) < 24) { const h = pic.ch[0][k] - SKY; pic.ch[1][k] = SKY + (1 + 0.49 * (b - 1)) * h; pic.ch[2][k] = SKY + b * h; } }; spot(-60, 0.96); spot(60, 1.08);
+  const lv = rowsOf(pic).map(r => Math.max(r[0], r[1], r[2])).sort((p, q) => q - p), st = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map(p => [p, (lv[Math.floor(p * lv.length)] - SKY) * 60]), out = settleGalaxy(pic, { sky: SKY, green: 0, own: { ...wantedOwn(raw(pic)), spread: 0.12, part: 0.25, steady: st } }).ch, c = (ch, dy) => { const s = [0, 0]; for (let y = Y + dy - 4; y <= Y + dy + 4; y++) for (let x = X + 56; x <= X + 64; x++) { s[0] += ch[0][y * W + x] - SKY; s[1] += ch[2][y * W + x] - SKY; } return Math.log(s[1] / s[0]); };
+  const grew = dy => (c(out, dy) - c(out, 0)) / (c(pic.ch, dy) - c(pic.ch, 0)); assert.ok(Math.abs(grew(-60) / grew(60) - 1) < 0.25, `small ${grew(-60)}, large ${grew(60)}`);
+});
+
+test('the raw data say how far each step of brightness stands above the unevenness of the sky', () => {
+  let s = 3; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, rows = Array.from({ length: 2400 }, (_, i) => { const t = Math.max(0, i / 2400 - 0.4) / 0.6, v = 0.004 * t ** 2; return [...[1, 0.9, 0.8].map(c => 0.001 + v * c + 1e-5 * (rnd() - 0.5)), 3e-6, 1e-6]; });
+  const scene = sceneOf(rows), own = scene.colour.own, times = own.steady.map(x => x[1]); assert.deepEqual(own.steady.map(x => x[0]).slice(0, 4), [0.02, 0.05, 0.1, 0.2]); assert.ok(times.every((v, i) => !i || v < times[i - 1]), String(times)); assert.ok(Math.abs(times[2] * scene.uneven / (0.91 * 0.004 * (0.5 / 0.6) ** 2) - 1) < 0.1, String(times[2])); assert.deepEqual(wantedOwn(own).steady, own.steady);
 });

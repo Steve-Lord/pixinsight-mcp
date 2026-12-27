@@ -4,7 +4,7 @@ import { grainOf, measureFinish } from './finish-measure.mjs';
 import { brightness, clamp, median, ramp, rowsOf, soft } from './pixels.mjs';
 
 /** LOSE: no place gets darker by more than this part of its height above the sky, or dark rims appear beside bright edges. */
-const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1, STANDS = 8, LEAST = 0.05;
+const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1, STANDS = 8, LEAST = 0.05, ROOF = 0.97;
 
 /** Width in pixels of a disc as large as the object. */
 export function widthOf(img) { const m = measureFinish(img), rows = rowsOf(img); return m?.from == null ? null : Math.sqrt(4 / Math.PI * img.W * img.H * rows.filter(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b > m.from).length / Math.max(rows.length, 1)); }
@@ -50,7 +50,10 @@ export function raiseDetail(img, { gain = 0.4, grain = 0, size = null, inner = f
     }
     return add.map((v, k) => v * where[k] * (free ? free[k] : 1));
   });
-  const most = Math.max(grain, KEEP * m.objectGrain), level = (l, d) => { if (d >= 0) return l + d; const h = l - m.sky; return h > 0 ? l - h * LOSE * (1 - Math.exp(d / (h * LOSE))) : l; }, out = g => ({ W, H, ch: ch.map((x, c) => x.map((v, k) => (L[k] > 0 ? clamp(level(v, g * adds[c][k])) : v))) });
+  const most = Math.max(grain, KEEP * m.objectGrain), level = (l, d) => { if (d >= 0) return l + d; const h = l - m.sky; return h > 0 ? l - h * LOSE * (1 - Math.exp(d / (h * LOSE))) : l; }, 
+    // of a galaxy: the nearer to white, the less a place may still rise, all channels alike, so it keeps its colour
+    share = (k, g) => { if (size == null) return 1; const v = Math.max(ch[0][k], ch[1][k], ch[2][k]), rise = Math.max(...ch.map((x, c) => x[k] + g * adds[c][k])) - v, room = Math.max(ROOF - v, 1e-4); return rise > 0 ? room * (1 - Math.exp(-rise / room)) / rise : 1; },
+    out = g => { const part = L.map((v, k) => (v > 0 ? share(k, g) : 0)); return { W, H, ch: ch.map((x, c) => x.map((v, k) => (L[k] > 0 ? clamp(level(v, g * part[k] * adds[c][k])) : v))) }; };
   let now = gain, r = out(now); for (let i = 0; i < 5 && grainOf(r, m.from) > most; i++) { now *= 0.6; r = out(now); }
   return { ch: r.ch, gain: now, held: now < gain };
 }

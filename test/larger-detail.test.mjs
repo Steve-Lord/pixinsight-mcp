@@ -36,6 +36,13 @@ test('a compact companion stands out already: it stays as it is, without a ring,
   const swing = ch => { const v = []; for (let x = W / 2 - 200; x < W / 2 + 60; x++) { let s = 0; for (let y = 0; y < 9; y++) s += ch[0][(H / 2 + y) * W + x]; v.push(s / 9 / Math.exp(-2 * ((x - W / 2) / 350) ** 2)); } v.sort((p, q) => p - q); return v[240] - v[20]; }; assert.ok(swing(r.ch) > 1.25 * swing(img.ch), `${swing(img.ch)} ${swing(r.ch)}`);
 });
 
+// M32 beside a small M31: every channel ran into white, and a yellow companion turned bluish.
+test('in a galaxy added contrast never reaches white, and a bright yellow place stays yellow', () => {
+  const img = galaxy(220, 0.35, 0.5), X = W / 2 + 40, Y = H / 2; for (let y = Y - 60; y < Y + 60; y++) for (let x = X - 60; x < X + 60; x++) { const v = 0.4 * Math.exp(-((Math.hypot(x - X, y - Y) / 8) ** 2)); img.ch.forEach((a, i) => { a[y * W + x] = Math.min(0.95, a[y * W + x] + v * [1, 0.92, 0.78][i]); }); }
+  const r = raiseDetail(img, { gain: 1.2, grain: 0.02, size: 220 }), top = Math.max(...r.ch.map(a => a.reduce((m, v) => Math.max(m, v), 0))), at = (ch, d) => ch.map(a => a[Y * W + X + d]); assert.ok(top < 0.975, `top ${top}`);
+  for (const d of [0, 3, 6]) { const [a, b] = [at(img.ch, d), at(r.ch, d)]; assert.ok(b[0] > a[0] + 0.03, 'it still gains'); assert.ok(Math.abs(b[2] / b[0] - a[2] / a[0]) < 0.03, `${d}: ${a} to ${b}`); }
+});
+
 test('the bright inner disc: its contrast is measured against its height, and comes back where a curve took it', () => {
   const img = galaxy(700), inner = innerDetail(img), flat = galaxy(700, 0.05), m = measureFinish(flat), wanted = { sky: m.sky, bright: m.bright, brightest: m.brightest }, goals = { sky: m.sky, grain: 0.002, colour: m.colour, hue: null, green: 0 }; assert.ok(inner > 1.6 * innerDetail(flat), `${inner} ${innerDetail(flat)}`);
   const r = checkFinish(flat, goals, wanted, {}, { inner }); assert.ok(r.done.includes('inner detail'), r.done.join()); assert.ok(innerDetail({ W, H, ch: r.ch }) > 0.65 * inner, `${innerDetail({ W, H, ch: r.ch })} of ${inner}`); assert.ok(Math.abs(r.after.bright / m.bright - 1) < 0.06);

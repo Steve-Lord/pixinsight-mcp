@@ -23,6 +23,12 @@ test('the sky becomes one grey of the wanted level; the nebula keeps its brightn
   assert.ok(Math.min(...out.ch.map(a => a.reduce((s, v) => Math.min(s, v), 1))) > 0.03);
 });
 
+// a galaxy on a noisy sky: 1 % of the pixels fell to 0, the later steps took them for the border and measured 163 blocks of 7360 (2026-12-27)
+test('the darkest grain of a noisy sky never becomes empty like the border', () => {
+  const rnd = random(5), g = () => 0.03 * Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(6.2832 * rnd()), img = picture(W, H, (x, y) => { const n = g(), base = inside(x, y, RED) ? 0.4 : 0.09; return x < 48 ? [0, 0, 0] : [base + n, base + n, base + n].map(v => Math.max(v, 0)); }), out = evenSky(img, REMNANT.sky).ch;
+  let empty = 0, border = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!(out[0][y * W + x] > 0 || out[1][y * W + x] > 0 || out[2][y * W + x] > 0)) { if (x < 48) border++; else empty++; } assert.equal(empty, 0); assert.equal(border, 48 * H);
+});
+
 test('a black border round the picture stays black and is not taken for sky', () => {
   const inner = nebula({ sky: () => [0.09, 0.085, 0.08] }), img = picture(W, H, (x, y) => (x < 80 || y < 64 ? [0, 0, 0] : inner.ch.map(a => a[y * W + x]))), out = { W, H, ch: evenSky(img, REMNANT.sky).ch };
   assert.deepEqual(mean(out, [0, 0, 80, 448]), [0, 0, 0]); near(mean(out, SKY.map((v, i) => (i === 1 ? 96 : v)))[1], REMNANT.sky, 0.003, 'sky');

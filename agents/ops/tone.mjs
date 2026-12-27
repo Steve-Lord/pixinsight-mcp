@@ -53,14 +53,18 @@ function bodyOf(now, sky, bright, wanted) {
   if (faint != null && middle != null) { faint += clear * (on('faint', power) - faint); middle = Math.max(middle, Math.min(on('middle', power), faint + clear * (now.middle - now.faint) / 2)); const kept = Math.min(on('middle', power), sky + h('middle')); middle += (wanted.clearMiddle ?? 0) * Math.max(0, (kept + Math.min(kept, held('middle', wanted.body))) / 2 - middle); } return { faint, middle };
 }
 
+/** Where a single pixel above the core of a galaxy ends at most. */
+const SPECK = 0.95;
 /**
  * Rims and specks too thin for the blocks: what is brighter than `from` is pressed together below TOP, short of the
  * 0.95 that counts as burnt. The curve starts with slope 1 and always rises, so their structure stays, and the three channels are scaled alike. Without such places it returns `ch` itself.
- * `peak`: the top is the core of a galaxy, no thin rim: the curve begins so far down that it is still half as steep at the very top, and the core keeps falling off from its middle.
+ * `peak`: the top is the core of a galaxy, no thin rim: the curve begins so far down that it is still half as steep at the very top, and the core keeps falling off from its middle. That top is the brightest smooth place
+ * of the picture (W x H), not its brightest pixel: a bit of grain or of a star would press the whole core. What sticks out above it alone ends close to TOP.
  */
-export function easeTop(ch, { peak = false } = {}) {
+export function easeTop(ch, { peak = false, W = 0, H = 0 } = {}) {
   const n = ch[0].length; let most = 0; for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]); if (s > most) most = s; } if (!(most > TOP + 1e-4)) return ch;
-  const k0 = peak ? Math.min(RIM, (TOP * Math.SQRT2 - most) / (Math.SQRT2 - 1)) : RIM, a = 1 / (TOP - k0) - 1 / (most - k0), out = ch.map(c => Float32Array.from(c)); for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]), u = s - k0; if (u > 0) { const f = (k0 + u / (1 + a * u)) / s; for (const c of out) c[k] *= f; } } return out;
+  if (peak && W) { most = highest(ch, W, H); if (!(most > TOP + 1e-4)) return ch.map(c => c.map((v, k) => v * Math.min(1, TOP / Math.max(ch[0][k], ch[1][k], ch[2][k], TOP)))); }
+  const k0 = peak ? clamp((TOP * Math.SQRT2 - most) / (Math.SQRT2 - 1), 0.5, RIM) : RIM, a = 1 / (TOP - k0) - 1 / (most - k0), out = ch.map(c => Float32Array.from(c)); for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]), u = s - k0; if (u > 0) { const f = Math.min(k0 + u / (1 + a * u), peak ? SPECK : 1) / s; for (const c of out) c[k] *= f; } } return out;
 }
 
 /**
@@ -75,6 +79,6 @@ export function settleTone(img, wanted) {
     for (let k = 0; k < g.length; k++) { const s = strongest[k]; if (!(s > 0)) continue; const v = clamp(Math.max(g[k], 0.25 * s)), i = Math.min(STEPS - 1, Math.floor(v * STEPS)), y = table[i] + (table[i + 1] - table[i]) * (v * STEPS - i), t = y / v; for (let c = 0; c < 3; c++) next[c][k] = ch[c][k] * t; }
     const eased = wanted.peak ? next : easeTop(next), l = levelsOf({ W, H, ch: eased }, wanted.area), left = all(l); if (left >= miss - 0.001) break; ch = eased; now = l; miss = left; rounds++;
   }
-  if (now.brightest != null) ch = easeTop(ch, wanted);   // a core only here: pressed in every round it would end flat
+  if (now.brightest != null) ch = easeTop(ch, { peak: wanted.peak, W, H });   // a core only here: pressed in every round it would end flat
   return { ch, before, after: now, rounds };
 }
