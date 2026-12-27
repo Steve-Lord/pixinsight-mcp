@@ -82,3 +82,10 @@ test('broad patches of colour that are no more than unevenness go, whatever the 
   assert.ok(r.share < 0.9, `the brightness needs only ${r.share}`); assert.ok(patches(r.ch) < 0.65 * patches(img.ch), `${patches(r.ch)} of ${patches(img.ch)}`);
   const band = ch => average(tint(ch), [534, 40, 546, 440]) - average(tint(ch), [490, 40, 510, 440]); assert.ok(band(r.ch) > 0.9 * band(img.ch), `${band(r.ch)} of ${band(img.ch)}`);
 });
+
+// IC 1805 and IC 1396, 2026-12-27: where fewer exposures overlap there is more grain at the same brightness. It counted as structure, stayed, and the colour step made red and blue speckle of it.
+test('a region with three times the grain of the rest ends as calm as the rest, and a thread in it stays', () => {
+  const part = x => x > 420, clean = (x, y) => { const v = x < 200 ? 0.07 : 0.2 + (Math.abs(x - 540) < 1.5 ? 0.12 : 0); return [1.2 * v, v, 0.9 * v]; }, quiet = picture(clean, 0.004), rough = picture(clean, 0.012, 9), img = { W, H, ch: quiet.ch.map((a, c) => a.map((v, k) => (part(k % W) ? rough.ch[c][k] : v))) }, r = calmNoise(img, { grain: 0.0015 }), L = brightness(r);
+  const calm = spread(L, [230, 40, 390, 440]), there = Math.max(spread(L, [460, 40, 520, 440]), spread(L, [560, 40, 620, 440])); assert.ok(there < 1.6 * calm, `${there} beside ${calm}`);
+  const height = a => average(a, [539, 40, 542, 440]) - (average(a, [526, 40, 532, 440]) + average(a, [550, 40, 556, 440])) / 2; assert.ok(height(L) > 0.8 * height(brightness(img)), `thread ${height(L)} of ${height(brightness(img))}`);
+});
