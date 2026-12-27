@@ -36,6 +36,17 @@ test('dark lanes are not cut out in black, a black border stays black', () => {
   const b = settleTone(picture({ border: 64 }), WISH); for (const a of b.ch) assert.ok(a.subarray(0, 64 * W).every(v => v === 0)); near(b.after.sky, WISH.sky, 0.1, 'sky'); assert.ok(b.ch[0].every(v => Number.isFinite(v) && v >= 0 && v <= 1));
 });
 
+// Measured 2026-12-26: rims a few pixels wide, unseen by block medians, ended at 0.953 in IC 1805 and M42; above 0.95 counts as burnt. The gain
+// follows the soft surroundings, so a thin rim in a lifted place went to 1 and was cut off flat.
+test('thin rims brighter than every block stay below what counts as burnt and keep their order', () => {
+  const rim = (img, y, v) => { for (let x = 500; x < 560; x++) for (let d = 0; d < 3; d++) img.ch.forEach((c, i) => { c[(y + d) * W + x] = v * [1, 0.45, 0.4][i]; }); };
+  for (const brightest of [0.80, 0.86, 0.90]) {
+    const img = picture({ top: 0.55 }); rim(img, 120, 1); rim(img, 300, 0.9); const r = settleTone(img, { ...WISH, brightest }), k = y => y * W + 530, [full, less] = [121, 301].map(y => r.ch[0][k(y)]), hue = y => r.ch[1][k(y)] / r.ch[0][k(y)];
+    assert.ok(full <= 0.931, `${brightest}: ${full}`); assert.ok(full > 0.8 && less < full - 0.003, `${brightest}: ${less} ${full}`); near(hue(121), 0.45, 0.01, 'its colour');
+    const again = settleTone({ ...img, ch: r.ch }, { ...WISH, brightest }); near(again.ch[0][k(121)], full, 0.03, 'a second time it stays');
+  }
+});
+
 test('no part is lifted more than two and a half times, and without a wish for the body only sky and top move', () => {
   const dim = settleTone(picture({ top: 0.2 }), WISH); assert.ok(dim.after.brightest <= 2.55 * dim.before.brightest); assert.ok(dim.after.brightest > dim.before.brightest);
   const img = picture({ top: 0.99, core: 0.01 }), r = settleTone(img, { sky: 0.07, brightest: 0.85 }); near(r.after.sky, 0.07, 0.1, 'sky'); near(r.after.brightest, 0.85, 0.1, 'top'); assert.ok(r.after.middle > r.after.faint && r.after.bright > r.after.middle);
@@ -70,4 +81,10 @@ test('the raw data say how strong the colours are: hydrogen, teal, and the whole
   const red = raw({ c: [1, 0.4, 0.35] }).colour, blue = raw({ c: [0.4, 0.8, 1] }).colour; assert.ok(Math.abs(red.red.strength - 0.65) < 0.02 && red.red.share > 0.95, JSON.stringify(red)); assert.equal(red.teal, null); assert.ok(Math.abs(red.all.strength - 0.65) < 0.02);
   assert.equal(blue.red, null); assert.ok(Math.abs(blue.teal.strength - 0.6) < 0.02); assert.ok(vivid(0.3) / 0.3 > vivid(0.7) / 0.7 && vivid(0.7) > vivid(0.3));
   const cored = raw({ core: 0.02 }); assert.equal(goalOf(cored, SEE, { nebula: true }).bright, WANTED.nebula[SEE].bright, 'the stretch itself aims where it did');
+});
+
+test('where the sky is uneven, faint places do not count for the colour of the raw data: their colour is that of the sky', () => {
+  const stains = [[1, -0.297, 0], [-1, 0.297, 0], [0, -0.101, 1], [0, 0.101, -1]];   // coloured, but no brighter or darker
+  const scene = much => sceneOf(Array.from({ length: 2400 }, (_, i) => { const t = Math.max(0, i / 2400 - 0.4) / 0.6, v = 0.004 * t ** 2; return [...[1, 0.7, 0.7].map((c, k) => 0.001 + v * c + much * stains[i % 4][k]), 3e-6, 1e-6]; })).colour.all.strength;
+  const even = scene(0), uneven = scene(3e-4); assert.ok(Math.abs(even - 0.3) < 0.02, `${even}`); assert.ok(uneven < even + 0.15, `${uneven} instead of ${even}`);
 });

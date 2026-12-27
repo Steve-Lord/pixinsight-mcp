@@ -31,6 +31,13 @@ test('a blue nebula gets its strength too, its hue stays; without an object, or 
   const once = settleHydrogen(nebula([1, 0.7, 0.8]), GOAL), again = settleHydrogen({ W, H, ch: once.ch }, GOAL); let most = 0; for (const c of [0, 1, 2]) for (let k = 0; k < N; k += 7) most = Math.max(most, Math.abs(again.ch[c][k] - once.ch[c][k])); assert.ok(most < 0.003, `moved ${most}`);
 });
 
+// Crescent, 2026-12-26: star clouds, nearly grey in the raw data (0.06 to 0.28 above the sky), became purple, green and blue stains of 0.4 to 1.1.
+test('pale star light stays pale where the gas is strong in colour: each place gets its own colour made vivid, not one gain for all', () => {
+  const above = c => (Math.max(...c) - Math.min(...c)) / (Math.max(...c) - 0.07), cloud = [0.975, 0.93, 1];
+  for (const red of [[1, 0.6, 0.6], [1, 0.82, 0.82]]) { const img = nebula(red, { other: cloud, level: 0.27 }), r = settleHydrogen(img, GOAL), was = above(mean(img.ch, PATCH)), is = above(mean(r.ch, PATCH)); assert.ok(was < 0.12, `${was}`); assert.ok(is < 0.32, `${red}: the cloud goes from ${was} to ${is}`); }
+  const img = nebula([1, 0.6, 0.6], { other: [0.6, 0.99, 1.02], level: 0.115 }), r = settleHydrogen(img, GOAL); assert.ok(Math.min(...mean(r.ch, PATCH)) > 0.066, `no colour goes below the sky: ${mean(r.ch, PATCH)}`);
+});
+
 test('a green cast goes, real teal stays', () => {
   const cast = nebula([1, 0.6, 0.7], { other: [0.5, 0.7, 0.5] }), r = settleHydrogen(cast, GOAL, { teal: false }), g = mean(r.ch, PATCH); assert.ok(g[1] <= 1.03 * (g[0] + g[2]) / 2, `green ${g}`); const t = nebula([1, 0.6, 0.7], { other: [0.4, 0.75, 0.7] }), kept = settleHydrogen(t, GOAL, { teal: true }); assert.ok(Math.abs(mean(kept.ch, PATCH)[1] / mean(t.ch, PATCH)[1] - 1) < 0.02);
 });

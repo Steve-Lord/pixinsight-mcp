@@ -31,7 +31,7 @@ export function remnantHandlers(parts = {}) {
 const HANDLERS = remnantHandlers(), view = { type: 'string' }, number = description => ({ type: 'number', description });
 const tool = (name, description, properties) => ({ category: 'remnant', definition: { name, description, input_schema: { type: 'object', properties: { view_id: view, ...properties }, required: ['view_id'] } }, handler: HANDLERS[name] });
 export const REMNANT_TOOLS = {
-  even_sky: tool('even_sky', 'Makes the sky of a STARLESS stretched picture one neutral grey: takes out slope and cast and calms colour blotches; nebula and faint wisps keep their colour. Once, first of all steps.', { level: number('Brightness of the sky (default: as in the pictures the user approved)') }),
+  even_sky: tool('even_sky', 'Makes the sky of a STARLESS stretched picture one neutral grey: takes out slope and cast and calms colour blotches; nebula and faint wisps keep their colour. Once, first of all steps.', { level: number('Brightness of the sky (default 0.07, remnants 0.058)') }),
   settle_red_teal: tool('settle_red_teal', 'Brings the red (Ha) and the teal (OIII) of a STARLESS nebula each to its own strength, up or down, and crimson towards orange-red; brightness stays. Measures the picture first; a second time changes little.', { red: number('Colour strength of the red'), teal: number('Colour strength of the teal'), hue: number('Hue of the red in degrees; in a remnant 12 looks like rust') }),
   color_stars: tool('color_stars', 'Gives the STRETCHED star layer the star colours of the linear data, brightness unchanged. After check_star_layer_integrity, before star_protected_blend.', { strength: number('1 = as measured (default 1.5)') }),
 };

@@ -52,16 +52,17 @@ export function sceneOf(rows) {
   }
   const at = [5, 15, 25, 40, 60, 75, 85, 92, 97].map(p => pct(obj, p));
   const parts = [25, 60, 95, 99.5].map(p => pct(obj, p));
-  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts, ...(mono ? {} : { colour: colourOf(ok.map(o => o.r), sky, shift, 0.3 * (parts[2] - sky)) }), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
+  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts, ...(mono ? {} : { colour: colourOf(ok.map(o => o.r), sky, shift, Math.max(0.3 * (parts[2] - sky), Math.min(5 * uneven, 0.8 * (parts[2] - sky))), uneven) }), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
 }
 
 /**
  * The colours the data themselves show in the body of the object, above a neutral sky: { all, red, teal }, each { strength, hue, share } or null; all = every place of the body alike. Strength =
- * (strongest - weakest) / strongest channel; share = part of the body that has this colour. red is weighted with how far it leads, as in finish-measure.mjs.
+ * (strongest - weakest) / strongest channel; share = part of the body that has this colour. red is weighted with how far it leads, as in finish-measure.mjs. `uneven`: so much difference between the channels the sky
+ * alone makes (Crescent, 2026-12-26: a tenth of the light of the shell), so it is no colour of the object.
  */
-export function colourOf(rows, sky, shift, from) {
+export function colourOf(rows, sky, shift, from, uneven = 0) {
   const body = rows.map(r => [0, 1, 2].map(k => Math.max(0, r[k] - shift[k] - sky))).filter(c => Math.max(...c) > from); if (body.length < 12) return { all: null, red: null, teal: null };
-  const mean = weight => { let sum = 0, s = 0; const c = [0, 0, 0]; for (const p of body) { const w = weight(...p), hi = Math.max(...p); if (!(w > 0)) continue; sum += w; s += w * (hi - Math.min(...p)) / hi; p.forEach((v, k) => { c[k] += w * v; }); } return sum / body.length < 0.02 ? null : { strength: s / sum, hue: hueOf(...c), share: sum / body.length }; };
+  const mean = weight => { let sum = 0, s = 0; const c = [0, 0, 0]; for (const p of body) { const w = weight(...p), hi = Math.max(...p); if (!(w > 0)) continue; sum += w; s += w * Math.max(0, hi - Math.min(...p) - uneven) / hi; p.forEach((v, k) => { c[k] += w * v; }); } return sum / body.length < 0.02 ? null : { strength: s / sum, hue: hueOf(...c), share: sum / body.length }; };
   return { all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
 }
 
