@@ -16,7 +16,15 @@ export function innerDetail(img) {
   for (let k = 0; k < L.length; k += 7) if (L[k] > 0 && b[k] > from && b[k] < TOP[0]) some.push(Math.sqrt(power[k]) / (b[k] - m.sky)); return some.length < 200 ? null : median(some);
 }
 
-/** `size`: width of the object; its larger detail is no wider than a tenth of it (at half height; a sigma of width / 24), or the galaxy itself would count as detail. `inner`: only the bright inner disc gains. Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had. */
+/** What of a band `d` is the shape of the galaxy itself: its median among the places that are equally bright in `key`. */
+function ownShape(d, key, where, steps = 64) {
+  const some = []; for (let k = 0; k < d.length; k += 5) if (where[k] > 0) some.push([key[k], d[k]]); if (some.length < 50 * steps) return null; some.sort((p, q) => p[0] - q[0]);
+  // steps of 20 places at the top and wider ones below: the peak is small, and it is what matters here
+  const at = []; for (let end = some.length, i = 0; end > 0 && i < steps; i++) { const n = i === steps - 1 ? end : Math.min(end, Math.ceil(20 * 1.15 ** i)), part = some.slice(end - n, end); at.unshift([part[part.length >> 1][0], median(part.map(p => p[1]))]); end -= n; }
+  return v => { let i = 0, j = at.length - 1; if (v <= at[0][0]) return at[0][1]; if (v >= at[j][0]) return at[j][1]; while (j - i > 1) { const m = (i + j) >> 1; if (at[m][0] <= v) i = m; else j = m; } return at[i][1] + (at[j][1] - at[i][1]) * (v - at[i][0]) / Math.max(at[j][0] - at[i][0], 1e-9); };
+}
+
+/** `size`: width of the object, given for galaxies: their own shape, brighter towards the middle, is no detail (ownShape), and no detail is wider than a tenth of it (at half height; a sigma of width / 24). `inner`: only the bright inner disc gains. Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had. */
 export function raiseDetail(img, { gain = 0.4, grain = 0, size = null, inner = false } = {}) {
   const wide = size == null ? SIZES[2] : Math.min(SIZES[2], Math.max(3, size / 24)), sizes = wide === SIZES[2] ? SIZES : [SIZES[0], Math.min(SIZES[1], 0.6 * wide), wide];
   const { W, H, ch } = img, N = W * H, m = measureFinish(img); if (!m || m.bright == null) return { ch, gain: 0, held: false };
@@ -24,8 +32,9 @@ export function raiseDetail(img, { gain = 0.4, grain = 0, size = null, inner = f
   // every channel by itself: threads often differ from the gas around them in colour alone (M42), and what is only grain in one channel gains nothing there
   const adds = ch.map(x => {
     const [a, b, c] = sizes.map((s, i) => soft(x, W, H, s).map((v, k) => (cover[i][k] > 0 ? v / cover[i][k] : 0))), add = new Float32Array(N);
-    for (const [fine, broad, size] of [[a, b, sizes[1]], [b, c, sizes[2]]]) {
-      const d = fine.map((v, k) => (full[k] ? v - broad[k] : 0)), local = soft(d.map(v => v * v), W, H, size).map(Math.sqrt), some = []; for (let k = 0; k < N; k += 13) if (full[k] && part[k] > 0.99) some.push(local[k]);
+    for (const [fine, broad, width] of [[a, b, sizes[1]], [b, c, sizes[2]]]) {
+      const d = fine.map((v, k) => (full[k] ? v - broad[k] : 0)), own = size == null || inner ? null : ownShape(d, b, where); if (own) for (let k = 0; k < N; k++) if (where[k] > 0) d[k] -= own(b[k]);
+      const local = soft(d.map(v => v * v), W, H, width).map(Math.sqrt), some = []; for (let k = 0; k < N; k += 13) if (full[k] && part[k] > 0.99) some.push(local[k]);
       const calm = Float32Array.from(some).sort()[Math.floor(some.length * CALMEST)] * Math.max(1, m.objectGrain / m.grain || 1);   // its grain at this size: the calmest places of the picture
       for (let k = 0; k < N; k++) add[k] += clamp(d[k], -LIMIT, LIMIT) * ramp(local[k] / Math.max(calm, 1e-6), ...CLEAR);
     }

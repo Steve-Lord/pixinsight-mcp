@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLOCK_ROWS, SPOT_LEVEL, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
 import { createPlannedStretch, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
-import { LOOKS, colourShare, paler } from '../agents/llm/stretch-plan.mjs';
+import { LOOKS, colourShare, paler, whiteShare } from '../agents/llm/stretch-plan.mjs';
 import { pictureLevels } from '../agents/ops/picture-levels.mjs';
 
 const blockRows = new Function(`${BLOCK_ROWS}; return blockRows;`)();
@@ -31,11 +31,12 @@ test('colour: brightness follows the curve, the light above the sky keeps its co
   const scene = { sky: 0.01, sigma: 0.0005, shift: [0.0004, -0.0001, 0.0002], uneven: 0.0002, parts: [0.012, 0.014, 0.016, 0.03] }, at = { skyOut: 0.07, slope: 9 };
   for (const nebula of [true, false]) {
     const { expressions, symbols } = colourExpressions(scene, at, { nebula, y: 'Yv' }), f = expressions.map(e => pixelMath(e, symbols)), run = (t, y) => f.map(g => g(t, y));
-    const px = [0.03, 0.014, 0.012], L = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2], y = 0.5, d = L - scene.sky, gain = (y - 0.07) / d * colourShare(d, scene.uneven) * (nebula ? paler(d / 0.006, 0.02 / 0.006) : 1), want = px.map((v, k) => y + (v - scene.shift[k] - L) * gain), got = run(px, y);
+    const ease = c => c.map(v => v * whiteShare(Math.max(...c), nebula)), px = [0.03, 0.014, 0.012], L = 0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2], y = 0.5, d = L - scene.sky, gain = (y - 0.07) / d * colourShare(d, scene.uneven) * (nebula ? paler(d / 0.006, 0.02 / 0.006) : 1), want = ease(px.map((v, k) => y + (v - scene.shift[k] - L) * gain)), got = run(px, y);
     if (Math.max(...want) <= 1 && Math.min(...want) >= 0) got.forEach((v, k) => assert.ok(Math.abs(v - want[k]) < 1e-9, `${v} ${want[k]}`));
     if (nebula) { const shell = [0.021, 0.0135, 0.0125], l = 0.2126 * shell[0] + 0.7152 * shell[1] + 0.0722 * shell[2]; assert.ok(l - scene.sky < 0.006); const c = (v) => v[0] - v[2], [a, b] = [run(shell, 0.2), run(shell, 0.4)]; assert.ok(Math.abs(c(b) / c(a) - (0.4 - 0.07) / (0.2 - 0.07)) < 1e-6, 'a bright shell keeps its colour'); 
       const flat = { ...scene, parts: [0.012, 0.014, 0.016, 0.0184] }, e = colourExpressions(flat, at, { nebula, y: 'Yv' }), g = e.expressions.map(x => pixelMath(x, e.symbols)), top = g.map(h => h([0.026, 0.0165, 0.0155], 0.5)), l2 = 0.2126 * 0.026 + 0.7152 * 0.0165 + 0.0722 * 0.0155 - 0.01; assert.ok(l2 / 0.006 > 1.2, 'above the bright parts'); assert.ok(Math.abs((top[0] - top[2]) - (0.0105 - 0.0002) * (0.5 - 0.07) / l2) < 1e-6, 'without a core even the brightest parts keep their colour'); }
     const full = run([0.2, 0.02, 0.01], 0.8); assert.ok(Math.max(...full) <= 1 + 1e-9 && Math.min(...full) >= 0, 'never past white or below black'); assert.ok(full[0] > full[1] && full[1] > full[2], 'and still the same colour');
+    if (!nebula) { const reds = [0.88, 0.92, 0.96, 1].map(b => run([0.0315, 0.0295, 0.0255], b)); reds.forEach((c, i) => { if (i) assert.ok(c[0] > reds[i - 1][0] + 0.004, `the core of a galaxy keeps rising to its middle: ${reds.map(v => v[0])}`); assert.ok(c[0] < 0.95); }); const share = c => (c[0] - c[2]) / c[0]; assert.ok(share(reds[3]) > 0.85 * share(reds[0]), 'and keeps its colour'); }
     const sky = run([0.01 + 0.0004, 0.01 - 0.0001, 0.01 + 0.0002], 0.07); assert.ok(Math.max(...sky) - Math.min(...sky) < 1e-6, 'the sky is neutral');
   }
 });

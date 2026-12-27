@@ -37,8 +37,6 @@ export function kindOf(brief) {
   return light ?? nebula ?? null;
 }
 
-/** Of a galaxy: the green its raw core shows, at most this. */
-const MOST_GREEN = 0.1;
 const scenesOf = brief => Object.values(brief?._tournament?.scenes || {});
 /** Red and teal of a remnant in true colour, each as strong as the raw data show it, made vivid. Raw strengths are taken above the sky; settleTwoColours measures with the sky in it, so they are put at the level of the glowing parts. */
 function twoGases(g, scene) {
@@ -48,7 +46,7 @@ function twoGases(g, scene) {
 /** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; green: how much of it may stand above red and blue (hydrogen-colour.mjs); hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
 export function goalsFor(brief) {
   const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.mix) return { ...g }; if (g.red) return own ? twoGases(g, scene) : { ...g };
-  const green = g.levels === 'galaxy' ? { green: Math.min(MOST_GREEN, Math.max(0, own?.core?.green ?? 0)) } : g.levels ? { green: 'own' } : {};
+  const green = g.levels === 'galaxy' ? { green: 0 } : g.levels ? { green: 'own' } : {};
   return { ...g, ...green, hue: g.levels ? null : !own ? g.hue : own.red?.share >= HYDROGEN ? Math.min(g.hue, (own.red.hue ?? g.hue) + TURN) : null, colour: own ? vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)) : null, raw: own?.all.strength ?? null };
 }
 
@@ -57,8 +55,9 @@ export function goalsFor(brief) {
  * has its own, and the fuller one counts, part by part. Without them only the sky moves and what is too bright: { sky, brightest, noLift }.
  */
 export function wantedLevels(brief, look = 'ghs-middle') {
-  const g = goalsFor(brief), scenes = scenesOf(brief); if (!g) return null; if (!scenes.length) return { sky: g.sky, brightest: (t => t[look] || t['ghs-middle'])(g.levels === 'galaxy' ? FINISHED_GALAXY : FINISHED).brightest, noLift: true };
-  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'body', 'clear', 'clearMiddle'].map(k => [k, Math.max(...all.map(l => l[k]))]));
+  const g = goalsFor(brief), scenes = scenesOf(brief); if (!g) return null; const peak = g.levels === 'galaxy' ? { peak: true } : {};   // a core, see easeTop
+  if (!scenes.length) return { sky: g.sky, brightest: (t => t[look] || t['ghs-middle'])(g.levels === 'galaxy' ? FINISHED_GALAXY : FINISHED).brightest, noLift: true, ...peak };
+  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return { ...Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'body', 'clear', 'clearMiddle'].map(k => [k, Math.max(...all.map(l => l[k]))])), ...peak };
 }
 
 /** The most the larger detail may gain. More than this lights the core of M42 up; at 0.8 its threads ran together. */

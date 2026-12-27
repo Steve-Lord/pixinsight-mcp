@@ -132,3 +132,11 @@ test('where the sky is uneven, faint places do not count for the colour of the r
   const scene = much => sceneOf(Array.from({ length: 2400 }, (_, i) => { const t = Math.max(0, i / 2400 - 0.4) / 0.6, v = 0.004 * t ** 2; return [...[1, 0.7, 0.7].map((c, k) => 0.001 + v * c + much * stains[i % 4][k]), 3e-6, 1e-6]; })).colour.all.strength;
   const even = scene(0), uneven = scene(3e-4); assert.ok(Math.abs(even - 0.3) < 0.02, `${even}`); assert.ok(uneven < even + 0.15, `${uneven} instead of ${even}`);
 });
+
+// M31, 2026-12-27: everything from 0.90 up was pressed into the last 0.03, and its core became a flat disc.
+test('the core of a galaxy keeps falling off from its middle, below white; without the wish the top is pressed as before', () => {
+  const rnd = random(9), ch = [0, 1, 2].map(() => new Float32Array(N)); for (let k = 0; k < N; k++) { const r = Math.hypot(k % W - 320, ((k / W) | 0) - 240), v = 0.33 * Math.exp(-r / 40) + 0.58 * Math.exp(-r / 130); [1, 0.86, 0.68].forEach((c, i) => { ch[i][k] = 0.07 + v * c + 0.001 * (rnd() - 0.5); }); }
+  const img = { W, H, ch }, l = levelsOf(img), wanted = { sky: 0.07, bright: l.bright, brightest: 0.88 }, ring = (c, r) => { let s = 0, n = 0; for (let k = 0; k < N; k++) { const d = Math.hypot(k % W - 320, ((k / W) | 0) - 240); if (d >= r - 2 && d <= r + 2) { s += c[0][k]; n++; } } return s / n; }, fall = c => ring(c, 2) - ring(c, 24);
+  const peak = settleTone(img, { ...wanted, peak: true }).ch, flat = settleTone(img, wanted).ch; assert.ok(Math.max(...peak[0].filter((_, k) => k % 3 === 0)) <= 0.935); assert.ok(fall(peak) > 0.5 * fall(ch), `falls ${fall(peak)} of ${fall(ch)}`); assert.ok(fall(flat) < 0.4 * fall(ch), `${fall(flat)}`);
+  const low = { W, H, ch: ch.map(a => a.map(v => 0.9 * v)) }; assert.equal(easeTop(low.ch, { peak: true }), low.ch, 'nothing near white: nothing changes'); const r = checkFinish({ W, H, ch }, { sky: 0.07, grain: 0.01, colour: null, hue: null, green: 0 }, { ...wanted, peak: true }); assert.ok(fall(r.ch) > 0.5 * fall(ch), 'nor does the last check flatten it');
+});

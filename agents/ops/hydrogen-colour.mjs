@@ -38,7 +38,7 @@ const reach = (f, wanted, lo, hi) => { if (f(hi) <= wanted) return hi; for (let 
  * Returns { ch, before, after, k, warm }: before and after = { strength, hue }, strength over the whole body (strengthOf), hue of its hydrogen or null without any; k and warm
  * = the amounts that were needed (1 and 0 = none). colour null: the strength stays. `teal`: the picture shows real teal, so its green stays; otherwise
  * green above the mean of red and blue is a cast. `green` decides that instead where the light is star light: 'own' = it stays (reflection nebulae), a number = so much of it, against the
- * height above the sky, may stand above red and blue: what the raw core of a galaxy shows. All green taken off alike turned its yellow orange.
+ * height above the sky, may stand above the mean of red and blue: none in a galaxy. Whatever its temperature, a star's green lies below that mean.
  */
 export function settleHydrogen(img, { colour, hue, green }, { teal = green === undefined && measureTwoColours(img).teal != null } = {}) {
   const { W, H } = img, rows = rowsOf(img), l = pictureLevels(rows), body = l?.bright == null ? null : bodyFrom(l), measured = rs => ({ strength: strengthOf(rs, l.sky, body), hue: hydrogenOf(rs, l.from, l.sky, body)?.hue ?? null }), before = body == null ? null : measured(rows);

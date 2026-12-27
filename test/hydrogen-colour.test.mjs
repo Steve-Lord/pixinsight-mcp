@@ -67,7 +67,7 @@ test('a green cast over a whole galaxy goes, its yellow core and blue arms keep 
   const clean = galaxy(), img = galaxy(1.09), was = greener(mean(img.ch, ARM)); const { ch } = settleHydrogen(img, { colour: 0.3, hue: null, green: 0.01 }); for (const box of [CORE, ARM]) assert.ok(turned(mean(ch, box), mean(clean.ch, box)) < 9, `${box}: ${turned(mean(ch, box), mean(clean.ch, box))}`); assert.ok(was > 0.05); assert.ok(greener(mean(ch, ARM)) < 0.03 && greener(mean(ch, CORE)) < 0.03, `${greener(mean(ch, ARM))} ${greener(mean(ch, CORE))}`);
 });
 
-test('the green that the raw core shows may stay, so yellow does not turn orange', () => {
+test('how much green may stay is up to the goal: with some allowed a lemon yellow stays, without it turns to the yellow of stars', () => {
   const img = galaxy(1, { core: [1, 0.9, 0.6] }), of = green => hueOf(...sky(mean(settleHydrogen(img, { colour: 0.3, hue: null, green }).ch, CORE))), own = hueOf(...sky(mean(img.ch, CORE))); assert.ok(Math.abs(of(0.1) - own) < 2, `${of(0.1)} ${own}`); assert.ok(of(0) < own - 5);
 });
 

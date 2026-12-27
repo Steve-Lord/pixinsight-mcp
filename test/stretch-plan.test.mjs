@@ -193,8 +193,3 @@ test('the patches of a gas are measured where the other one shows nothing', () =
   const guide = [], rows = []; for (let i = 0; i < 1000; i++) { const wave = ((i * 0.6180339887) % 1 - 0.5); guide.push([0.03 + (i < 500 ? 0.001 * (1 + i / 500) : 0.00001 * wave), 1e-4, 1e-4]); rows.push([0.02 + (i < 500 ? 0.0005 : 0.00004 * ((i * 0.7548776662) % 1 - 0.5)), 1e-4, 1e-4]); }
   const p = patchesBeside(rows, guide); assert.ok(p > 0.00001 && p < 0.00002, `${p}`); assert.equal(patchesBeside(rows.slice(1), guide), null, 'other blocks'); assert.ok(patchesBeside(rows.map((r, i) => [0.02 + 1e-6 * i, 1e-4, 1e-4]), guide.map((r, i) => [0.03 + 1e-5 * i, 1e-4, 1e-4])) > 4 * p, 'gas all over the frame counts as patches');
 });
-
-test('the scene of a colour picture notes how green its brightest parts are, against their height', () => {
-  const rows = core => Array.from({ length: 2000 }, (_, i) => { const h = i < 1200 ? 0 : 0.02 * ((i - 1200) / 800) ** 3, c = h > 0.01 ? core : [1, 0.8, 0.6]; return [...c.map(v => 0.001 + v * h + 1e-6 * (i % 7)), 1e-5, 1e-5]; });
-  const at = core => sceneOf(rows(core)).colour.core.green; assert.ok(Math.abs(at([1, 0.8, 0.6])) < 0.01); assert.ok(Math.abs(at([1, 0.95, 0.6]) - 0.15) < 0.02, `${at([1, 0.95, 0.6])}`); assert.ok(at([1, 0.6, 0.8]) < -0.2);
-});

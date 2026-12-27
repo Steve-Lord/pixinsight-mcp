@@ -18,7 +18,14 @@ test('the width of the object is measured, near enough', () => { for (const size
 test('a small galaxy gets no detail wider than a tenth of it, a large one is treated as a nebula is', () => {
   const profile = img => { const r = []; for (let x = W / 2; x < W / 2 + 120; x += 8) { let s = 0; for (let y = -20; y < 20; y++) for (let i = 0; i < 8; i++) s += img.ch[0][(H / 2 + y) * W + x + i]; r.push(s / 320); } return r; }, off = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
   const small = galaxy(160, 0), was = profile(small), free = off(was, profile({ ...small, ch: raiseDetail(small, { gain: 1, grain: 0.002 }).ch })), held = off(was, profile({ ...small, ch: raiseDetail(small, { gain: 1, grain: 0.002, size: widthOf(small) }).ch })); assert.ok(held < 0.5 * free, `the shape of the galaxy moves by ${held}, without the limit by ${free}`);
-  const large = galaxy(900), a = raiseDetail(large, { gain: 0.6, grain: 0.002 }), b = raiseDetail(large, { gain: 0.6, grain: 0.002, size: 1300 }); assert.deepEqual(a.ch[0].slice(0, 9000), b.ch[0].slice(0, 9000));
+});
+
+// M31, 2026-12-27: its bright peak counted as detail: a flat, wide disc with a dent in the middle instead of a core.
+test('the peak of a galaxy is not detail: light falls outwards as before, the lanes across it gain', () => {
+  const peak = (() => { const img = galaxy(900, 0); for (let k = 0; k < N; k++) { const x = k % W - W / 2, y = ((k / W) | 0) - H / 2, r = Math.hypot(x, y), v = (0.42 * Math.exp(-r / 45) + 0.36 * Math.exp(-r / 260)) * (r > 90 ? 1 + 0.1 * Math.sin(Math.atan2(y, x) * 16) : 1); img.ch.forEach((a, i) => { a[k] = 0.07 + (a[k] - 0.07) * 0 + v * [1, 0.9, 0.76][i] + 0.001 * ((k * 7919) % 13 - 6) / 6; }); } return img; })();
+  const rings = ({ ch }) => [0, 15, 30, 45, 60, 80].map((from, i, all) => { const to = all[i + 1] ?? 100; let s = 0, n = 0; for (let y = -100; y <= 100; y++) for (let x = -100; x <= 100; x++) { const r = Math.hypot(x, y); if (r >= from && r < to) { s += ch[0][(H / 2 + y) * W + W / 2 + x]; n++; } } return s / n; });
+  const r = raiseDetail(peak, { gain: 1, grain: 0.002, size: 900 }), was = rings(peak), is = rings(r); is.forEach((v, i) => assert.ok(Math.abs(v - was[i]) < 0.015, `ring ${i}: ${was[i]} to ${v}`)); const slope = l => l[0] - l[2]; assert.ok(slope(is) > 0.9 * slope(was), `${slope(is)} of ${slope(was)}`);
+  const swing = ({ ch }) => { const v = []; for (let i = 0; i < 720; i++) { const t = i * Math.PI / 360; v.push(ch[0][Math.round(H / 2 + 160 * Math.sin(t)) * W + Math.round(W / 2 + 160 * Math.cos(t))]); } v.sort((a, b) => a - b); return v[680] - v[40]; }; assert.ok(swing(r) > 1.3 * swing(peak), `${swing(r)} of ${swing(peak)}`);
 });
 
 test('the bright inner disc: its contrast is measured against its height, and comes back where a curve took it', () => {

@@ -63,9 +63,7 @@ export function sceneOf(rows) {
 export function colourOf(rows, sky, shift, from, uneven = 0) {
   const body = rows.map(r => [0, 1, 2].map(k => Math.max(0, r[k] - shift[k] - sky))).filter(c => Math.max(...c) > from); if (body.length < 12) return { all: null, red: null, teal: null };
   const mean = weight => { let sum = 0, s = 0; const c = [0, 0, 0]; for (const p of body) { const w = weight(...p), hi = Math.max(...p); if (!(w > 0)) continue; sum += w; s += w * Math.max(0, hi - Math.min(...p) - uneven) / hi; p.forEach((v, k) => { c[k] += w * v; }); } return sum / body.length < 0.02 ? null : { strength: s / sum, hue: hueOf(...c), share: sum / body.length }; };
-  // core.green: how far green stands above the mean of red and blue at the brightest places, against their height. Stars do not shine green, so this is all the green a galaxy may show.
-  const top = [...body].sort((a, b) => Math.max(...b) - Math.max(...a)).slice(0, Math.max(12, Math.round(body.length / 20))), of = k => med(top.map(p => p[k])), c = [0, 1, 2].map(of), core = { green: (c[1] - (c[0] + c[2]) / 2) / Math.max(...c, 1e-12) };
-  return { all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)), core };
+  return { all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
 }
 
 /** So much of the noise limit (perNoise) the patches of the sky may show: 0.010 in the middle look. At 0.004 the hollow of the Rosette stays brown, at 0.02 blue patches come out all over the sky. */
@@ -181,7 +179,7 @@ function judge(plan, scene, t, goal, nebula) {
   const s0 = y[dark >> 1], dev = med(y.slice(0, dark).map(v => Math.abs(v - s0))) * 1.4826, over = s0 * 1.25 + 3 * dev, low = y[Math.floor(n * 0.02)] / Math.max(s0, 1e-6); let a = n; while (a > 0 && y[a - 1] > over) a--;   // the curve only rises, so y is in order
   const object = Math.floor(n * (1 - scene.area)), from = Math.min(a, object), z = new Float64Array(n - from); let full = 0;
   for (let i = from; i < n; i++) {
-    const d = t.L[i] - scene.sky, gain = Math.abs(d) > scene.sigma * 0.3 ? Math.max(0, (y[i] - ySky) / d) : 0; z[i - from] = Math.min(1, y[i] + t.extra[i] * gain * colourShare(d, scene.uneven) * (nebula ? paler(d / span, top) : 1)); if (i >= a && z[i - from] > FULL) full++;
+    const d = t.L[i] - scene.sky, gain = Math.abs(d) > scene.sigma * 0.3 ? Math.max(0, (y[i] - ySky) / d) : 0; z[i - from] = y[i] + t.extra[i] * gain * colourShare(d, scene.uneven) * (nebula ? paler(d / span, top) : 1); z[i - from] = Math.min(1, z[i - from] * whiteShare(z[i - from], nebula)); if (i >= a && z[i - from] > FULL) full++;
   }
   // Faint and middle parts: of the object as marked in the raw data, where goalOf wants them. Bright ones: of what stands out in the picture, as in the user's pictures.
   const seen = z.slice(a - from).sort(), raw = z.slice(object - from).sort(), o = n - a > 8 ? [pct(raw, 25), pct(raw, 60), pct(seen, 95), pct(seen, 99.5)] : [0.01, 0.01, 0.01, 0.01], levels = Object.fromEntries([s0, ...o].map((v, i) => [PARTS[i], v]));
@@ -189,6 +187,12 @@ function judge(plan, scene, t, goal, nebula) {
   const miss = PARTS.reduce((s, k, i) => s + WEIGHT[i] * ((k === 'faint' || k === 'middle') && levels[k] > goal[k] ? 0.4 : 1) * Math.log(Math.max(levels[k], 1e-4) / goal[k]) ** 2, 0); full /= n;   // a body fuller than wanted matters less than a thin one
   return { levels, dark: low, grain, full, miss, area: (n - a) / n, cost: miss + 12 * Math.max(0, Math.log(DARK / Math.max(low, 0.01))) ** 2 + 8 * Math.max(0, 0.4 * scene.area - (n - a) / n) + 40 * Math.max(0, grain - GRAIN) + full * (nebula ? 60 : 8) };
 }
+/**
+ * The core of a galaxy eases off below white, colour and all: by how much, for its strongest channel at `s`. Held at white instead, with the colour giving way, the Canon M31 ended in
+ * a flat disc 40 px wide (2026-12-27). In nebulae the colour gives way, as before.
+ */
+export const whiteShare = (s, nebula) => { const u = s - EASE; return nebula || !(u > 0) ? 1 : (EASE + u / (1 + u / (1 - EASE))) / s; };
+export const EASE = 0.8;
 /** Share of its colour a part keeps, by how far it lies above the sky: near the sky level colour is mostly uneven sky. */
 export const colourShare = (d, uneven) => 0.3 + 0.7 * clip(d / (5 * uneven + 1e-9), 0, 1);
 /**

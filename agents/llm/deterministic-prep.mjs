@@ -33,6 +33,7 @@ import { resolveSpccProfile, loadSpccCurves, spccCurvesFile } from '../ops/spcc-
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
+import { coreReport, mendFullCore } from '../ops/core-colour.mjs';
 import { restoreSmoothLight, smoothLightReport, starOverlapFor } from '../ops/star-smooth.mjs';
 import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { followCrop } from '../ops/sky-names-draw.mjs';
@@ -109,6 +110,8 @@ export function computeCacheKey(config, brief) {
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/reflection-blue.mjs'), 'utf-8'));
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/star-smooth.mjs'), 'utf-8'));
   hash.update(`smooth:${config.prep?.smoothLight !== false}|`);
+  hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/core-colour.mjs'), 'utf-8'));
+  hash.update(`corecolour:${config.prep?.coreColour !== false}|`);
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
   hash.update(`cornerwedge:${config.prep?.cornerWedge !== false}|`);
@@ -1358,6 +1361,10 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     result.views.stars = starView.id;
     log(`  Stars extracted: ${starView.id}`);
     await restoreSmooth(targetName, starView.id);
+    // The core of a galaxy that filled the camera is pink in the balanced picture; it takes the colour of what lies around it (agents/ops/core-colour.mjs). Opt out with config.prep.coreColour = false.
+    if (galaxy && config.prep?.coreColour !== false) {
+      try { const r = await mendFullCore(ctx, targetName); log(coreReport(targetName, r)); if (r.applied) noteApplied('Colour of a full core', targetName, { radius: r.radius, at: [r.x, r.y] }); } catch (e) { log(`  Core of the galaxy in ${targetName}: skipped (${e.message})`); }
+    }
     await restoreNebulae(targetName, starView.id);
     // SXT leaves a ring in the starless layer around a star with an extended halo (NGC2024 Alnitak: bright annulus
     // r 45-60 that later lifts turned into a flat grey disc). Fill those footprints from their surroundings while
