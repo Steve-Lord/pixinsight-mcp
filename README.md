@@ -455,7 +455,8 @@ agents/
   llm/
     giga-run.mjs               -- Main entry point (GIGA pipeline runner, --resume-agent, --approve)
     run/                       -- Its parts: options, start, gradient, first message, agent, core pass, final picture, without AI, closing
-    fixed-finish.mjs, no-ai.mjs -- Fixed finishing steps per kind of target; the switch that refuses every model call
+    fixed-finish.mjs, no-ai.mjs -- Finishing steps per kind of target; the switch that refuses every model call
+    finish-goals.mjs -- What is wanted of a finished nebula; brightness and colour come from the raw data
     picture-b.mjs               -- The picture the agent starts from and has to beat: the winning stretch with the fixed steps
     deterministic-prep.mjs      -- Phase 1: scripted linear processing with caching (broadband)
     narrowband-prep.mjs         -- Phase 1 for mono S/H/O masters (unlinked stretch, NB cache)

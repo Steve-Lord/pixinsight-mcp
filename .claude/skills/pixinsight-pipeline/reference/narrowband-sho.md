@@ -173,6 +173,14 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
 - `measure_palette_balance` takes `palette: 'hoo'`; its notes then say only `cyan/blue X% — OIII not reading: raise o_gain or hoo_o_weight`. The finish palette gate thresholds are unchanged.
 - `maxChannelImbalance` is `null` for SHO/HOO briefs, so the `channel_balanced` hard constraint returns pass ("false-color palette — skipped").
 
+## Finish of dual-band (HOO) nebulae without an agent (2026-12-26)
+No amounts are fixed: the steps measure the starless picture (SKILL.md, "Nebulae: steps that set themselves"). What is special here:
+- Levels come from Ha and OIII apart, and the fuller channel counts, part by part. Without a bright core both end at the glow level (0.70 in the middle look):
+  where Ha and OIII are both bright the picture is nearly white, and the ring of the Rosette glared.
+- Colour is a choice, not in the data: `GOALS.hoo` and `GOALS.hooRemnant` hold strength and hue of red and teal, marked `provisional` (one object each).
+- `gold`: every place with more Ha than OIII takes part in the orange, and the green comes on top of its red. This replaces the fixed 30 % Ha in green.
+- The RGB stars go through `curve_stars`' method as well: `add-rgb-stars --curve measured` (`star-curve.mjs`: curve before the alignment, `outshine` and `holdBack` after it).
+
 ## Recipe tournament on narrowband (2026-12-17)
 
 In a tournament (the default) a HOO / SHO config runs the recipe round on its channels: every recipe (seti, the GHS round worked out from the image, mas) stretches each linear starless channel on its own, then the composite is built as in prep and the critic judges the composites. The winning recipe's channels are what the agent gets; RGB stars go on every finalist when `files.stars.rgbConfig` is set. Details: SKILL.md, Recipe tournament.

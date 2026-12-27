@@ -1529,3 +1529,17 @@ these layers was better every time. Supernova remnants are the exception: there 
 - **Star cluster alone (Double Cluster):** the starless layer holds only camera blotches: star layer on a neutral sky.
 - **Names on a cut-out of a mosaic:** `Crop` drops the coordinates of a plate-carree master. Shift the whole picture's `sky-objects.json`
   instead (as `followCrop` does) and take the field from `fieldOf`.
+
+## Nebula finish measured from the data (2026-12-26, 15 nebula sets, free runs; `agents/llm/finish-goals.mjs`)
+Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What was learned on the way:
+- **Earlier edits are no goal.** The first version took levels, grain and colour from the approved pictures. The sky grain of those (0.001) made gas look like wax and thinned the Rosette's
+  dust lanes; one colour strength for all made M42 brown. Now the raw data of the target decide; old pictures only help to find faults (user rule).
+- **Measure colour above the sky.** (strongest - weakest) / strongest falls with the sky under it, so faint places look paler than they are. Against the height above the sky, raw data and
+  picture can be compared. Pure hydrogen is then 0.72-0.83 on almost every target; the average body 0.3 (M42) to 0.7 (IC 1805).
+- **Colours shown one to one look dusty** (IC 1396 worst), hence `vivid`: weak ones gain most.
+- **Too steep a stretch cuts the object out.** Crescent 9.1, hard-edged Veils 2-3, good pictures 1.0-1.7. `stretch-plan.mjs` keeps it at 2 or below (`STEEP`); no later step can repair it.
+- **Order:** colour before tone, since colour moves the strongest channel by up to 10 %, while tone scales the three alike.
+- **Bright gas can be structure everywhere** (M42): its calmest third is no noise. The very finest differences between neighbours, scaled to the sky, set the limit.
+- **Detail raised by 80 % digs black rims** into the faint glow beside bright edges (Bubble, Crescent, Veil). Limiting the loss to 40 % of the height above the sky cured it.
+- **Star layers of HDR data** have stars 5000 times weaker than the bright ones; a curve hung on the stars found swells the bright ones to blue balls. Shares of all pixels work for every target.
+- **Dual-band:** green and blue are one gas, so mixed places turn pinkish. Orange goes to every place with more Ha than OIII and comes on top of its red (`gold`).
