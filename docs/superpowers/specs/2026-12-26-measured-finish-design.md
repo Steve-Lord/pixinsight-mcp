@@ -144,7 +144,7 @@ the picture the user chose has 0.58 and 0.47.
 still off is named in the log. Tolerances: 10 % for the levels, 0.03 for colour strength, 2 degrees for the hue towards crimson; further into orange is no fault. Then the existing faults
 (burnt, black, too dim) decide whether the picture is offered.
 
-**Stars.** The curve is worked out from the star layer itself: a bright star ends just below white, a faint one just above the sky. If the
+**Stars.** The curve is worked out from the star layer itself: a bright star ends just below white (star and picture together below 0.945, or the burn check takes it for a burnt core), a faint one just above the sky. If the
 stars would cover more than about 2 % of the open sky, the faint ones are held back until they do not. A star also has to outshine the gas it stands in, so
 the specks that star removal leaves in a glaring core stay unseen. Colour comes from the linear ratios, as measured. Dual-band pictures get their RGB stars through the same step.
 The starting point is `starlayer()` in `export2_recipes/py/stars.py`, whose bright and faint level already come from the data. This is the goal

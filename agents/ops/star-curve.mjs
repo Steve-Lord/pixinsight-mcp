@@ -10,8 +10,9 @@ import { ownStarColour } from './two-colours.mjs';
  * HDR data, where the faintest stars are 5000 times weaker than the bright ones: hung on those, bright stars swelled to blue balls (Horsehead, M42).
  * `cover`: most of the open sky that stars brighter than `seen` may take. `open`: the sky of the finished picture is below this (its goal is 0.07). `most`: how far faint stars are held back at the most.
  * `colour`: 1 = as measured; at 1.5 bright blue stars looked like lamps (Alnitak, the stars around M42).
+ * `top`: how bright the brightest stars become; `full`: the most star and picture may come to together, below the 0.95 from which the burn check counts a place as burnt.
  * `beside`: a star with this part of the light of the gas around it is dimmed to a half. */
-export const STAR = { top: 0.95, full: 0.97, part: 0.01, few: 0.00005, power: 1.3, clear: 5, cover: 0.02, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1, beside: 0.3 };
+export const STAR = { top: 0.92, full: 0.945, part: 0.01, few: 0.00005, power: 1.3, clear: 5, cover: 0.02, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1, beside: 0.3 };
 
 /** Brightness of every star: the local peaks that stand clear of the grain between them, sorted. */
 function peaksOf(L, W, H) {
@@ -41,11 +42,19 @@ export function holdBack(stars, starless, { cover = STAR.cover } = {}) {
   const f = L.map(l => (l > 0 ? Math.min(1, curve(l, hi) / l) : 1)); return { ch: ch.map(a => a.map((v, k) => v * f[k])), held: hi, cover: covered(hi) };
 }
 
+/** Keeps every star low enough that it and the light of the picture behind it (null = none), blended by screen, stay below STAR.full: it becomes paler first, and darker only where that is not enough. */
+export function belowWhite({ W, H, ch }, starless) {
+  const out = ch.map(a => Float32Array.from(a)), N = W * H; for (let k = 0; k < N; k++) {
+    const l = lum(ch[0][k], ch[1][k], ch[2][k]), room = ch.map((_, c) => { const s = starless ? starless.ch[c][k] : 0; return Math.max(0, (STAR.full - s) / (1 - s)); }), f = Math.min(1, ...ch.map((a, c) => (a[k] > room[c] ? Math.max(0, room[c] - l) / Math.max(a[k] - l, 1e-6) : 1))); if (f === 1) continue;
+    for (let c = 0; c < 3; c++) out[c][k] = Math.min(room[c], l + (ch[c][k] - l) * f);
+  } return { ch: out };
+}
+
 /**
  * The stretched star layer for a finished `starless` picture, from the linear one of the same run, with its star colours. `faint`,
  * `bright`: the levels in the linear layer the curve is hung on; `held`: 0, or how far faint stars were held back so that they cover
  * no more than `cover` of the open sky; `cover`: what they cover now, null where hardly any open sky shows. Without `starless` (a layer still
- * to be aligned with its picture) none are dimmed or held back: outshine and holdBack do it afterwards.
+ * to be aligned with its picture) none are dimmed or held back: outshine, holdBack and belowWhite do it afterwards.
  */
 export function starCurve(linear, starless, options) {
   const { W, H, ch } = linear, N = W * H; if (starless && (starless.W !== W || starless.H !== H)) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
@@ -53,6 +62,5 @@ export function starCurve(linear, starless, options) {
   const order = Float32Array.from(L).sort(), above = share => order[Math.max(0, Math.floor((N - 1) * (1 - share)))];
   const faint = Math.max(above(STAR.part) / 2, peaks[0]), bright = Math.max(above(STAR.few), 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** STAR.power; return v * ramp(v, 0, 0.02); });
   const { ch: [flat], held, cover } = starless ? holdBack({ W, H, ...outshine({ W, H, ch: [all, all, all] }, starless, bright / faint) }, starless, options) : { ch: [all], held: 0, cover: null }, stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, STAR.colour);
-  for (let k = 0; k < N; k++) { const hi = Math.max(stars.ch[0][k], stars.ch[1][k], stars.ch[2][k]), l = flat[k]; if (hi > STAR.full) { const f = Math.max(0, STAR.full - l) / Math.max(hi - l, 1e-6); for (const a of stars.ch) a[k] = l + (a[k] - l) * f; } }   // paler, not darker
-  return { ch: stars.ch, faint, bright, held, cover, stars: peaks.length };
+  return { ch: belowWhite({ W, H, ch: stars.ch }, starless).ch, faint, bright, held, cover, stars: peaks.length };
 }

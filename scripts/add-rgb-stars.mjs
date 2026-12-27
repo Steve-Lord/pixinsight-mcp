@@ -24,7 +24,7 @@ import { createBridgeContext } from '../agents/ops/bridge.mjs';
 import { TOOL_CATALOG } from '../agents/llm/tools.mjs';
 import { curveOf, REGISTERED, starPrepArgs } from '../agents/llm/rgb-stars-step.mjs';
 import { onPixels } from '../agents/ops/pixels.mjs';
-import { holdBack, outshine, starCurve } from '../agents/ops/star-curve.mjs';
+import { belowWhite, holdBack, outshine, starCurve } from '../agents/ops/star-curve.mjs';
 import { readPicture, writePicture } from '../agents/ops/finish-field.mjs';
 
 const args = process.argv.slice(2);
@@ -73,7 +73,7 @@ if (!fs.existsSync(reg)) throw new Error('registered star layer missing: ' + reg
 let layer = reg;
 if (measured) {   // now that they lie on each other: faint stars back where they would crowd the sky of this picture
   const stars = readPicture(reg), picture = readPicture(starless), told = `${reg}.json`, span = fs.existsSync(told) ? JSON.parse(fs.readFileSync(told, 'utf8')).span : null;   // a layer from before 2026-12-27 has none
-  const r = holdBack(span ? { ...stars, ...outshine(stars, picture, span) } : stars, picture); layer = `${out}_stars_now.xisf`; writePicture(layer, { ...stars, ch: r.ch }, { like: reg, png: false });
+  const r = holdBack(span ? { ...stars, ...outshine(stars, picture, span) } : stars, picture); layer = `${out}_stars_now.xisf`; writePicture(layer, { ...stars, ch: belowWhite({ ...stars, ch: r.ch }, picture).ch }, { like: reg, png: false });
   log(`stars cover ${r.cover == null ? 'no open sky' : `${(100 * r.cover).toFixed(1)} % of the open sky`}${r.held ? ', faint ones held back' : ''}`);
 }
 log(`registered → ${path.basename(reg)}; ${measured ? 'own colours' : `colour: peak ${peak}, ${satPasses} saturation pass(es)`}; screen blend`);

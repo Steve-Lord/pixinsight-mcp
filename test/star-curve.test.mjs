@@ -1,7 +1,8 @@
 // The star layer of a nebula picture (agents/ops/star-curve.mjs): how bright its stars become follows from the layer itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { holdBack, starCurve } from '../agents/ops/star-curve.mjs';
+import { belowWhite, holdBack, starCurve } from '../agents/ops/star-curve.mjs';
+import { BURN_CLIP } from '../agents/llm/gate-contract.mjs';
 
 function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 const W = 480, H = 400, N = W * H, lum = (ch, k) => 0.2126 * ch[0][k] + 0.7152 * ch[1][k] + 0.0722 * ch[2][k];
@@ -53,11 +54,17 @@ test('stars far below the grain of ordinary data do not make the bright ones swe
 test('a star has to outshine the gas it stands in: leftovers in a glaring core stay unseen, bright stars there and all stars over dark sky stay', () => {
   const more = [[90, 100, 0.004, [1, 1, 1]], [300, 100, 0.004, [1, 1, 1]], [360, 300, 0.4, [1, 1, 1]], [90, 300, 0.4, [1, 1, 1]]], layer = field(120, { more }), core = { W, H, ch: [0, 1, 2].map(() => Float32Array.from({ length: N }, (_, k) => (k % W < 200 ? 0.07 : 0.85))) };
   const dark = starCurve(layer, sky), r = starCurve(layer, core), at = (s, x, y) => lum(s.ch, y * W + x); assert.ok(at(dark, 300, 100) > 0.3, 'over dark sky it is a star'); assert.ok(at(r, 300, 100) < 0.35 * at(dark, 300, 100), `in the core ${at(r, 300, 100)} of ${at(dark, 300, 100)}`);
-  assert.ok(at(r, 360, 300) > 0.8 * at(dark, 360, 300), 'a bright star there stays'); assert.ok(Math.abs(at(r, 90, 100) - at(dark, 90, 100)) < 0.02 && Math.abs(at(r, 90, 300) - at(dark, 90, 300)) < 0.02);
+  assert.ok(1 - (1 - at(r, 360, 300)) * (1 - 0.85) > 0.93, 'a bright star there still shines out of the core'); assert.ok(Math.abs(at(r, 90, 100) - at(dark, 90, 100)) < 0.02 && Math.abs(at(r, 90, 300) - at(dark, 90, 300)) < 0.02);
 });
 
 // Alnitak beside the Flame and the stars around M42, 2026-12-26: shown 1.5 times as colourful as measured they looked like blue lamps.
 test('a star is no more colourful than it was measured', () => {
   const c = [0.8, 1, 1.25], r = starCurve(field(120, { more: [[100, 100, 0.05, c]] }), sky), at = r.ch.map(a => a[100 * W + 104]), share = v => (Math.max(...v) - Math.min(...v)) / Math.max(...v);
   assert.ok(Math.max(...at) < 0.9, `beside the white middle ${at}`); assert.ok(share(at) <= share(c) + 0.01, `colour strength ${share(at)}, measured ${share(c)}`); assert.ok(share(at) > 0.6 * share(c), `still blue: ${share(at)}`);
+});
+
+// Alnitak, 2026-12-27: its blue channel ended at 0.99 in the finished picture, and the check for burnt places (3 % of a 50 px block above 0.95) took the star for a burnt core.
+test('star and picture together stay below the limit of the burn check, over dark sky and over bright gas, also in a layer aligned later', () => {
+  const more = [[100, 100, 0.5, [0.75, 1, 1.35]], [300, 200, 0.5, [0.75, 1, 1.35]], [350, 330, 0.5, [1.3, 1, 0.7]]], layer = field(120, { more }), gas = { W, H, ch: [0.6, 0.3, 0.25].map(v => Float32Array.from({ length: N }, (_, k) => (k % W < 200 ? 0.07 : v))) }, top = ch => Math.max(...ch.map((a, c) => a.reduce((m, v, k) => Math.max(m, 1 - (1 - v) * (1 - gas.ch[c][k])), 0)));
+  const r = starCurve(layer, gas), later = belowWhite({ W, H, ch: starCurve(layer, null).ch }, gas); for (const ch of [r.ch, later.ch]) assert.ok(top(ch) <= BURN_CLIP && top(ch) > 0.92, `${top(ch)}`);
 });
