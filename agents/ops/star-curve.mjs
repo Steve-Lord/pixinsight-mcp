@@ -1,0 +1,33 @@
+// The stars of a nebula picture. How bright they become follows from the linear star layer itself: a bright star of this field ends
+// just below white, a faint one just above the sky, whatever the exposure. The 13 nebula pictures the user approved on 2026-12-26 were
+// made this way by hand-set scripts; before, every field got the same four passes, and crowded ones were covered in stars.
+import { lum, median, ramp, soft } from './pixels.mjs';
+import { ownStarColour } from './two-colours.mjs';
+
+/** `cover`: most of the open sky that stars brighter than `seen` may take. `open`: the sky of the finished picture is below this (its goal is 0.07). `most`: how far faint stars are held back at the most. */
+export const STAR = { top: 0.95, full: 0.97, bright: 98, faint: 30, clear: 5, cover: 0.03, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1.5 };
+const at = (sorted, p) => sorted[Math.round((sorted.length - 1) * p / 100)];
+
+/** Brightness of every star: the local peaks that stand clear of the grain between them, sorted. */
+function peaksOf(L, W, H) {
+  const some = []; for (let k = 0; k < L.length; k += 11) some.push(L[k]); const base = median(some), grain = 1.4826 * median(some.map(v => Math.abs(v - base))), from = Math.max(base + STAR.clear * grain, 1e-7), out = [];
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const k = y * W + x, v = L[k]; if (v > from && v > L[k - 1] && v >= L[k + 1] && v > L[k - W] && v >= L[k + W] && L[k - 1] + L[k + 1] + L[k - W] + L[k + W] > v) out.push(v); }
+  return Float32Array.from(out).sort();
+}
+
+/**
+ * The stretched star layer for a finished `starless` picture, from the linear one of the same run, with its star colours. `faint`,
+ * `bright`: the levels in the linear layer the curve is hung on; `held`: 0, or how far faint stars were held back so that they cover
+ * no more than `cover` of the open sky; `cover`: what they cover now, null where hardly any open sky shows.
+ */
+export function starCurve(linear, starless, { cover = STAR.cover } = {}) {
+  const { W, H, ch } = linear, N = W * H; if (starless.W !== W || starless.H !== H) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
+  const L = ch[0].map((v, k) => Math.max(0, lum(v, ch[1][k], ch[2][k]))), peaks = peaksOf(L, W, H); if (peaks.length < 5) throw new Error('no stars in the star layer');
+  const faint = at(peaks, STAR.faint), bright = Math.max(at(peaks, STAR.bright), 3 * faint), full = Math.asinh(bright / faint), sky = soft(starless.ch[0].map((v, k) => lum(v, starless.ch[1][k], starless.ch[2][k])), W, H, 4), open = [];
+  for (let k = 0; k < N; k += 3) if (sky[k] > 0 && sky[k] < STAR.open) open.push(k); const hasSky = open.length >= STAR.least * N / 3, curve = (l, held) => STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** (1 + held);
+  const covered = held => { let n = 0; for (const k of open) if (curve(L[k], held) > STAR.seen) n++; return n / open.length; };
+  let held = 0; if (hasSky && covered(0) > cover) { let lo = 0, hi = STAR.most; if (covered(hi) > cover) lo = hi; else for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (covered(m) > cover) lo = m; else hi = m; } held = lo === STAR.most ? lo : hi; }
+  const flat = L.map(l => { const v = curve(l, held); return v * ramp(v, 0, 0.02); }), stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, STAR.colour);
+  for (let k = 0; k < N; k++) { const hi = Math.max(stars.ch[0][k], stars.ch[1][k], stars.ch[2][k]), l = flat[k]; if (hi > STAR.full) { const f = Math.max(0, STAR.full - l) / Math.max(hi - l, 1e-6); for (const a of stars.ch) a[k] = l + (a[k] - l) * f; } }   // paler, not darker
+  return { ch: stars.ch, faint, bright, held, cover: hasSky ? covered(held) : null, stars: peaks.length };
+}

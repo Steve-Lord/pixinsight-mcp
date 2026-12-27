@@ -1,0 +1,38 @@
+// The star layer of a nebula picture (agents/ops/star-curve.mjs): how bright its stars become follows from the layer itself.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { starCurve } from '../agents/ops/star-curve.mjs';
+
+function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
+const W = 480, H = 400, N = W * H, lum = (ch, k) => 0.2126 * ch[0][k] + 0.7152 * ch[1][k] + 0.0722 * ch[2][k];
+/** `count` stars, few bright and many faint ones, on black; each with a colour. `more` = [x, y, peak, colour] of stars put in by hand. */
+function field(count, { scale = 1, seed = 7, more = [] } = {}) {
+  const rnd = random(seed), ch = [0, 1, 2].map(() => new Float32Array(N)), put = (x, y, p, [r, g, b]) => { for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const X = Math.round(x) + i, Y = Math.round(y) + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const v = scale * p * Math.exp(-(i * i + j * j) / (2 * 1.7 * 1.7)); [r, g, b].forEach((c, k) => { ch[k][Y * W + X] += v * c; }); } };
+  for (let i = 0; i < count; i++) put(10 + rnd() * (W - 20), 10 + rnd() * (H - 20), 0.0002 * Math.pow(1 / (0.001 + rnd()), 0.9), [[1.2, 1, 0.8], [0.8, 1, 1.25], [1, 1, 1]][i % 3]); for (const m of more) put(...m);
+  for (const a of ch) for (let k = 0; k < N; k++) a[k] = Math.max(0, a[k] + scale * 4e-6 * (rnd() - 0.5)); return { W, H, ch };
+}
+const flat = v => ({ W, H, ch: [0, 1, 2].map(() => new Float32Array(N).fill(v)) }), sky = flat(0.07);
+/** Sky at the left, nebula over the rest. */
+const half = { W, H, ch: [0.5, 0.2, 0.2].map(v => Float32Array.from({ length: N }, (_, k) => (k % W < 200 ? 0.07 : v))) };
+
+test('a layer 30 times brighter gives the same stars', () => {
+  const a = starCurve(field(120), sky), b = starCurve(field(120, { scale: 30 }), sky); assert.ok(Math.abs(b.bright / a.bright - 30) < 0.5); let most = 0; for (let k = 0; k < N; k++) most = Math.max(most, Math.abs(lum(a.ch, k) - lum(b.ch, k))); assert.ok(most < 0.02, `differ by ${most}`);
+});
+
+test('a bright star ends just below white and keeps its colour; a faint one stays just above the sky', () => {
+  const r = starCurve(field(120, { more: [[100, 100, 0.2, [1.3, 1, 0.7]], [300, 300, 0.2, [0.75, 1, 1.35]]] }), sky), at = (x, y) => r.ch.map(a => a[y * W + x]), red = at(103, 100), blue = at(303, 300);
+  const top = Math.max(...r.ch.map(a => a.reduce((m, v) => Math.max(m, v), 0))); assert.ok(top >= 0.9 && top <= 0.98, `brightest ${top}`); assert.ok(red[0] > red[1] && red[1] > red[2], `red star ${red}`); assert.ok(blue[2] > blue[0], `blue star ${blue}`); assert.ok(r.faint < r.bright / 5);
+});
+
+test('where stars would crowd the open sky the faint ones are held back, a sparse field is left alone', () => {
+  const few = starCurve(field(60), sky), many = starCurve(field(2600), sky); assert.equal(few.held, 0); assert.ok(few.cover < 0.03); assert.ok(many.held > 0); assert.ok(many.cover <= 0.031 || many.held === 1.5, `cover ${many.cover}, held ${many.held}`);
+  assert.ok(starCurve(field(2600), sky, { cover: 0.5 }).held === 0);
+});
+
+test('only the open sky counts for that; without any the stars are not held back', () => {
+  const r = starCurve(field(2600), half); assert.ok(r.cover <= 0.031 || r.held === 1.5); const none = starCurve(field(2600), flat(0.3)); assert.equal(none.held, 0); assert.equal(none.cover, null);
+});
+
+test('nothing becomes negative, black stays black, and a layer without stars is refused', () => {
+  const r = starCurve(field(120), sky); for (const a of r.ch) assert.ok(a.every(v => v >= 0 && v <= 1)); assert.ok(r.ch[0].filter(v => v < 0.02).length > 0.8 * N); assert.throws(() => starCurve(flat(0), sky), /no star/); assert.throws(() => starCurve(field(9), { W: 10, H: 10, ch: [] }), /size/);
+});
