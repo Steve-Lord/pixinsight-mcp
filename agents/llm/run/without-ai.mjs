@@ -2,10 +2,11 @@
 // shown to the user, who chooses. Nobody ranks the pictures; A, the stretch that suits the target, is exported straight away. The
 // last picture is a bolder version of A: the curve goes on A without its stars, then the star steps run again. A nebula needs it only when
 // the bold stretch gave no picture: its steps work towards the levels of the bold look instead. Every picture is measured before its stars go
-// on: a burnt-out, black or grey one is not offered (agents/ops/picture-levels.mjs), nor a nebula as good as the same as another.
+// on: a burnt-out, black or grey one is not offered (agents/ops/picture-levels.mjs), nor a nebula as good as the same as another. A nebula
+// whose stretch is burnt out already is not finished at all: the measured steps would only pull the white core below the limit.
 import fs from 'node:fs';
 import path from 'node:path';
-import { measurePicture, pictureFault } from '../../ops/picture-levels.mjs';
+import { burntOut, measurePicture, pictureFault } from '../../ops/picture-levels.mjs';
 import { closeRunWindows } from '../../ops/run-windows.mjs';
 import { finishAfter, finishFor, finishName, orderStretches, runFixedFinish, STARS_ONLY, bolderSteps, unusedChannels } from '../fixed-finish.mjs';
 import { DEFAULT_OPS, finalistsRecord, saveFinalist } from '../finalists.mjs';
@@ -42,12 +43,13 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
   });
   /** Makes one picture; a bad one only `anyway`. */
   const make = async (job, anyway = false) => {
-    const { name, bolder, list, file, hasStars, called } = job, label = String.fromCharCode(65 + made.length), id = `${targetName}_fin_${label}`, stretch = bolder ? made[0].stretch : name, open = new Set(); let fault = null, now = null;
-    const check = async () => { try { now = await levels(ctx, id); fault = pictureFault(now, { nebula }); } catch (e) { log(`  [without AI] ${name}: not measured (${e.message})`); } if (!fault && finish?.measured && now) { const twin = made.find(m => sameLevels(now, m.levels)); if (twin) fault = { text: `as good as the same as ${twin.label}`, by: 0 }; } if (fault && !anyway) throw new NotOffered(fault.text); };
+    const { name, bolder, list, file, hasStars, called } = job, label = String.fromCharCode(65 + made.length), id = `${targetName}_fin_${label}`, stretch = bolder ? made[0].stretch : name, open = new Set(); let fault = null, now = null, burnt = null;
+    const check = async () => { try { now = await levels(ctx, id); fault = burnt || pictureFault(now, { nebula }); } catch (e) { log(`  [without AI] ${name}: not measured (${e.message})`); } if (!fault && finish?.measured && now) { const twin = made.find(m => sameLevels(now, m.levels)); if (twin) fault = { text: `as good as the same as ${twin.label}`, by: 0 }; } if (fault && !anyway) throw new NotOffered(fault.text); };
     const onStarless = async () => { if (finish && !bolder && !made.length) await ops.save(ctx, id, starlessA); await check(); };
     const openAs = async (file, v) => { await ops.open(ctx, file, v); open.add(v); }, closeView = async v => { if (open.delete(v)) await ops.close(ctx, v); };
     try {
       log(`  [without AI] ${label}: ${name}`); await openAs(file, id); if (bolder && !finish.measured) await ops.curves(ctx, id, 'bolder'); if (!list) await check();
+      if (list && finish?.measured && !bolder) { try { burnt = burntOut(await levels(ctx, id), { nebula }); } catch { /* the check after the steps says so */ } if (burnt && !anyway) { fault = burnt; throw new NotOffered(`${burnt.text} in the stretch already`); } }
       const r = list ? await finishWith(ctx, { finish: list, brief, store, view: id, starsFile, onStarless, log }) : { failed: [], starsBlended: hasStars }, how = `${finishName(name, { ...called, starless: data.starless, result: r })}${fault ? `, ${fault.text}` : ''}`;
       let defects; try { defects = await evaluateDefects(ctx, id); } catch (e) { defects = [`defect check failed: ${e.message}`]; }
       made.push({ stretch, finished: !!finish, levels: now, ...(r.off?.length ? { offGoals: r.off.map(o => o.what) } : {}), ...await saveFinalist(ctx, { label, how, id, defects, base: pictureBase({ outputDir, targetName, store }, label), centre: brief._inventory?.centre || null, prefsDir, addStars, ops, log, openAs, closeView }) });

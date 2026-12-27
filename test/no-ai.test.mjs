@@ -102,6 +102,14 @@ test('when the first one is burnt out, A comes from the next', async () => {
   const over = await build(run('bad3', { stretches: ['ghs-middle', 'seti'] }), fakes({ levels: v => (/bold look/.test(v) ? { white: 0.03 } : {}) })); assert.equal(over.finalists.length, 2); assert.match(over.notOffered[0], /^bolder version of A: burnt out/);
 });
 
+// M42, 2026-12-27: the core of its MAS stretch was burnt white; the tone step pulled it under the limit and the check after it found nothing, but white and flat it stayed.
+test('a nebula whose stretch is burnt out already is not finished: the steps would only pull it below the limit', async () => {
+  const raw = more => v => (/^stretched-mas$/.test(v) ? { white: 0.004, brightest: 0.94, ...more } : {}), f = fakes({ levels: raw() }), out = await build(run('raw1'), f); assert.deepEqual(out.finalists.map(x => x.how), ['fixed finish (ghs-middle)', 'fixed finish (ghs-bold)', 'fixed finish (seti)']); assert.match(out.notOffered[0], /^mas: burnt out/); assert.equal(f.finished.length, 3, 'no time spent on it'); assert.equal(f.views.size, 0);
+  assert.match((await build(run('raw2'), fakes({ levels: raw({ sky: 0.3 }) }))).notOffered[0], /^mas: burnt out/, 'also behind a sky that is further off'); assert.equal((await build(run('raw3'), fakes({ levels: v => (/^stretched-mas$/.test(v) ? { sky: 0.3, bright: 0.2 } : {}) }))).finalists.length, 4, 'sky and dim parts are what the steps repair');
+  const all = await build(run('raw4', { stretches: ['ghs-middle'] }), fakes({ levels: v => (/^stretched-ghs-middle$/.test(v) ? { white: 0.02 } : {}) })); assert.match(all.finalists[0].how, /^fixed finish \(ghs-middle\), burnt out/, 'when there is nothing else it is shown and says so');
+  assert.equal((await build(run('raw5', { cls: 'galaxy_spiral' }), fakes({ levels: v => (/^stretched-mas$/.test(v) ? { white: 0.4, brightest: 0.99 } : {}) }))).finalists.length, 5, 'a galaxy is judged after its finish, as before');
+});
+
 test('when none is good, the least bad one is shown with its fault, so nobody ends without a picture', async () => {
   const sky = { 'ghs-middle': 0.02, 'ghs-bold': 0.005, seti: 0.036, mas: 0.01 }, out = await build(run('bad4'), fakes({ levels: v => (/bold look/.test(v) ? { sky: 0.03 } : { sky: Object.entries(sky).find(([n]) => v.includes(n))[1] }) }));
   assert.deepEqual(out.finalists.map(x => x.how), ['fixed finish (seti), sky much too dark']); assert.equal(out.notOffered.length, 4);

@@ -148,7 +148,8 @@ the picture the user chose has 0.58 and 0.47.
 
 **Last check.** Measures all goals once more. If tone or colour moved out of tolerance, both run once again, never noise or detail. What is
 still off is named in the log. Tolerances: 10 % for the levels, 0.03 for colour strength, 2 degrees for the hue towards crimson; further into orange is no fault. Then the existing faults
-(burnt, black, too dim) decide whether the picture is offered.
+(burnt, black, too dim) decide whether the picture is offered. Burnt is asked of the stretch too, before the steps: they bring a white core below the
+limit but not its structure back (the MAS stretch of M42), so such a stretch is not finished.
 
 **Stars.** The curve is worked out from the star layer itself: a bright star ends just below white (star and picture together below 0.945, or the burn check takes it for a burnt core), a faint one just above the sky. A clipped core takes the colour of the light beside it. If the
 stars would cover more than about 2 % of the open sky, the faint ones are held back until they do not. A star also has to outshine the gas it stands in, so
