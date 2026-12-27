@@ -90,3 +90,9 @@ test('the raw data say how far each step of brightness stands above the unevenne
   let s = 3; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff, rows = Array.from({ length: 2400 }, (_, i) => { const t = Math.max(0, i / 2400 - 0.4) / 0.6, v = 0.004 * t ** 2; return [...[1, 0.9, 0.8].map(c => 0.001 + v * c + 1e-5 * (rnd() - 0.5)), 3e-6, 1e-6]; });
   const scene = sceneOf(rows), own = scene.colour.own, times = own.steady.map(x => x[1]); assert.deepEqual(own.steady.map(x => x[0]).slice(0, 4), [0.02, 0.05, 0.1, 0.2]); assert.ok(times.every((v, i) => !i || v < times[i - 1]), String(times)); assert.ok(Math.abs(times[2] * scene.uneven / (0.91 * 0.004 * (0.5 / 0.6) ** 2) - 1) < 0.1, String(times[2])); assert.deepEqual(wantedOwn(own).steady, own.steady);
 });
+
+// NGC 604 in M33, 2026-12-27: its blue middle, close to white already, lost a sixth of its brightness when its colour grew.
+test('close to white the colour grows only as far as the brightness can stay', () => {
+  const img = galaxy({ grain: 0.0005 }); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const h = 0.82 * Math.exp(-((Math.hypot(x - 420, y - 240) / 22) ** 4)), k = y * W + x; if (h > 0.02) img.ch.forEach((a, i) => { a[k] = Math.max(a[k], SKY + h * [0.6, 0.6, 1][i]); }); }
+  const r = settleGalaxy(img, goals(img)), [a, b] = [at(img.ch, 100), at(r.ch, 100)]; assert.ok(light(b) > light(a) - 0.01, `${light(a)} to ${light(b)}`); assert.ok(Math.max(...b) < 0.93 && b[2] > 1.2 * b[0], `still blue: ${b}`);
+});

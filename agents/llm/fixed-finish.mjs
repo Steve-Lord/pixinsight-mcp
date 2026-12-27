@@ -25,10 +25,13 @@ const OWN_STARS = [
   { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, strength: 1, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1 } },
 ];
 
+/** The same for a reflection nebula, whose brightest gas lies right beside the star that lights it: there too the star goes on in full. */
+const LIT_BY_STARS = OWN_STARS.map(s => (s.tool === 'star_protected_blend' ? { ...s, args: { target_id: IMG, stars_id: STARS, strength: 1, core_threshold_low: 1.01, core_threshold_high: 1.02, min_strength_fraction: 1, reduction: 1 } } : s));
+
 /** `first`: the stretch whose picture is A. An HOO picture gets its RGB stars afterwards. */
 export const FIXED_FINISHES = {
   galaxy: { kind: 'galaxy', first: 'ghs-middle', steps: [...towards('settle_colour'), ...OWN_STARS] },
-  reflection: { kind: 'reflection nebula', first: 'ghs-middle', steps: [...towards('settle_colour'), ...OWN_STARS] },
+  reflection: { kind: 'reflection nebula', first: 'ghs-middle', steps: [...towards('settle_colour'), ...LIT_BY_STARS] },
   emission: { kind: 'emission', first: 'ghs-middle', steps: [...towards('settle_colour'), ...OWN_STARS] },
   remnant: { kind: 'remnant', first: 'ghs-middle', steps: [...towards('settle_red_teal'), ...OWN_STARS] },
   hoo: { kind: 'hoo', first: 'ghs-bold', steps: towards('settle_colour') },   // its bright parts are nearly white and stay further from the top (finishLevels), so the bold look is the full one

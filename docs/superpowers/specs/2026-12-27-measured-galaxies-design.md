@@ -151,12 +151,20 @@ aims at the same levels as the finish (`stretchGoalsFor`), since what a flat str
 - The top of a galaxy is a core, not a thin rim: it is pressed so that it keeps falling off from its middle, and by its smooth top, not by its brightest pixel. A bit of a star at the edge of the frame had dimmed all of M33's core.
 
 **Noise before the stretch.** In galaxies, places 8 to 25 times the noise above the sky keep their brightness untouched, and only their colour is cleaned, gently. All of it cleaned, M33's core was a map of smooth patches.
+Reflection nebulae are cleaned lightly instead (`LIGHT_CLEANING`: 30 or 45 %, more only for data that need it, and the stretch may leave more grain): the threads of M45 lie 4 to 10 times above the noise and became broad patches at 60 to 90 %, and the grain of its sky became clouds.
+`calm_noise` takes the rest out after the stretch and knows threads from noise.
+
+**Bright knots of a strong colour.** Close to white there is room for the brightness or for the colour, not for both. A galaxy's core keeps its colour and eases off. A place with more colour than the core (`scene.lead`,
+measured in the brightest parts) gets as bright as the core would there, and its colour gives way, in the stretch and again in `settle_colour`. Before, NGC 604, ten times as bright as its pink ring in the raw data, came out as a dark blue hole in it.
 
 **Larger detail.** The galaxy's own shape, brighter towards its middle, is no detail, and neither is a companion: M32 had become a white disc with a ring. Added contrast stays below white and keeps the colour of the place.
 
 **Core cut flat by the camera** (`core-colour.mjs`). It is mended in the linear picture, where shape and colour of the light around it are known, not in the finished one.
 
 **Reflection nebulae.** The strength of colour is that of the raw data, not `vivid`: M45 became cobalt. One nebula has one blue, that of its stars: the green of its places is put on the line from white through the nebula's own colour.
+- Larger detail raises all three channels by the same factor there. One by one, blue reached its limit first, and the brightest gas beside Maia looked yellow.
+- The stars go on in full, also over the brightest gas, which lies right beside the star that lights it; the protection of bright cores had taken Maia away. Its giants may shine larger (`STAR.grand`): five of them
+  fill the share of full pixels by themselves and came out half as wide as before.
 
 **Sky.** `even_sky` never makes a pixel empty. The steps after it took the darkest grain of a noisy sky for the black border and measured 163 blocks of 7360.
 

@@ -193,3 +193,7 @@ test('the patches of a gas are measured where the other one shows nothing', () =
   const guide = [], rows = []; for (let i = 0; i < 1000; i++) { const wave = ((i * 0.6180339887) % 1 - 0.5); guide.push([0.03 + (i < 500 ? 0.001 * (1 + i / 500) : 0.00001 * wave), 1e-4, 1e-4]); rows.push([0.02 + (i < 500 ? 0.0005 : 0.00004 * ((i * 0.7548776662) % 1 - 0.5)), 1e-4, 1e-4]); }
   const p = patchesBeside(rows, guide); assert.ok(p > 0.00001 && p < 0.00002, `${p}`); assert.equal(patchesBeside(rows.slice(1), guide), null, 'other blocks'); assert.ok(patchesBeside(rows.map((r, i) => [0.02 + 1e-6 * i, 1e-4, 1e-4]), guide.map((r, i) => [0.03 + 1e-5 * i, 1e-4, 1e-4])) > 4 * p, 'gas all over the frame counts as patches');
 });
+
+test('how far the strongest channel leads in the brightest parts is measured, for a coloured picture', () => {
+  assert.ok(Math.abs(sceneOf(field({ red: 0.2 })).lead - 0.2) < 0.03, String(sceneOf(field({ red: 0.2 })).lead)); assert.ok(Math.abs(sceneOf(field({ red: 0.2, tint: [0.0001, 0, -0.0001] })).lead - 0.2) < 0.03, 'without the colour of the sky'); assert.equal(sceneOf(field({ mono: true })).lead, undefined);
+});

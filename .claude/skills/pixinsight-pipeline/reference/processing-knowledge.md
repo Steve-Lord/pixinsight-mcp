@@ -1601,10 +1601,16 @@ Which steps: SKILL.md, "Galaxies and reflection nebulae: the same steps, goals o
 - **Turn a colour at equal brightness to the eye** (Rec.709), not at an equal strongest channel: else pale rims run round every blue cloud.
 - **Noise reduction at 90 % makes a map out of a bright core** (M33, 20 to 40 times above the noise): smooth patches with edges. None at all leaves blue and orange specks once the differences grow. Best was: brightness as it
   was, colour cleaned gently. NXT works on a copy, the two are mixed by brightness.
+- **Threads near the noise want light cleaning.** M45's lie 4 to 10 times above it: at 30 % before the stretch they stay threads, at 60 % and more they become broad patches, even when everything above 8 times is
+  spared. The grain that is left goes in `calm_noise`, which tells threads from noise. "Fog" in a noisy sky (M45 of 2013) was mostly the same patches; what two data sets of different years share is real dust.
+- **Look at 100 % beside today's picture, not only at the whole.** The lost threads, the holes in M33's knots and the missing Maia all passed every measured goal.
+- **The brightest knot must not be the darkest.** A blue or pink knot at the top of the curve has little brightness to the eye when its strongest channel stops below white. Compare the brightness (Rec.709) from its middle
+  outwards with the raw data: where the raw one falls, the picture's may not rise. The colour has to give way there, as film does it.
 - **One pixel must not steer a curve.** A bit of a star at the frame edge dimmed all of M33's core; in a noisy small galaxy one pixel turned the sky black. Take the top from the smoothed picture.
 - **Empty means border.** A step that pushes grain down to exactly 0 makes the next ones leave those blocks out (`rowsOf`): 163 of 7360 were measured. Keep pixels at 1e-4 or more.
 - **What a flat stretch has lost no later curve brings back.** So a galaxy's stretch aims at the levels of its finish. With the top raised to 0.92 but the bright parts pulled along with it, M33's disc ran flat: the bright parts stay at 0.77.
 - **Companions are no detail.** Larger detail made a white disc with a ring of M32. A galaxy's own fall-off has to be taken out before detail is raised.
 - **M45:** the strength of the raw colour is right; `vivid` made it cobalt. The green of its places scatters with noise; put on the line from white through the nebula's own blue it is one clean blue.
+  Raise detail in all channels alike there, or blue meets its limit first and bright places turn yellow. Blend its stars as a plain screen.
 - **Small galaxies:** no data. M31 and M33 shrunk to a fifth came out sound, M33 with visible grain because its shrunken data are far noisier than real ones.
 - **Script for PixInsight:** `UndoFlag_NoSwapFile` does not exist there; copy a view with `cloneImage` (`agents/ops/image-mgmt.mjs`).

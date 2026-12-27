@@ -122,5 +122,9 @@ test('a galaxy: detail no wider than it allows, its inner disc measured before a
   await own.raise_detail({}, null, b, { view_id: 'V' }); assert.deepEqual(calls.splice(0), ['V', { gain: detailWanted(b), grain: 0.002, size: 640 }]); assert.deepEqual(b._innerDetail, { V: 0.031 });
   assert.match((await own.check_finish({}, null, b, { view_id: 'V' })).text, /inner detail/); assert.deepEqual(calls.splice(0), ['V', [goalsFor(b), wantedLevels(b, 'ghs-middle'), undefined, { inner: 0.031 }]]);
   await own.check_finish({}, null, b, { view_id: 'W' }); assert.equal(calls.splice(0)[1].length, 2, 'not measured on this view: not asked for');
-  assert.match((await h.settle_colour({}, null, b, { view_id: 'V' })).text, /its own colour .* 0\.91 \/ 0\.77 .* the raw data were not measured/); calls.length = 0; const neb = brief('reflection_nebula', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }); await own.raise_detail({}, null, neb, { view_id: 'V' }); assert.deepEqual(calls[1], { gain: detailWanted(neb), grain: 0.002 }); assert.equal(neb._innerDetail, undefined);
+  assert.match((await h.settle_colour({}, null, b, { view_id: 'V' })).text, /its own colour .* 0\.91 \/ 0\.77 .* the raw data were not measured/); calls.length = 0; const neb = brief('reflection_nebula', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }); await own.raise_detail({}, null, neb, { view_id: 'V' }); assert.deepEqual(calls[1], { gain: detailWanted(neb), grain: 0.002, alike: true }); assert.equal(neb._innerDetail, undefined);
+});
+
+test('the bright stars of a reflection nebula may shine larger; those of a nebula or a galaxy as before', async () => {
+  for (const [cls, more] of [['reflection_nebula', { grand: true }], ['emission_nebula', undefined], ['galaxy_spiral', undefined]]) { const got = [], h = measuredHandlers({ onPixels: async (_c, _id, work) => work(img), pixelsOf: async () => img, starCurve: (_i, _p, o) => { got.push(o); return { ch: null, faint: 1e-4, bright: 0.1, held: 0, cover: 0.01, stars: 9 }; } }); await h.curve_stars({}, null, brief(cls, RGB), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(got, [more], cls); }
 });

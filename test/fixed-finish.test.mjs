@@ -119,3 +119,8 @@ test('a list knows nothing of star layers stretched before it: a second picture 
   const b = bench(), seen = [], before = { V_stars: true }; const tools = new Proxy({}, { get: (_t, n) => (n !== 'curve_stars' ? b.tools[n] : { handler: async (_c, _s, own) => { seen.push({ ...own._starsCurved }); own._starsCurved.V_stars = true; return { type: 'text', text: 'ok' }; } }) });
   const r = await go(b, 'emission', { tools, brief: { ...brief('emission_nebula'), _starsCurved: before } }); assert.ok(r.starsBlended); assert.deepEqual(seen, [{}]); assert.deepEqual(before, { V_stars: true });
 });
+
+// Maia, 2026-12-27: the protection of bright cores took the light of a star away where the gas is brightest, and that is right beside the star that lights it.
+test('the stars of a reflection nebula go on in full, also over the bright gas they light; elsewhere bright cores stay protected', () => {
+  const blend = kind => FIXED_FINISHES[kind].steps.find(s => s.tool === 'star_protected_blend').args; assert.ok(blend('reflection').core_threshold_low > 1, 'a plain screen'); for (const k of ['galaxy', 'emission', 'remnant']) assert.equal(blend(k).core_threshold_low, 0.55, k);
+});

@@ -3,7 +3,7 @@
 // from its own raw data (stretch-plan.mjs finishLevels, colourOf). What is fixed here is what an eye wants of any picture, and the user's own words.
 
 import { wantedOwn } from '../ops/own-colour.mjs';
-import { finishLevels, FINISHED, FINISHED_GALAXY, STEEP, vivid } from './stretch-plan.mjs';
+import { finishLevels, FINISHED, FINISHED_GALAXY, STEEP, vivid, LIGHT_CLEANING } from './stretch-plan.mjs';
 
 /** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. grain: times the goal, since a third of it always stays. */
 export const TOLERANCE = Object.freeze({ level: 0.1, colour: 0.03, hue: 2, dark: 0.8, grain: 2 });
@@ -71,5 +71,7 @@ export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(br
 export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(brief));
 /** What the stretch of a galaxy or a reflection nebula aims at: the levels its finish wants, as (scene, look) => levels; null for the rest, planned by goalOf. The tone step may not lift a faint disc far, so what the stretch leaves thin stays thin (M33, M45, 2026-12-27). */
 export const stretchGoalsFor = brief => { const g = goalsFor(brief); return !g?.levels ? null : (scene, look) => { const { sky, faint, middle, bright, brightest } = finishLevels(scene, look, g); return { sky, faint, middle, bright, brightest }; }; };
+/** The noise reduction before the stretch (LIGHT_CLEANING); undefined = the usual one. */
+export const cleaningFor = brief => (goalsFor(brief)?.levels === 'reflection' ? LIGHT_CLEANING : undefined);
 /** How steeply the stretch may climb: a limit for nebulae with goals only. Galaxies, star fields and the rest are planned as before. */
 export const steepestFor = brief => { const g = goalsFor(brief); return g && !g.levels ? STEEP : null; };

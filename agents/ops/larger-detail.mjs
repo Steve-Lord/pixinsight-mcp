@@ -33,14 +33,14 @@ function besideCompanions(d, where, W, H, width) {
   const near = soft(out, W, H, width / 2).map(v => (v > 0.01 ? 1 : 0)); return soft(near, W, H, width / 4).map(v => 1 - v);
 }
 
-/** `size`: width of the object, given for galaxies: their own shape, brighter towards the middle, is no detail (ownShape), and no detail is wider than a tenth of it (at half height; a sigma of width / 24). `inner`: only the bright inner disc gains. Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had. */
-export function raiseDetail(img, { gain = 0.4, grain = 0, size = null, inner = false } = {}) {
+/** `size`: width of the object, given for galaxies: their own shape, brighter towards the middle, is no detail (ownShape), and no detail is wider than a tenth of it (at half height; a sigma of width / 24). `inner`: only the bright inner disc gains. `alike`: light of one colour (reflection nebulae); all channels grow by the same factor, or blue, the strongest, would come to its limit first and leave bright places pale. Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had. */
+export function raiseDetail(img, { gain = 0.4, grain = 0, size = null, inner = false, alike = false } = {}) {
   const wide = size == null ? SIZES[2] : Math.min(SIZES[2], Math.max(3, size / 24)), sizes = wide === SIZES[2] ? SIZES : [SIZES[0], Math.min(SIZES[1], 0.6 * wide), wide];
   const { W, H, ch } = img, N = W * H, m = measureFinish(img); if (!m || m.bright == null) return { ch, gain: 0, held: false };
   const L = brightness(img), full = L.map(v => (v > 0 ? 1 : 0)), part = soft(full, W, H, sizes[2]), base = soft(L, W, H, 6), [low, high] = inner ? INNER.map(x => m.sky + x * (m.bright - m.sky)) : [m.sky * 1.15, m.from * 1.3], where = L.map((v, k) => ramp(base[k], low, high) * (1 - ramp(v, ...TOP))), cover = sizes.map(s => soft(full, W, H, s));
   const free = size == null || inner ? null : (() => { const [b, c] = [1, 2].map(i => soft(L, W, H, sizes[i]).map((v, k) => (cover[i][k] > 0 ? v / cover[i][k] : 0))), d = b.map((v, k) => (full[k] ? v - c[k] : 0)), own = ownShape(d, b, where); if (own) for (let k = 0; k < N; k++) if (where[k] > 0) d[k] -= own(b[k]); return besideCompanions(d, where, W, H, sizes[2]); })();
   // every channel by itself: threads often differ from the gas around them in colour alone (M42), and what is only grain in one channel gains nothing there
-  const adds = ch.map(x => {
+  let adds = (alike ? [L] : ch).map(x => {
     const [a, b, c] = sizes.map((s, i) => soft(x, W, H, s).map((v, k) => (cover[i][k] > 0 ? v / cover[i][k] : 0))), add = new Float32Array(N);
     for (const [fine, broad, width] of [[a, b, sizes[1]], [b, c, sizes[2]]]) {
       const d = fine.map((v, k) => (full[k] ? v - broad[k] : 0)), own = size == null || inner ? null : ownShape(d, b, where); if (own) for (let k = 0; k < N; k++) if (where[k] > 0) d[k] -= own(b[k]);
@@ -50,9 +50,10 @@ export function raiseDetail(img, { gain = 0.4, grain = 0, size = null, inner = f
     }
     return add.map((v, k) => v * where[k] * (free ? free[k] : 1));
   });
+  if (alike) { const [add] = adds; adds = ch.map(x => { const own = soft(x, W, H, 6); return add.map((v, k) => (v ? v * clamp((own[k] - m.sky) / Math.max(base[k] - m.sky, 1e-4), 0, 3) : 0)); }); }
   const most = Math.max(grain, KEEP * m.objectGrain), level = (l, d) => { if (d >= 0) return l + d; const h = l - m.sky; return h > 0 ? l - h * LOSE * (1 - Math.exp(d / (h * LOSE))) : l; }, 
-    // of a galaxy: the nearer to white, the less a place may still rise, all channels alike, so it keeps its colour
-    share = (k, g) => { if (size == null) return 1; const v = Math.max(ch[0][k], ch[1][k], ch[2][k]), rise = Math.max(...ch.map((x, c) => x[k] + g * adds[c][k])) - v, room = Math.max(ROOF - v, 1e-4); return rise > 0 ? room * (1 - Math.exp(-rise / room)) / rise : 1; },
+    // where the colour has to stay: the nearer to white, the less a place may still rise, all channels alike, so it keeps its colour
+    share = (k, g) => { if (size == null && !alike) return 1; const v = Math.max(ch[0][k], ch[1][k], ch[2][k]), rise = Math.max(...ch.map((x, c) => x[k] + g * adds[c][k])) - v, room = Math.max(ROOF - v, 1e-4); return rise > 0 ? room * (1 - Math.exp(-rise / room)) / rise : 1; },
     out = g => { const part = L.map((v, k) => (v > 0 ? share(k, g) : 0)); return { W, H, ch: ch.map((x, c) => x.map((v, k) => (L[k] > 0 ? clamp(level(v, g * part[k] * adds[c][k])) : v))) }; };
   let now = gain, r = out(now); for (let i = 0; i < 5 && grainOf(r, m.from) > most; i++) { now *= 0.6; r = out(now); }
   return { ch: r.ch, gain: now, held: now < gain };

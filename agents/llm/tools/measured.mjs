@@ -22,7 +22,7 @@ export function measuredHandlers(parts = {}) {
       const r = await p.onPixels(ctx, view_id, img => p.calmNoise(img, { grain })); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}`;
     }),
     raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain, levels }) => {
-      const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), galaxy = levels === 'galaxy', r = await p.onPixels(ctx, view_id, img => { if (galaxy) brief._innerDetail = { ...brief._innerDetail, [view_id]: p.innerDetail(img) }; return p.raiseDetail(img, { gain: want, grain, ...(galaxy && { size: p.widthOf(img) }) }); }); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
+      const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), galaxy = levels === 'galaxy', r = await p.onPixels(ctx, view_id, img => { if (galaxy) brief._innerDetail = { ...brief._innerDetail, [view_id]: p.innerDetail(img) }; return p.raiseDetail(img, { gain: want, grain, ...(galaxy && { size: p.widthOf(img) }), ...(levels === 'reflection' && { alike: true }) }); }); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
     }),
     settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
       const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted) })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
@@ -39,7 +39,7 @@ export function measuredHandlers(parts = {}) {
     }),
     curve_stars: guarded('curve_stars', async (ctx, { view_id, picture_id }, brief) => {
       if (starsCurvedIn(brief, view_id)) return `REFUSED: curve_stars: ${view_id} is stretched already.`;
-      const picture = await p.pixelsOf(ctx, picture_id), r = await p.onPixels(ctx, view_id, img => p.starCurve(img, picture)); markStarsCurved(brief, view_id, true);
+      const picture = await p.pixelsOf(ctx, picture_id), r = await p.onPixels(ctx, view_id, img => p.starCurve(img, picture, ...(goalsFor(brief)?.levels === 'reflection' ? [{ grand: true }] : []))); markStarsCurved(brief, view_id, true);
       return `${r.stars} stars in ${view_id} stretched from their own levels: faint ones (${r.faint.toExponential(1)} in the linear layer) just above the sky, the brightest (${r.bright.toExponential(1)}) just below white, in their own colours.${r.cover == null ? '' : ` They cover ${n(100 * r.cover, 1)} % of the open sky${r.held ? '; the faint ones were held back for that' : ''}.`}`;
     }),
   };

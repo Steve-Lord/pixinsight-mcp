@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLOCK_ROWS, SPOT_LEVEL, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
 import { createPlannedStretch, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
-import { LOOKS, colourShare, paler, whiteShare } from '../agents/llm/stretch-plan.mjs';
+import { cleaningFor } from '../agents/llm/finish-goals.mjs';
+import { LIGHT_CLEANING, LOOKS, colourShare, paler, whiteShare } from '../agents/llm/stretch-plan.mjs';
 import { pictureLevels } from '../agents/ops/picture-levels.mjs';
 
 const blockRows = new Function(`${BLOCK_ROWS}; return blockRows;`)();
@@ -39,6 +40,14 @@ test('colour: brightness follows the curve, the light above the sky keeps its co
     if (!nebula) { const reds = [0.88, 0.92, 0.96, 1].map(b => run([0.0315, 0.0295, 0.0255], b)); reds.forEach((c, i) => { if (i) assert.ok(c[0] > reds[i - 1][0] + 0.004, `the core of a galaxy keeps rising to its middle: ${reds.map(v => v[0])}`); assert.ok(c[0] < 0.95); }); const share = c => (c[0] - c[2]) / c[0]; assert.ok(share(reds[3]) > 0.85 * share(reds[0]), 'and keeps its colour'); }
     const sky = run([0.01 + 0.0004, 0.01 - 0.0001, 0.01 + 0.0002], 0.07); assert.ok(Math.max(...sky) - Math.min(...sky) < 1e-6, 'the sky is neutral');
   }
+});
+
+// NGC 604 in M33, 2026-12-27: ten times as bright as its pink ring in the raw data, its blue middle came out darker than that, as a blue hole.
+test('a strongly coloured knot is never darker than what it outshines: its colour gives way, that of the core stays', () => {
+  const at = { skyOut: 0.07, slope: 9 }, scene = { sky: 0.01, sigma: 0.0005, shift: [0, 0, 0], uneven: 0.0002, parts: [0.012, 0.014, 0.016, 0.03], lead: 0.08 }, made = s => { const { expressions, symbols } = colourExpressions(s, at, { nebula: false, y: 'Yv' }), f = expressions.map(e => pixelMath(e, symbols)); return (c, h, y) => { const l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; return f.map(g => g(c.map(v => 0.01 + h * v / l), y)); }; }, run = made(scene), before = made({ ...scene, lead: undefined }), light = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  const ring = [1, 0.75, 0.95], blue = [0.6, 0.72, 1], warm = [1, 0.92, 0.8], [r, b] = [run(ring, 0.05, 0.8), run(blue, 0.3, 0.87)]; assert.ok(light(before(blue, 0.3, 0.87)) < light(before(ring, 0.05, 0.8)) + 0.01, 'the fault'); assert.ok(light(b) > light(r) + 0.02, `${light(r)} ${light(b)}`); assert.ok(Math.max(...b) > Math.max(...r) && Math.max(...b) < 0.97 && b[2] > b[1] && b[1] > b[0], `still blue: ${b}`);
+  for (const [h, y] of [[0.05, 0.6], [0.2, 0.8], [0.4, 0.9]]) run(warm, h, y).forEach((v, i) => assert.ok(Math.abs(v - before(warm, h, y)[i]) < 0.004, `the core: ${v} ${before(warm, h, y)[i]}`)); run(blue, 0.05, 0.5).forEach((v, i) => assert.ok(Math.abs(v - before(blue, 0.05, 0.5)[i]) < 1e-9, 'below the top nothing changes'));
+  let last = 0; for (let y = 0.4; y < 0.98; y += 0.02) { const v = light(run(blue, 0.3, y)); assert.ok(v > last, `rises with the light: ${last} ${v}`); last = v; }
 });
 
 const rowsOf = (grain, dim = 1) => Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1, w = ((i * 0.7548776662) % 1 - 0.5) * 0.018, obj = i < 1200 ? 0.0005 * (0.15 + 3 * dim * (0.02 * u + 0.3 * u ** 4 + 0.7 * u ** 20)) : 0, L = 0.0005 * (1 + w) + obj, c = obj / 2; return [L + c, L - c * 0.25, L - c * 0.47, 3e-5, grain * Math.sqrt(L / 0.0005)]; });
@@ -127,3 +136,12 @@ test('proportional reaches the goal', async () => {
   const levels = async o => { const p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops: fakeOps(4.5e-5), looks: ['ghs-middle'], ...o }); await p.measure('M'); return p.plans['ghs-middle'].levels.middle; };
   assert.ok(Math.abs(await levels({ proportional: true }) - await levels({})) > 0.005);
 });
+
+// M45, 2026-12-27: 60 to 90 % turned its fine parallel threads, 4 to 10 times above the noise, into broad patches, and the grain of its sky into clouds.
+test('where threads lie near the noise the planner cleans lightly and leaves more grain to the finish, no more than that can take', async () => {
+  const run = async (grain, cleaning) => { const tried = [], base = fakeOps(grain), ops = { ...base, clean: async (c, id, s) => { tried.push(s); return base.clean(c, id, s); } }, p = createPlannedStretch({ ctx: {}, nebula: true, looks: ['ghs-middle'], cleaning, log: () => {}, ops }); await p.measure('M'); return { tried, ...p.plans['ghs-middle'] }; };
+  const light = LIGHT_CLEANING, usual = await run(9e-5), soft = await run(9e-5, light), much = await run(2e-4, light); assert.deepEqual(usual.tried, [0.6, 0.9]); assert.ok(usual.grain <= 0.0185);
+  assert.equal(soft.tried[0], 0.3); assert.ok(soft.clean > 0 && soft.clean <= 0.45, String(soft.clean)); assert.ok(soft.grain > 0.019 && soft.grain < 0.033, String(soft.grain)); assert.ok(Math.abs(soft.levels.middle / usual.levels.middle - 1) < 0.25, `${usual.levels.middle} ${soft.levels.middle}`); assert.ok(much.clean >= 0.6, 'very noisy data are cleaned as much as they need'); assert.ok(much.grain < 0.033, String(much.grain));
+});
+
+test('light cleaning is for reflection nebulae', () => { const of = c => cleaningFor({ target: { classification: c }, processingProfile: {}, dataDescription: { channels: ['R', 'G', 'B'] } }); assert.equal(of('reflection_nebula'), LIGHT_CLEANING); for (const c of ['galaxy_spiral', 'emission_nebula', 'open_cluster']) assert.equal(of(c), undefined, c); });

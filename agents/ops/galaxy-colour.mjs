@@ -40,7 +40,8 @@ export function settleGalaxy(img, { sky, green = 0, own = null }) {
   for (let q = 0; q < W * H; q++) {
     if (!(ch[0][q] + ch[1][q] + ch[2][q] > 0)) continue; const p = [0, 1, 2].map(c => fine[c][q] - sky), v = Math.max(...p); if (!(v > FAINTEST * height)) continue; const far = [0, 1, 2].map(c => wide[c][q] - sky), top = Math.max(...far), w = ramp(v / height, ...CLEAR), c = logs(p), from = top > 0 ? logs(far).map((x, i) => x + w * (c[i] - x)) : c;
     // how a colour moves is read from the calm colour; what is added to a place is as smooth as that, or the grain would grow with it
-    const is = channels(from), to = turn(from, k, v / height), u = asBright(v, is, to, sky); for (let i = 0; i < 3; i++) out[i][q] = clamp(ch[i][q] + (u * to[i] - v * is[i]) * ramp(v / height, FAINTEST, 2 * FAINTEST));
+    const is = channels(from), grew = turn(from, k, v / height), u = asBright(v, is, grew, sky), l = lum(...grew), pale = l < 1 ? clamp((v * lum(...is) / u - l) / (1 - l)) : 0, to = grew.map(x => x + pale * (1 - x));   // no room left below white: then the colour gives way, not the brightness
+    for (let i = 0; i < 3; i++) out[i][q] = clamp(ch[i][q] + (u * to[i] - v * is[i]) * ramp(v / height, FAINTEST, 2 * FAINTEST));
   }
   return { ch: out, before, after: ownOf(rowsOf({ W, H, ch: out }), sky, part), k };
 }

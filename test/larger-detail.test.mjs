@@ -43,6 +43,13 @@ test('in a galaxy added contrast never reaches white, and a bright yellow place 
   for (const d of [0, 3, 6]) { const [a, b] = [at(img.ch, d), at(r.ch, d)]; assert.ok(b[0] > a[0] + 0.03, 'it still gains'); assert.ok(Math.abs(b[2] / b[0] - a[2] / a[0]) < 0.03, `${d}: ${a} to ${b}`); }
 });
 
+// M45 beside Maia, 2026-12-27: raised one by one, blue came to its limit first; twice as much blue as red became 1.5 times, and beside the deep blue threads that looked yellow.
+test('light of one colour keeps it while its detail grows: all channels alike, and none reaches white', () => {
+  const img = galaxy(700, 0.1, 0.3), tint = [0.5, 0.72, 1], X = W / 2 + 20, Y = H / 2; for (let k = 0; k < N; k++) { const x = k % W, y = (k / W) | 0, v = img.ch[0][k] - 0.07 + 0.55 * Math.exp(-((Math.hypot(x - X, y - Y) / 14) ** 2)); tint.forEach((c, i) => { img.ch[i][k] = 0.07 + v * c; }); }
+  const r = raiseDetail(img, { gain: 0.8, grain: 0.02, alike: true }), blue = (ch, k) => (ch[2][k] - 0.07) / (ch[0][k] - 0.07); assert.ok(Math.max(...r.ch.map(a => a.reduce((m, v) => Math.max(m, v), 0))) < 0.975);
+  for (const d of [0, 5, 10, 60, 120]) { const k = Y * W + X + d; assert.ok(Math.abs(blue(r.ch, k) / blue(img.ch, k) - 1) < 0.04, `${d}: ${blue(img.ch, k)} to ${blue(r.ch, k)}`); } assert.ok(r.ch[2][Y * W + X] > img.ch[2][Y * W + X] + 0.03, 'it still gains');
+});
+
 test('the bright inner disc: its contrast is measured against its height, and comes back where a curve took it', () => {
   const img = galaxy(700), inner = innerDetail(img), flat = galaxy(700, 0.05), m = measureFinish(flat), wanted = { sky: m.sky, bright: m.bright, brightest: m.brightest }, goals = { sky: m.sky, grain: 0.002, colour: m.colour, hue: null, green: 0 }; assert.ok(inner > 1.6 * innerDetail(flat), `${inner} ${innerDetail(flat)}`);
   const r = checkFinish(flat, goals, wanted, {}, { inner }); assert.ok(r.done.includes('inner detail'), r.done.join()); assert.ok(innerDetail({ W, H, ch: r.ch }) > 0.65 * inner, `${innerDetail({ W, H, ch: r.ch })} of ${inner}`); assert.ok(Math.abs(r.after.bright / m.bright - 1) < 0.06);

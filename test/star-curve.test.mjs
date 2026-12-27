@@ -25,6 +25,12 @@ test('a bright star ends just below white and keeps its colour; a faint one stay
   const top = Math.max(...r.ch.map(a => a.reduce((m, v) => Math.max(m, v), 0))); assert.ok(top >= 0.9 && top <= 0.98, `brightest ${top}`); assert.ok(red[0] > red[1] && red[1] > red[2], `red star ${red}`); assert.ok(blue[2] > blue[0], `blue star ${blue}`); assert.ok(r.faint < r.bright / 5);
 });
 
+// The Pleiades, 2026-12-27: a few giant stars fill the share of full pixels by themselves, and came out half as wide as before.
+test('the stars that light a nebula may shine larger, faint stars stay as small as they are', () => {
+  const giants = [[100, 100, 6, [1, 1, 1.1]], [200, 250, 4, [1, 1, 1.1]], [380, 120, 3, [1, 1, 1.1]]], f = field(120, { more: giants }), a = starCurve(f, sky), b = starCurve(f, sky, { grand: true }), wide = r => { let n = 0; for (let x = 100; x < 110; x++) if (lum(r.ch, 100 * W + x) > 0.6) n++; return n; };
+  assert.ok(wide(b) > wide(a), `${wide(a)} to ${wide(b)} px`); assert.equal(b.faint, a.faint); assert.ok(b.cover < a.cover + 0.01, `${a.cover} to ${b.cover}`); assert.ok(Math.max(...b.ch.map(c => c.reduce((m, v) => Math.max(m, v), 0))) < 0.95);
+});
+
 test('where stars would crowd the open sky the faint ones are held back, a sparse field is left alone', () => {
   const few = starCurve(field(60), sky), many = starCurve(field(2600), sky); assert.equal(few.held, 0); assert.ok(few.cover < 0.02); assert.ok(many.held > 0); assert.ok(many.cover <= 0.061 || many.held === 1.5, `cover ${many.cover}, held ${many.held}`);
   assert.ok(starCurve(field(2600), sky, { cover: 0.5 }).held === 0);
