@@ -16,6 +16,8 @@ All three are **native process modules** (.dylib), NOT scripts.
 - **Non-linear data**: `P.stars = true; P.unscreen = true`. Stars are screen-blend compatible.
 - `P.starmask` does NOT exist. `P.linear` does NOT exist.
 - Star image name: `<viewId>_stars` (detect by diffing image list before/after)
+- **It takes smooth light of a galaxy's bulge for stars**, in patches with straight edges like its tiles (M31, Seestar and Canon: up to 12 % of the red, 5 % of the blue; left a lilac spot). With `overlap` 0.50 instead of 0.20 (used for
+  galaxies, about two seconds more) the patch is gone on the Seestar and half as strong on the Canon; `agents/ops/star-smooth.mjs` gives the rest back while both layers are linear (2026-12-27).
 
 ### Star Image Detection
 ```javascript
@@ -79,6 +81,9 @@ plastic/waxy look, faint star loss, blurred edges, color smearing, reduced depth
 | Final (optional) | After LHE/HDRMT | 0.15 | 0.15 | Light cleanup of amplified noise |
 
 Each application should be a single run at low denoise — NOT high denoise values.
+
+Linear and starless, before a planned stretch, the project cleans much harder (60-90 %), because the noise is measured first. Galaxies: only where the noise shows; bright parts keep their brightness (`cleanLinear` in
+`agents/ops/stretch-sequence.mjs`), else the core turns into smooth patches (M33, 2026-12-27).
 
 ```javascript
 var P = new NoiseXTerminator;

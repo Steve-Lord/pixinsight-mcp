@@ -134,14 +134,41 @@ M45's three stretches are marked `burn_clip` today, most likely because of its v
 - `masked_galaxy_finish` stays as a tool of the agent, for a look by hand. The agent gets the measured steps for these kinds too, and picture B uses the new list. Its instructions
   for galaxies are changed where they call the old step the way to go, no more.
 
+## What the trial changed
+Where this section and the text above differ, this one holds. Each point was found on the free runs and has a test.
+
+**Colour of galaxies** (`own-colour.mjs`, `galaxy-colour.mjs`). `vivid`, the rule of the nebulae, made every colour stronger away from grey; all of M31 then turned orange with brown arms.
+- A galaxy has one colour of its own: the middle colour of its bright places in the raw data. That stays as it is. What grows is how far the parts lie from it, three times as far as in the raw data;
+  the M31 and M33 the user chose have 3.0 and 3.2 times. The spread is measured again in the picture, so a second pass changes nothing.
+- Only differences star light can have grow (a cooler star or dust changes green half as much as blue). What lies across that line is the camera's or hydrogen; pink far off it, and clear of the sky, is hydrogen and grows too.
+- Green goes down to the mean of red and blue, not to the raw core's own share. That share was a cast of the camera.
+- Differences grow only where a place stands 10 to 30 times the unevenness of the sky above it, all of one brightness alike. M31's outer light is a little redder in the data, hardly more than that
+  unevenness; three times as red it became brown patches. Judged by the size of each difference instead, M33 fell apart into grey with coloured islands.
+- A place keeps its brightness to the eye when its colour turns. With the strongest channel kept, a pale rim ran round every blue cloud.
+
+**Brightness of galaxies.** Tops of 0.88 / 0.92 / 0.94 (calm, middle, bold), as in the pictures the user chose; bright parts at 0.78 / 0.82 / 0.87 of that height, middle at 0.21 / 0.25 / 0.31. The stretch
+aims at the same levels as the finish (`stretchGoalsFor`), since what a flat stretch has lost no later curve brings back.
+- The top of a galaxy is a core, not a thin rim: it is pressed so that it keeps falling off from its middle, and by its smooth top, not by its brightest pixel. A bit of a star at the edge of the frame had dimmed all of M33's core.
+
+**Noise before the stretch.** In galaxies, places 8 to 25 times the noise above the sky keep their brightness untouched, and only their colour is cleaned, gently. All of it cleaned, M33's core was a map of smooth patches.
+
+**Larger detail.** The galaxy's own shape, brighter towards its middle, is no detail, and neither is a companion: M32 had become a white disc with a ring. Added contrast stays below white and keeps the colour of the place.
+
+**Core cut flat by the camera** (`core-colour.mjs`). It is mended in the linear picture, where shape and colour of the light around it are known, not in the finished one.
+
+**Reflection nebulae.** The strength of colour is that of the raw data, not `vivid`: M45 became cobalt. One nebula has one blue, that of its stars: the green of its places is put on the line from white through the nebula's own colour.
+
+**Sky.** `even_sky` never makes a pixel empty. The steps after it took the darkest grain of a noisy sky for the black border and measured 163 blocks of 7360.
+
 ## What is still fixed, and why
 | Wish | Value | Reason |
 |---|---|---|
 | Sky | 0.07 | the same ground as for nebulae; today's 0.095 dates from before the planned stretches and is no longer used after them |
-| Middle, bright, brightest of a galaxy | 0.27 / 0.80 / 0.88 | the user chose the fuller M33 four times; above 0.95 counts as burnt |
+| Middle, bright, brightest of a galaxy | 0.28 / 0.77 / 0.92 for M33 | the user chose the fuller M33 four times; above 0.95 counts as burnt |
+| Growth of colour differences | 3 times | the M31 and M33 the user chose |
 | Colour limit in the choice of the sky | 10 % | between the 5 % of the Canon M31 and the 27 % that take the blue out of the Seestar's disc |
-| Smooth light in the star layer | 3 times the halo | the patches in the galaxies have 8 and more; the trial may raise it |
-| Green | the raw core's own share | stars do not shine green |
+| Smooth light in the star layer | 3 times the halo | the patches in the galaxies have 8 and more |
+| Green | none above the mean of red and blue | stars do not shine green |
 
 ## How it is tested
 1. Each new part alone, with made-up images whose right answer is known, test first.
