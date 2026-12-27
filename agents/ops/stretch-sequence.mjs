@@ -70,11 +70,11 @@ const cleanAll = (ctx, viewId, strength) => run(ctx, `var P = new NoiseXTerminat
 /** From how many times the noise above the sky the brightness of a place needs no cleaning: in part from the first, not at all from the second. Behind the curve its grain is out of sight there. GENTLY: how strongly its colour is cleaned. */
 const SPARED = [8, 25], GENTLY = 0.4;
 /**
- * The same, with `keep` = { sky, sigma } of the scene (a colour view) only where the noise shows. What stands far above it keeps its brightness as it was, and its colour is cleaned gently. Cleaned like the faint parts, the
+ * The same, with `keep` = { sky, sigma, mono } of the scene only where the noise shows. What stands far above it keeps its brightness as it was, and its colour is cleaned gently. Cleaned like the faint parts, the
  * core of M33 lost its fine texture and looked like a map of smooth patches; left as it was, its grain stood out in blue and orange specks (2026-12-27).
  */
 export async function cleanLinear(ctx, viewId, strength, keep = null) {
-  if (!keep) return cleanAll(ctx, viewId, strength); const raw = `${viewId}__raw`, soft = `${viewId}__soft`, close = [raw, soft].map(v => `var o = ImageWindow.windowById('${v}'); if (!o.isNull) o.forceClose();`).join(' '), [lo, hi] = SPARED.map(n => (keep.sky + n * keep.sigma).toFixed(12)), light = v => `(0.2126*${v}[0]+0.7152*${v}[1]+0.0722*${v}[2])`;
+  if (!keep) return cleanAll(ctx, viewId, strength); const raw = `${viewId}__raw`, soft = `${viewId}__soft`, close = [raw, soft].map(v => `var o = ImageWindow.windowById('${v}'); if (!o.isNull) o.forceClose();`).join(' '), [lo, hi] = SPARED.map(n => (keep.sky + n * keep.sigma).toFixed(12)), light = v => (keep.mono ? v : `(0.2126*${v}[0]+0.7152*${v}[1]+0.0722*${v}[2])`);
   try {
     await cloneImage(ctx, viewId, raw); await cloneImage(ctx, viewId, soft); await cleanAll(ctx, soft, GENTLY); await cleanAll(ctx, viewId, strength);
     await run(ctx, `var P = new PixelMath; P.expression = 'k=min(1,max(0,(${light('$T')}-${lo})/(${hi}-${lo})));y=${light(raw)}/max(${light(soft)},0.000000001);k*${soft}*y+(1-k)*$T'; P.symbols = 'k,y'; P.useSingleExpression = true; P.createNewImage = false; P.use64BitWorkingImage = true; P.rescale = false; P.truncate = true; if (!P.executeOn(ImageWindow.windowById('${viewId}').mainView)) throw new Error('PixelMath failed'); 'ok';`, `bright parts of ${viewId}`);

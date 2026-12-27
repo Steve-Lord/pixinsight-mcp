@@ -108,9 +108,15 @@ test('cleaning can spare what stands far above the noise: the bright parts keep 
   seen.length = 0; const bad = { pjsr: async c => { seen.push(c); return /denoise/.test(c) ? { status: 'error', error: { message: 'no licence' } } : { status: 'ok', outputs: { consoleOutput: '{"w":4,"h":4,"ch":3}' } }; } }; await assert.rejects(cleanLinear(bad, 'V', 0.9, { sky: 0.01, sigma: 0.0001 }), /no licence/); assert.match(seen.at(-1), /V__raw[^]*forceClose/, 'closed after a failure too');
 });
 
+test('a separate luminance has one channel: its bright parts stay as they were, and no other channel is asked for', async () => {
+  const seen = [], ctx = { pjsr: async c => { seen.push(c); return { status: 'ok', outputs: { consoleOutput: '{"w":4,"h":4,"ch":1}' } }; } }; await cleanLinear(ctx, 'L', 0.9, { sky: 0.01, sigma: 0.0001, mono: true });
+  const e = /P\.expression = '([^']+)'/.exec(seen.join('\n'))[1]; assert.ok(!/\[\d\]/.test(e), e); const parts = e.split(';').map(s => s.replaceAll('$T', '_T')), mix = new Function('min', 'max', '_T', 'L__raw', 'L__soft', `let k, y; ${parts.slice(0, -1).join(';')}; return ${parts.at(-1)};`);
+  assert.ok(Math.abs(mix(Math.min, Math.max, 0.014, 0.01407, 0.01402) - 0.01407) < 1e-9, 'bright: as it was'); assert.equal(mix(Math.min, Math.max, 0.0103, 0.0105, 0.0104), 0.0103, 'faint: cleaned');
+});
+
 test('the planner cleans galaxies that way, for the trial and for the picture; others as before', async () => {
   for (const spare of [true, false]) { const got = [], base = fakeOps(4.5e-5), ops = { ...base, clean: async (c, id, s, keep) => { got.push(keep); return base.clean(c, id, s); } }, p = createPlannedStretch({ ctx: {}, nebula: !spare, spare, log: () => {}, ops }); await p.measure('M'); base.views.A = 0; await p.stretcher('ghs-bold', { always: true })('A');
-    assert.ok(got.length >= 2); for (const k of got) { if (spare) assert.deepEqual(k, { sky: p.scene.sky, sigma: p.scene.sigma }); else assert.equal(k, null); } }
+    assert.ok(got.length >= 2); for (const k of got) { if (spare) assert.deepEqual(k, { sky: p.scene.sky, sigma: p.scene.sigma, mono: p.scene.mono }); else assert.equal(k, null); } }
 });
 
 test('one line that says what a version is', () => {

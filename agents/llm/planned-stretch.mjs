@@ -21,7 +21,7 @@ export const plannedInfo = (p) => `${p.passes.length} ${p.passes.length === 1 ? 
  * `spare`: noise reduction leaves what stands far above the noise (cleanLinear).
  */
 export function createPlannedStretch({ ctx, nebula, proportional = false, beside = null, steepest = null, spare = false, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
-  const plans = {}; let scene = null, rows = null; const keep = () => (spare ? { sky: scene.sky, sigma: scene.sigma } : null);
+  const plans = {}; let scene = null, rows = null; const keep = () => (spare ? { sky: scene.sky, sigma: scene.sigma, mono: scene.mono } : null);
   return {
     plans, get scene() { return scene; }, get rows() { return rows; },
     async measure(viewId) {
