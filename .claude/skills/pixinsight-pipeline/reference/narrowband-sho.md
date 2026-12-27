@@ -30,6 +30,9 @@ Example config: `PACMAN_SHO_agentic.json`.
    stretches: it counted as faint nebula, two of five came out burnt and with black holes.
    Colour (RGB) masters do not take this way: Bubble and M42 were accepted in some channels and refused in others, and levelling only
    some of them would tint the sky. It would have to decide for the three together.
+   **Refused, but Ha shows empty places** (since 2026-12-26, `levelSky(..., { guide: 'FILTER_Ha' })`): after the stars are off, the surface of OIII and SII
+   goes through the blocks in which Ha stands less than five waves of its own sky above it. Rosette OIII: slope 0.29 of its bright level, 25 times its noise; it
+   had tinted the lower sky blue in every picture. The Veil is found level and stays. Read gas ratios only from levelled channels.
    **Where the surface is refused, the GC rule**: compute an 8×8 grid of cell medians in units of pixel σ. Apply GC only if the border-cell spread
    exceeds `gradientEdgeSigma` (1.5σ). NB backgrounds are often flat, and GC on an Ha field with a frame-wide faint halo
    eats real signal. (PACMAN: spread ≤ 0.3σ on all three channels, so GC was skipped.)
@@ -172,6 +175,17 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
 - Bracket `hoo_o_weight` 0.5 / 0.65 / 0.8 and `o_gain` (OIII is what makes the image). Optional `sho_hue_saturation` (red/orange, cyan/blue +0.10). There is no `sho_hue_shift` step: the hoo mapping cannot produce green or magenta.
 - `measure_palette_balance` takes `palette: 'hoo'`; its notes then say only `cyan/blue X% — OIII not reading: raise o_gain or hoo_o_weight`. The finish palette gate thresholds are unchanged.
 - `maxChannelImbalance` is `null` for SHO/HOO briefs, so the `channel_balanced` hard constraint returns pass ("false-color palette — skipped").
+
+## Finish of dual-band (HOO) nebulae without an agent (2026-12-26)
+No amounts are fixed: the steps measure the starless picture (SKILL.md, "Nebulae: steps that set themselves"). What is special here:
+- Levels come from Ha and OIII apart, and the fuller channel counts, part by part. Without a bright core both end at the glow level (0.70 in the middle look):
+  where Ha and OIII are both bright the picture is nearly white, and the ring of the Rosette glared.
+- Colour is a choice, not in the data: `GOALS.hoo` and `GOALS.hooRemnant` hold strength and hue of red and teal, marked `provisional` (one object each).
+- Stretch: Ha first; OIII then follows the curve of Ha as far as the patches of its own sky stay out of sight (`beside` in `goalOf`, `patchesBeside`): measured where Ha shows nothing. Before, its
+  pixel noise held it back, though the cleaning before the stretch removes that: a brown hollow, 1 % of the Rosette blue. Remnants are stretched in proportion and need none of this.
+- `ghs-calm/middle/bold` are combined with `o_gain` 1. The balance by percentiles in `shoCombine` (OIII to 85 % of the span of Ha) is for `seti`, `mas` and SHO; on top of planned curves it took a fifth of the OIII away.
+- Colour (`settle_colour`, `mixGases`): green = OIII with 8 % Ha where the Ha is faint, up to 30 % in the bright parts; faint hydrogen stays red, since dark orange looks brown. The palette gate wants 5 % of the nebula cyan or blue: Rosette 1 % before, 10 % now.
+- The RGB stars go through `curve_stars`' method as well: `add-rgb-stars --curve measured` (`star-curve.mjs`: curve before the alignment, `outshine` and `holdBack` after it).
 
 ## Recipe tournament on narrowband (2026-12-17)
 

@@ -23,6 +23,7 @@ import { defaultRecipeFor } from './tournament.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 import { getStats } from '../ops/stats.mjs';
 import { createPlannedStretch, VariantSkipped } from './planned-stretch.mjs';
+import { steepestFor } from './finish-goals.mjs';
 import { LOOKS } from './stretch-plan.mjs';
 
 export const NB_CHANNEL_IDS = Object.freeze({ H: 'FILTER_Ha', O: 'FILTER_O', S: 'FILTER_S' });
@@ -62,7 +63,7 @@ export const nbPostStretch = (ctx, ops = DEFAULT_NB_OPS) => async (id) => { awai
  * @param channels { H: linearPath, O: linearPath, S?: linearPath } (the linear starless snapshots)
  * @returns { stretchers, subRounds, planGhs, channelFiles }
  */
-export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, nebula = true, proportional = false, log = () => {}, ops = DEFAULT_NB_OPS }) {
+export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, nebula = true, proportional = false, steepest = null, log = () => {}, ops = DEFAULT_NB_OPS }) {
   const keys = Object.keys(channels);
   const tmp = (k) => `__nb_${k}`;
   // mono channels: GHS in channels mode (the luminance formula reads $T[1]/$T[2], which a mono channel lacks)
@@ -70,8 +71,9 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
   const planned = {};   // key -> createPlannedStretch instance, one per channel
   const channelFiles = (recipe) => Object.fromEntries(keys.map(k => [k, path.join(outDir, recipe, `FILTER_${k}.xisf`)]));
 
-  // open every channel, stretch each with stretchOne(key, id), NXT + repair, save, composite into rId
-  async function build(recipe, rId, stretchOne) {
+  // open every channel, stretch each with stretchOne(key, id), NXT + repair, save, composite into rId. `balanced`: the stretches gave both gases of an HOO
+  // picture their levels already; the balance by percentiles took a fifth of the OIII away again (Rosette, 2026-12-26)
+  async function build(recipe, rId, stretchOne, { balanced = false } = {}) {
     const opened = [], comp = `__nb_comp_${recipe.replace(/[^A-Za-z0-9_]/g, '_')}`;
     const info = {};
     try {
@@ -85,7 +87,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
       opened.push(comp);
       await ops.combine(ctx, workflow === 'SHO' ? tmp('S') : null, tmp('H'), tmp('O'), {
         palette: nb.palette, output_id: comp,
-        h_gain: nb.palette === 'sho' ? nb.hGain : undefined, hoo_o_weight: nb.palette === 'hoo' ? nb.hooOWeight : undefined,
+        h_gain: nb.palette === 'sho' ? nb.hGain : undefined, hoo_o_weight: nb.palette === 'hoo' ? nb.hooOWeight : undefined, o_gain: balanced && nb.palette === 'hoo' ? 1 : undefined,
       });
       if (nb.palette === 'sho') {
         if (nb.hueShift) await ops.hueShift(ctx, comp, nb.hueShift);
@@ -109,7 +111,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     stretchers[v] = async (rId) => {
       if (keys.some(k => !planned[k])) throw new Error(`${v} is not planned`);
       const why = against(v); if (why) throw new VariantSkipped(why);
-      return build(v, rId, (k, id) => planned[k].stretcher(v, { always: true })(id));
+      return build(v, rId, (k, id) => planned[k].stretcher(v, { always: true })(id), { balanced: true });
     };
   }
 
@@ -121,10 +123,10 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     async planGhs() {
       try {
         for (const k of keys) {
-          const id = `__nb_m_${k}`, p = ops.planned({ ctx, nebula, proportional, log }); await ops.open(ctx, channels[k], id);
+          const id = `__nb_m_${k}`, p = ops.planned({ ctx, nebula, proportional, steepest, beside: nebula && !proportional && nb.palette === 'hoo' && k !== 'H' ? planned.H : null, log }); await ops.open(ctx, channels[k], id);
           try { await p.measure(id); planned[k] = p; } finally { try { await ops.close(ctx, id); } catch { /* */ } }
         }
-        out.subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } };
+        out.subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; out.scenes = Object.fromEntries(keys.map(k => [k, planned[k].scene]));
       } catch (e) { log(`  [nb-recipes] no stretches from the data (${e.message}): plain ghs3 recipe per channel`); out.subRounds = {}; }
     },
   };
@@ -160,7 +162,7 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
   const outDir = path.join(runDir, 'prep', 'recipes');
   try {
     const nbs = d.createNbStretchers({ ctx, channels: Object.fromEntries(keys.map(k => [k, lin[k]])), workflow, nb, target, headroom, profileStretch, outDir,
-      starLayers: result.narrowband.starLayers || {}, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), proportional: brief.target?.classification === 'supernova_remnant', log });
+      starLayers: result.narrowband.starLayers || {}, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), proportional: brief.target?.classification === 'supernova_remnant', steepest: steepestFor(brief), log });
     if (brief.tournament?.ghsAdaptive !== false) await nbs.planGhs();
     log(`  Recipe tournament (narrowband ${workflow}): ${brief.tournament.recipes.join(', ')}, each channel stretched on its own${nbs.subRounds.ghs3 ? ` (ghs3 = round of ${LOOKS.join(', ')})` : ''}...`);
     const t = await d.runRecipeStage(ctx, {
@@ -172,7 +174,7 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
     for (const k of keys) await d.reloadChannel(ctx, files[k], NB_CHANNEL_IDS[k]);
     for (const k of keys) result.stats[k === 'H' ? 'ha' : k.toLowerCase()] = await d.stats(ctx, NB_CHANNEL_IDS[k]);
     result.stats.rgb = await d.stats(ctx, targetName);
-    result.tournament = t;
+    result.tournament = nbs.scenes ? { ...t, scenes: nbs.scenes } : t;   // what the raw data hold, for the finishing steps
     brief.processingProfile = brief.processingProfile || {};
     brief.processingProfile.stretch = { ...(brief.processingProfile.stretch || {}), method: { ghs3: 'ghs2', mas: 'mas', seti: 'seti' }[t.winner] };
     log(`  Recipe tournament: ${t.winner} won; ${keys.map(k => NB_CHANNEL_IDS[k]).join(', ')} now hold its channels`);

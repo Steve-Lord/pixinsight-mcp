@@ -1,0 +1,43 @@
+// The wanted results of finished nebulae (agents/llm/finish-goals.mjs): wishes in one place, the rest from the raw data of the target.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { detailWanted, GOALS, goalsFor, GRAIN, kindOf, MOST_COLOUR, MOST_DETAIL } from '../agents/llm/finish-goals.mjs';
+
+const brief = (classification, data = {}) => ({ target: { classification }, dataDescription: data }), HOO = { workflow: 'HOO', narrowband: true }, SHO = { workflow: 'SHO', narrowband: true };
+
+test('the kind of a target decides which goals it has; kinds the steps are not made for have none', () => {
+  assert.deepEqual([brief('emission_nebula'), brief('emission_nebula', { workflow: 'HaRGB', channels: { Ha: true } }), brief('supernova_remnant'), brief('emission_nebula', HOO), brief('supernova_remnant', HOO), brief('galaxy_spiral'), brief('galaxy_cluster')].map(kindOf), ['emission', 'emission', 'remnant', 'hoo', 'hooRemnant', 'galaxy', 'galaxy']);
+  for (const b of [brief('emission_nebula', SHO), brief('supernova_remnant', SHO), brief('reflection_nebula'), brief('star_cluster'), brief('planetary_nebula'), brief('galaxy_spiral', HOO), {}]) assert.equal(kindOf(b), null);
+  assert.deepEqual(goalsFor(brief('emission_nebula', HOO)), { ...GOALS.hoo }, 'one mix of the two gases, nothing measured'); assert.equal(goalsFor(brief('galaxy_spiral')), null, 'galaxies keep their list'); assert.equal(goalsFor(brief('star_cluster')), null);
+});
+
+const seen = (red, all, share = 0.9) => ({ _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-5, area: 0.5, parts: [0.0015, 0.003, 0.007, 0.01], colour: { all: { strength: all }, red: red == null ? null : { strength: red, share }, teal: null } } } } });
+
+test('sky, grain and hue are wishes; brightness is in no list, it comes from the raw data', () => {
+  for (const [kind, g] of Object.entries(GOALS)) { assert.ok(g.sky > 0.04 && g.sky < 0.09, kind); assert.equal(g.grain, GRAIN); for (const k of ['bright', 'brightest', 'looks', 'colour']) assert.equal(g[k], undefined, `${kind} ${k}`); assert.equal(kind.endsWith('emnant'), !!(g.red && g.teal), kind); assert.equal(kind === 'hoo', !!g.mix, kind); }
+  assert.deepEqual(Object.entries(GOALS).filter(([, g]) => g.provisional).map(([k]) => k), ['hoo', 'hooRemnant'], 'dual-band colours rest on one object each');
+});
+
+test('the wanted colour follows from the raw data: pale stays paler than strong, weak colours gain most, none passes the limit of what looks real', () => {
+  const at = (red, all, share) => goalsFor({ ...brief('emission_nebula'), ...seen(red, all, share) }), pale = at(0.33, 0.3, 0.05), mixed = at(0.62, 0.55), strong = at(0.62, 0.62), most = at(0.9, 0.88);
+  assert.ok(pale.colour < mixed.colour && mixed.colour < strong.colour && strong.colour <= most.colour); assert.ok(pale.colour / 0.3 > strong.colour / 0.62, 'weak ones gain most'); assert.ok(strong.colour > 0.62); assert.ok(most.colour <= MOST_COLOUR);
+  assert.equal(strong.hue, GOALS.emission.hue, 'orange-red, not crimson'); assert.equal(pale.hue, null, 'where red is not the main light its hue stays: the pink of M42'); assert.equal(at(null, 0.4).hue, null);
+  const blind = goalsFor(brief('emission_nebula')); assert.equal(blind.colour, null, 'without raw data the picture keeps its own'); assert.equal(blind.hue, 5);
+});
+
+// M8, 2026-12-26: its red has much blue light in it (hue -23 in the raw data); turned all the way to orange-red it became brown.
+test('hydrogen is turned towards orange-red, but never far from what its raw data show', () => {
+  const at = raw => goalsFor({ ...brief('emission_nebula'), _tournament: { scenes: { rgb: { colour: { all: { strength: 0.6 }, red: { strength: 0.6, share: 0.9, hue: raw }, teal: null } } } } }).hue; for (const raw of [11, 0, -5]) assert.equal(at(raw), GOALS.emission.hue, `${raw}`); assert.ok(at(-23) > -23 && at(-23) <= -8, `${at(-23)}`);
+});
+
+test('red and teal of a remnant follow from its raw data too, each on its own; real teal keeps its hue', () => {
+  const at = (red, teal, hue = 168) => goalsFor({ ...brief('supernova_remnant'), _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-5, uneven: 1e-6, area: 0.2, parts: [0.0012, 0.0016, 0.003, 0.005], at: [0.001, 0.0012, 0.0016, 0.003, 0.005], colour: { all: { strength: 0.47 }, red: { strength: red, share: 0.79, hue: 4 }, teal: teal && { strength: teal, share: 0.07, hue } } } } } });
+  const east = at(0.54, 0.35), pale = at(0.4, 0.25); assert.ok(east.red.strength > 0.54 && east.red.strength < 0.64, `${east.red.strength}`); assert.ok(east.teal.strength > 0.42 && east.teal.strength < 0.52, `${east.teal.strength}`);
+  assert.ok(pale.red.strength < east.red.strength - 0.05 && pale.teal.strength < east.teal.strength - 0.05); assert.equal(at(0.54, 0.35, -178).teal.hue, 180); assert.equal(east.teal.hue, GOALS.remnant.teal.hue); assert.deepEqual(at(0.54, null).teal, GOALS.remnant.teal);
+  assert.deepEqual(goalsFor(brief('supernova_remnant')).red, GOALS.remnant.red, 'without raw data the wish stands'); assert.equal(goalsFor({ ...brief('supernova_remnant'), _tournament: { scenes: { rgb: { colour: { all: null, red: null, teal: null } } } } }).red, GOALS.remnant.red);
+});
+
+test('larger detail gets back what the curve took from it', () => {
+  const at = parts => detailWanted({ ...brief('emission_nebula'), _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-6, area: 0.5, parts } } } }), shell = at([0.0018, 0.0039, 0.0081, 0.011]), core = at([0.00101, 0.00106, 0.002, 0.011]);
+  assert.equal(shell, 0.4); assert.ok(core > 1 && core <= MOST_DETAIL, `${core}`); assert.equal(at([0.001001, 0.001004, 0.00103, 0.011]), MOST_DETAIL); assert.equal(MOST_DETAIL, 1.2); assert.equal(detailWanted(brief('emission_nebula')), 0.4); assert.equal(detailWanted(brief('galaxy_spiral')), 0.4);
+});

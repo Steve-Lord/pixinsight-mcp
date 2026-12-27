@@ -1,7 +1,8 @@
 // The stretch planner: wanted levels in, black point and GHS passes out. Pure arithmetic on block tables.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOKS, WANTED, goalOf, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf, paler } from '../agents/llm/stretch-plan.mjs';
+import { steepestFor } from '../agents/llm/finish-goals.mjs';
+import { LOOKS, WANTED, goalOf, patchesBeside, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf, paler, steepness, STEEP } from '../agents/llm/stretch-plan.mjs';
 
 /** Blocks of a made-up picture: [r, g, b, spread, grain] per block. `bright` scales the raw data, `red` colours the object. */
 function field({ n = 3000, sky = 0.0005, bright = 1, noise = 0.06, share = 0.4, reach = 3, red = 0.5, mono = false, tint = [0, 0, 0] } = {}) {
@@ -157,4 +158,38 @@ test('proportional: thin filaments get the brightness their own light gives them
     assert.ok(g.brightest > g.bright && g.brightest <= WANTED.nebula[look].brightest);
   }
   assert.deepEqual(goalOf(s, 'ghs-middle', { nebula: true, proportional: false }), goalOf(s, 'ghs-middle', { nebula: true }));
+});
+
+// Crescent, 2026-12-26: a wide, very faint glow and one small bright nebula in it. The middle version put a step between the two (steepness 9): the shell came out as torn white scraps.
+// The pictures the user kept lie at 1.0 to 1.7; dual-band Veils with hard edges at 2 to 3.
+test('a small bright nebula in a wide faint glow is not cut out: the curve never climbs like a step', () => {
+  const rows = field({ share: 0.3, reach: 0.25, noise: 0.05 }).map((r, i) => { if (i >= 180) return r; const o = 0.0005 * (0.2 + 5 * ((i * 0.6180339887) % 1) ** 2); return [r[0] + 1.4 * o, r[1] + 0.9 * o, r[2] + 0.9 * o, r[3] * 3, r[4] * 1.5]; }), scene = sceneOf(rows), t = tableOf(rows, scene), o = { nebula: true, steepest: STEEP };
+  for (const look of LOOKS) { const p = planStretch(scene, t, goalOf(scene, look, o), o); assert.ok(p.steep <= STEEP * 1.1, `${look}: ${p.steep}`); assert.ok(p.levels.sky > 0.055 && p.levels.sky < 0.095, `${look}: sky ${p.levels.sky}`); assert.ok(p.levels.bright > 0.3, `${look}: bright ${p.levels.bright}`); }
+});
+
+// Cygnus_Field_2028_44, a Milky Way field, 2026-12-27: the limit was meant for nebulae with goals only, but every target was planned with it, and the field lost its bold version.
+test('the limit on steepness holds only where it is asked for: galaxies and star fields are planned as before', () => {
+  const rows = Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1, w = ((i * 0.7548776662) % 1 - 0.5) * 0.05, o = i < 150 ? 0.00015 * (0.1 + 4 * u ** 6) : 0, L = 0.0005 * (1 + w) + o; return [L + 0.6 * o, L - 0.2 * o, L - 0.3 * o, 3e-5, 6e-5]; }), scene = sceneOf(rows), t = tableOf(rows, scene), g = goalOf(scene, 'ghs-middle', { nebula: true });
+  const free = planStretch(scene, t, g, { nebula: true }), held = planStretch(scene, t, g, { nebula: true, steepest: STEEP }); assert.ok(free.steep > 1.25 * STEEP, `a little faint light in noise needs a steep curve: ${free.steep}`); assert.ok(held.steep <= 1.05 * STEEP, `${held.steep}`); assert.ok(free.cost < held.cost, 'free of the limit it comes nearer to its levels');
+  assert.equal(whyNot(free, g, { nebula: true })?.kind === 'cut', false); assert.equal(whyNot(free, g, { nebula: true, steepest: STEEP }).kind, 'cut');
+  const of = (classification, dataDescription = {}) => steepestFor({ target: { classification }, dataDescription }); assert.deepEqual([of('emission_nebula'), of('supernova_remnant'), of('emission_nebula', { narrowband: true, workflow: 'HOO' })], [STEEP, STEEP, STEEP]); assert.deepEqual([of('galaxy_spiral'), of('mixed_field'), of('star_cluster'), of('reflection_nebula')], [null, null, null, null]);
+});
+
+test('steepness: 1 for a plain stretch, about the power for a held-back one, many times that for a step', () => {
+  const scene = { sky: 0.001, parts: [0.002, 0.004, 0.02, 0.05] }, one = { D: 5, b: 0.5, HP: 1 };
+  const plain = steepness({ blackPoint: 0.0005, passes: [{ ...one, SP: 0.0005 }] }, scene), step = steepness({ blackPoint: 0.0005, passes: [{ ...one, D: 1, SP: 0.0005 }, { D: 6.4, b: 14.9, SP: 0.012, HP: 0.6 }] }, scene);
+  assert.ok(plain < 1.3, `plain ${plain}`); assert.ok(step > 3 * STEEP, `step ${step}`);
+});
+
+// Dual-band Rosette, 2026-12-26: the pixel noise of its OIII is large and is cleaned away before the stretch, its sky is smooth. Held back by that noise the OIII hardly showed: a brown hollow, 1 % of the nebula blue.
+test('a weak gas beside a strong one follows the curve of the strong one, as far as the patches of its own sky stay out of sight', () => {
+  const gas = (noise, ...parts) => ({ sky: 0.02, sigma: 0.0002 / noise, parts: parts.map(x => 0.02 + 0.0002 * x) }), ha = gas(25, 0.12, 0.43, 1, 1.4), oiii = gas(7.5, 0.28, 0.49, 1, 1.5), o = { nebula: true }, by = (patches, look = 'ghs-middle') => goalOf(oiii, look, { ...o, beside: { scene: ha, patches: 0.0002 * patches } });
+  for (const look of LOOKS) { const own = goalOf(oiii, look, o), g = by(0.02, look); assert.ok(g.middle > own.middle + 0.015 && g.faint > own.faint, `${look} ${own.middle} ${g.middle}`); assert.equal(g.bright, own.bright); assert.equal(g.sky, own.sky); }
+  const most = by(0.0001).middle; assert.ok(by(0.02).middle < most, 'patches hold it'); assert.ok(Math.abs((most - 0.072) / (WANTED.nebula['ghs-middle'].bright - 0.072) - 0.49 ** (2.2 - 0.45 * Math.log(25))) < 1e-6, 'the curve of the strong gas'); assert.deepEqual(by(1), goalOf(oiii, 'ghs-middle', o), 'a patchy sky: as without it');
+  assert.deepEqual(goalOf(oiii, 'ghs-middle', { ...o, beside: { scene: ha, patches: null } }), goalOf(oiii, 'ghs-middle', o));
+});
+
+test('the patches of a gas are measured where the other one shows nothing', () => {
+  const guide = [], rows = []; for (let i = 0; i < 1000; i++) { const wave = ((i * 0.6180339887) % 1 - 0.5); guide.push([0.03 + (i < 500 ? 0.001 * (1 + i / 500) : 0.00001 * wave), 1e-4, 1e-4]); rows.push([0.02 + (i < 500 ? 0.0005 : 0.00004 * ((i * 0.7548776662) % 1 - 0.5)), 1e-4, 1e-4]); }
+  const p = patchesBeside(rows, guide); assert.ok(p > 0.00001 && p < 0.00002, `${p}`); assert.equal(patchesBeside(rows.slice(1), guide), null, 'other blocks'); assert.ok(patchesBeside(rows.map((r, i) => [0.02 + 1e-6 * i, 1e-4, 1e-4]), guide.map((r, i) => [0.03 + 1e-5 * i, 1e-4, 1e-4])) > 4 * p, 'gas all over the frame counts as patches');
 });

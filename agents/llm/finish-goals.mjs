@@ -1,0 +1,66 @@
+// The wanted results of a finished nebula, all in one place. The user's rules: only the wanted result is fixed, how strongly a step acts follows
+// from the picture; and the wish is a better picture, not the same one as an earlier edit (2026-12-26). So brightness and colour of a target come
+// from its own raw data (stretch-plan.mjs finishLevels, colourOf). What is fixed here is what an eye wants of any picture, and the user's own words.
+
+import { finishLevels, FINISHED, STEEP, vivid } from './stretch-plan.mjs';
+
+/** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. grain: times the goal, since a third of it always stays. */
+export const TOLERANCE = Object.freeze({ level: 0.1, colour: 0.03, hue: 2, dark: 0.8, grain: 2 });
+
+/** Finest noise of the sky, at the most: half a step of an 8-bit picture, which no eye sees as grain. */
+export const GRAIN = 0.002;
+/** Hydrogen no stronger than this above the sky, whatever the data say: the user turned down a Rosette as too saturated to look real. */
+export const MOST_COLOUR = 0.75;
+/** From this share of the body on, red is the light of the nebula, and the wish for orange-red holds. */
+const HYDROGEN = 0.3;
+/** So far, in degrees, hydrogen is turned from the hue its raw data show: with much blue light in it (M8) a full turn to orange-red ends in brown. */
+const TURN = 12;
+/**
+ * sky: level of the strongest channel. hue: degrees, at least that far from crimson towards orange-red (the user's word, 2026-12-25). red, teal: strength
+ * ((strongest - weakest) / strongest) and hue of two gases side by side. In a remnant they stand
+ * for one whose raw data were not measured, otherwise see twoGases; in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. mix: share of Ha in the green, see mixGases.
+ */
+export const GOALS = Object.freeze({
+  emission: { sky: 0.07, grain: GRAIN, hue: 5 },
+  remnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.58, hue: 6 }, teal: { strength: 0.47, hue: 176 } },
+  hoo: { sky: 0.07, grain: GRAIN, mix: 0.3, provisional: true },
+  hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true },
+});
+
+/** Which kind of finish a target gets: a key of GOALS, 'galaxy', or null for kinds these steps are not made for. */
+export function kindOf(brief) {
+  const cls = String(brief?.target?.classification || ''), { narrowband, workflow } = brief?.dataDescription || {}, nebula = { emission_nebula: 'emission', supernova_remnant: 'remnant' }[cls];
+  if (narrowband) return workflow === 'HOO' && nebula ? { emission: 'hoo', remnant: 'hooRemnant' }[nebula] : null;
+  return cls.startsWith('galaxy') ? 'galaxy' : nebula ?? null;
+}
+
+const scenesOf = brief => Object.values(brief?._tournament?.scenes || {});
+/** Red and teal of a remnant in true colour, each as strong as the raw data show it, made vivid. Raw strengths are taken above the sky; settleTwoColours measures with the sky in it, so they are put at the level of the glowing parts. */
+function twoGases(g, scene) {
+  const l = finishLevels(scene, 'ghs-middle', g, { proportional: true }), seen = 1 - g.sky / ((l.middle + l.bright) / 2), as = c => Math.min(MOST_COLOUR, vivid(c.strength)) * seen, { red, teal } = scene.colour;
+  return { ...g, red: red ? { strength: as(red), hue: Math.min(g.red.hue, red.hue + TURN) } : g.red, teal: teal ? { strength: as(teal), hue: Math.min(180, Math.max(g.teal.hue, (teal.hue + 360) % 360)) } : g.teal };
+}
+/** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
+export function goalsFor(brief) {
+  const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.mix) return { ...g }; if (g.red) return own ? twoGases(g, scene) : { ...g };
+  return { ...g, hue: !own ? g.hue : own.red?.share >= HYDROGEN ? Math.min(g.hue, (own.red.hue ?? g.hue) + TURN) : null, colour: own ? vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)) : null, raw: own?.all.strength ?? null };
+}
+
+/**
+ * The levels settle_tone aims at, from the raw data the preparation measured (`brief._tournament.scenes`). Of a narrowband picture every channel
+ * has its own, and the fuller one counts, part by part. Without them only the sky moves and what is too bright: { sky, brightest, noLift }.
+ */
+export function wantedLevels(brief, look = 'ghs-middle') {
+  const g = goalsFor(brief), scenes = scenesOf(brief); if (!g) return null; if (!scenes.length) return { sky: g.sky, brightest: (FINISHED[look] || FINISHED['ghs-middle']).brightest, noLift: true };
+  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'body', 'clear', 'clearMiddle'].map(k => [k, Math.max(...all.map(l => l[k]))]));
+}
+
+/** The most the larger detail may gain. More than this lights the core of M42 up; at 0.8 its threads ran together. */
+export const MOST_DETAIL = 1.2;
+/** How much more contrast the larger detail needs: what the curve from raw light to picture took from it (finishLevels power), 40 % to MOST_DETAIL. */
+export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(brief), powers = g ? scenesOf(brief).map(s => finishLevels(s, look, g).power) : []; return powers.length ? Math.min(MOST_DETAIL, Math.max(0.4, 1 / Math.min(...powers) - 1)) : 0.4; }
+
+/** Does a separate Ha master go into the linear picture, before the stretch? For hydrogen nebulae and remnants in colour; a galaxy gets its Ha laid over the finished picture. */
+export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(brief));
+/** How steeply the stretch may climb: a limit for nebulae with goals only. Galaxies, star fields and the rest are planned as before. */
+export const steepestFor = brief => (goalsFor(brief) ? STEEP : null);

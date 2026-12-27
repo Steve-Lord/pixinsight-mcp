@@ -356,6 +356,14 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
     } catch (e) { log(`  Nebulae in the star layers: skipped (${e.message})`); }
   }
 
+  // Where the nebula left too little open sky for a surface, the places without Ha show it, now that the stars are gone
+  if (nb.skySurface) for (const m of masters.filter(m => m.key !== 'H' && !result.narrowband.gradient[m.key]?.surface)) {
+    try {
+      const r = await levelSky(ctx, m.id, { guide: 'FILTER_Ha' }); log(`  Sky of ${m.key} by the places without Ha: ${r.applied ? `slope of ${(1e5 * r.slope).toFixed(1)}e-5 taken out, ${(r.slope / r.noise).toFixed(0)} times the noise around it` : r.reason}`);
+      if (r.slope != null) result.narrowband.gradient[m.key] = { ...result.narrowband.gradient[m.key], surface: r.slope, noise: r.noise, applied: r.applied, guide: 'H' };
+    } catch (e) { log(`  Sky of ${m.key} by the places without Ha: skipped (${e.message})`); }
+  }
+
   for (const m of masters) {
     const starV = starViews[m.key] && { id: starViews[m.key] };
     if (starV) {

@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { REMNANT, evenSky, measureTwoColours, onPixels, ownStarColour, settleTwoColours } from '../agents/ops/two-colours.mjs';
+import { REMNANT, evenSky, measureTwoColours, mixGases, ownStarColour, settleTwoColours } from '../agents/ops/two-colours.mjs';
+import { onPixels } from '../agents/ops/pixels.mjs';
 import { writePicture, readPicture } from '../agents/ops/finish-field.mjs';
 
 function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
@@ -20,6 +21,11 @@ test('the sky becomes one grey of the wanted level; the nebula keeps its brightn
   for (const where of [[16, 16, 80, 80], [540, 16, 620, 80], [16, 360, 80, 430], [540, 360, 620, 430], SKY]) for (const v of mean(out, where)) near(v, REMNANT.sky, 0.002, `sky at ${where}`);
   const before = mean(img, RED), after = mean(out, RED); near(0.2126 * after[0] + 0.7152 * after[1] + 0.0722 * after[2], 0.2126 * before[0] + 0.7152 * before[1] + 0.0722 * before[2], 0.02, 'brightness of the red patch');
   assert.ok(Math.min(...out.ch.map(a => a.reduce((s, v) => Math.min(s, v), 1))) > 0.03);
+});
+
+test('a black border round the picture stays black and is not taken for sky', () => {
+  const inner = nebula({ sky: () => [0.09, 0.085, 0.08] }), img = picture(W, H, (x, y) => (x < 80 || y < 64 ? [0, 0, 0] : inner.ch.map(a => a[y * W + x]))), out = { W, H, ch: evenSky(img, REMNANT.sky).ch };
+  assert.deepEqual(mean(out, [0, 0, 80, 448]), [0, 0, 0]); near(mean(out, SKY.map((v, i) => (i === 1 ? 96 : v)))[1], REMNANT.sky, 0.003, 'sky');
 });
 
 test('a sky that is seen in one corner only gives no slope for the rest of the picture', () => {
@@ -39,6 +45,17 @@ test('red and teal are each brought to their strength, the red to orange-red; br
   assert.deepEqual([r.before.teal.strength, r.after.teal.strength].map(v => v.toFixed(3)), [was.teal.strength, now.teal.strength].map(v => v.toFixed(3)), 'it says what it did');
   for (const p of [RED, TEAL]) { const l = m => 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; near(l(mean(out, p)), l(mean(img, p)), 0.002, 'brightness'); }
   const s = mean(out, SKY); near(Math.max(...s) - Math.min(...s), 0, 0.001, 'the sky gets no colour'); near(s[1], 0.058, 0.001);
+});
+
+// Dual-band Rosette, 2026-12-26: while a wide, weak teal was taken back, its palest parts fell out of the measured ones, the rest measured as strong as before, and the glow ended grey.
+test('a weak teal glow is not driven to grey: the same places are measured before and after', () => {
+  const img = picture(W, H, (x, y) => { const k = inside(x, y, TEAL) ? (x % 32) / 31 : 0; return inside(x, y, RED) ? [0.36, 0.2, 0.205] : inside(x, y, TEAL) ? [0.3 - 0.08 * k, 0.3, 0.3] : [0.058, 0.058, 0.058]; });
+  const was = measureTwoColours(img).teal.strength, r = settleTwoColours(img, { ...REMNANT, tealHue: 180, teal: was - 0.04 }); assert.ok(r.teal > 0.6, `factor ${r.teal}`);
+});
+// The Western Veil, 2026-12-27: teal of 178 degrees went to 183 instead of 180, since green was taken out where green led, and blue places stayed as they were.
+test('teal ends at its wanted hue also where half of it is green and half is blue', () => {
+  const img = nebula({ teal: null, sky: (x, y) => (!inside(x, y, TEAL) ? [0.058, 0.058, 0.058] : y < 224 ? [0.2, 0.31, 0.275] : [0.2, 0.285, 0.31]) }), was = measureTwoColours(img).teal; assert.ok(was.hue > 176 && was.hue < 180, `before ${was.hue}`);
+  const r = settleTwoColours(img, { ...REMNANT, tealHue: 180 }); near(r.after.teal.hue, 180, 1, 'hue'); near(r.after.teal.strength, REMNANT.teal, 0.03, 'strength');
 });
 
 test('a yellowish glow of unresolved stars is no red nebula: its colour stays', () => {
@@ -64,12 +81,13 @@ test('no channel passes white or falls to black, however strong the colour', () 
   const r = settleTwoColours(nebula({ red: [0.97, 0.5, 0.55], teal: [0.02, 0.16, 0.15] }), { ...REMNANT, red: 0.9, teal: 0.95 }); for (const a of r.ch) { let lo = 1, hi = 0; for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; } assert.ok(lo > 0 && hi <= 1, `${lo} ${hi}`); }
 });
 
-test('the stars take their colour from the linear star layer; brightness stays, a clipped star is white', () => {
-  const w = 200, h = 160, spots = [[40, 40, [0.05, 0.03, 0.015]], [100, 40, [0.015, 0.03, 0.05]], [160, 40, [0.03, 0.03, 0.03]], [40, 110, [1, 0.99, 0.6]], [100, 110, [0.03, 0.03, 0.03]], [160, 110, [0.035, 0.03, 0.025]]];
+test('the stars take their colour from the linear star layer; brightness stays, a clipped core takes the colour beside it', () => {
+  const w = 200, h = 160, spots = [[40, 40, [0.05, 0.03, 0.015]], [100, 40, [0.015, 0.03, 0.05]], [160, 40, [0.03, 0.03, 0.03]], [40, 110, [8, 5, 2.5]], [100, 110, [0.03, 0.03, 0.03]], [160, 110, [0.035, 0.03, 0.025]], [70, 75, [6, 6, 6]]];
   const make = f => { const ch = [0, 1, 2].map(() => new Float32Array(w * h)); for (const [x, y, c] of spots) for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) f(c, Math.exp(-(i * i + j * j) / 6)).forEach((v, k) => { ch[k][(y + j) * w + x + i] = v; }); return { W: w, H: h, ch }; };
-  const linear = make((c, g) => c.map(v => v * g)), white = make((c, g) => [0.7 * g, 0.7 * g, 0.7 * g]), { ch, stars } = ownStarColour(linear, white, 1.5), at = (x, y) => ch.map(a => a[y * w + x]);
-  assert.ok(at(40, 40)[0] > 1.3 * at(40, 40)[2], 'red star'); assert.ok(at(100, 40)[2] > 1.3 * at(100, 40)[0], 'blue star'); const n = at(100, 110); near(n[0] / n[2], 1, 0.12, 'white star'); const c = at(40, 110); near(c[0] / c[2], 1, 0.02, 'clipped star');
-  assert.equal(stars, 5, 'the clipped one does not count for the balance'); for (const [x, y] of spots) near(lum(ch, y * w + x), 0.7, 0.03, 'brightness'); assert.ok(ch.every(a => a[0] === 0), 'no light where there is no star');
+  const linear = make((c, g) => c.map(v => Math.min(0.99, v * g))), white = make((c, g) => [0.7 * g, 0.7 * g, 0.7 * g]), { ch, stars } = ownStarColour(linear, white, 1.5), at = (x, y) => ch.map(a => a[y * w + x]);
+  assert.ok(at(40, 40)[0] > 1.3 * at(40, 40)[2], 'red star'); assert.ok(at(100, 40)[2] > 1.3 * at(100, 40)[0], 'blue star'); const n = at(100, 110); near(n[0] / n[2], 1, 0.12, 'white star'); // 500 to 3000 stars a field are clipped, the ones one sees (M52, 2026-12-27): they came out white, though the light round the core still has the colour
+  const c = at(40, 110), pale = at(70, 75); assert.ok(c[0] > 1.3 * c[2], `clipped orange star ${c}`); near(pale[0] / pale[2], 1, 0.12, 'clipped white star');
+  assert.equal(stars, 5, 'the clipped ones do not count for the balance'); for (const [x, y] of spots) near(lum(ch, y * w + x), 0.7, 0.03, 'brightness'); assert.ok(ch.every(a => a[0] === 0), 'no light where there is no star');
 });
 
 test('a step on the pixels of a view goes through a file and leaves nothing behind', async () => {
@@ -83,4 +101,12 @@ test('a step on the pixels of a view goes through a file and leaves nothing behi
 
 test('a sky of pure black gives no invalid pixels', () => {
   const r = settleTwoColours(picture(W, H, (x, y) => (inside(x, y, RED) ? [0.36, 0.2, 0.205] : [0, 0, 0])), REMNANT); assert.ok(r.before.red && !r.before.teal); assert.ok(r.ch.every(a => a.every(Number.isFinite)));
+});
+
+// Dual-band Rosette, 2026-12-26: brought to strengths of their own, its gold turned salmon and its faint blue came out in patches with hard edges. One rule for every place has neither.
+// With one share everywhere its wide faint outskirts came out brown, since dark orange looks brown (2026-12-27): the fainter the hydrogen, the redder it stays.
+test('mixGases: bright hydrogen turns golden, faint hydrogen stays red but never crimson, and a second time changes nothing', () => {
+  const FAINT = [96, 32, 224, 90], img = picture(W, H, (x, y) => (inside(x, y, RED) ? [0.5, 0.07, 0.07] : inside(x, y, FAINT) ? [0.16, 0.07, 0.07] : inside(x, y, TEAL) ? [0.07, 0.4, 0.4] : [0.07, 0.07, 0.07])), r = mixGases(img, 0.3), out = { W, H, ch: r.ch }; assert.equal(out.ch[0], img.ch[0]); assert.equal(out.ch[2], img.ch[2]);
+  const hue = where => { const [red, green, blue] = mean(out, where); assert.ok(red > green && green >= blue); return 60 * (green - blue) / (red - blue); }; near(hue(RED), 18, 1, 'golden'); assert.ok(hue(FAINT) >= 5 && hue(FAINT) < 9, `faint hydrogen at ${hue(FAINT)} degrees`);
+  const t = mean(out, TEAL); near(t[1], 0.4, 0.03, 'OIII alone nearly keeps its colour'); const again = mixGases(out, 0.3); assert.ok(again.ch[1].every((v, k) => Math.abs(v - out.ch[1][k]) < 1e-6)); assert.deepEqual(mean(out, SKY), mean(img, SKY), 'a grey sky stays grey');
 });

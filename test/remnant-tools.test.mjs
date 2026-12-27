@@ -1,4 +1,4 @@
-// The three tools for supernova remnants (agents/llm/tools/remnant.mjs): who gets them, what they say, and when they refuse. The colour work
+// The tools for one even sky, two gases and star colours (agents/llm/tools/remnant.mjs): who gets them, what they say, and when they refuse. The colour work
 // itself is tested in two-colours.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,9 +10,10 @@ import { REMNANT } from '../agents/ops/two-colours.mjs';
 const NAMES = ['even_sky', 'settle_red_teal', 'color_stars'], brief = (classification, dataDescription = { workflow: 'RGB', channels: {} }) => ({ target: { classification }, dataDescription, processingProfile: {} });
 const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolSet(agent, [], { brief: b }).definitions.map(d => d.name)), not = withheldTools(agent, b); return NAMES.filter(n => own.has(n) && !not.has(n)); };
 
-test('only the agent of a remnant in true colour or in HOO has them, and no star tool where the stars come later', () => {
+test('who has them: one even sky for every nebula with goals, red and teal apart for remnants, star colours for remnants whose stars go on in the run', () => {
   assert.deepEqual(NAMES, Object.keys(REMNANT_TOOLS)); assert.deepEqual(has(brief('supernova_remnant')), NAMES);
-  for (const b of [brief('emission_nebula'), brief('galaxy_spiral'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true, channels: {} }), brief('emission_nebula', { workflow: 'HOO', narrowband: true, starless: true, channels: {} })]) assert.deepEqual(has(b), [], b.target.classification);
+  for (const b of [brief('galaxy_spiral'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true, channels: {} })]) assert.deepEqual(has(b), [], b.target.classification);
+  assert.deepEqual(has(brief('emission_nebula')), ['even_sky']); assert.deepEqual(has(brief('emission_nebula', { workflow: 'HOO', narrowband: true, starless: true, channels: {} })), ['even_sky']);
   for (const more of [{ workflow: 'RGB' }, { workflow: 'HOO', narrowband: true }]) assert.deepEqual(has(brief('supernova_remnant', { ...more, channels: {}, starless: true })), NAMES.slice(0, 2)); for (const a of ['core_specialist', 'gradient_agent', 'composition']) assert.deepEqual(has(brief('supernova_remnant'), a), [], a);
 });
 
@@ -23,6 +24,12 @@ test('they pass their settings on, keep them within reason and say what they mea
   assert.match((await h.settle_red_teal({}, null, {}, { view_id: 'V', teal: 2 })).text, /red 0\.45 to 0\.58 \(hue 2 to 6\).*no teal/s); assert.deepEqual(calls.splice(0), ['V', { ...REMNANT, teal: 0.8 }]);
   const b = { _tournament: { starsFile: '/r/stars_linear.xisf' } }; assert.match((await h.color_stars({}, null, b, { view_id: 'S' })).text, /1870 stars/); assert.deepEqual(calls.splice(0), ['S', ['/r/stars_linear.xisf', 1.5]]); await h.color_stars({}, null, { ...b, _starsLinear: '/own.xisf' }, { view_id: 'S', strength: 9 }); assert.deepEqual(calls.splice(0), ['S', ['/own.xisf', 2.5]]);
   assert.match((await h.color_stars({}, null, {}, { view_id: 'S' })).text, /^REFUSED/); assert.equal(calls.length, 0); const broken = remnantHandlers({ onPixels: async () => { throw new Error('no view V'); } }); for (const n of NAMES) assert.match((await broken[n]({}, null, b, { view_id: 'V' })).text, /^ERROR: .*no view V/);
+});
+
+test('without a level or a strength of its own a step takes the goals of the kind of target', async () => {
+  const seen = [], h = remnantHandlers({ onPixels: async (_c, _id, work) => work({}), evenSky: (_i, v) => { seen.push(v); return { before: 0.09, even: true }; }, settleTwoColours: (_i, w) => { seen.push(w); return { before: {}, after: {} }; } }), hoo = brief('supernova_remnant', { workflow: 'HOO', narrowband: true, channels: {} });
+  await h.even_sky({}, null, brief('emission_nebula'), { view_id: 'V' }); await h.even_sky({}, null, hoo, { view_id: 'V', level: 0.09 }); assert.deepEqual(seen.splice(0), [0.07, 0.09]);
+  await h.settle_red_teal({}, null, hoo, { view_id: 'V' }); await h.settle_red_teal({}, null, hoo, { view_id: 'V', red: 0.5, hue: 90 }); assert.deepEqual(seen, [{ sky: 0.058, red: 0.59, teal: 0.47, hue: 6, tealHue: 178 }, { sky: 0.058, red: 0.5, teal: 0.47, hue: 10, tealHue: 178 }]);
 });
 
 test('on a picture with its stars in it the two object tools refuse', async () => {

@@ -1,6 +1,6 @@
 // The GHS round of a run: `ghs-calm`, `ghs-middle` and `ghs-bold`, each worked out from the image (stretch-plan.mjs) and made on
 // its own copy (agents/ops/stretch-sequence.mjs). One instance per image: colour, L, or one narrowband channel.
-import { LOOKS, goalOf, CLEANING, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot } from './stretch-plan.mjs';
+import { LOOKS, goalOf, patchesBeside, CLEANING, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot } from './stretch-plan.mjs';
 import { pictureLevels } from '../ops/picture-levels.mjs';
 import { measureBlocks, cleanLinear, applySequence } from '../ops/stretch-sequence.mjs';
 import { cloneImage, closeImage } from '../ops/image-mgmt.mjs';
@@ -17,15 +17,15 @@ export const plannedInfo = (p) => `${p.passes.length} ${p.passes.length === 1 ? 
  * measure(viewId) reads the linear starless image and plans every version; the image itself is not changed. `plans` then holds
  * { clean, blackPoint, passes, levels, grain, miss, cost, why } per version. stretcher(look)(viewId) cleans and stretches a copy
  * of that image; a version with a reason against it (`why`) throws VariantSkipped unless `always` is set. `goals` = wanted levels
- * per look, when they are not the usual ones; `proportional`: see goalOf.
+ * per look, when they are not the usual ones; `proportional`: see goalOf; `beside`: the measured instance of a stronger gas of the same field; `steepest`: see planStretch.
  */
-export function createPlannedStretch({ ctx, nebula, proportional = false, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
-  const plans = {}; let scene = null;
+export function createPlannedStretch({ ctx, nebula, proportional = false, beside = null, steepest = null, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
+  const plans = {}; let scene = null, rows = null;
   return {
-    plans, get scene() { return scene; },
+    plans, get scene() { return scene; }, get rows() { return rows; },
     async measure(viewId) {
-      const rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const wanted = goals || Object.fromEntries(looks.map(l => [l, goalOf(scene, l, { nebula, proportional })])), tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
-      const add = (clean, r) => { const t = tableOf(r, scene); for (const l of open()) tries[l].push({ clean, ...planStretch(scene, t, wanted[l], { nebula }) }); };
+      rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const strong = beside && { scene: beside.scene, patches: patchesBeside(rows, beside.rows) }, wanted = goals || Object.fromEntries(looks.map(l => [l, goalOf(scene, l, { nebula, proportional, beside: strong })])), tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
+      const add = (clean, r) => { const t = tableOf(r, scene); for (const l of open()) tries[l].push({ clean, ...planStretch(scene, t, wanted[l], { nebula, steepest }) }); };
       add(0, rows);
       for (const s of CLEANING.slice(1)) {
         if (!open().length) break;
@@ -33,7 +33,7 @@ export function createPlannedStretch({ ctx, nebula, proportional = false, looks 
       }
       const others = [], middleFirst = [...looks].sort((a, b) => (b === 'ghs-middle') - (a === 'ghs-middle'));   // of two versions that come out alike the middle one stays
       for (const l of looks) plans[l] = null;
-      for (const l of middleFirst) { const p = chooseCleaning(tries[l]), why = whyNot(p, wanted[l], { nebula, others }); plans[l] = { ...p, why }; if (!why) others.push(p.levels); }
+      for (const l of middleFirst) { const p = chooseCleaning(tries[l]), why = whyNot(p, wanted[l], { nebula, others, steepest }); plans[l] = { ...p, why }; if (!why) others.push(p.levels); }
       for (const l of looks) { const p = plans[l], why = p.why; log(`  ${viewId} ${l}: ${plannedInfo(p)}${why ? ` -> not made, ${why.text}` : ''}`); }
       return scene;
     },
@@ -44,11 +44,4 @@ export function createPlannedStretch({ ctx, nebula, proportional = false, looks 
       return { variant: look, clean: p.clean, blackPoint: p.blackPoint, passes: p.passes, levels: p.levels, grain: p.grain, miss: p.miss };
     },
   };
-}
-
-/** Stretches the linear one-channel image `monoId` in place to the levels the red of the finished `viewId` has, so that it can go into it. */
-export async function matchToRed(ctx, monoId, viewId, { log = () => {}, ops = PLANNED_OPS } = {}) {
-  const goal = pictureLevels((await ops.measure(ctx, viewId)).map(r => r.length > 3 ? [r[0], r[3], r[4]] : r)); if (goal?.bright == null) throw new Error('no object in the picture to match');
-  const p = createPlannedStretch({ ctx, nebula: true, looks: ['as the red'], goals: { 'as the red': goal }, log, ops }); await p.measure(monoId);
-  return p.stretcher('as the red', { always: true })(monoId);
 }

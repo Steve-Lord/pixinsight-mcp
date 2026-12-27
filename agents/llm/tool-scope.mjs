@@ -7,6 +7,8 @@
 // was unused (usage over 42 runs was the hint, the rule is the reason).
 // ============================================================================
 
+import { goalsFor } from './finish-goals.mjs';
+
 // False-colour palette tools (2026-11-10): an LRGB run used sho_hue_saturation (magenta -0.6, blue +0.2) to twist M74's
 // hues — free-form hue editing through the back door. Hidden when the data has no SII/OIII; the Ha-specific ones are
 // hidden as well when there is no Ha. General tools of the same family (chroma_smooth, zone masks, haze/halo) stay.
@@ -57,9 +59,33 @@ const RULES = [
   },
   {
     id: 'not_remnant',
-    reason: 'one sky, red and teal apart and star colours: tested on supernova remnants in true colour and in HOO only',
-    when: (b) => b?.target?.classification !== 'supernova_remnant' || (!!b?.dataDescription?.narrowband && b.dataDescription.workflow !== 'HOO'),
-    tools: ['even_sky', 'settle_red_teal', 'color_stars'],
+    reason: 'star colours on a finished star layer: for supernova remnants in true colour; curve_stars has them already',
+    when: (b) => b?.target?.classification !== 'supernova_remnant' || !goalsFor(b),
+    tools: ['color_stars'],
+  },
+  {
+    id: 'no_goals',
+    reason: 'steps that work towards a wanted result: they are made for hydrogen nebulae and supernova remnants, in colour or HOO',
+    when: (b) => !goalsFor(b),
+    tools: ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'settle_red_teal', 'check_finish', 'curve_stars'],
+  },
+  {
+    id: 'one_gas',
+    reason: 'red and teal apart: for supernova remnants; settle_colour does the colours of any other nebula',
+    when: (b) => !!goalsFor(b) && !goalsFor(b).red,
+    tools: ['settle_red_teal'],
+  },
+  {
+    id: 'two_gases',
+    reason: 'colours of a nebula that is no remnant; settle_red_teal does it there',
+    when: (b) => !!goalsFor(b)?.red,
+    tools: ['settle_colour'],
+  },
+  {
+    id: 'ha_is_in',
+    reason: 'the Ha master went into the red before the stretch',
+    when: (b) => !!b?._haMixed?.used,
+    tools: ['ha_inject_red', 'ha_inject_luminance'],
   },
   {
     id: 'broadband',
@@ -77,7 +103,7 @@ const RULES = [
     id: 'starless',
     reason: 'starless deliverable: the stars are added later, at the size of the whole picture',
     when: (b) => !!b?.dataDescription?.starless,
-    tools: ['stretch_stars', 'color_stars', 'star_protected_blend', 'restore_star_color', 'check_star_layer_integrity', 'crop_edges'],
+    tools: ['stretch_stars', 'curve_stars', 'color_stars', 'star_protected_blend', 'restore_star_color', 'check_star_layer_integrity', 'crop_edges'],
   },
 ];
 

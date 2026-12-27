@@ -13,6 +13,7 @@ nothing has replaced. The rest was archived on 2026-12-22. Reasons and history:
 | `agents/legacy/llm/engine.mjs` | Runs an agent on Claude, Gemini or Mistral with an API key. Its packages (`@anthropic-ai/sdk`, `@google/generative-ai`, `@mistralai/mistralai`) are not installed, and nothing calls it |
 | `scripts/pi-tool.mjs` | One processing step on an open image, from the command line |
 | `scripts/channel-permutation-test.mjs` | The six ways to assign three mono masters to R, G and B, when filter names are in doubt |
+| `measureSpot` in `agents/ops/stretch-sequence.mjs` | The level of the brightest thin rim or spot of an open image; the finishing steps limit such rims without it since 2026-12-26 |
 | `scripts/clean-swap.mjs` | Deletes PixInsight's leftover swap files |
 | `scripts/calibrate-integrate.mjs` | Calibrates and stacks mono subs without WBPP |
 | `agents/llm/rate-critique.mjs` | Records your own ratings next to the AI critic's and reports how far they agree |

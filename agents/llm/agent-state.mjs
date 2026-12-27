@@ -38,7 +38,7 @@ export function saveAgentState(baseDir, agentName, { stateMachine, provenance, s
   const snap = {
     stateMachine: typeof stateMachine?.toJSON === 'function' ? stateMachine.toJSON() : null,
     viewProvenance: provenance instanceof Map ? [...provenance.entries()] : (provenance || []),
-    starIntegrity: starIntegrity || {},
+    starIntegrity: starIntegrity || {}, starsCurved: brief?._starsCurved || {},
     traceSeq: traceSeq || 0,
     lUsage: lUsage || [],
     lRoots: lRoots || [],
@@ -83,7 +83,7 @@ export function restoreAgentState(baseDir, agentName, { stateMachine, provenance
     for (const [k, v] of (snap.viewProvenance || [])) provenance.set(k, v);
   }
   if (brief) {
-    brief._starIntegrity = snap.starIntegrity || {};
+    brief._starIntegrity = snap.starIntegrity || {}; brief._starsCurved = snap.starsCurved || {};
     brief._lUsage = Array.isArray(snap.lUsage) ? snap.lUsage : [];   // WI-13 Gate 10 provenance
     brief._lRoots = Array.isArray(snap.lRoots) ? snap.lRoots : [];
   }

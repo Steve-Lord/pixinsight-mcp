@@ -1314,7 +1314,7 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **M33 (galaxy):** only the `ghs-fixed` stretch gets the galaxy bright enough. `ghs-faint`, `seti` and `mas` end pale with the same steps.
 - **Rosette in colour:** `ghs-faint` is on par with the pick. `ghs-body` ends white (9 % of the picture above 0.9 in all channels).
 - **Rosette HOO:** the kept orange comes from Ha in the green channel (`hoo_o_weight` 0.65, so 35 %); the stretches use pure OIII there and
-  come out red. Mixing 30 % red into green afterwards (`mixRedIntoGreen`) gives nearly the same colour. With a harder
+  come out red. Mixing 30 % red into green afterwards (since 2026-12-26 `mixGases`, part of `settle_colour`) gives nearly the same colour. With a harder
   contrast curve 35 % turned yellow and 25 % stayed too red. All four stretches work with it.
 - **The bolder curve on A** (last picture of a run without AI, 2026-12-23): good on M33 and the Rosette in HOO. On the Rosette in colour the
   background gets very dark (a third below 0.045), because that list darkens the shadows already.
@@ -1493,7 +1493,8 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   was coloured as if it were Ha.
 - **Calm the sky's colour once, in the sky step.** Doing it inside the colour step as well faded faint wisps and soft edges twice.
 - **Star colours** come from the run's own linear star layer: it agrees with the master (correlation of red against blue 0.94), while the
-  stretched layer is nearly white (spread 0.025). 1.5 times the measured colour looked natural.
+  stretched layer is nearly white (spread 0.025). 1.5 times the measured colour looked natural there (`color_stars`); on Alnitak and beside M42
+  it made blue lamps, so `curve_stars` takes 1 (2026-12-26).
 - **Stars, reduction 2.5** instead of 2: starlight East 7.8 (approved and chosen pictures 7.2-8.9), West 11.1 (approved 7.9; 13.6 with 2).
 - **Whole runs with `--no-ai` on both** (2026-12-25, six pictures each, no failed step): East A is close to the picture the user chose (red 0.583
   against 0.58, teal 0.505 against 0.479, sky 0.055 against 0.060). West A is brighter and more vivid than the approved one (brightest parts
@@ -1529,3 +1530,61 @@ these layers was better every time. Supernova remnants are the exception: there 
 - **Star cluster alone (Double Cluster):** the starless layer holds only camera blotches: star layer on a neutral sky.
 - **Names on a cut-out of a mosaic:** `Crop` drops the coordinates of a plate-carree master. Shift the whole picture's `sky-objects.json`
   instead (as `followCrop` does) and take the field from `fieldOf`.
+
+## Nebula finish measured from the data (2026-12-26, 15 nebula sets, free runs; `agents/llm/finish-goals.mjs`)
+Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What was learned on the way:
+- **Earlier edits are no goal.** The first version took levels, grain and colour from the approved pictures. The sky grain of those (0.001) made gas look like wax and thinned the Rosette's
+  dust lanes; one colour strength for all made M42 brown. Now the raw data of the target decide; old pictures only help to find faults (user rule).
+- **Measure colour above the sky.** (strongest - weakest) / strongest falls with the sky under it, so faint places look paler than they are. Against the height above the sky, raw data and
+  picture can be compared: right after the stretch they agree place by place (Crescent 0.28 / 0.28, 0.42 / 0.43). So the colour step makes each place's
+  own colour more vivid. One gain that brings the average to a goal exaggerates pale places most: the star clouds round the Crescent (0.06-0.28) became
+  purple, green and blue stains (0.4-1.1). An uneven sky fakes colour in faint raw data (Crescent 0.49 instead of about 0.3). Pure hydrogen is then 0.72-0.83 on almost every target; the average body 0.3 (M42) to 0.7 (IC 1805).
+- **Colours shown one to one look dusty** (IC 1396 worst), hence `vivid`: weak ones gain most.
+- **Too steep a stretch cuts the object out.** Crescent 9.1, hard-edged Veils 2-3, good pictures 1.0-1.7. `stretch-plan.mjs` keeps it at 2 or below (`STEEP`), for nebulae with goals only (`steepestFor`: galaxies, star fields and clusters keep their stretches); no later step can repair it.
+- **Do not end a tone curve at the 99.5 % level.** What lies above it is pressed into one flat patch (bright bar of IC 1396, 2026-12-27: contrast inside it 0.24 -> 0.15; with one more point at the brightest 0.2 %, below 0.89: 0.20).
+- **Order:** colour before tone, since colour moves the strongest channel by up to 10 %, while tone scales the three alike.
+- **Bright gas can be structure everywhere** (M42): its calmest third is no noise. The very finest differences between neighbours, scaled to the sky, set the limit.
+- **Detail raised by 80 % digs black rims** into the faint glow beside bright edges (Bubble, Crescent, Veil). Limiting the loss to 40 % of the height above the sky cured it; 25 % since 2026-12-27, for thin gas (below).
+- **Threads that run together at 1:1** (M42) were not lost in the noise step but never got their contrast back: the limit of 80 % for the larger detail was too low for a core
+  pressed that hard. At 120 % they are as clear as with the old steps; at 200 % the core glares. Look at 1:1, not only at the whole frame.
+- **Faint patches of colour 10 to 30 px wide** in the stretched picture (Horsehead, M8, M42) pass a noise step that works on 3 to 7 px; detail then colour multiply them into red, blue and violet stains.
+  They go out in one broad round (33 px squares) on the smoothed colour. On the unsmoothed colour that round took 57 % of thin coloured threads with it.
+- **Two colours that lie close together must stay close together.** A limit with a short way from "nothing happens" to "all of it happens" turns a slight difference into a stain: in NGC 281 the pale
+  pink core became tan and the slightly paler gas round its stars stayed violet (3.9 times the difference). `leadOf` (hydrogen-colour.mjs) rises evenly up to the lead of the nebula's own reddest quarter.
+- **Where fewer exposures overlap** there is more grain at the same brightness (IC 1805: up to 27 times in variance at two edges; IC 1396: a third of the frame). Measured per brightness only, it
+  counts as structure, stays, and gets coloured: red and blue speckle. `roughness` (calm-noise.mjs) compares the finest differences of 48 px blocks with what is usual at their brightness.
+  Two traps (2026-12-27): (1) with only the fine grain gone, mottling some 10 px wide stays and raising detail multiplies it, so it has to go in the noise step, where the region can still be recognised (9 to 12 times the usual variance before, about 1 after);
+  (2) the fine structure of a bright core looks like such a region: in a test only 27 % of it survived. Count a region only when it is joined to the edge of the picture.
+- **Clipped star cores still have a colour, right beside the core.** 500 to 3000 stars of a field are clipped, and those are the ones one sees. Taken as "no colour" they all came out white; one of M52's
+  orange giants has 0.127 / 0.078 / 0.042 at 4 px from its core. `ownStarColour` gives a clipped core the colour of the light around it.
+- **Star layers of HDR data** have stars 5000 times weaker than the bright ones; a curve hung on the stars found swells the bright ones to blue balls. Shares of all pixels work for every target.
+- **Thin rims** escape block medians. A gain worked out from the soft surroundings drove rims 3-6 px wide to 1 and cut them off flat (`easeTop`, tone.mjs).
+- **Threads that differ in colour alone** (M42's red ones, no brighter than the blue gas): a 5 px blur of the colour kept 45 % of them, detail raised in brightness only passed them by. Both steps now work on
+  the channels. More colour must come from the smoothed picture; multiplied pixel by pixel it raised the grain to speckles.
+- **Dual-band:** each gas has its own stretch curve, so the mix of a place in the picture is not that of the raw data; a slope in the sky of the weak gas counts as gas (Rosette OIII, 0.29 of its bright level).
+- **Dual-band, weak OIII:** "OIII not reading" on the Rosette had two causes. Curves from the data were followed by a balance by percentiles (x 0.78); and OIII was held back by its pixel noise (13 % of
+  its bright parts), which is cleaned away before the stretch, instead of by the patches of its sky, which stay (2 %). See narrowband-sho.md.
+- **Dark orange looks brown.** With 30 % Ha in the green everywhere, the wide faint outskirts of the dual-band Rosette came out brown (14 degrees, strength 0.9). Now the share grows with the height of the Ha, from 5 to 18
+  degrees: deep red outside, golden inside. From 0 degrees on, the hollow turned violet; a lower limit for the blue turned the gold salmon.
+- **Dual-band, colour of a nebula:** one mix for every place (green = OIII with up to 0.3 Ha) beats strengths of their own for red and teal: those turned the Rosette's gold salmon and doubled its faint blue in
+  patches with hard edges. Also tried: both gases on the curve of Ha (the hollow turns blue, but the weak OIII comes out as blue blotches all over the sky), 20 % (redder), 40 % (brownish yellow). Remnants keep `settle_red_teal`: thin threads, two clear colours.
+- **Faint gas round a full nebula stays** (2026-12-27, `bodyOf` in `agents/ops/tone.mjs`): the Rosette's body was fuller than its raw data want; bringing it down took half the height of the faint
+  petals and wisps with it. Now only the middle comes down there. How much the faint parts are held depends on how clear they stand in the raw data (`clear` in `finishLevels`: 0 at the noise of the
+  sky, 1 from three times that): Rosette 3.2, NGC 7000 2.7, but Crescent 0.8 and Bubble 0.7, where holding them brought up patches of the sky. Holding only a narrow edge drew a contour.
+- **Every amount needs its own measurement** (2026-12-27, `settleTwoColours`): the share of green taken out of the teal was worked out once and never checked. In the Western Veil half of the teal is blue already and
+  stays, so 178 degrees went to 183 instead of 180 and every look was reported as off its goals. Now it is measured again like the other amounts.
+- **Known weak spots of the new steps** (seen in the free runs of 2026-12-27, tried and left):
+  (1) Horsehead: mottling with vertical streaks in the faint blue-green gas gets louder with the larger detail. Nothing measured in the one picture tells it from gas: at 10 px it stands 2-3 times
+  above the calm sky, the real veil behind the horse only 1.5-2.2; likeness of the channels and fine grain overlap as well. Would need half stacks or more exposures.
+  (2) IC 1396: the brightest bar keeps about two thirds of the contrast it had. More detail does not help (0.145 at 40 %, 0.133 at 120 %), since the brightest places share the short range below "burnt".
+  (3) Horsehead: levelling the sky takes a smooth slope over the whole frame away, and half of the faintest glow with it. One picture cannot tell that slope from wide gas.
+  (4) A fault of the master shows more: M42's violet-blue ring round the core is in its long exposure stack.
+- **Faint gas and stars were pushed down too far** (user, 2026-12-27: "push down the stars a little too far", "faint gas is being suppressed"). Measured in classes of brightness against the old program's pictures:
+  - *Tone step, IC 1396:* a third of the height of the faint gas went. Its limit for doubtful gas asked only for the noise of one block (1.3 times), but a wide glow has to be told from the **unevenness** of
+    the sky, and there it stands at 4.4 times. Now either is enough. Bubble, Crescent and NGC 281 (0.7-0.8 times the noise, 3.1-3.8 times the unevenness) stay held at the faint end. IC 1396: 0.65-0.75 -> 0.86-1.0.
+    Clear gas keeps its height but does not rise with the bright parts: when it did, the bright bar no longer stood out of the cloud.
+  - *Eastern Veil:* bright threads that had to come down took the gas beside them along on one even slope. Now the curve keeps its slope up to a knee and only the top is pressed (at least 0.6 steep): 0.59-0.70 -> 0.74-0.98.
+    Larger detail took part of it as well (loss limit 40 % -> 25 %).
+  - *Stars:* a curve that puts 1 % of the pixels above a level gives **every field the same share of stars**. NGC 7000, IC 1396, M17 and the Bubble had 1.8-2.0 % of the open sky in stars instead of 6-7 %; the 2 % limit was not the cause.
+    Bright / faint of the star layer says how crowded a field is (45-70 in the Milky Way, 350 and more in a sparse one); below 600 the faint level goes down by the root of the rest. Bright stars stay small.
+- **Controls:** M33 and a Milky Way field in Cygnus come out identical pixel by pixel in all versions. Repeat both after any change to `stretch-plan.mjs`: a limit meant for nebulae had changed the field.

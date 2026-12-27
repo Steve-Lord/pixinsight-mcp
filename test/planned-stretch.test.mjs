@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BLOCK_ROWS, SPOT_LEVEL, colourExpressions, measureBlocks, applySequence, cleanLinear } from '../agents/ops/stretch-sequence.mjs';
-import { createPlannedStretch, matchToRed, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
+import { createPlannedStretch, VariantSkipped, plannedInfo } from '../agents/llm/planned-stretch.mjs';
 import { LOOKS, colourShare, paler } from '../agents/llm/stretch-plan.mjs';
 import { pictureLevels } from '../agents/ops/picture-levels.mjs';
 
@@ -65,6 +65,11 @@ test('a version that is not worth making is skipped with its reason; `always` ma
   const err = await p.stretcher('ghs-bold')('A').catch(e => e); assert.ok(err instanceof VariantSkipped); assert.match(err.message, /grain|dim|sky/); assert.equal((await p.stretcher('ghs-bold', { always: true })('A')).variant, 'ghs-bold');
 });
 
+test('beside the plan of a stronger gas a weak one is lifted further', async () => {
+  const mono = (noise, spread) => Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1, w = (i * 0.7548776662) % 1 - 0.5, obj = i < 1200 ? 0.0002 * (0.1 + u ** 2) : 0; return [0.02 + 1e-6 * w + obj, spread, noise]; }), views = { H: mono(1e-7, 4e-6), O: mono(1e-7, 3e-5) }, make = beside => createPlannedStretch({ ctx: {}, nebula: true, beside, looks: ['ghs-middle'], log: () => {}, ops: { ...fakeOps(0), measure: async (_c, id) => views[id] } });
+  const h = make(); await h.measure('H'); const alone = make(), both = make(h); await alone.measure('O'); await both.measure('O'); const at = p => p.plans['ghs-middle'].levels; assert.ok(at(both).middle > at(alone).middle + 0.02, `${at(alone).middle} ${at(both).middle}`); assert.ok(Math.abs(at(both).bright - at(alone).bright) < 0.05);
+});
+
 test('two versions that come out alike: the middle one stays, whichever other it equals', async () => {
   const g = (bright, brightest) => ({ sky: 0.072, faint: 0.15, middle: 0.2, bright, brightest }), plans = async (goals) => { const p = createPlannedStretch({ ctx: {}, nebula: true, goals, log: () => {}, ops: fakeOps(2e-6) }); await p.measure('M'); return p.plans; };
   const a = await plans({ 'ghs-calm': g(0.54, 0.74), 'ghs-middle': g(0.54, 0.74), 'ghs-bold': g(0.66, 0.84) }); assert.equal(a['ghs-calm'].why?.kind, 'same'); assert.equal(a['ghs-middle'].why, null); assert.equal(a['ghs-bold'].why, null); assert.deepEqual(Object.keys(a), LOOKS, 'listed from calm to bold');
@@ -87,13 +92,6 @@ test('the scripts sent to PixInsight: working windows are closed, one channel go
 
 test('one line that says what a version is', () => {
   const s = plannedInfo({ clean: 0.6, passes: [{}, {}], levels: { sky: 0.071, bright: 0.54, brightest: 0.735 } }); assert.match(s, /2 passes/); assert.match(s, /60 %/); assert.match(s, /0\.071/); assert.match(s, /0\.54/); assert.match(s, /0\.73|0\.74/);
-});
-
-test('the Ha image is stretched to the levels the red of the picture has', async () => {
-  const mono = rowsOf(1e-6).map(r => [(r[0] + r[1] + r[2]) / 3, r[3], r[4]]), at = (u) => 0.07 + 0.55 * Math.max(0, u - 0.6) / 0.4, picture = Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1; return [at(u) * (1 + 0.01 * (u - 0.5)), 0.05, 0.05, 0.003, 0.002]; });
-  const ops = fakeOps(1e-6, { measure: async (_c, id) => (id === 'Ha' ? mono : picture) }), info = await matchToRed({}, 'Ha', 'PIC', { ops }), red = pictureLevels(picture.map(r => [r[0], r[3], r[4]]));
-  assert.deepEqual(ops.calls.filter(c => !/PIC/.test(c)), ['apply Ha true true']); assert.ok(Math.abs(info.levels.sky / red.sky - 1) < 0.15, `${info.levels.sky} ${red.sky}`); assert.ok(Math.abs(info.levels.bright / red.bright - 1) < 0.25, `${info.levels.bright} ${red.bright}`);
-  await assert.rejects(matchToRed({}, 'Ha', 'PIC', { ops: { ...ops, measure: async () => Array.from({ length: 500 }, () => [0.07, 0.07, 0.07, 0.001, 0.001]) } }), /no object/);
 });
 
 test('proportional reaches the goal', async () => {

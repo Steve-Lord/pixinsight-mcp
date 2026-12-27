@@ -3,6 +3,7 @@
 // follows from the data (goalOf). The black
 // point and one to three GHS passes, each aimed at its own brightness range, are searched for every image. Pure arithmetic on a
 // table of block medians; the PixInsight side is agents/ops/stretch-sequence.mjs.
+import { hueOf, redLead } from '../ops/hue.mjs';
 import { computeGHSCoefficients, ghsValue } from '../ops/stretch.mjs';
 
 export const LOOKS = Object.freeze(['ghs-calm', 'ghs-middle', 'ghs-bold']);
@@ -24,6 +25,11 @@ export const GRAIN = 0.018;
 export const FULL = 0.88;
 /** The darkest 2 % of a picture against its sky level: theirs 0.79-0.97. Much less, and dark lanes look cut out in black. */
 export const DARK = 0.8;
+/**
+ * How steeply a curve may climb, against a part's own height above the sky (steepness). The pictures the user kept: 1.0 to 1.7;
+ * dual-band Veils with hard edges: 2 to 3; a Crescent torn to white scraps by a step between the glow around it and the shell: 9 (2026-12-26).
+ */
+export const STEEP = 2;
 /** Strengths tried in turn when the grain keeps the stretch from the wanted levels. */
 export const CLEANING = Object.freeze([0, 0.6, 0.9]);
 const LUMA = [0.2126, 0.7152, 0.0722], clip = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -45,7 +51,27 @@ export function sceneOf(rows) {
     const off = dark.map(o => { const m = (o.r[0] + o.r[1] + o.r[2]) / 3; return [o.r[0] - m, o.r[1] - m, o.r[2] - m]; }), mid = [0, 1, 2].map(k => med(off.map(x => x[k]))); uneven = off.reduce((s, x) => s + Math.max(...x.map((v, k) => Math.abs(v - mid[k]))), 0) / off.length;
   }
   const at = [5, 15, 25, 40, 60, 75, 85, 92, 97].map(p => pct(obj, p));
-  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts: [25, 60, 95, 99.5].map(p => pct(obj, p)), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
+  const parts = [25, 60, 95, 99.5].map(p => pct(obj, p));
+  return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts, ...(mono ? {} : { colour: colourOf(ok.map(o => o.r), sky, shift, Math.max(0.3 * (parts[2] - sky), Math.min(5 * uneven, 0.8 * (parts[2] - sky))), uneven) }), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
+}
+
+/**
+ * The colours the data themselves show in the body of the object, above a neutral sky: { all, red, teal }, each { strength, hue, share } or null; all = every place of the body alike. Strength =
+ * (strongest - weakest) / strongest channel; share = part of the body that has this colour. red is weighted with how far it leads, as in finish-measure.mjs. `uneven`: so much difference between the channels the sky
+ * alone makes (Crescent, 2026-12-26: a tenth of the light of the shell), so it is no colour of the object.
+ */
+export function colourOf(rows, sky, shift, from, uneven = 0) {
+  const body = rows.map(r => [0, 1, 2].map(k => Math.max(0, r[k] - shift[k] - sky))).filter(c => Math.max(...c) > from); if (body.length < 12) return { all: null, red: null, teal: null };
+  const mean = weight => { let sum = 0, s = 0; const c = [0, 0, 0]; for (const p of body) { const w = weight(...p), hi = Math.max(...p); if (!(w > 0)) continue; sum += w; s += w * Math.max(0, hi - Math.min(...p) - uneven) / hi; p.forEach((v, k) => { c[k] += w * v; }); } return sum / body.length < 0.02 ? null : { strength: s / sum, hue: hueOf(...c), share: sum / body.length }; };
+  return { all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
+}
+
+/** So much of the noise limit (perNoise) the patches of the sky may show: 0.010 in the middle look. At 0.004 the hollow of the Rosette stays brown, at 0.02 blue patches come out all over the sky. */
+const PATCHY = 0.29;
+/** How much a gas varies from block to block where `guide`, the blocks of a stronger gas in the same places, shows nothing. A nebula all over the frame counts as patches, which holds the gas back. */
+export function patchesBeside(rows, guide) {
+  if (rows.length !== guide.length) return null; const dark = guide.map(r => r[0]).sort((a, b) => a - b).slice(0, Math.floor(guide.length / 5)), spread = (v, m = med(v)) => 1.4826 * med(v.map(x => Math.abs(x - m))), limit = med(dark) + 5 * spread(dark);
+  return spread(rows.filter((_, i) => guide[i][0] < limit).map(r => r[0]));
 }
 
 /**
@@ -58,12 +84,48 @@ export function sceneOf(rows) {
  * as between middle and bright parts. A shell without a core (Rosette: 1.1 times, not the 1.4 of WANTED) is left room for its body.
  * proportional: no power and no perNoise. For thin filaments on an open, level sky (dual-band supernova remnants): held back, the faint
  * veils between them went dark and the bright ones stood alone with hard edges (Seestar Veil East, 2026-12-25).
+ * beside: { scene, patches } of a dual-band nebula: the stronger gas, and how patchy the sky of this one is (patchesBeside). A weak gas is held
+ * back by its pixel noise, which the cleaning before the stretch takes away; what stays are the patches. So it follows the curve of the stronger gas
+ * as far as those stay out of sight (PATCHY). Without it the OIII of the Rosette hardly showed (2026-12-26).
  */
-export function goalOf(scene, look, { nebula, proportional = false }) {
-  const w = WANTED[nebula ? 'nebula' : 'galaxy'][look], [faint, middle, bright, brightest] = scene.parts, span = bright - scene.sky, power = w.lift * clip(2.2 - 0.45 * Math.log(Math.max(span / Math.max(scene.sigma, 1e-9), 1e-3)), 0.65, 1.6);
-  const share = x => clip((x - scene.sky) / span, 0, 1), level = proportional ? x => w.sky + (w.bright - w.sky) * share(x) : (x, least) => w.sky + Math.min((w.bright - w.sky) * Math.max(least / w.lift, share(x) ** power), Math.max(0.2 * least, w.perNoise * (x - scene.sky) / Math.max(scene.sigma, 1e-9)));
+export function goalOf(scene, look, { nebula, proportional = false, wanted = null, beside = null }) {
+  const w = { ...WANTED[nebula ? 'nebula' : 'galaxy'][look], ...wanted }, [faint, middle, bright, brightest] = scene.parts, span = bright - scene.sky, powerOf = s => w.lift * clip(2.2 - 0.45 * Math.log(Math.max((s.parts[2] - s.sky) / Math.max(s.sigma, 1e-9), 1e-3)), 0.65, 1.6), power = powerOf(scene);
+  const share = x => clip((x - scene.sky) / span, 0, 1), own = proportional ? x => w.sky + (w.bright - w.sky) * share(x) : (x, least) => w.sky + Math.min((w.bright - w.sky) * Math.max(least / w.lift, share(x) ** power), Math.max(0.2 * least, w.perNoise * (x - scene.sky) / Math.max(scene.sigma, 1e-9)));
+  const level = beside?.patches != null ? (x, least) => Math.max(own(x, least), w.sky + Math.min((w.bright - w.sky) * share(x) ** powerOf(beside.scene), PATCHY * w.perNoise * (x - scene.sky) / Math.max(beside.patches, 1e-9))) : own;
   const mid = level(middle, 0.14), slope = (w.bright - mid) / Math.max(bright - middle, 0.1 * span);
   return { sky: w.sky, faint: level(faint, 0.07), middle: mid, bright: w.bright, brightest: Math.min(w.brightest, w.bright + Math.max(FLATTER * slope * (brightest - bright), 0.04 * w.bright)) };
+}
+
+/**
+ * What a finished nebula should be, whatever the target: brightest = its brightest parts, just below white; body = how far up from the sky towards them the
+ * middle of the object lies, where the eye sees structure best; glow = the same for its bright parts.
+ */
+export const FINISHED = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.24, glow: 0.64, brightest: 0.80 }), 'ghs-middle': Object.freeze({ body: 0.30, glow: 0.70, brightest: 0.86 }), 'ghs-bold': Object.freeze({ body: 0.36, glow: 0.76, brightest: 0.90 }) });
+/** The one curve from raw light to the finished picture: height above the sky to a power. 1 = in proportion; below FULLEST a picture looks flat and grey, above PLAIN dark lanes tear open. */
+const FULLEST = 0.25, PLAIN = 1.1, NEARLY = 0.08;
+/** Height above the sky the weakest channel of glowing hydrogen may reach: more, and red turns to pink. The user never accepts blown-out pink. */
+const PINK = 0.2;
+/**
+ * Colour strength in the finished picture for one in the raw data. The bare ratios look dusty on a screen, most of all the weak ones: those gain most, strong ones
+ * hardly. The same for every target, so what is paler in the data stays paler.
+ */
+export const vivid = s => 0.9 * (1 - Math.exp(-2.3 * s / 0.9));
+/**
+ * The wanted levels of the FINISHED nebula, from its raw data alone. The brightest parts go to the top; everything else keeps its place in the light the
+ * camera caught, on one curve; its power is half way between the one that puts the middle of the object at `body` and the one that puts its bright parts at `glow`. So a shell without a core (Rosette, NGC7000) comes out nearly in
+ * proportion, and only a nebula with a glaring core (M42) is pressed together. What hardly stands out from the noise gets no more than perNoise allows.
+ * A nebula without a core has wide bright areas, and those stay below PINK, the paler its red the lower; a real core may go on to the top (coreShare).
+ * clear, clearMiddle: how sure the faint and the middle parts are, 0 to 1: they stand clear of the noise of the sky (1 to 3 times), or of its unevenness over larger areas (3 to 5 times), which
+ * is what a wide faint glow has to be told from (IC 1396: 1.3 times the noise, but 4.4 times the unevenness). body: the middle parts without that limit.
+ * Of a single narrowband channel no colour is known: where Ha and OIII are both bright the picture is nearly white, so without a core these areas end at `glow`.
+ */
+export function finishLevels(scene, look, { sky }, { proportional = false } = {}) {
+  const key = LOOKS.includes(look) ? look : 'ghs-middle', { body, glow, brightest: white } = FINISHED[key], { perNoise } = WANTED.nebula[key], [faint, middle, bright, top] = scene.parts, height = x => Math.max(x - scene.sky, 0), share = x => clip(height(x) / Math.max(height(top), 1e-12), 1e-4, 1);
+  const red = scene.colour?.red, limit = scene.mono ? glow : red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = (scene.mono ? 1 : red ? clip(red.share, 0, 1) : 0) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))), brightest = white - wide * Math.max(0, white - limit);
+  const to = (wish, x) => Math.log(wish) / Math.min(Math.log(share(x)), -1e-3), power = clip((clip(to(body, middle), FULLEST, PLAIN) + clip(to(glow, bright), FULLEST, PLAIN)) / 2, FULLEST, PLAIN), level = (x, held) => sky + Math.min((brightest - sky) * share(x) ** power, held ? perNoise * height(x) / Math.max(scene.sigma, 1e-9) : 1);
+  // An extreme core (M42) runs into FULLEST: `bright` is then what the curve allows, not what an eye wants; up to `glow`, the wish, a picture may keep what it has. Elsewhere the two are the same.
+  const sure = x => Math.max(clip((height(x) / Math.max(scene.sigma, 1e-9) - 1) / 2, 0, 1), scene.uneven > 0 ? clip((height(x) / scene.uneven - 3) / 2, 0, 1) : 0), hit = clip((FULLEST - to(glow, bright)) / NEARLY, 0, 1), most = level(bright) + hit * Math.max(0, (brightest - sky) * glow + sky - level(bright));
+  return { sky, faint: level(faint, !proportional), middle: level(middle, !proportional), bright: level(bright), glow: most, brightest, power, area: scene.area, body: level(middle), clear: sure(faint), clearMiddle: sure(middle) };
 }
 
 /** The blocks of an image (raw or cleaned) as the search needs them: brightness, how far the strongest colour lies above it, grain at scene.at. */
@@ -78,6 +140,16 @@ export function tableOf(rows, scene, max = 1500) {
 export function curveOf(plan) {
   const cs = plan.passes.map(p => computeGHSCoefficients(p.D, p.b, p.SP, 0, p.HP)), bp = plan.blackPoint;
   return (x) => { let y = Math.max(0, (x - bp) / (1 - bp)); for (const c of cs) y = ghsValue(c, Math.min(1, y)); return clip(y, 0, 1); };
+}
+
+/**
+ * The steepest place of a plan's curve between the sky and the brightest parts: by how many per cent the height above the sky grows when the
+ * light above the sky grows by one per cent. 1 = in proportion, less = flattening, 2 = as its square; a step is many times that.
+ */
+export function steepness(plan, scene) {
+  const f = curveOf(plan), s = f(scene.sky), top = scene.parts[3] - scene.sky, at = Array.from({ length: 61 }, (_, i) => { const d = top * 0.02 ** (1 - i / 60); return [Math.log(d), f(scene.sky + d) - s]; }); let most = 0;
+  for (let i = 2; i < at.length; i++) if (at[i - 2][1] > 0.004) most = Math.max(most, Math.log(at[i][1] / at[i - 2][1]) / (at[i][0] - at[i - 2][0]));
+  return most;
 }
 
 const HI = [Math.log(120), 11, 2.7, 1, 1], REACH = [[0, 0.35], [0.25, 0.7], [0.6, 1]];   // pass 1 aims between sky and faint, 2 at the body, 3 at the bright parts
@@ -134,11 +206,13 @@ function search(passes, before, cost) {
 /**
  * Black point and GHS passes for the wanted levels `goal`: { blackPoint, passes, levels, dark, grain, full, miss, cost }.
  * One pass, unless a second or third brings the result clearly nearer. The same data always give the same plan.
+ * `steepest` (STEEP, for nebulae with goals of their own: steepestFor in finish-goals.mjs): a plan that climbs more is searched for again with
+ * that counted in; the levels then give way, not the shape of the object. Without it, as for galaxies and star fields, only the levels count.
  */
-export function planStretch(scene, table, goal, { nebula = true } = {}) {
-  let use = null, before = null;
-  for (const n of [1, 2, 3]) { const got = search(n, before, v => judge(decode(v, n, scene), scene, table, goal, nebula).cost); before = got.v; if (!use || got.c < use.c * 0.85 - 0.002) use = { ...got, n }; }
-  const plan = decode(use.v, use.n, scene); return { ...plan, ...judge(plan, scene, table, goal, nebula) };
+export function planStretch(scene, table, goal, { nebula = true, steepest = null } = {}) {
+  const full = plan => { const j = judge(plan, scene, table, goal, nebula), steep = steepness(plan, scene); const over = steepest ? Math.max(0, Math.log(steep / steepest)) : 0; return { ...j, steep, cost: j.cost + 6 * over ** 2 + 2 * over }; };
+  const find = cost => { let use = null, before = null; for (const n of [1, 2, 3]) { const got = search(n, before, v => cost(decode(v, n, scene)).cost); before = got.v; if (!use || got.c < use.c * 0.85 - 0.002) use = { ...got, n }; } const plan = decode(use.v, use.n, scene); return { ...plan, ...full(plan) }; };
+  const first = find(p => judge(p, scene, table, goal, nebula)); return steepest && first.steep > steepest ? find(full) : first;
 }
 
 /** Which cleaning to use, tries = [{ clean, cost }] in rising strength: the weakest that reaches the wanted levels or does about as well as the best. */
@@ -147,13 +221,18 @@ export const REACHED = 0.02;
 /** Would stronger cleaning help? Not when the levels are reached, nor when there is little grain. The search stops well short of the grain limit, so 60 % of it counts already (39 versions of 13 targets: 0.011 and more, or below 0.0095). */
 export const needsCleaning = (plan) => plan.cost > REACHED && plan.grain > 0.6 * GRAIN;
 
+const alike = (a, b) => a < 1.1 * b && b < 1.1 * a;
+/** Do two pictures look the same? By their bright parts and the middle of the object. */
+export const sameLevels = (a, b) => !!a && !!b && alike(a.bright, b.bright) && alike(a.middle, b.middle);
+
 /** Why a planned version is not worth making, { kind, text } (null: make it). others = the levels of the versions made already. */
-export function whyNot({ levels: l, grain, full, dark = 1 }, goal, { nebula = true, others = [] } = {}) {
+export function whyNot({ levels: l, grain, full, dark = 1, steep = 1 }, goal, { nebula = true, others = [], steepest = null } = {}) {
   if (!(l.sky >= 0.055 && l.sky <= 0.095)) return { kind: 'sky', text: `sky at ${l.sky.toFixed(3)}, wanted ${goal.sky}` };
   if (nebula && (l.brightest > FULL || full > 0.004)) return { kind: 'burnt', text: `brightest parts burnt out (${l.brightest.toFixed(2)})` };
   if (dark < 0.5) return { kind: 'cut', text: `dark parts cut out in black (${Math.round(100 * dark)} % of the sky level)` };
   if (l.bright < 0.7 * goal.bright) return { kind: 'dim', text: `object stays too dim (${l.bright.toFixed(2)}, wanted ${goal.bright})` };
+  if (steepest && steep > 1.25 * steepest) return { kind: 'cut', text: `object cut out of its surroundings (steepness ${steep.toFixed(1)}, at most ${steepest})` };
   if (grain > 2 * GRAIN) return { kind: 'grain', text: `too much grain (${grain.toFixed(3)})` };
-  const alike = (a, b) => a < 1.1 * b && b < 1.1 * a; if (others.some(o => alike(l.bright, o.bright) && alike(l.middle, o.middle))) return { kind: 'same', text: 'same as another version' };
+  if (others.some(o => sameLevels(l, o))) return { kind: 'same', text: 'same as another version' };
   return null;
 }

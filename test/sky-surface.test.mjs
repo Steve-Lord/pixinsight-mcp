@@ -47,3 +47,14 @@ test('levelSky changes nothing without a surface, or when the sky is level alrea
   const flat = fake(picture(50).map(([x, y, v]) => [x, y, v - slope(x, y) + 0.043])), q = await levelSky(flat.ctx, 'V'); assert.equal(q.applied, false); assert.match(q.reason, /level/); assert.equal(flat.sent.length, 1);
 });
 test('levelSky reports what PixInsight refused', async () => { await assert.rejects(levelSky(fake(picture(50), /PixelMath/).ctx, 'V'), /boom/); });
+
+// Rosette OIII, 2026-12-26: the sky slopes by 0.3 of its brightest parts; the nebula fills the frame, so no surface was found, and the hollow and half the sky turned blue.
+test('where a nebula leaves too little open sky, the empty places of the stronger gas show the sky of the weaker one', async () => {
+  const gas = (x, y) => Math.max(0, Math.sin(x / 95) * Math.cos(y / 80) + 0.35) * (1 + 0.5 * Math.sin(x / 31)), weak = picture(0).map(([x, y]) => [x, y, slope(x, y) + 5e-4 * gas(x, y) + 1e-5 * Math.sin(x * 7 + y * 3)]), strong = weak.map(([x, y]) => [x, y, 0.03 + 3e-3 * gas(x, y) + 1e-5 * Math.cos(x * 5 + y * 11)]);
+  const views = { O: weak, H: strong }, sent = [], ctx = { log() {}, pjsr: async code => { sent.push(code); return { status: 'ok', outputs: { consoleOutput: /PixelMath/.test(code) ? 'ok' : JSON.stringify({ W, H, blocks: views[code.match(/windowById\('(\w+)'\)/)[1]] }) } }; } };
+  assert.equal((await levelSky(ctx, 'O')).applied, false, 'alone it cannot be done'); sent.length = 0;
+  const r = await levelSky(ctx, 'O', { guide: 'H' }); assert.equal(r.applied, true, r.reason); assert.equal(sent.filter(c => /PixelMath/.test(c)).length, 1); assert.match(sent.at(-1), /windowById\('O'\)/, 'only the weaker one changes');
+  const e = sent.at(-1).match(/P\.expression = '([^']+)'/)[1], value = (T, x, y) => new Function('$T', 'x', 'y', 'max', 'iif', `return ${e}`)(T, () => x, () => y, Math.max, (c, a, b) => (c ? a : b)), after = [[20, 20], [1260, 20], [20, 940], [1260, 940], [640, 480]].map(([x, y]) => value(slope(x + 0.5, y + 0.5), x, y));
+  assert.ok(Math.max(...after) - Math.min(...after) < 8e-5, after.join(' '));
+  views.H = strong.map(([x, y, v]) => [x, y, x < 640 && y < 520 ? 0.03 + 1e-5 * Math.cos(x * 5 + y * 11) : v + 2e-3]); assert.equal((await levelSky(ctx, 'O', { guide: 'H' })).applied, false, 'empty places in one corner only are not enough');
+});
