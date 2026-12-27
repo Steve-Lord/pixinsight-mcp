@@ -25,6 +25,11 @@ export function rowsOf({ W, H, ch }, max = 8000) {
   return blockRows((c, x, y, w, h) => { const a = new Float32Array(w * h); for (let j = 0; j < h; j++) a.set(ch[c].subarray((y + j) * W + x, (y + j) * W + x + w), j * w); return a; }, W, H, ch.length, max);
 }
 
+/** The pixels of an open view, read through a file. */
+export async function pixelsOf(ctx, viewId, { ops = DEFAULT_OPS, dir = os.tmpdir() } = {}) {
+  const own = fs.mkdtempSync(path.join(dir, 'pixels-')), f = path.join(own, 'view.xisf'); try { await ops.save(ctx, viewId, f); const { W, H, ch } = readPicture(f); return { W, H, ch: ch.map(a => Float32Array.from(a)) }; } finally { fs.rmSync(own, { recursive: true, force: true }); }
+}
+
 const DEFAULT_OPS = { save: saveView, open: openXisfAs, copy: restoreFromClone, close: closeImage };
 /** Runs `work` on the pixels of an open view, through a file, and puts its `ch` back into the view. Returns what `work` returned. */
 export async function onPixels(ctx, viewId, work, { ops = DEFAULT_OPS, dir = os.tmpdir() } = {}) {

@@ -124,7 +124,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
           const id = `__nb_m_${k}`, p = ops.planned({ ctx, nebula, proportional, log }); await ops.open(ctx, channels[k], id);
           try { await p.measure(id); planned[k] = p; } finally { try { await ops.close(ctx, id); } catch { /* */ } }
         }
-        out.subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } };
+        out.subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; out.scenes = Object.fromEntries(keys.map(k => [k, planned[k].scene]));
       } catch (e) { log(`  [nb-recipes] no stretches from the data (${e.message}): plain ghs3 recipe per channel`); out.subRounds = {}; }
     },
   };
@@ -172,7 +172,7 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
     for (const k of keys) await d.reloadChannel(ctx, files[k], NB_CHANNEL_IDS[k]);
     for (const k of keys) result.stats[k === 'H' ? 'ha' : k.toLowerCase()] = await d.stats(ctx, NB_CHANNEL_IDS[k]);
     result.stats.rgb = await d.stats(ctx, targetName);
-    result.tournament = t;
+    result.tournament = nbs.scenes ? { ...t, scenes: nbs.scenes } : t;   // what the raw data hold, for the finishing steps
     brief.processingProfile = brief.processingProfile || {};
     brief.processingProfile.stretch = { ...(brief.processingProfile.stretch || {}), method: { ghs3: 'ghs2', mas: 'mas', seti: 'seti' }[t.winner] };
     log(`  Recipe tournament: ${t.winner} won; ${keys.map(k => NB_CHANNEL_IDS[k]).join(', ')} now hold its channels`);

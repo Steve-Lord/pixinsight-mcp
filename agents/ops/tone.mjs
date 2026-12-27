@@ -27,12 +27,12 @@ function pointsOf(now, wanted) {
 }
 
 /**
- * `wanted`: { sky, faint, middle, bright, brightest, area }; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
+ * `wanted`: { sky, faint, middle, bright, brightest, area, noLift }; noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
  * as levelsOf gives them. A part is lifted 2.5 times at the most; the darkest 2 % stay at 0.8 of the sky or more.
  */
 export function settleTone(img, wanted) {
   const { W, H } = img; let ch = img.ch, now = levelsOf(img, wanted.area), rounds = 0; const before = now; if (!now) return { ch, before, after: now, rounds };
-  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, most[k]) : v])), off = l => Math.max(Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0);
+  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])), off = l => Math.max(Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0);
   let miss = off(now); while (rounds < ROUNDS && miss > CLOSE) {
     const table = curve(pointsOf(now, aim)), strongest = ch[0].map((v, k) => Math.max(v, ch[1][k], ch[2][k])), g = soft(strongest, W, H, 1.5), next = ch.map(a => new Float32Array(a.length));
     for (let k = 0; k < g.length; k++) { const s = strongest[k]; if (!(s > 0)) continue; const v = clamp(Math.max(g[k], 0.25 * s)), i = Math.min(STEPS - 1, Math.floor(v * STEPS)), y = table[i] + (table[i + 1] - table[i]) * (v * STEPS - i), t = Math.min(y / v, 1 / s); for (let c = 0; c < 3; c++) next[c][k] = ch[c][k] * t; }

@@ -1,0 +1,53 @@
+// The finishing steps of a nebula that work towards a wanted result (agents/llm/finish-goals.mjs) and find out from the picture how strongly
+// they have to act. Used by the fixed finish and by the agent alike; they take a goal, never an amount.
+import { goalsFor, wantedLevels } from '../finish-goals.mjs';
+import { LOOKS } from '../stretch-plan.mjs';
+import { calmNoise } from '../../ops/calm-noise.mjs';
+import { checkFinish, settleGases } from '../../ops/finish-check.mjs';
+import { raiseDetail } from '../../ops/larger-detail.mjs';
+import { onPixels, pixelsOf } from '../../ops/pixels.mjs';
+import { starCurve } from '../../ops/star-curve.mjs';
+import { settleTone } from '../../ops/tone.mjs';
+
+const text = t => ({ type: 'text', text: t }), n = (v, d = 2) => (v == null ? '-' : v.toFixed(d)), LEVELS = ['sky', 'faint', 'middle', 'bright', 'brightest'], levels = l => LEVELS.map(k => n(l?.[k])).join(' / ');
+/** Runs a tool that needs goals; without goals for the target it refuses, and what breaks is named. */
+const guarded = (name, run) => async (ctx, _store, brief, input) => { const goals = goalsFor(brief, input.look); if (!goals) return text(`REFUSED: ${name}: no approved picture says how this kind of target should look.`); try { return text(await run(ctx, input, brief, goals)); } catch (e) { return text(`ERROR: ${name}: ${e.message}`); } };
+
+/** The handlers; `parts` replaces the pixel work in tests. */
+export function measuredHandlers(parts = {}) {
+  const p = { onPixels, pixelsOf, calmNoise, raiseDetail, settleTone, settleGases, checkFinish, starCurve, ...parts };
+  return {
+    calm_noise: guarded('calm_noise', async (ctx, { view_id }, _brief, { grain }) => {
+      const r = await p.onPixels(ctx, view_id, img => p.calmNoise(img, { grain })); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}`;
+    }),
+    raise_detail: guarded('raise_detail', async (ctx, { view_id, gain = 0.4 }, _brief, { grain }) => {
+      const want = Math.max(0, Math.min(0.8, gain)), r = await p.onPixels(ctx, view_id, img => p.raiseDetail(img, { gain: want, grain })); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
+    }),
+    settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
+      const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels(wanted)}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
+    }),
+    settle_colour: guarded('settle_colour', async (ctx, { view_id }, _brief, goals) => {
+      if (goals.red) return 'REFUSED: settle_colour: this nebula shows two gases; settle_red_teal brings each to its own strength.';
+      const { before, after, k, warm } = await p.onPixels(ctx, view_id, img => p.settleGases(img, goals)); return before ? `Hydrogen in ${view_id}: colour strength ${n(before.strength)} to ${n(after.strength)}, wanted ${goals.colour}; hue ${n(before.hue, 1)} to ${n(after.hue, 1)} degrees, wanted ${goals.hue} (strength x ${n(k)}, ${n(Math.min(warm, 1))} of the surplus blue out${warm > 1 ? `, ${n(12 * (warm - 1), 0)} % of the red into the green` : ''}).` : `No glowing hydrogen in ${view_id}: colour unchanged.`;
+    }),
+    check_finish: guarded('check_finish', async (ctx, { view_id, look }, brief, goals) => {
+      const r = await p.onPixels(ctx, view_id, img => p.checkFinish(img, goals, wantedLevels(brief, look))); brief._offGoals = r.off; return `${view_id} measured against its goals${r.done.length ? `; ${r.done.join(' and ')} brought back once more` : ''}: ${r.off.length ? `off are ${r.off.map(o => `${o.what} ${n(o.is, 3)} (wanted ${n(o.wanted, 3)})`).join(', ')}` : 'everything within its limits'}. Levels ${levels(r.after)}, grain ${n(r.after?.grain, 4)}.`;
+    }),
+    curve_stars: guarded('curve_stars', async (ctx, { view_id, picture_id }, brief) => {
+      if (brief._starsCurved?.[view_id]) return `REFUSED: curve_stars: ${view_id} is stretched already.`;
+      const picture = await p.pixelsOf(ctx, picture_id), r = await p.onPixels(ctx, view_id, img => p.starCurve(img, picture)); (brief._starsCurved ||= {})[view_id] = true;
+      return `${r.stars} stars in ${view_id} stretched from their own levels: faint ones (${r.faint.toExponential(1)} in the linear layer) just above the sky, the brightest (${r.bright.toExponential(1)}) just below white, in their own colours.${r.cover == null ? '' : ` They cover ${n(100 * r.cover, 1)} % of the open sky${r.held ? '; the faint ones were held back for that' : ''}.`}`;
+    }),
+  };
+}
+
+const HANDLERS = measuredHandlers(), view = { type: 'string' }, LOOK = { type: 'string', enum: [...LOOKS], description: 'How full and bright: ghs-calm, ghs-middle (default) or ghs-bold' };
+const tool = (name, description, properties = {}, needs = []) => ({ category: 'measured', definition: { name, description, input_schema: { type: 'object', properties: { view_id: view, ...properties }, required: ['view_id', ...needs] } }, handler: HANDLERS[name] });
+export const MEASURED_TOOLS = {
+  calm_noise: tool('calm_noise', 'Takes grain out of a STARLESS stretched nebula until its sky has no more than the pictures the user approved. Measures the noise at every brightness; threads and edges stay. Once, before raise_detail.'),
+  raise_detail: tool('raise_detail', 'More contrast in the larger detail (10 and 50 px) of a STARLESS nebula, only where it stands clear of the grain. Once, after calm_noise.', { gain: { type: 'number', description: '0.4 = 40 % more (default)' } }),
+  settle_tone: tool('settle_tone', 'Brings sky, body, bright and brightest parts of a STARLESS nebula to the levels wanted for its look, worked out from its raw data. Colours stay. Instead of curves of your own; a second time changes little.', { look: LOOK }),
+  settle_colour: tool('settle_colour', 'Brings the glowing hydrogen of a STARLESS nebula to the colour strength and the orange-red of the pictures the user approved; pink and blue parts keep their hue. Brightness stays; a second time changes little.'),
+  check_finish: tool('check_finish', 'Last on the STARLESS nebula: measures it against its goals, brings tone and colour back once more where needed, and names what is still off.', { look: LOOK }),
+  curve_stars: tool('curve_stars', 'Stretches the LINEAR star layer for a finished starless nebula: how bright the stars become follows from the layer itself, with their own colours, and faint ones never crowd the sky. Instead of stretch_stars; then check_star_layer_integrity and star_protected_blend with strength 1 and reduction 1.', { picture_id: { type: 'string', description: 'The finished STARLESS picture the stars are for' } }, ['picture_id']),
+};

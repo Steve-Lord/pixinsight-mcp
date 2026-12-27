@@ -15,19 +15,28 @@ function peaksOf(L, W, H) {
   return Float32Array.from(out).sort();
 }
 
+/** Holds the faint stars of a stretched layer back until stars cover no more than `cover` of the open sky of `starless`: { ch, held, cover }. */
+export function holdBack(stars, starless, { cover = STAR.cover } = {}) {
+  const { W, H, ch } = stars, N = W * H; if (starless.W !== W || starless.H !== H) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
+  const L = ch[0].map((v, k) => lum(v, ch[1][k], ch[2][k])), sky = soft(starless.ch[0].map((v, k) => lum(v, starless.ch[1][k], starless.ch[2][k])), W, H, 4), open = [];
+  for (let k = 0; k < N; k += 3) if (sky[k] > 0 && sky[k] < STAR.open) open.push(k); if (open.length < STAR.least * N / 3) return { ch, held: 0, cover: null };
+  const curve = (l, held) => STAR.top * Math.min(1, l / STAR.top) ** (1 + held), covered = held => { let n = 0; for (const k of open) if (curve(L[k], held) > STAR.seen) n++; return n / open.length; };
+  if (covered(0) <= cover) return { ch, held: 0, cover: covered(0) };
+  let lo = 0, hi = STAR.most; if (covered(hi) <= cover) for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (covered(m) > cover) lo = m; else hi = m; }
+  const f = L.map(l => (l > 0 ? Math.min(1, curve(l, hi) / l) : 1)); return { ch: ch.map(a => a.map((v, k) => v * f[k])), held: hi, cover: covered(hi) };
+}
+
 /**
  * The stretched star layer for a finished `starless` picture, from the linear one of the same run, with its star colours. `faint`,
  * `bright`: the levels in the linear layer the curve is hung on; `held`: 0, or how far faint stars were held back so that they cover
- * no more than `cover` of the open sky; `cover`: what they cover now, null where hardly any open sky shows.
+ * no more than `cover` of the open sky; `cover`: what they cover now, null where hardly any open sky shows. Without `starless` (a layer still
+ * to be aligned with its picture) none are held back: holdBack does it afterwards.
  */
-export function starCurve(linear, starless, { cover = STAR.cover } = {}) {
-  const { W, H, ch } = linear, N = W * H; if (starless.W !== W || starless.H !== H) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
+export function starCurve(linear, starless, options) {
+  const { W, H, ch } = linear, N = W * H; if (starless && (starless.W !== W || starless.H !== H)) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
   const L = ch[0].map((v, k) => Math.max(0, lum(v, ch[1][k], ch[2][k]))), peaks = peaksOf(L, W, H); if (peaks.length < 5) throw new Error('no stars in the star layer');
-  const faint = at(peaks, STAR.faint), bright = Math.max(at(peaks, STAR.bright), 3 * faint), full = Math.asinh(bright / faint), sky = soft(starless.ch[0].map((v, k) => lum(v, starless.ch[1][k], starless.ch[2][k])), W, H, 4), open = [];
-  for (let k = 0; k < N; k += 3) if (sky[k] > 0 && sky[k] < STAR.open) open.push(k); const hasSky = open.length >= STAR.least * N / 3, curve = (l, held) => STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** (1 + held);
-  const covered = held => { let n = 0; for (const k of open) if (curve(L[k], held) > STAR.seen) n++; return n / open.length; };
-  let held = 0; if (hasSky && covered(0) > cover) { let lo = 0, hi = STAR.most; if (covered(hi) > cover) lo = hi; else for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (covered(m) > cover) lo = m; else hi = m; } held = lo === STAR.most ? lo : hi; }
-  const flat = L.map(l => { const v = curve(l, held); return v * ramp(v, 0, 0.02); }), stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, STAR.colour);
+  const faint = at(peaks, STAR.faint), bright = Math.max(at(peaks, STAR.bright), 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full); return v * ramp(v, 0, 0.02); });
+  const { ch: [flat], held, cover } = starless ? holdBack({ W, H, ch: [all, all, all] }, starless, options) : { ch: [all], held: 0, cover: null }, stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, STAR.colour);
   for (let k = 0; k < N; k++) { const hi = Math.max(stars.ch[0][k], stars.ch[1][k], stars.ch[2][k]), l = flat[k]; if (hi > STAR.full) { const f = Math.max(0, STAR.full - l) / Math.max(hi - l, 1e-6); for (const a of stars.ch) a[k] = l + (a[k] - l) * f; } }   // paler, not darker
-  return { ch: stars.ch, faint, bright, held, cover: hasSky ? covered(held) : null, stars: peaks.length };
+  return { ch: stars.ch, faint, bright, held, cover, stars: peaks.length };
 }

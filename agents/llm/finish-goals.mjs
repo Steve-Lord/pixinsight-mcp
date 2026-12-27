@@ -2,6 +2,8 @@
 // follows from the picture. Every goal is read from pictures the user approved or kept, with their stars taken off
 // (scripts/finish-levels.mjs, table in docs/superpowers/specs/2026-12-26-measured-finish-design.md), and holds for a kind of target, never for one.
 
+import { finishLevels } from './stretch-plan.mjs';
+
 /** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. */
 export const TOLERANCE = Object.freeze({ level: 0.1, colour: 0.03, hue: 2, dark: 0.8 });
 
@@ -28,6 +30,15 @@ export function kindOf(brief) {
 /** The goals for a target after one of the three looks; after any other stretch those of the middle one. Null where there are none. */
 export function goalsFor(brief, look = 'ghs-middle') {
   const g = GOALS[kindOf(brief)]; if (!g) return null; const { looks: all, from, ...rest } = g; return { ...rest, ...(all[look] || all['ghs-middle']) };
+}
+
+/**
+ * The levels settle_tone aims at: the goals of the look, the body from the raw data the preparation measured (`brief._tournament.scenes`). Of a narrowband
+ * picture every channel has its own, and the fuller one counts, part by part. Without them only the sky moves and what is too bright: { sky, brightest, noLift }.
+ */
+export function wantedLevels(brief, look = 'ghs-middle') {
+  const g = goalsFor(brief, look), scenes = Object.values(brief?._tournament?.scenes || {}); if (!g) return null; if (!scenes.length) return { sky: g.sky, brightest: g.brightest, noLift: true };
+  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return Object.fromEntries(Object.keys(all[0]).map(k => [k, Math.max(...all.map(l => l[k]))]));
 }
 
 /** Does a separate Ha master go into the linear picture, before the stretch? For hydrogen nebulae and remnants in colour; a galaxy gets its Ha laid over the finished picture. */

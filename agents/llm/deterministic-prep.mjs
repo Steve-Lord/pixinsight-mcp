@@ -1447,18 +1447,19 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       const runDir = opts.runDir || outputDir;
       // ghs3 is a round of three stretches worked out from this image (planned-stretch.mjs); without an object to aim at, or with
       // tournament.ghsAdaptive false, it is the plain three-pass recipe.
-      let subRounds = {};
+      let subRounds = {}, scenes = null;
       if (brief.tournament.ghsAdaptive !== false && brief.tournament.recipes.includes('ghs3')) {
         try {
           const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), log }); await planned.measure(targetName);
           for (const v of LOOKS) stretchers[v] = planned.stretcher(v);
-          subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } };
+          subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; scenes = { rgb: planned.scene };
         } catch (e) { log(`  No stretches from the data (${e.message}): plain ghs3 recipe`); }
       }
       log(`  Recipe tournament: ${brief.tournament.recipes.join(', ')}${subRounds.ghs3 ? ` (ghs3 = round of ${LOOKS.join(', ')})` : ''} (NXT post-stretch ${nxtPost} each)...`);
       tournamentStretch = await runRecipeStage(ctx, { targetName, starsId: result.views.stars || null, brief, recipes: brief.tournament.recipes,
         outDir: path.join(runDir, 'prep', 'recipes'), stretchers, postStretch, compare: opts.compare || createRunComparator(brief, { baseDir: runDir, log }),
         defaultRecipe: defaultRecipeFor(profileStretch), log, subRounds });
+      if (scenes) tournamentStretch.scenes = scenes;   // what the raw data hold, for the finishing steps (finish-goals.mjs wantedLevels)
     } catch (e) { log(`  Recipe tournament failed (${e.message}): classic single stretch`); tournamentStretch = null; }
   }
   if (tournamentStretch) {

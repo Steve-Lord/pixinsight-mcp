@@ -60,7 +60,8 @@ export const TOOL_CASES = [
   // stretches, on starless data
   t('seti_stretch', { ...W, target_median: 0.12 }, { W: 'LSL' }), t('auto_stretch', { ...W, target_bg: 0.12 }, { W: 'LSL' }),
   // detail and tone
-  t('sharpen_fine', W, neb), t('even_sky', W, { W: 'FULL_NEB' }), t('settle_red_teal', { ...W, red: 0.5, teal: 0.4 }, neb), t('color_stars', W, { W: 'STR' }, { starsLinear: 'LIN' }),
+  t('sharpen_fine', W, neb), t('even_sky', { ...W, level: 0.058 }, { W: 'FULL_NEB' }), t('settle_red_teal', { ...W, red: 0.5, teal: 0.4 }, neb), t('color_stars', W, { W: 'STR' }, { starsLinear: 'LIN' }),
+  t('calm_noise', W, neb), t('raise_detail', W, neb), t('settle_tone', { ...W, look: 'ghs-bold' }, neb), t('settle_colour', W, neb), t('check_finish', W, { W: 'FULL_NEB' }), t('curve_stars', { ...W, picture_id: 'X' }, { W: 'LIN', X: 'NEB' }),
   t('run_lhe', { ...W, radius: 64, amount: 0.3 }, neb, { mayFail: true, unchanged: true }), t('run_hdrmt', { ...W, layers: 6 }, neb), t('multi_scale_enhance', W, neb, { brief: 'm33' }),
   t('continuous_clamp', { ...W, max_clamp: 0.6 }, neb), t('lift_outer_disc', W, neb), t('lift_dust', W, neb),
   t('inject_l_ifn', W, { W: 'NEB', FILTER_L: 'LUM' }), t('trim_disc_hue', W, neb, { brief: 'm33' }), t('restrain_red_hue', W, neb, { data: { workflow: 'HaRGB', channels: { Ha: true } } }),

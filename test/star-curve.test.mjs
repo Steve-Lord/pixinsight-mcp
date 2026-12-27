@@ -1,7 +1,7 @@
 // The star layer of a nebula picture (agents/ops/star-curve.mjs): how bright its stars become follows from the layer itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { starCurve } from '../agents/ops/star-curve.mjs';
+import { holdBack, starCurve } from '../agents/ops/star-curve.mjs';
 
 function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 const W = 480, H = 400, N = W * H, lum = (ch, k) => 0.2126 * ch[0][k] + 0.7152 * ch[1][k] + 0.0722 * ch[2][k];
@@ -31,6 +31,11 @@ test('where stars would crowd the open sky the faint ones are held back, a spars
 
 test('only the open sky counts for that; without any the stars are not held back', () => {
   const r = starCurve(field(2600), half); assert.ok(r.cover <= 0.021 || r.held === 1.5); const none = starCurve(field(2600), flat(0.3)); assert.equal(none.held, 0); assert.equal(none.cover, null);
+});
+
+test('a layer that is aligned with its picture later is curved first and held back afterwards, with the same result', () => {
+  const layer = field(2600), whole = starCurve(layer, sky), first = starCurve(layer, null), then = holdBack({ W, H, ch: first.ch }, sky); assert.deepEqual([first.held, first.cover], [0, null]); assert.ok(then.held > 0 && Math.abs(then.held - whole.held) < 0.05, `${then.held} ${whole.held}`); let most = 0; for (let k = 0; k < N; k++) most = Math.max(most, Math.abs(lum(then.ch, k) - lum(whole.ch, k))); assert.ok(most < 0.03, `differ by ${most}`);
+  const few = starCurve(field(60), null); assert.equal(holdBack({ W, H, ch: few.ch }, sky).ch, few.ch, 'nothing to hold back: untouched'); assert.throws(() => holdBack(layer, { W: 9, H: 9, ch: [] }), /size/);
 });
 
 test('nothing becomes negative, black stays black, and a layer without stars is refused', () => {

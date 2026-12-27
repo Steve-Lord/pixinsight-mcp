@@ -231,7 +231,7 @@ export const TOOLS = {
       const classif = brief?.target?.classification || '';
       // The layers of a finished picture (a steer, --base-run) give it back exactly with a plain screen. The caps and the protected core belong to a
       // star layer that was stretched for a new picture: here they dimmed the stars once more with every change (2026-12-24).
-      const starProf = brief?.warmStart ? PLAIN_SCREEN : brief?.processingProfile?.stars || {};
+      const starProf = brief?.warmStart ? PLAIN_SCREEN : { ...brief?.processingProfile?.stars, ...(brief?._starsCurved?.[starsId] && { screen_blend_strength: 1 }) };   // curve_stars has set how bright they are
       let str = input.strength ?? starProf.screen_blend_strength ?? 0.95;
       const profileCaps = [];
       if (starProf.screen_blend_strength != null) {

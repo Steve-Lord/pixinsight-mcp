@@ -9,42 +9,41 @@ import { FIXED_FINISHES, doneSteps } from '../agents/llm/fixed-finish.mjs';
 const ctx = () => ({ log: () => {}, codes: [], listImages: async () => [], pjsr: async function (c) { this.codes.push(c); return { status: 'ok', outputs: { consoleOutput: JSON.stringify({ median: 0.1, mean: 0.1, max: 0.9, min: 0, stdDev: 0.01 }) } }; } });
 /** A run whose view R holds B; `failed` are the steps B could not do. */
 function brief(kind = 'emission', failed = []) {
-  const b = { target: { classification: kind === 'galaxy' ? 'galaxy_spiral' : 'emission_nebula' }, processingProfile: {}, _tournament: { pictureB: { steps: doneSteps(FIXED_FINISHES[kind], failed) } } };
+  const b = { target: { classification: kind === 'galaxy' ? 'galaxy_spiral' : 'emission_nebula' }, dataDescription: kind === 'hoo' ? { narrowband: true, workflow: 'HOO' } : { workflow: 'RGB' }, processingProfile: {}, _tournament: { pictureB: { steps: doneSteps(FIXED_FINISHES[kind], failed) } } };
   markPictureB(b, 'R', true); return b;
 }
 const argsOf = (kind, tool, channel) => { const { view_id, ...args } = FIXED_FINISHES[kind].steps.find(s => s.tool === tool && (!channel || s.args.channel === channel)).args; return args; };
 
 test('what the Rosette agent did a second time is refused on B, and nothing is run', async () => {
-  for (const [tool, channel] of [['run_curves', 'RGB'], ['shell_detail_enhance'], ['run_nxt'], ['sharpen_fine']]) {
-    const c = ctx(), r = await T[tool].handler(c, null, brief(), { view_id: 'R', ...argsOf('emission', tool, channel) }, 'giga_orchestrator');
+  for (const [kind, tool, channel] of [['galaxy', 'run_curves', 'RGB'], ['galaxy', 'run_nxt'], ['emission', 'even_sky'], ['emission', 'calm_noise'], ['emission', 'raise_detail'], ['emission', 'sharpen_fine']]) {
+    const c = ctx(), r = await T[tool].handler(c, null, brief(kind), { view_id: 'R', ...argsOf(kind, tool, channel) }, 'giga_orchestrator');
     assert.match(r.text, /^REFUSED: "R" holds picture B/, `${tool} ${channel || ''}`); assert.match(r.text, /_stretch/, 'and says how to do it differently'); assert.equal(c.codes.length, 0);
   }
-  assert.match(fixedStepRefusal('masked_galaxy_finish', { view_id: 'R' }, brief('galaxy')), /^REFUSED/); assert.match(fixedStepRefusal('chroma_smooth', { view_id: 'R', sigma: 7 }, brief('hoo')), /^REFUSED/);
+  assert.match(fixedStepRefusal('masked_galaxy_finish', { view_id: 'R' }, brief('galaxy')), /^REFUSED/); assert.match(fixedStepRefusal('calm_noise', { view_id: 'R' }, brief('hoo')), /^REFUSED/);
 });
 
 test('detail and noise reduction are refused with other settings too; a curve only when it is the same one', () => {
-  const b = brief(), no = (tool, args) => assert.match(fixedStepRefusal(tool, { view_id: 'R', ...args }, b) || '', /^REFUSED/), yes = (tool, args) => assert.equal(fixedStepRefusal(tool, { view_id: 'R', ...args }, b), null);
-  no('run_nxt', { denoise: 0.1 }); no('shell_detail_enhance', { medium_amount: 0.4 });
-  const [zero, first, ...rest] = argsOf('emission', 'run_curves', 'RGB').points; no('run_curves', { channel: 'RGB', points: [zero, [first[0] / 2, first[1] / 2], first, ...rest] });
-  yes('run_curves', { channel: 'S', points: [[0, 0], [0.5, 0.46], [1, 1]] }); yes('run_curves', { channel: 'RGB', points: [[0, 0], [0.12, 0.11], [0.3, 0.26], [1, 0.95]] }); yes('run_curves', { channel: 'G', points: argsOf('emission', 'run_curves', 'RGB').points });
+  const b = brief('galaxy'), no = (tool, args) => assert.match(fixedStepRefusal(tool, { view_id: 'R', ...args }, b) || '', /^REFUSED/), yes = (tool, args) => assert.equal(fixedStepRefusal(tool, { view_id: 'R', ...args }, b), null);
+  no('run_nxt', { denoise: 0.1 }); no('masked_galaxy_finish', { core_lo: 0.4 }); assert.match(fixedStepRefusal('raise_detail', { view_id: 'R', gain: 0.2 }, brief()), /^REFUSED/);
+  const [zero, first, ...rest] = argsOf('galaxy', 'run_curves', 'RGB').points; no('run_curves', { channel: 'RGB', points: [zero, [first[0] / 2, first[1] / 2], first, ...rest] });
+  yes('run_curves', { channel: 'S', points: [[0, 0], [0.5, 0.46], [1, 1]] }); yes('run_curves', { channel: 'RGB', points: [[0, 0], [0.12, 0.11], [0.3, 0.26], [1, 0.95]] }); yes('run_curves', { channel: 'G', points: argsOf('galaxy', 'run_curves', 'RGB').points });
   yes('adjust_levels', { midtones: 0.45 }); yes('multi_scale_enhance', {}); yes('chroma_smooth', { sigma: 6 });
 });
 
-test('every tool of the lists is covered; only the sky colour of a palette and the red and teal of a remnant may be brought to their value again, which changes little or nothing twice', () => {
-  const used = new Set(Object.values(FIXED_FINISHES).flatMap(f => doneSteps(f).map(s => s.tool))); assert.deepEqual([...used].filter(t => !ONCE_ON_B.includes(t)), ['settle_red_teal', 'neutralize_palette_background']);
-  assert.equal(fixedStepRefusal('neutralize_palette_background', { view_id: 'R' }, brief('hoo')), null);
-  const withHa = brief(); withHa._tournament.pictureB.steps = doneSteps(FIXED_FINISHES.emission, [], true); assert.match(fixedStepRefusal('ha_inject_red', { target_id: 'R', ha_id: 'H', strength: 0.3 }, withHa) || '', /^REFUSED/, 'Ha goes in once'); assert.equal(fixedStepRefusal('ha_inject_red', { target_id: 'R', ha_id: 'H', strength: 0.3 }, brief()), null, 'but where the steps had none, it may');
+test('every tool of the lists is covered; only the steps that work towards a goal may run again, which changes little twice', () => {
+  const used = new Set(Object.values(FIXED_FINISHES).flatMap(f => doneSteps(f).map(s => s.tool))); assert.deepEqual([...used].filter(t => !ONCE_ON_B.includes(t)), ['settle_tone', 'settle_colour', 'check_finish', 'settle_red_teal']);
+  assert.equal(fixedStepRefusal('settle_red_teal', { view_id: 'R' }, brief('hoo')), null); assert.equal(fixedStepRefusal('ha_inject_red', { target_id: 'R', ha_id: 'H', strength: 0.3 }, brief()), null, 'where the preparation could not put Ha in, the agent may');
 });
 
 test('a step B could not do is open; other pictures and runs without B are free', () => {
-  assert.equal(fixedStepRefusal('run_nxt', { view_id: 'R', denoise: 0.25 }, brief('emission', ['run_nxt'])), null);
-  assert.equal(fixedStepRefusal('run_nxt', { view_id: 'R_stretch', denoise: 0.25 }, brief()), null);
+  assert.equal(fixedStepRefusal('run_nxt', { view_id: 'R', denoise: 0.25 }, brief('galaxy', ['run_nxt'])), null);
+  assert.equal(fixedStepRefusal('run_nxt', { view_id: 'R_stretch', denoise: 0.25 }, brief('galaxy')), null);
   assert.equal(fixedStepRefusal('run_nxt', { view_id: 'R', denoise: 0.25 }, { _tournament: {} }), null); assert.equal(fixedStepRefusal('run_nxt', { view_id: 'R' }, null), null);
 });
 
 test('the steps of B are kept without its star steps and without what failed', () => {
-  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, []).map(s => s.tool), ['run_curves', 'shell_detail_enhance', 'run_nxt', 'sharpen_fine']);
-  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, ['shell_detail_enhance']).map(s => s.tool), ['run_curves', 'run_nxt', 'sharpen_fine']);
+  const all = ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'sharpen_fine', 'check_finish']; assert.deepEqual(doneSteps(FIXED_FINISHES.emission, []).map(s => s.tool), all);
+  assert.deepEqual(doneSteps(FIXED_FINISHES.emission, ['raise_detail']).map(s => s.tool), all.filter(t => t !== 'raise_detail'));
   assert.ok(doneSteps(FIXED_FINISHES.emission, []).every(s => !('view_id' in s.args)));
 });
 

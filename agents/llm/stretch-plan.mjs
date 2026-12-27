@@ -150,6 +150,10 @@ export const REACHED = 0.02;
 /** Would stronger cleaning help? Not when the levels are reached, nor when there is little grain. The search stops well short of the grain limit, so 60 % of it counts already (39 versions of 13 targets: 0.011 and more, or below 0.0095). */
 export const needsCleaning = (plan) => plan.cost > REACHED && plan.grain > 0.6 * GRAIN;
 
+const alike = (a, b) => a < 1.1 * b && b < 1.1 * a;
+/** Do two pictures look the same? By their bright parts and the middle of the object. */
+export const sameLevels = (a, b) => !!a && !!b && alike(a.bright, b.bright) && alike(a.middle, b.middle);
+
 /** Why a planned version is not worth making, { kind, text } (null: make it). others = the levels of the versions made already. */
 export function whyNot({ levels: l, grain, full, dark = 1 }, goal, { nebula = true, others = [] } = {}) {
   if (!(l.sky >= 0.055 && l.sky <= 0.095)) return { kind: 'sky', text: `sky at ${l.sky.toFixed(3)}, wanted ${goal.sky}` };
@@ -157,6 +161,6 @@ export function whyNot({ levels: l, grain, full, dark = 1 }, goal, { nebula = tr
   if (dark < 0.5) return { kind: 'cut', text: `dark parts cut out in black (${Math.round(100 * dark)} % of the sky level)` };
   if (l.bright < 0.7 * goal.bright) return { kind: 'dim', text: `object stays too dim (${l.bright.toFixed(2)}, wanted ${goal.bright})` };
   if (grain > 2 * GRAIN) return { kind: 'grain', text: `too much grain (${grain.toFixed(3)})` };
-  const alike = (a, b) => a < 1.1 * b && b < 1.1 * a; if (others.some(o => alike(l.bright, o.bright) && alike(l.middle, o.middle))) return { kind: 'same', text: 'same as another version' };
+  if (others.some(o => sameLevels(l, o))) return { kind: 'same', text: 'same as another version' };
   return null;
 }
