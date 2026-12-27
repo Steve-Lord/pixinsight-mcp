@@ -21,14 +21,18 @@ export function hydrogenOf(rows, from) {
   return n && sum / n >= LEAST ? { strength: s / sum, hue: hueOf(...c), share: sum / n } : null;
 }
 
+const darkest = rows => rows.map(r => ({ r, L: lum(r[0], r[1], r[2]) })).sort((a, b) => a.L - b.L).slice(0, Math.max(1, Math.floor(rows.length / 5))).map(o => o.r);
+/** Finest noise of the sky, or with `from` that of everything brighter; null without a usable block. */
+export function grainOf(img, from = null, rows = rowsOf(img)) { const some = from == null ? darkest(rows) : rows.filter(r => lum(r[0], r[1], r[2]) > from); return some.length ? mid(some.map(r => r[4])) : null; }
+
 /**
  * { sky, tint, dark, faint, middle, bright, brightest, from, grain, objectGrain, hydrogen, red, teal }: levels as pictureLevels gives them; tint =
  * largest difference between the channels of the sky; grain = finest noise of the sky and of the object. Null without a usable block.
  */
 export function measureFinish(img, rows = rowsOf(img)) {
   const l = pictureLevels(rows); if (!l) return null;
-  const by = rows.map(r => ({ r, L: lum(r[0], r[1], r[2]) })).sort((a, b) => a.L - b.L), dark = by.slice(0, Math.max(1, Math.floor(by.length / 5))), object = by.filter(o => o.L > l.from), tone = [0, 1, 2].map(c => mid(dark.map(o => o.r[c]))), { red, teal } = measureTwoColours(img), { area, white, peak, ...levels } = l;
-  return { ...levels, tint: Math.max(...tone) - Math.min(...tone), grain: mid(dark.map(o => o.r[4])), objectGrain: object.length ? mid(object.map(o => o.r[4])) : null, hydrogen: l.bright == null ? null : hydrogenOf(rows, l.from), red, teal };
+  const tone = [0, 1, 2].map(c => mid(darkest(rows).map(r => r[c]))), { red, teal } = measureTwoColours(img), { area, white, peak, ...levels } = l;
+  return { ...levels, tint: Math.max(...tone) - Math.min(...tone), grain: grainOf(img, null, rows), objectGrain: grainOf(img, l.from, rows), hydrogen: l.bright == null ? null : hydrogenOf(rows, l.from), red, teal };
 }
 
 /** What is out of its tolerance: [{ what, is, wanted }]. A goal that is not given, or a part the picture does not have, is no fault; nor is less grain. */
