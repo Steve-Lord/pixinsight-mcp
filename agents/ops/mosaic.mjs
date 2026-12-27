@@ -19,7 +19,7 @@ import { SOLVE_FN, hintCode } from './plate-solve.mjs';
 
 const rad = Math.PI / 180;
 
-// ---------- XISF I/O (uncompressed Float32 only) ----------
+// ---------- XISF I/O (uncompressed; Float32, and readXisf turns Float64 into it) ----------
 export function readXisfHeader(file) {
   const fd = fs.openSync(file, 'r');
   try {   // bytes 8-11 give the XML length: up to 4 MB in WBPP masters, which list every sub
@@ -29,7 +29,8 @@ export function readXisfHeader(file) {
   } finally { fs.closeSync(fd); }
 }
 
-export function parseXisfImage(header, file = 'xisf') {
+/** `any`: also accept 64-bit samples; who then reads the bytes has to look at `fmt`. */
+export function parseXisfImage(header, file = 'xisf', { any = false } = {}) {
   const tag = header.match(/<Image\b[^>]*>/);
   if (!tag) throw new Error(`${file}: no <Image> element`);
   const t = tag[0], attr = k => (t.match(new RegExp(`\\b${k}="([^"]*)"`)) || [])[1];
@@ -37,8 +38,8 @@ export function parseXisfImage(header, file = 'xisf') {
   if (geo.length < 3 || loc[0] !== 'attachment') throw new Error(`${file}: unsupported image layout`);
   if (attr('compression')) throw new Error(`${file}: compressed XISF is not supported (save uncompressed)`);
   const fmt = attr('sampleFormat');
-  if (fmt !== 'Float32') throw new Error(`${file}: sample format ${fmt}, need Float32`);
-  return { W: geo[0], H: geo[1], C: geo[2], offset: +loc[1], length: +loc[2] };
+  if (fmt !== 'Float32' && !(any && fmt === 'Float64')) throw new Error(`${file}: sample format ${fmt}, need Float32`);
+  return { W: geo[0], H: geo[1], C: geo[2], offset: +loc[1], length: +loc[2], ...(any && { fmt }) };
 }
 
 export function xisfKeywords(header) {
@@ -50,9 +51,9 @@ export function xisfKeywords(header) {
 }
 
 export function readXisf(file) {
-  const g = parseXisfImage(readXisfHeader(file), file);
+  const g = parseXisfImage(readXisfHeader(file), file, { any: true });
   const fd = fs.openSync(file, 'r'), b = Buffer.alloc(g.length); fs.readSync(fd, b, 0, g.length, g.offset); fs.closeSync(fd);
-  return { W: g.W, H: g.H, C: g.C, data: new Float32Array(b.buffer, b.byteOffset, g.length / 4) };
+  return { W: g.W, H: g.H, C: g.C, data: g.fmt === 'Float64' ? Float32Array.from(new Float64Array(b.buffer, b.byteOffset, g.length / 8)) : new Float32Array(b.buffer, b.byteOffset, g.length / 4) };
 }
 
 export function writeXisf(file, w, h, c, planes, extraXml = '') {

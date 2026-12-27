@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { closeImage, restoreFromClone } from './image-mgmt.mjs';
 import { readPicture, writePicture } from './finish-field.mjs';
+import { readXisf, writeXisf } from './mosaic.mjs';
 import { BLOCK_ROWS } from './stretch-sequence.mjs';
 import { openXisfAs } from '../llm/prep-cache-util.mjs';
 import { saveView } from '../llm/recipe-stage.mjs';
@@ -46,3 +47,10 @@ export async function onPixels(ctx, viewId, work, { ops = DEFAULT_OPS, dir = os.
     writePicture(b, { ...img, ch: r.ch }, { like: a, png: false }); await ops.open(ctx, b, tmp); try { await ops.copy(ctx, viewId, tmp); } finally { await ops.close(ctx, tmp); } return r;
   } finally { fs.rmSync(own, { recursive: true, force: true }); }
 }
+
+/** Whole views, one channel or three, in and out through a file: for steps that work on two views together. */
+export const onViews = {
+  read: (ctx, viewId, { ops = DEFAULT_OPS, dir = os.tmpdir() } = {}) => throughFile(dir, async f => { await ops.save(ctx, viewId, f); const { W, H, C, data } = readXisf(f); return { W, H, ch: Array.from({ length: C }, (_, c) => Float32Array.from(data.subarray(c * W * H, (c + 1) * W * H))) }; }),
+  write: (ctx, viewId, { W, H, ch }, { ops = DEFAULT_OPS, dir = os.tmpdir() } = {}) => throughFile(dir, async f => { const tmp = `${viewId}__px`; writeXisf(f, W, H, ch.length, ch); await ops.open(ctx, f, tmp); try { await ops.copy(ctx, viewId, tmp); } finally { await ops.close(ctx, tmp); } }),
+};
+async function throughFile(dir, work) { const own = fs.mkdtempSync(path.join(dir, 'pixels-')); try { return await work(path.join(own, 'view.xisf')); } finally { fs.rmSync(own, { recursive: true, force: true }); } }
