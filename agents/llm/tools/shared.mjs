@@ -93,6 +93,12 @@ export function markStarsBlended(brief, viewId, on) {
   if (on) brief._starsBlended[viewId] = true; else delete brief._starsBlended[viewId];
 }
 
+/** Star layers that curve_stars has stretched: it works on a linear one only. The mark goes where the layer goes. */
+export function starsCurvedIn(brief, viewId) { return !!(viewId && brief?._starsCurved?.[viewId]); }
+export function markStarsCurved(brief, viewId, on) {
+  if (!brief || !viewId || (!on && !brief._starsCurved)) return; brief._starsCurved ||= {}; if (on) brief._starsCurved[viewId] = true; else delete brief._starsCurved[viewId];
+}
+
 /** A finished picture is changed on its starless layer: is what is handed in still without its stars? A saved version knows it itself. */
 export function starsLeftOut(brief, variant, viewId) {
   if (brief?.warmStart?.view !== 'starless' || brief.dataDescription?.starless) return false;

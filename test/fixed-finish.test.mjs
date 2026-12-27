@@ -61,7 +61,7 @@ const starsFile = path.join(dir, 'stars.xisf'); fs.writeFileSync(starsFile, 'x')
 /** Tools that only note their calls; `answers` gives a tool's text, or an Error it throws. */
 function bench(answers = {}, sky = [0.169, 0.095]) {
   const calls = [], opened = [], closed = [], one = name => ({ handler: async (_c, _s, b, args) => { calls.push([name, args]); b._touched = true; const a = answers[name]; if (a instanceof Error) throw a; return { type: 'text', text: a || 'done' }; } });
-  return { calls, opened, closed, tools: new Proxy({}, { get: (_t, n) => one(n) }), ops: { open: async (_c, f, id) => { opened.push([f, id]); }, close: async (_c, id) => { closed.push(id); }, sky: async () => sky.length > 1 ? sky.shift() : sky[0], mix: async (_c, id, share) => { calls.push(['mix', { id, share }]); }, matchHa: async (_c, ha, view) => { calls.push(['match', { ha, view }]); }, colour: async (_c, id, v) => { calls.push(['colour', { id, v }]); }, top: async (_c, id, v) => { calls.push(['top', { id, v }]); } } };
+  return { calls, opened, closed, tools: new Proxy({}, { get: (_t, n) => one(n) }), ops: { open: async (_c, f, id) => { opened.push([f, id]); }, close: async (_c, id) => { closed.push(id); }, sky: async () => sky.length > 1 ? sky.shift() : sky[0] } };
 }
 const go = (b, kind, more = {}) => runFixedFinish({}, { finish: FIXED_FINISHES[kind], brief: brief('galaxy_spiral'), store: null, view: 'V', starsFile, tools: b.tools, ops: b.ops, ...more });
 
@@ -124,4 +124,9 @@ test('the bolder copy of a nebula works towards the bold look: tone, colour and 
   for (const [kind, colour] of [['emission', 'settle_colour'], ['remnant', 'settle_red_teal'], ['hoo', 'settle_colour'], ['hooRemnant', 'settle_red_teal']]) {
     const f = bolderSteps(finishAfter(FIXED_FINISHES[kind], 'ghs-middle')); assert.deepEqual(kinds(f), [colour, 'settle_tone', 'check_finish', ...(kind.startsWith('hoo') ? [] : STARS)]); assert.deepEqual(f.steps.filter(s => s.args.look).map(s => s.args.look), ['ghs-bold', 'ghs-bold']); assert.equal(f.kind, `${FIXED_FINISHES[kind].kind} stars`);
   }
+});
+
+test('a list knows nothing of star layers stretched before it: a second picture with the same view name gets its stars too', async () => {
+  const b = bench(), seen = [], before = { V_stars: true }; const tools = new Proxy({}, { get: (_t, n) => (n !== 'curve_stars' ? b.tools[n] : { handler: async (_c, _s, own) => { seen.push({ ...own._starsCurved }); own._starsCurved.V_stars = true; return { type: 'text', text: 'ok' }; } }) });
+  const r = await go(b, 'emission', { tools, brief: { ...brief('emission_nebula'), _starsCurved: before } }); assert.ok(r.starsBlended); assert.deepEqual(seen, [{}]); assert.deepEqual(before, { V_stars: true });
 });

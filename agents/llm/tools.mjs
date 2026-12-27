@@ -2,7 +2,7 @@
 // The tools the agents can use: put together from agents/llm/tools/ (one file per subject), with the rules that hold for
 // several of them, and who is offered what (buildToolSet).
 // ============================================================================
-import { markStarsBlended, starsBlendedIn, markPictureB, holdsPictureB, isWorkingImage, measureTonalState } from './tools/shared.mjs';
+import { markStarsBlended, starsBlendedIn, markPictureB, holdsPictureB, markStarsCurved, starsCurvedIn, isWorkingImage, measureTonalState } from './tools/shared.mjs';
 import { measureStage } from './tools/gate-measures.mjs';
 import { nativeBatch } from '../ops/native-metrics.mjs';
 import { measureCoreAmp, measureNucleus } from '../ops/index.mjs';
@@ -79,7 +79,7 @@ function wrapHandler(name, after) {
 }
 wrapHandler('star_protected_blend', (b, i) => markStarsBlended(b, i.target_id, true));
 /** What is known about a picture and goes where the picture goes: [is it so, note it, its name in a saved version]. */
-const MARKS = [[starsBlendedIn, markStarsBlended, 'starsBlended'], [holdsPictureB, markPictureB, 'holdsPictureB']];
+const MARKS = [[starsBlendedIn, markStarsBlended, 'starsBlended'], [holdsPictureB, markPictureB, 'holdsPictureB'], [starsCurvedIn, markStarsCurved, 'starsCurved']];
 const copyMarks = (b, from, to) => { for (const [is, mark] of MARKS) mark(b, to, is(b, from)); }, dropMarks = (b, id) => { for (const [, mark] of MARKS) mark(b, id, false); };
 wrapHandler('clone_image', (b, i) => copyMarks(b, i.source_id, i.clone_id));
 wrapHandler('restore_from_clone', (b, i) => copyMarks(b, i.clone_id, i.target_id));

@@ -8,6 +8,7 @@ import { raiseDetail } from '../../ops/larger-detail.mjs';
 import { onPixels, pixelsOf } from '../../ops/pixels.mjs';
 import { starCurve } from '../../ops/star-curve.mjs';
 import { brightGoal, settleTone } from '../../ops/tone.mjs';
+import { markStarsCurved, starsCurvedIn } from './shared.mjs';
 
 const text = t => ({ type: 'text', text: t }), n = (v, d = 2) => (v == null ? '-' : v.toFixed(d)), LEVELS = ['sky', 'faint', 'middle', 'bright', 'brightest'], levels = l => LEVELS.map(k => n(l?.[k])).join(' / ');
 /** Runs a tool that needs goals; without goals for the target it refuses, and what breaks is named. */
@@ -36,8 +37,8 @@ export function measuredHandlers(parts = {}) {
       const r = await p.onPixels(ctx, view_id, img => p.checkFinish(img, goals, wantedLevels(brief, look))); brief._offGoals = r.off; return `${view_id} measured against its goals${r.done.length ? `; ${r.done.join(' and ')} brought back once more` : ''}: ${r.off.length ? `off are ${r.off.map(o => `${o.what} ${n(o.is, o.what === 'grain' ? 4 : 3)} (wanted ${n(o.wanted, o.what === 'grain' ? 4 : 3)})`).join(', ')}` : 'everything within its limits'}. Levels ${levels(r.after)}, grain ${n(r.after?.grain, 4)}.`;
     }),
     curve_stars: guarded('curve_stars', async (ctx, { view_id, picture_id }, brief) => {
-      if (brief._starsCurved?.[view_id]) return `REFUSED: curve_stars: ${view_id} is stretched already.`;
-      const picture = await p.pixelsOf(ctx, picture_id), r = await p.onPixels(ctx, view_id, img => p.starCurve(img, picture)); (brief._starsCurved ||= {})[view_id] = true;
+      if (starsCurvedIn(brief, view_id)) return `REFUSED: curve_stars: ${view_id} is stretched already.`;
+      const picture = await p.pixelsOf(ctx, picture_id), r = await p.onPixels(ctx, view_id, img => p.starCurve(img, picture)); markStarsCurved(brief, view_id, true);
       return `${r.stars} stars in ${view_id} stretched from their own levels: faint ones (${r.faint.toExponential(1)} in the linear layer) just above the sky, the brightest (${r.bright.toExponential(1)}) just below white, in their own colours.${r.cover == null ? '' : ` They cover ${n(100 * r.cover, 1)} % of the open sky${r.held ? '; the faint ones were held back for that' : ''}.`}`;
     }),
   };

@@ -109,7 +109,7 @@ const refused = text => /REFUSED|refused|BLOCKED|FAILED|^ERROR/.test(String(text
  * stop at the first that does. `starsFile` is the linear star layer. `onStarless` is called once, when only star steps are left. `off`: what check_finish still found off its goals.
  */
 export async function runFixedFinish(ctx, { finish, brief, store, view, starsFile = null, onStarless = async () => {}, tools = TOOL_CATALOG, ops = DEFAULT_OPS, log = () => {} }) {
-  const own = { ...brief, _starIntegrity: {}, _starsBlended: {}, _starsLinear: starsFile }, starView = `${view}_stars`, names = { [IMG]: view, [STARS]: starView }, failed = [];
+  const own = { ...brief, _starIntegrity: {}, _starsBlended: {}, _starsCurved: {}, _starsLinear: starsFile }, starView = `${view}_stars`, names = { [IMG]: view, [STARS]: starView }, failed = [];
   const hasStars = !!starsFile && fs.existsSync(starsFile) && finish.steps.some(isStarStep); let starsOk = hasStars, starsBlended = false, handedOut = false;
   const step = async (tool, args) => {
     let text; try { text = (await tools[tool].handler(ctx, store, own, args, 'giga_orchestrator'))?.text; } catch (e) { text = `ERROR: ${e.message}`; }

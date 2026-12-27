@@ -107,3 +107,11 @@ test('what stays off is named, and without levels from the raw data a dark pictu
 test('two pictures are the same when their bright parts and the middle of the object lie within a tenth', () => {
   assert.equal(sameLevels(levels, { ...levels, bright: 0.54, middle: 0.19 }), true); assert.equal(sameLevels(levels, { ...levels, bright: 0.56 }), false); assert.equal(sameLevels(levels, { ...levels, middle: 0.17 }), false); assert.equal(sameLevels(levels, null), false);
 });
+
+test('a star layer that curve_stars has stretched stays known as such when it is copied, and a linear copy put back in its place may be stretched', async () => {
+  const b = { ...brief(), _starsCurved: { S: true } }, ctx = { log: () => {}, listImages: async () => [], pjsr: async () => ({ status: 'ok', outputs: { consoleOutput: '{"median":0.1,"mean":0.1,"max":0.9,"min":0,"stdDev":0.01}' } }) }, does = (tool, input) => T[tool].handler(ctx, null, b, input).catch(() => {});
+  await does('clone_image', { source_id: 'S', clone_id: 'S2' }); assert.equal(b._starsCurved.S2, true);
+  assert.match((await T.curve_stars.handler(ctx, null, b, { view_id: 'S2', picture_id: 'V' }, 'giga_orchestrator')).text, /^REFUSED: curve_stars: S2 is stretched already/);
+  await does('restore_from_clone', { target_id: 'S', clone_id: 'LINEAR' }); assert.ok(!b._starsCurved.S, 'the linear layer is back');
+  await does('close_image', { view_id: 'S2' }); assert.ok(!b._starsCurved.S2);
+});
