@@ -1493,7 +1493,8 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   was coloured as if it were Ha.
 - **Calm the sky's colour once, in the sky step.** Doing it inside the colour step as well faded faint wisps and soft edges twice.
 - **Star colours** come from the run's own linear star layer: it agrees with the master (correlation of red against blue 0.94), while the
-  stretched layer is nearly white (spread 0.025). 1.5 times the measured colour looked natural.
+  stretched layer is nearly white (spread 0.025). 1.5 times the measured colour looked natural there (`color_stars`); on Alnitak and beside M42
+  it made blue lamps, so `curve_stars` takes 1 (2026-12-26).
 - **Stars, reduction 2.5** instead of 2: starlight East 7.8 (approved and chosen pictures 7.2-8.9), West 11.1 (approved 7.9; 13.6 with 2).
 - **Whole runs with `--no-ai` on both** (2026-12-25, six pictures each, no failed step): East A is close to the picture the user chose (red 0.583
   against 0.58, teal 0.505 against 0.479, sky 0.055 against 0.060). West A is brighter and more vivid than the approved one (brightest parts
@@ -1545,4 +1546,7 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
 - **Detail raised by 80 % digs black rims** into the faint glow beside bright edges (Bubble, Crescent, Veil). Limiting the loss to 40 % of the height above the sky cured it.
 - **Star layers of HDR data** have stars 5000 times weaker than the bright ones; a curve hung on the stars found swells the bright ones to blue balls. Shares of all pixels work for every target.
 - **Thin rims** escape block medians. A gain worked out from the soft surroundings drove rims 3-6 px wide to 1 and cut them off flat (`easeTop`, tone.mjs).
-- **Dual-band:** green and blue are one gas, so mixed places turn pinkish. Orange goes to every place with more Ha than OIII and comes on top of its red (`gold`).
+- **Threads that differ in colour alone** (M42's red ones, no brighter than the blue gas): a 5 px blur of the colour kept 45 % of them, detail raised in brightness only passed them by. Both steps now work on
+  the channels. More colour must come from the smoothed picture; multiplied pixel by pixel it raised the grain to speckles.
+- **Dual-band:** each gas has its own stretch curve, so the mix of a place in the picture is not that of the raw data; a slope in the sky of the weak gas counts as gas (Rosette OIII, 0.29 of its bright level).
+- **Dual-band, colour:** green and blue are one gas, so mixed places turn pinkish. Orange goes to every place with more Ha than OIII and comes on top of its red (`gold`).

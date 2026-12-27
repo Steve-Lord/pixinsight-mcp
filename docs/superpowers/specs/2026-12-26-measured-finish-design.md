@@ -94,6 +94,8 @@ All work on the starless picture until the stars go on, step 2 on the linear one
 | 9 | Stars | faint and bright star level of the linear star layer, share of the open sky they cover | see below | midtone 0.25, 4 passes, always |
 
 **Sky.** `evenSky` from the remnant steps, for every nebula. Where too little sky shows it only sets the level, as today.
+Dual-band: a slope in the sky of the weak gas has to go before the stretch, or it counts as gas. Where the nebula leaves too little open sky, the places without Ha
+show the sky of OIII (Rosette: slope 0.29 of its bright level).
 
 **Ha master.** It is scaled to the red by a line through the places where both show nebula. Then the red becomes a weighted mean of the two,
 the weights taken
@@ -105,11 +107,11 @@ better picture, and the colour goals still hold: Ha must make a picture clearer,
 
 **Noise.** The method of `quiet()` in `export2_recipes/py/more.py`: variance per brightness level from the calmest places, then smoothing
 only where a place is no livelier than
-that. Threads and rims stand out from it and stay. Bright gas can be structure everywhere (M42), so the very finest differences between neighbours set
+that. Threads and rims stand out from it and stay, also those that differ in colour alone (M42). Bright gas can be structure everywhere (M42), so the very finest differences between neighbours set
 a limit to what counts as noise. The first goal, 0.001, was read off earlier pictures and made gas look like wax.
 
 **Larger detail.** The curve from raw light to picture presses bright cores together and takes contrast from the detail in them. The step gives that
-back: 40 % more contrast for a nebula shown nearly in proportion, up to 80 % where a core was pressed hard. How much of
+back: 40 % more contrast for a nebula shown nearly in proportion, up to 80 % where a core was pressed hard, in every channel by itself. How much of
 that a place gets follows from how far its structure stands above the grain, and
 the whole step is held back when the grain in the object would pass its goal. No place loses more than 40 % of its height above the sky, or black
 rims appear in the faint glow beside bright edges (Bubble, Crescent, Veil).
@@ -142,7 +144,7 @@ still off is named in the log. Tolerances: 10 % for the levels, 0.03 for colour 
 
 **Stars.** The curve is worked out from the star layer itself: a bright star ends just below white, a faint one just above the sky. If the
 stars would cover more than about 2 % of the open sky, the faint ones are held back until they do not. A star also has to outshine the gas it stands in, so
-the specks that star removal leaves in a glaring core stay unseen. Colour comes from the linear ratios. Dual-band pictures get their RGB stars through the same step.
+the specks that star removal leaves in a glaring core stay unseen. Colour comes from the linear ratios, as measured. Dual-band pictures get their RGB stars through the same step.
 The starting point is `starlayer()` in `export2_recipes/py/stars.py`, whose bright and faint level already come from the data. This is the goal
 I trust least, so it is the first to be compared by eye.
 

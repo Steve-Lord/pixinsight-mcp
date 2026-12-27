@@ -30,6 +30,9 @@ Example config: `PACMAN_SHO_agentic.json`.
    stretches: it counted as faint nebula, two of five came out burnt and with black holes.
    Colour (RGB) masters do not take this way: Bubble and M42 were accepted in some channels and refused in others, and levelling only
    some of them would tint the sky. It would have to decide for the three together.
+   **Refused, but Ha shows empty places** (since 2026-12-26, `levelSky(..., { guide: 'FILTER_Ha' })`): after the stars are off, the surface of OIII and SII
+   goes through the blocks in which Ha stands less than five waves of its own sky above it. Rosette OIII: slope 0.29 of its bright level, 25 times its noise; it
+   had tinted the lower sky blue in every picture. The Veil is found level and stays. Read gas ratios only from levelled channels.
    **Where the surface is refused, the GC rule**: compute an 8×8 grid of cell medians in units of pixel σ. Apply GC only if the border-cell spread
    exceeds `gradientEdgeSigma` (1.5σ). NB backgrounds are often flat, and GC on an Ha field with a frame-wide faint halo
    eats real signal. (PACMAN: spread ≤ 0.3σ on all three channels, so GC was skipped.)
