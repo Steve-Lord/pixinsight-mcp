@@ -25,6 +25,11 @@ test('the wanted colour follows from the raw data: pale stays paler than strong,
   const blind = goalsFor(brief('emission_nebula')); assert.equal(blind.colour, null, 'without raw data the picture keeps its own'); assert.equal(blind.hue, 5);
 });
 
+// M8, 2026-12-26: its red has much blue light in it (hue -23 in the raw data); turned all the way to orange-red it became brown.
+test('hydrogen is turned towards orange-red, but never far from what its raw data show', () => {
+  const at = raw => goalsFor({ ...brief('emission_nebula'), _tournament: { scenes: { rgb: { colour: { all: { strength: 0.6 }, red: { strength: 0.6, share: 0.9, hue: raw }, teal: null } } } } }).hue; for (const raw of [11, 0, -5]) assert.equal(at(raw), GOALS.emission.hue, `${raw}`); assert.ok(at(-23) > -23 && at(-23) <= -8, `${at(-23)}`);
+});
+
 test('larger detail gets back what the curve took from it', () => {
   const at = parts => detailWanted({ ...brief('emission_nebula'), _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-6, area: 0.5, parts } } } }), shell = at([0.0018, 0.0039, 0.0081, 0.011]), core = at([0.00101, 0.00106, 0.002, 0.011]);
   assert.equal(shell, 0.4); assert.ok(core > 0.6 && core <= 0.8, `${core}`); assert.equal(detailWanted(brief('emission_nebula')), 0.4); assert.equal(detailWanted(brief('galaxy_spiral')), 0.4);

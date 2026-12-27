@@ -47,7 +47,7 @@ export function measureFinish(img, rows = rowsOf(img)) {
 export function offGoal(m, goals) {
   const out = [], add = (what, is, wanted, bad) => { if (is != null && wanted != null && bad) out.push({ what, is, wanted }); }, far = (a, b) => Math.abs(a - b) > TOLERANCE.level * b;
   if (!m) return out; add('dark', m.dark, TOLERANCE.dark, m.dark < TOLERANCE.dark);
-  for (const k of ['sky', 'bright', 'brightest']) add(k, m[k], goals[k], far(m[k], goals[k])); add('grain', m.grain, goals.grain, m.grain > goals.grain * (1 + TOLERANCE.level));
+  for (const k of ['sky', 'bright', 'brightest']) add(k, m[k], goals[k], far(m[k], goals[k])); add('grain', m.grain, goals.grain, m.grain > goals.grain * TOLERANCE.grain);
   const colour = (name, is, wanted) => { if (!is || !wanted) return; add(name, is.strength, wanted.strength, Math.abs(is.strength - wanted.strength) > TOLERANCE.colour); add(`${name} hue`, is.hue, wanted.hue, Math.abs(is.hue - wanted.hue) > TOLERANCE.hue); };
   if (goals.colour != null) add('colour', m.colour, goals.colour, Math.abs(m.colour - goals.colour) > TOLERANCE.colour); if (goals.hue != null && m.hydrogen) add('hue', m.hydrogen?.hue, goals.hue, m.hydrogen?.hue < goals.hue - TOLERANCE.hue); for (const k of ['red', 'teal']) colour(k, m[k], goals[k]);
   return out;

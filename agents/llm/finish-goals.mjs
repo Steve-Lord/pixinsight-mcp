@@ -4,8 +4,8 @@
 
 import { finishLevels, FINISHED, vivid } from './stretch-plan.mjs';
 
-/** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. */
-export const TOLERANCE = Object.freeze({ level: 0.1, colour: 0.03, hue: 2, dark: 0.8 });
+/** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. grain: times the goal, since a third of it always stays. */
+export const TOLERANCE = Object.freeze({ level: 0.1, colour: 0.03, hue: 2, dark: 0.8, grain: 2 });
 
 /** Finest noise of the sky, at the most: half a step of an 8-bit picture, which no eye sees as grain. */
 export const GRAIN = 0.002;
@@ -13,6 +13,8 @@ export const GRAIN = 0.002;
 export const MOST_COLOUR = 0.75;
 /** From this share of the body on, red is the light of the nebula, and the wish for orange-red holds. */
 const HYDROGEN = 0.3;
+/** So far, in degrees, hydrogen is turned from the hue its raw data show: with much blue light in it (M8) a full turn to orange-red ends in brown. */
+const TURN = 12;
 /**
  * sky: level of the strongest channel. hue: degrees, at least that far from crimson towards orange-red (the user's word, 2026-12-25). red, teal: strength
  * ((strongest - weakest) / strongest) and hue of two gases side by side. For remnants the user asked for richer colour than the data show
@@ -36,7 +38,7 @@ const scenesOf = brief => Object.values(brief?._tournament?.scenes || {});
 /** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
 export function goalsFor(brief) {
   const g = GOALS[kindOf(brief)]; if (!g) return null; if (g.red) return { ...g }; const own = scenesOf(brief).map(s => s.colour).find(c => c?.all);
-  return { ...g, hue: own && !(own.red?.share >= HYDROGEN) ? null : g.hue, colour: own ? vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)) : null, raw: own?.all.strength ?? null };
+  return { ...g, hue: !own ? g.hue : own.red?.share >= HYDROGEN ? Math.min(g.hue, (own.red.hue ?? g.hue) + TURN) : null, colour: own ? vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)) : null, raw: own?.all.strength ?? null };
 }
 
 /**

@@ -40,7 +40,7 @@ test('hydrogen is measured where red leads: pink counts little, blue not at all,
 test('only what is out of its tolerance is named', () => {
   const goals = { sky: 0.07, bright: 0.5, brightest: 0.86, grain: 0.002, colour: 0.64, hue: 5 }, m = { sky: 0.074, dark: 0.95, bright: 0.47, brightest: 0.7, grain: 0.0015, colour: 0.6, hydrogen: { strength: 0.6, hue: 3.5 } };
   assert.deepEqual(offGoal(m, goals).map(o => o.what), ['brightest', 'colour']); assert.deepEqual(offGoal(m, goals)[0], { what: 'brightest', is: 0.7, wanted: 0.86 });
-  assert.deepEqual(offGoal({ ...m, brightest: 0.86, colour: null, hydrogen: null, grain: 0.004, dark: 0.6 }, goals).map(o => o.what), ['dark', 'grain'], 'less grain than wanted is no fault, a colour that is not there neither');
+  assert.deepEqual(offGoal({ ...m, brightest: 0.86, colour: null, hydrogen: null, grain: 0.0045, dark: 0.6 }, goals).map(o => o.what), ['dark', 'grain'], 'less grain than wanted is no fault, a colour that is not there neither');
   const two = { sky: 0.058, red: { strength: 0.58, hue: 6 }, teal: { strength: 0.47, hue: 176 } }; assert.deepEqual(offGoal({ sky: 0.058, dark: 1, red: { strength: 0.58, hue: -2 }, teal: { strength: 0.3, hue: 176 } }, two).map(o => o.what), ['red hue', 'teal']);
 });
 
