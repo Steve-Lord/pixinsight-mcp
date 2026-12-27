@@ -7,7 +7,7 @@ import { settleTone } from './tone.mjs';
 import { settleTwoColours } from './two-colours.mjs';
 
 /** The colour step for these goals: one strength and hue for hydrogen, or red and teal apart. */
-export const settleGases = (img, goals) => goals.red ? settleTwoColours(img, { sky: goals.sky, red: goals.red.strength, hue: goals.red.hue, teal: goals.teal.strength, tealHue: goals.teal.hue }) : settleHydrogen(img, goals);
+export const settleGases = (img, goals) => goals.red ? settleTwoColours(img, { sky: goals.sky, red: goals.red.strength, hue: goals.red.hue, teal: goals.teal.strength, tealHue: goals.teal.hue, gold: goals.gold }) : settleHydrogen(img, goals);
 
 /** `wanted`: levels as settleTone takes them. Returns { ch, before, after, done, off }: done = the steps that were needed again, off = offGoal of the result. */
 export function checkFinish(img, goals, wanted, steps = { settleGases, settleTone }) {

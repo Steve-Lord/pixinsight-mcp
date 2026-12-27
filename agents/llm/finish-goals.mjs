@@ -18,13 +18,13 @@ const TURN = 12;
 /**
  * sky: level of the strongest channel. hue: degrees, at least that far from crimson towards orange-red (the user's word, 2026-12-25). red, teal: strength
  * ((strongest - weakest) / strongest) and hue of two gases side by side. For remnants the user asked for richer colour than the data show
- * (Eastern Veil, 2026-12-25); in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged.
+ * (Eastern Veil, 2026-12-25); in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. gold: see settleTwoColours.
  */
 export const GOALS = Object.freeze({
   emission: { sky: 0.07, grain: GRAIN, hue: 5 },
   remnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.58, hue: 6 }, teal: { strength: 0.47, hue: 176 } },
-  hoo: { sky: 0.07, grain: GRAIN, red: { strength: 0.66, hue: 14 }, teal: { strength: 0.2, hue: 198 }, provisional: true },
-  hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true },
+  hoo: { sky: 0.07, grain: GRAIN, red: { strength: 0.66, hue: 14 }, teal: { strength: 0.2, hue: 198 }, gold: true, provisional: true },
+  hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, gold: true, provisional: true },
 });
 
 /** Which kind of finish a target gets: a key of GOALS, 'galaxy', or null for kinds these steps are not made for. */

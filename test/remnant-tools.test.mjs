@@ -29,7 +29,7 @@ test('they pass their settings on, keep them within reason and say what they mea
 test('without a level or a strength of its own a step takes the goals of the kind of target', async () => {
   const seen = [], h = remnantHandlers({ onPixels: async (_c, _id, work) => work({}), evenSky: (_i, v) => { seen.push(v); return { before: 0.09, even: true }; }, settleTwoColours: (_i, w) => { seen.push(w); return { before: {}, after: {} }; } }), hoo = brief('emission_nebula', { workflow: 'HOO', narrowband: true, channels: {} });
   await h.even_sky({}, null, brief('emission_nebula'), { view_id: 'V' }); await h.even_sky({}, null, hoo, { view_id: 'V', level: 0.09 }); assert.deepEqual(seen.splice(0), [0.07, 0.09]);
-  await h.settle_red_teal({}, null, hoo, { view_id: 'V' }); await h.settle_red_teal({}, null, hoo, { view_id: 'V', red: 0.5, hue: 90 }); assert.deepEqual(seen, [{ sky: 0.07, red: 0.66, teal: 0.2, hue: 14, tealHue: 198 }, { sky: 0.07, red: 0.5, teal: 0.2, hue: 14, tealHue: 198 }]);
+  await h.settle_red_teal({}, null, hoo, { view_id: 'V' }); await h.settle_red_teal({}, null, hoo, { view_id: 'V', red: 0.5, hue: 90 }); assert.deepEqual(seen, [{ sky: 0.07, red: 0.66, teal: 0.2, hue: 14, tealHue: 198, gold: true }, { sky: 0.07, red: 0.5, teal: 0.2, hue: 14, tealHue: 198, gold: true }]);
 });
 
 test('on a picture with its stars in it the two object tools refuse', async () => {

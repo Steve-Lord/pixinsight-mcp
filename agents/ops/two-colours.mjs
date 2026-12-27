@@ -61,18 +61,19 @@ export function measureTwoColours({ W, H, ch }) {
  * Brings the red and the teal of a starless nebula to the strengths and hues in `wanted`, up or down, brightness unchanged. The hues move
  * one way only: red towards orange, teal towards blue. A colour the nebula does not have is left alone, and so is the yellowish glow of
  * unresolved stars: red has to lead both other channels, teal has both of them ahead of red. The amounts come from doing
- * it and measuring again, up to five times. Returns { ch, before, after, red, teal, orange, bluer }.
+ * it and measuring again, up to five times. `gold`: for dual-band pictures, where green and blue are one gas: every place with more Ha than OIII takes part in the
+ * orange, and the green comes on top of its red; otherwise mixed places turn pinkish and red ones dull. Returns { ch, before, after, red, teal, orange, bluer }.
  */
 export function settleTwoColours(img, wanted) {
   const { W, H, ch } = img, before = measureTwoColours(img); if (!before.red && !before.teal) return { ch, before, after: before };
   const N = W * H, L = brightness(img), near = soft(L, W, H, 4), wide = soft(L, W, H, 24), lead = [Math.min, Math.max].map(f => soft(ch[0].map((v, k) => f(ch[1][k], ch[2][k]) - v), W, H, 3)), green = soft(ch[1].map((v, k) => v - ch[2][k]), W, H, 2);
   const nebula = near.map((v, k) => ramp(v, 1.12 * before.sky, 1.9 * before.sky) * ramp(wide[k], 1.03 * before.sky, 1.22 * before.sky)), [tealer, redder] = lead.map(a => a.map((v, k) => v / Math.max(near[k], 0.02))), out = [0, 1, 2].map(() => new Float32Array(N));
   const mostOrange = Math.max(MOST.orange, wanted.hue / 63 + 0.02);   // the dual-band Rosettes the user kept are more orange than any remnant
-  const greenLess = before.teal ? clamp(1 - (180 - Math.min(180, wanted.tealHue)) / Math.max(180 - before.teal.hue, 1e-3)) : 0; let red = 1, teal = 1, orange = 0, bluer = 0, after = before;   // up to 180 degrees the surplus of green goes, beyond that (dual band: green and blue are one gas) some of the green itself
+  const greenLess = before.teal ? clamp(1 - (180 - Math.min(180, wanted.tealHue)) / Math.max(180 - before.teal.hue, 1e-3)) : 0; let red = 1, teal = 1, orange = 0, bluer = 0, after = before; const [some, all, pay] = wanted.gold ? [0, 0.08, 1] : [0.05, 0.25, 0];   // up to 180 degrees the surplus of green goes, beyond that (dual band: green and blue are one gas) some of the green itself
   const apply = () => {
     for (let k = 0; k < N; k++) {
       const l = L[k], n = nebula[k], wt = ramp(tealer[k], -0.02, 0.1), wr = ramp(-redder[k], 0.05, 0.25), f = 1 + ((teal - 1) * wt + (red - 1) * wr) * n; let r = (ch[0][k] - l) * f, g = (ch[1][k] - l) * f, b = (ch[2][k] - l) * f;
-      const o = orange * wr * n * Math.max(r, 0), e = greenLess * wt * n * Math.max(green[k] * f, 0) + bluer * wt * n * Math.max(Math.min(g, b) - r, 0); g += o - 0.35 * e; b += 0.65 * e - 0.45 * o; const off = lum(r, g, b); r -= off; g -= off; b -= off;
+      const o = orange * ramp(-redder[k], some, all) * n * Math.max(r, 0), e = greenLess * wt * n * Math.max(green[k] * f, 0) + bluer * wt * n * Math.max(Math.min(g, b) - r, 0); g += o - 0.35 * e; b += 0.65 * e - 0.45 * o; const off = lum(r, g, b) - pay * lum(0, o, -0.45 * o); r -= off; g -= off; b -= off;
       const hi = Math.max(r, g, b), lo = Math.min(r, g, b), fit = Math.min(1, l + hi > 0.97 ? Math.max(0, 0.97 - l) / Math.max(hi, 1e-6) : 1, l + lo < 0.004 ? Math.max(0, l - 0.004) / Math.max(-lo, 1e-6) : 1);
       out[0][k] = clamp(l + r * fit); out[1][k] = clamp(l + g * fit); out[2][k] = clamp(l + b * fit);
     }

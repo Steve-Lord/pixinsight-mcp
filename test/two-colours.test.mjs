@@ -101,3 +101,9 @@ test('a step on the pixels of a view goes through a file and leaves nothing behi
 test('a sky of pure black gives no invalid pixels', () => {
   const r = settleTwoColours(picture(W, H, (x, y) => (inside(x, y, RED) ? [0.36, 0.2, 0.205] : [0, 0, 0])), REMNANT); assert.ok(r.before.red && !r.before.teal); assert.ok(r.ch.every(a => a.every(Number.isFinite)));
 });
+
+// Dual-band Rosette, 2026-12-26: green and blue are one gas there, and every mixed place came out pinkish and dull beside the gold of today's program.
+test('gold: in dual-band pictures pale red places turn golden too and get brighter, not duller; elsewhere brightness stays', () => {
+  const make = () => nebula({ red: [0.5, 0.2, 0.2], teal: [0.42, 0.375, 0.375] }), two = { ...REMNANT, red: 0.6, hue: 14 }, at = (o, box) => mean({ W, H, ch: settleTwoColours(make(), o).ch }, box), plain = at(two, TEAL), gold = at({ ...two, gold: true }, TEAL), was = mean(make(), TEAL), red = at({ ...two, gold: true }, RED);
+  assert.ok(gold[1] - gold[2] > 0.008 && gold[1] - gold[2] > 3 * (plain[1] - plain[2]), `gold ${gold}, plain ${plain}`); assert.ok(gold[0] >= was[0] - 0.01, `red ${gold[0]} from ${was[0]}`); assert.ok(red[0] > at(two, RED)[0] + 0.01, `clear red ${red}`); near(settleTwoColours(make(), { ...two, gold: true }).after.red.hue, 14, 2);
+});

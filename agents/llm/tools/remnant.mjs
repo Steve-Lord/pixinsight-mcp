@@ -17,7 +17,7 @@ export function remnantHandlers(parts = {}) {
       return `Sky of ${view_id}: ${r.before.toFixed(3)} to ${to.toFixed(3)}, one grey.${r.even ? '' : ' Sky shows in only part of the picture, so no slope was taken out.'}`;
     }),
     settle_red_teal: guarded('settle_red_teal', async (ctx, { view_id, red, teal, hue }, brief) => {
-      const g = goalsFor(brief), own = g?.red ? { sky: g.sky, red: g.red.strength, teal: g.teal.strength, hue: g.red.hue, tealHue: g.teal.hue } : REMNANT, want = { ...own, red: within(red ?? own.red, 0.2, 0.8), teal: within(teal ?? own.teal, 0.2, 0.8), hue: within(hue ?? own.hue, -5, Math.max(10, own.hue)) }, { before, after } = await p.onPixels(ctx, view_id, img => p.settleTwoColours(img, want));
+      const g = goalsFor(brief), own = g?.red ? { sky: g.sky, red: g.red.strength, teal: g.teal.strength, hue: g.red.hue, tealHue: g.teal.hue, ...(g.gold ? { gold: true } : {}) } : REMNANT, want = { ...own, red: within(red ?? own.red, 0.2, 0.8), teal: within(teal ?? own.teal, 0.2, 0.8), hue: within(hue ?? own.hue, -5, Math.max(10, own.hue)) }, { before, after } = await p.onPixels(ctx, view_id, img => p.settleTwoColours(img, want));
       return `Colour strength in ${view_id}: ${told('red', before.red, after.red, want.red)}; ${told('teal', before.teal, after.teal, want.teal)}.`;
     }),
     color_stars: guarded('color_stars', async (ctx, { view_id, strength = 1.5 }, brief) => {

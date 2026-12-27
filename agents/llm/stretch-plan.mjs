@@ -102,10 +102,11 @@ export const vivid = s => 0.9 * (1 - Math.exp(-2.3 * s / 0.9));
  * camera caught, on one curve; its power is half way between the one that puts the middle of the object at `body` and the one that puts its bright parts at `glow`. So a shell without a core (Rosette, NGC7000) comes out nearly in
  * proportion, and only a nebula with a glaring core (M42) is pressed together. What hardly stands out from the noise gets no more than perNoise allows.
  * A nebula without a core has wide bright areas, and those stay below PINK, the paler its red the lower; a real core may go on to the top (coreShare).
+ * Of a single narrowband channel no colour is known: where Ha and OIII are both bright the picture is nearly white, so without a core these areas end at `glow`.
  */
 export function finishLevels(scene, look, { sky }, { proportional = false } = {}) {
   const key = LOOKS.includes(look) ? look : 'ghs-middle', { body, glow, brightest: white } = FINISHED[key], { perNoise } = WANTED.nebula[key], [faint, middle, bright, top] = scene.parts, height = x => Math.max(x - scene.sky, 0), share = x => clip(height(x) / Math.max(height(top), 1e-12), 1e-4, 1);
-  const red = scene.colour?.red, limit = red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = red ? clip(red.share, 0, 1) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))) : 0, brightest = white - wide * Math.max(0, white - limit);
+  const red = scene.colour?.red, limit = scene.mono ? glow : red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = (scene.mono ? 1 : red ? clip(red.share, 0, 1) : 0) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))), brightest = white - wide * Math.max(0, white - limit);
   const to = (wish, x) => Math.log(wish) / Math.min(Math.log(share(x)), -1e-3), power = clip((clip(to(body, middle), FULLEST, PLAIN) + clip(to(glow, bright), FULLEST, PLAIN)) / 2, FULLEST, PLAIN), level = (x, held) => sky + Math.min((brightest - sky) * share(x) ** power, held ? perNoise * height(x) / Math.max(scene.sigma, 1e-9) : 1);
   return { sky, faint: level(faint, !proportional), middle: level(middle, !proportional), bright: level(bright), brightest, power, area: scene.area };
 }

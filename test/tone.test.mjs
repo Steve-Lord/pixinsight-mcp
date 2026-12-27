@@ -56,6 +56,12 @@ test('wide bright areas of pale red are not driven into pink; strong red and a r
   assert.ok(pale.brightest < 0.65, `${pale.brightest}`); assert.ok(strong.brightest > pale.brightest + 0.1); assert.equal(core.brightest, FINISHED[SEE].brightest);
 });
 
+// Dual-band Rosette, 2026-12-26: Ha and OIII are both bright round its cavity; at the top level the wide ring glared nearly white.
+test('in a single narrowband channel wide bright areas without a core end where bright parts glow, a core at the top', () => {
+  const mono = o => sceneOf(Array.from({ length: 2400 }, (_, i) => { const t = Math.max(0, i / 2400 - 0.4) / 0.6; return [0.001 + 0.004 * t ** 1.2 + (i > 2370 ? o : 0), 3e-6, 3e-6]; })); for (const look of ['ghs-calm', SEE, 'ghs-bold']) assert.ok(Math.abs(finishLevels(mono(0), look, GOAL).brightest - FINISHED[look].glow) < 0.03, `${look} ${finishLevels(mono(0), look, GOAL).brightest}`);
+  assert.equal(finishLevels(mono(0.06), SEE, GOAL).brightest, FINISHED[SEE].brightest);
+});
+
 test('what hardly stands out from the noise is not lifted like a real glow, in thin filaments it is', () => {
   const quiet = finishLevels(raw({}), SEE, GOAL), noisy = finishLevels(raw({ noise: 7e-4 }), SEE, GOAL); assert.ok(noisy.middle < quiet.middle - 0.02, `${noisy.middle} ${quiet.middle}`); assert.ok(finishLevels(raw({ noise: 7e-4 }), SEE, GOAL, { proportional: true }).middle > noisy.middle);
 });
