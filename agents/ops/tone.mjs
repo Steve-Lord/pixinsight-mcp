@@ -42,7 +42,7 @@ function bodyOf(now, sky, bright, wanted) {
  * 0.95 that counts as burnt. The curve starts with slope 1 and always rises, so their structure stays, and the three channels are scaled alike. Without such places it returns `ch` itself.
  */
 export function easeTop(ch, from) {
-  const k0 = Math.min(from, TOP - 0.03), n = ch[0].length; let most = 0; for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]); if (s > most) most = s; } if (!(most > TOP)) return ch;
+  const k0 = Math.min(from, TOP - 0.03), n = ch[0].length; let most = 0; for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]); if (s > most) most = s; } if (!(most > TOP + 1e-4)) return ch;
   const a = 1 / (TOP - k0) - 1 / (most - k0), out = ch.map(c => Float32Array.from(c)); for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]), u = s - k0; if (u > 0) { const f = (k0 + u / (1 + a * u)) / s; for (const c of out) c[k] *= f; } } return out;
 }
 

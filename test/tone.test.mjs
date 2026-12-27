@@ -1,7 +1,7 @@
 // The levels of a finished starless nebula, brought to wanted ones worked out from its raw data (agents/ops/tone.mjs, agents/llm/stretch-plan.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settleTone, levelsOf } from '../agents/ops/tone.mjs';
+import { easeTop, settleTone, levelsOf } from '../agents/ops/tone.mjs';
 import { FINISHED, finishLevels, goalOf, sceneOf, vivid, WANTED } from '../agents/llm/stretch-plan.mjs';
 import { measureFinish } from '../agents/ops/finish-measure.mjs';
 import { goalsFor } from '../agents/llm/finish-goals.mjs';
@@ -43,7 +43,7 @@ test('thin rims brighter than every block stay below what counts as burnt and ke
   for (const brightest of [0.80, 0.86, 0.90]) {
     const img = picture({ top: 0.55 }); rim(img, 120, 1); rim(img, 300, 0.9); const r = settleTone(img, { ...WISH, brightest }), k = y => y * W + 530, [full, less] = [121, 301].map(y => r.ch[0][k(y)]), hue = y => r.ch[1][k(y)] / r.ch[0][k(y)];
     assert.ok(full <= 0.931, `${brightest}: ${full}`); assert.ok(full > 0.8 && less < full - 0.003, `${brightest}: ${less} ${full}`); near(hue(121), 0.45, 0.01, 'its colour');
-    const again = settleTone({ ...img, ch: r.ch }, { ...WISH, brightest }); near(again.ch[0][k(121)], full, 0.03, 'a second time it stays');
+    const again = settleTone({ ...img, ch: r.ch }, { ...WISH, brightest }); near(again.ch[0][k(121)], full, 0.03, 'a second time it stays'); assert.equal(easeTop(r.ch, brightest), r.ch, 'what was eased needs no more');
   }
 });
 
