@@ -39,6 +39,8 @@ import { noteObjects } from './run-names.mjs';
 import { HEADER_FACTORS, solveView } from '../ops/plate-solve.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
+import { haComesFirst } from './finish-goals.mjs';
+import { haBeforeStretch } from '../ops/ha-master.mjs';
 import { runRecipeStage, ghs3Params, saveView } from './recipe-stage.mjs';
 import { createPlannedStretch } from './planned-stretch.mjs';
 import { LOOKS } from './stretch-plan.mjs';
@@ -1366,6 +1368,62 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     } catch (e) { log(`  Reflection lift ${targetName}: skipped (${e.message})`); }
   }
 
+  const haPresent = hasHa && (await ctx.pjsr(`ImageWindow.windowById('FILTER_Ha').isNull ? 'no' : 'yes'`)).outputs?.consoleOutput === 'yes';
+  if (hasHa && !haPresent) log('  [PREP] Ha view missing (dropped on the cache path) — continuing without Ha.');
+  let haFile = null;
+  /** Step 6 for a linear Ha, up to the removal of its stars; its file ends in haFile. */
+  const prepareLinearHa = async () => {
+    log('\n[PREP] Step 6: Linear processing on Ha...');
+
+    log('  GC on Ha...');
+    await runGC(ctx, 'FILTER_Ha');
+
+    // Background neutralization skipped for mono Ha — only meaningful on color images
+
+    log('  BXT correct on Ha...');
+    await pjsrOrDie(bxtPjsr('FILTER_Ha', { correctOnly: true }, { enlarged: bxt.enlarged }), 'BXT correct on Ha');
+    noteApplied('BXT correct', 'FILTER_Ha', { correct_only: true, ...(bxt.enlarged && { enlarged: true }) });
+
+    log('  NXT linear on Ha (0.20)...');
+    await pjsrOrDie(`
+      var P=new NoiseXTerminator;
+      ${nxtSettings('P', { denoise: 0.20 })}
+      ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'NXT on FILTER_Ha')}
+    `, 'NXT linear on Ha');
+    noteApplied('NXT linear', 'FILTER_Ha', { denoise: 0.20, detail: 0.15 });
+
+    const bxtHaPjsr = bxtSharpenPjsr('FILTER_Ha', bxt);
+    if (bxtHaPjsr) {
+      log(`  BXT sharpen on Ha (nonstellar=${bxt.sharpen_nonstellar})...`);
+      await pjsrOrDie(bxtHaPjsr, 'BXT sharpen on Ha');
+      noteApplied('BXT sharpen', 'FILTER_Ha', { correct_only: false, sharpen_nonstellar: bxt.sharpen_nonstellar, adjust_star_halos: 0, ...(bxt.enlarged && { enlarged: true }) });
+    } else {
+      log('  BXT sharpen on Ha skipped (profile correct_only)');
+    }
+
+    log('  SXT on Ha (linear)...');
+    await pjsrOrDie(`
+      var P=new StarXTerminator;
+      P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;
+      ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'SXT on FILTER_Ha')}
+    `, 'SXT on Ha');
+    noteApplied('SXT linear', 'FILTER_Ha', { stars: true, unscreen: false, overlap: 0.20 });
+    const postHaSxt = await ctx.listImages();
+    const haStars = postHaSxt.find(i => i.id.includes('FILTER_Ha') && i.id.includes('stars'));
+    if (haStars) {
+      await restoreNebulae('FILTER_Ha', haStars.id);
+      await ctx.pjsr(`var w=ImageWindow.windowById('${haStars.id}');if(!w.isNull)w.forceClose();`);
+    }
+
+    haFile = path.join(outputDir, 'ha_linear_starless.xisf'); await saveView(ctx, 'FILTER_Ha', haFile); result.haFile = haFile;   // for the fixed finish, which stretches it to match each picture
+    return haFile;
+  };
+  // In a hydrogen nebula or a remnant the Ha belongs in the red before the stretch (agents/ops/ha-master.mjs); a galaxy gets it at the end
+  if (haPresent && !F.haIsStretched && starView && haComesFirst(brief)) {
+    result.haMixed = brief._haMixed = await haBeforeStretch(ctx, targetName, { prepare: prepareLinearHa, log });
+    if (result.haMixed.used) noteApplied('Ha master into the red', targetName, result.haMixed);
+  }
+
   // Recipe tournament (decisionMode "tournament", 2026-12-10, agents/llm/recipe-stage.mjs): stretch the starless image
   // several ways (each with post-stretch NXT and a quick star finish), judge the quick finishes side by side and keep
   // the winner in place. Any failure (or no surviving recipe) falls back to the classic single stretch below.
@@ -1567,8 +1625,6 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // ========================================================================
   // STEP 6: Linear processing on Ha (if present)
   // ========================================================================
-  const haPresent = hasHa && (await ctx.pjsr(`ImageWindow.windowById('FILTER_Ha').isNull ? 'no' : 'yes'`)).outputs?.consoleOutput === 'yes';
-  if (hasHa && !haPresent) log('  [PREP] Ha view missing (dropped on the cache path) — continuing without Ha.');
   if (haPresent) {
     const haIsStretched = !!(F.haIsStretched);
 
@@ -1622,50 +1678,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       }
 
     } else {
-      // Ha is linear — full processing
-      log('\n[PREP] Step 6: Linear processing on Ha...');
-
-      log('  GC on Ha...');
-      await runGC(ctx, 'FILTER_Ha');
-
-      // Background neutralization skipped for mono Ha — only meaningful on color images
-
-      log('  BXT correct on Ha...');
-      await pjsrOrDie(bxtPjsr('FILTER_Ha', { correctOnly: true }, { enlarged: bxt.enlarged }), 'BXT correct on Ha');
-      noteApplied('BXT correct', 'FILTER_Ha', { correct_only: true, ...(bxt.enlarged && { enlarged: true }) });
-
-      log('  NXT linear on Ha (0.20)...');
-      await pjsrOrDie(`
-        var P=new NoiseXTerminator;
-        ${nxtSettings('P', { denoise: 0.20 })}
-        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'NXT on FILTER_Ha')}
-      `, 'NXT linear on Ha');
-      noteApplied('NXT linear', 'FILTER_Ha', { denoise: 0.20, detail: 0.15 });
-
-      const bxtHaPjsr = bxtSharpenPjsr('FILTER_Ha', bxt);
-      if (bxtHaPjsr) {
-        log(`  BXT sharpen on Ha (nonstellar=${bxt.sharpen_nonstellar})...`);
-        await pjsrOrDie(bxtHaPjsr, 'BXT sharpen on Ha');
-        noteApplied('BXT sharpen', 'FILTER_Ha', { correct_only: false, sharpen_nonstellar: bxt.sharpen_nonstellar, adjust_star_halos: 0, ...(bxt.enlarged && { enlarged: true }) });
-      } else {
-        log('  BXT sharpen on Ha skipped (profile correct_only)');
-      }
-
-      log('  SXT on Ha (linear)...');
-      await pjsrOrDie(`
-        var P=new StarXTerminator;
-        P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;
-        ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'SXT on FILTER_Ha')}
-      `, 'SXT on Ha');
-      noteApplied('SXT linear', 'FILTER_Ha', { stars: true, unscreen: false, overlap: 0.20 });
-      const postHaSxt = await ctx.listImages();
-      const haStars = postHaSxt.find(i => i.id.includes('FILTER_Ha') && i.id.includes('stars'));
-      if (haStars) {
-        await restoreNebulae('FILTER_Ha', haStars.id);
-        await ctx.pjsr(`var w=ImageWindow.windowById('${haStars.id}');if(!w.isNull)w.forceClose();`);
-      }
-
-      const haFile = path.join(outputDir, 'ha_linear_starless.xisf'); await saveView(ctx, 'FILTER_Ha', haFile); result.haFile = haFile;   // for the fixed finish, which stretches it to match each picture
+      // Ha is linear — full processing, unless it went into the picture before the stretch and is ready
+      if (!haFile) await prepareLinearHa();
 
       log(`  Seti stretch Ha (target=${haTarget.toFixed(2)}, headroom=${headroom})...`);
       await setiStretch(ctx, 'FILTER_Ha', { targetMedian: haTarget, hdrAmount: hdrOpts.hdrAmount, hdrKnee: hdrOpts.hdrKnee, hdrHeadroom: headroom });

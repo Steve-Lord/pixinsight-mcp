@@ -29,3 +29,6 @@ export function kindOf(brief) {
 export function goalsFor(brief, look = 'ghs-middle') {
   const g = GOALS[kindOf(brief)]; if (!g) return null; const { looks: all, from, ...rest } = g; return { ...rest, ...(all[look] || all['ghs-middle']) };
 }
+
+/** Does a separate Ha master go into the linear picture, before the stretch? For hydrogen nebulae and remnants in colour; a galaxy gets its Ha laid over the finished picture. */
+export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(brief));
