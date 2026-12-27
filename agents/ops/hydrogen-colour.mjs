@@ -7,6 +7,7 @@ import { redExcess } from './hue.mjs';
 import { pictureLevels } from './picture-levels.mjs';
 import { measureTwoColours } from './two-colours.mjs';
 import { clamp, ramp, rowsOf, soft } from './pixels.mjs';
+import { ownOf } from './galaxy-colour.mjs';
 
 /**
  * most: no place gets a stronger colour; blue: share of the green the blue may keep; orange: the most red that goes into the green; pale: part of the change bright pale places are spared;
@@ -31,20 +32,30 @@ function stronger(r, g, b, k, sky, height) {
   const v = Math.max(r, g, b), h = v - sky, q = (v - Math.min(r, g, b)) / h; if (!(h > 0.02 * height) || q < 1e-4) return 1; const s = Math.min(1, q), near = ramp(h / height, 0.02, 0.06);
   const f = MOST * (1 - Math.exp(-k * s / MOST)) / q, all = f > 1 ? ramp(h / height, ...TRUST) : near, spared = 1 - PALE * ramp(v, 0.5, 0.9) * (1 - ramp(s, 0.2, 0.5)); return Math.min(1 + (f - 1) * all * spared, 1 + (1 / q - 1) * near);
 }
+/**
+ * The light of stars on dust: one blue, stronger here and paler there, on the line from white through the nebula's own colour. What is more violet or greener than that comes from the lens (violet around bright
+ * stars) or from the sky, and gets the green that belongs to its blue. Read from the calm colour (SMOOTH); red gas and what does not stand clear of the sky stay.
+ */
+const SMOOTH = 8, BLUER = 0.3, SOME = 0.2;
+function likeStars(ch, W, H, rows, sky, height) {
+  const own = ownOf(rows, sky, SOME); if (!(own?.tint[1] > BLUER)) return ch; const slope = own.tint[0] / own.tint[1], calm = ch.map(a => soft(a, W, H, SMOOTH));
+  return [ch[0], ch[1].map((v, k) => { const [r, g, b] = calm.map(a => a[k] - sky); if (!(v > 0 && r > 0 && b > r)) return v; const x = Math.log(b / r); return clamp(v + (r * Math.exp(slope * x) - g) * ramp(b / height, ...TRUST) * ramp(x, 0, BLUER)); }), ch[2]];
+}
 /** Smallest x in [lo, hi] at which the rising f(x) reaches `wanted`. */
 const reach = (f, wanted, lo, hi) => { if (f(hi) <= wanted) return hi; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (f(m) < wanted) lo = m; else hi = m; } return hi; };
 
 /**
  * Returns { ch, before, after, k, warm }: before and after = { strength, hue }, strength over the whole body (strengthOf), hue of its hydrogen or null without any; k and warm
  * = the amounts that were needed (1 and 0 = none). colour null: the strength stays. `teal`: the picture shows real teal, so its green stays; otherwise
- * green above the mean of red and blue is a cast. `green` decides that instead where the light is star light: 'own' = it stays (reflection nebulae), a number = so much of it, against the
+ * green above the mean of red and blue is a cast. `green` decides that instead where the light is star light: 'own' = the nebula's own stays, the same everywhere (likeStars, reflection nebulae), a number = so much of it, against the
  * height above the sky, may stand above the mean of red and blue: none in a galaxy. Whatever its temperature, a star's green lies below that mean.
  */
 export function settleHydrogen(img, { colour, hue, green }, { teal = green === undefined && measureTwoColours(img).teal != null } = {}) {
   const { W, H } = img, rows = rowsOf(img), l = pictureLevels(rows), body = l?.bright == null ? null : bodyFrom(l), measured = rs => ({ strength: strengthOf(rs, l.sky, body), hue: hydrogenOf(rs, l.from, l.sky, body)?.hue ?? null }), before = body == null ? null : measured(rows);
   if (before?.strength == null) return { ch: img.ch, before: null, after: null, k: 1, warm: 0 }; colour ??= before.strength;
   let ch = img.ch; const share = typeof green === 'number' ? green : 0; if (green === undefined ? !teal : green !== 'own') { const [r, g, b] = ch.map(a => soft(a, W, H, 2)), over = g.map((v, k) => Math.max(0, v - (r[k] + b[k]) / 2 - share * Math.max(0, Math.max(r[k], b[k]) - l.sky))); ch = [ch[0], ch[1].map((v, k) => (v > 0 ? Math.max(0, v - over[k]) : v)), ch[2]]; }
-  const start = rowsOf({ W, H, ch }), height = l.bright - l.sky, full = fullLead(start, body), turned = (rs, warm, k) => rs.map(([r, g, b, ...rest]) => { const c = warmer(r, g, b, warm, leadOf(r, g, b, full)), v = Math.max(...c), f = k == null ? 1 : stronger(...c, k, l.sky, height); return [...c.map(x => v - (v - x) * f), ...rest]; });
+  const height = l.bright - l.sky; if (green === 'own') ch = likeStars(ch, W, H, rows, l.sky, height);
+  const start = rowsOf({ W, H, ch }), full = fullLead(start, body), turned = (rs, warm, k) => rs.map(([r, g, b, ...rest]) => { const c = warmer(r, g, b, warm, leadOf(r, g, b, full)), v = Math.max(...c), f = k == null ? 1 : stronger(...c, k, l.sky, height); return [...c.map(x => v - (v - x) * f), ...rest]; });
   const short = m => (m.hue == null || hue == null ? 0 : Math.max(0, hue - m.hue)), done = m => Math.abs(m.strength - colour) <= NEAR.strength && short(m) <= NEAR.hue; if (done(before)) return { ch, before, after: before, k: 1, warm: 0 };
   const [r, g, b] = ch.map(a => soft(a, W, H, 2)), aim = { strength: colour, hue }; let best = null;
   for (let i = 0; i < ROUNDS; i++) {
