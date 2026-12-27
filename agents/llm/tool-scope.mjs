@@ -71,13 +71,13 @@ const RULES = [
   },
   {
     id: 'one_gas',
-    reason: 'red and teal apart: for remnants and HOO, where two gases show',
+    reason: 'red and teal apart: for supernova remnants; settle_colour does the colours of any other nebula',
     when: (b) => !!goalsFor(b) && !goalsFor(b).red,
     tools: ['settle_red_teal'],
   },
   {
     id: 'two_gases',
-    reason: 'one strength for all hydrogen: not where two gases show, settle_red_teal does it there',
+    reason: 'colours of a nebula that is no remnant; settle_red_teal does it there',
     when: (b) => !!goalsFor(b)?.red,
     tools: ['settle_colour'],
   },

@@ -12,7 +12,7 @@ import { brightness, clamp, lum, median, ramp, soft } from './pixels.mjs';
  */
 export const REMNANT = { sky: 0.058, red: 0.58, teal: 0.47, hue: 6, tealHue: 176 };
 /** How far the step goes: more than twice the teal or 1.6 times the red would only colour the noise. `orange`: the most red that goes into the green. `quiet`: colour that stays in the empty sky. */
-const MOST = { red: 1.6, teal: 2, orange: 0.12, blue: 0.4 }, LEAST = 0.5, QUIET = 0.5, SAME = 0.28;
+const MOST = { red: 1.6, teal: 2, orange: 0.12 }, LEAST = 0.5, QUIET = 0.5, SAME = 0.28;
 
 // ---------- the sky ----------
 const CELLS = 6;   // of the nine ninths of a picture: with sky in that many, a surface through it holds for the rest too
@@ -59,33 +59,40 @@ export function measureTwoColours({ W, H, ch }) {
 
 /**
  * Brings the red and the teal of a starless nebula to the strengths and hues in `wanted`, up or down, brightness unchanged. The hues move
- * one way only: red towards orange, teal towards blue. A colour the nebula does not have is left alone, and so is the yellowish glow of
+ * one way only: red towards orange, teal away from green. A colour the nebula does not have is left alone, and so is the yellowish glow of
  * unresolved stars: red has to lead both other channels, teal has both of them ahead of red. The amounts come from doing
- * it and measuring again, up to five times. `gold`: for dual-band pictures, where green and blue are one gas: every place with more Ha than OIII takes part in the
- * orange, and the green comes on top of its red; otherwise mixed places turn pinkish and red ones dull. Returns { ch, before, after, red, teal, orange, bluer }.
+ * it and measuring again, up to five times. Returns { ch, before, after, red, teal, orange }.
  */
 export function settleTwoColours(img, wanted) {
   const { W, H, ch } = img, before = measureTwoColours(img); if (!before.red && !before.teal) return { ch, before, after: before };
   const N = W * H, L = brightness(img), near = soft(L, W, H, 4), wide = soft(L, W, H, 24), lead = [Math.min, Math.max].map(f => soft(ch[0].map((v, k) => f(ch[1][k], ch[2][k]) - v), W, H, 3)), green = soft(ch[1].map((v, k) => v - ch[2][k]), W, H, 2);
   const nebula = near.map((v, k) => ramp(v, 1.12 * before.sky, 1.9 * before.sky) * ramp(wide[k], 1.03 * before.sky, 1.22 * before.sky)), [tealer, redder] = lead.map(a => a.map((v, k) => v / Math.max(near[k], 0.02))), out = [0, 1, 2].map(() => new Float32Array(N));
-  const mostOrange = Math.max(MOST.orange, wanted.hue / 63 + 0.02);   // the dual-band Rosettes the user kept are more orange than any remnant
-  const greenLess = before.teal ? clamp(1 - (180 - Math.min(180, wanted.tealHue)) / Math.max(180 - before.teal.hue, 1e-3)) : 0; let red = 1, teal = 1, orange = 0, bluer = 0, after = before; const [some, all, pay] = wanted.gold ? [0, 0.08, 1] : [0.05, 0.25, 0];   // up to 180 degrees the surplus of green goes, beyond that (dual band: green and blue are one gas) some of the green itself
+  const greenLess = before.teal ? clamp(1 - (180 - wanted.tealHue) / Math.max(180 - before.teal.hue, 1e-3)) : 0; let red = 1, teal = 1, orange = 0, after = before;
   const apply = () => {
     for (let k = 0; k < N; k++) {
       const l = L[k], n = nebula[k], wt = ramp(tealer[k], -0.02, 0.1), wr = ramp(-redder[k], 0.05, 0.25), f = 1 + ((teal - 1) * wt + (red - 1) * wr) * n; let r = (ch[0][k] - l) * f, g = (ch[1][k] - l) * f, b = (ch[2][k] - l) * f;
-      const o = orange * ramp(-redder[k], some, all) * n * Math.max(r, 0), e = greenLess * wt * n * Math.max(green[k] * f, 0) + bluer * wt * n * Math.max(Math.min(g, b) - r, 0); g += o - 0.35 * e; b += 0.65 * e - 0.45 * o; const off = lum(r, g, b) - pay * lum(0, o, -0.45 * o); r -= off; g -= off; b -= off;
+      const o = orange * wr * n * Math.max(r, 0), e = greenLess * wt * n * Math.max(green[k] * f, 0); g += o - 0.35 * e; b += 0.65 * e - 0.45 * o; const off = lum(r, g, b); r -= off; g -= off; b -= off;
       const hi = Math.max(r, g, b), lo = Math.min(r, g, b), fit = Math.min(1, l + hi > 0.97 ? Math.max(0, 0.97 - l) / Math.max(hi, 1e-6) : 1, l + lo < 0.004 ? Math.max(0, l - 0.004) / Math.max(-lo, 1e-6) : 1);
       out[0][k] = clamp(l + r * fit); out[1][k] = clamp(l + g * fit); out[2][k] = clamp(l + b * fit);
     }
     after = measureTwoColours({ W, H, ch: out });
   };
   for (let i = 0; i < 5; i++) {
-    apply(); const was = [red, teal, orange, bluer];
-    if (before.red && after.red) { red = clamp(red * wanted.red / after.red.strength, LEAST, MOST.red); orange = clamp(orange + (wanted.hue - after.red.hue) / 63, 0, mostOrange); }
-    if (before.teal && after.teal) { teal = clamp(teal * wanted.teal / after.teal.strength, LEAST, MOST.teal); if (wanted.tealHue > 180) bluer = clamp(bluer + (wanted.tealHue - after.teal.hue) / 60, 0, MOST.blue); }
-    if (Math.max(Math.abs(red - was[0]), Math.abs(teal - was[1]), 5 * Math.abs(orange - was[2]), 2 * Math.abs(bluer - was[3])) < 0.01) break;
+    apply(); const was = [red, teal, orange];
+    if (before.red && after.red) { red = clamp(red * wanted.red / after.red.strength, LEAST, MOST.red); orange = clamp(orange + (wanted.hue - after.red.hue) / 63, 0, MOST.orange); }
+    if (before.teal && after.teal) teal = clamp(teal * wanted.teal / after.teal.strength, LEAST, MOST.teal);
+    if (Math.max(Math.abs(red - was[0]), Math.abs(teal - was[1]), 5 * Math.abs(orange - was[2])) < 0.01) break;
   }
-  apply(); return { ch: out, before, after, red, teal, orange, bluer };
+  apply(); return { ch: out, before, after, red, teal, orange };
+}
+
+/**
+ * The colours of a dual-band nebula (red = Ha, blue = OIII): green becomes one even mix, `share` of it Ha, for every place alike. So red turns golden, OIII blue, and where both
+ * glow it stays pale; without places apart there are no edges either. Strengths of their own for red and teal made the gold of the Rosette salmon and its faint
+ * blue patchy (2026-12-26). The mix is made from red and blue alone, so a second time changes nothing. Returns { ch, before, after } as settleTwoColours does.
+ */
+export function mixGases(img, share) {
+  const { W, H, ch } = img, next = [ch[0], ch[2].map((o, k) => clamp((1 - share) * o + share * ch[0][k])), ch[2]]; return { ch: next, before: measureTwoColours(img), after: measureTwoColours({ W, H, ch: next }) };
 }
 
 // ---------- stars ----------

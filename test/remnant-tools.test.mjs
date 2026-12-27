@@ -10,10 +10,10 @@ import { REMNANT } from '../agents/ops/two-colours.mjs';
 const NAMES = ['even_sky', 'settle_red_teal', 'color_stars'], brief = (classification, dataDescription = { workflow: 'RGB', channels: {} }) => ({ target: { classification }, dataDescription, processingProfile: {} });
 const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolSet(agent, [], { brief: b }).definitions.map(d => d.name)), not = withheldTools(agent, b); return NAMES.filter(n => own.has(n) && !not.has(n)); };
 
-test('who has them: one even sky for every nebula with goals, two gases for remnants and HOO, star colours for remnants whose stars go on in the run', () => {
+test('who has them: one even sky for every nebula with goals, red and teal apart for remnants, star colours for remnants whose stars go on in the run', () => {
   assert.deepEqual(NAMES, Object.keys(REMNANT_TOOLS)); assert.deepEqual(has(brief('supernova_remnant')), NAMES);
   for (const b of [brief('galaxy_spiral'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true, channels: {} })]) assert.deepEqual(has(b), [], b.target.classification);
-  assert.deepEqual(has(brief('emission_nebula')), ['even_sky']); assert.deepEqual(has(brief('emission_nebula', { workflow: 'HOO', narrowband: true, starless: true, channels: {} })), NAMES.slice(0, 2));
+  assert.deepEqual(has(brief('emission_nebula')), ['even_sky']); assert.deepEqual(has(brief('emission_nebula', { workflow: 'HOO', narrowband: true, starless: true, channels: {} })), ['even_sky']);
   for (const more of [{ workflow: 'RGB' }, { workflow: 'HOO', narrowband: true }]) assert.deepEqual(has(brief('supernova_remnant', { ...more, channels: {}, starless: true })), NAMES.slice(0, 2)); for (const a of ['core_specialist', 'gradient_agent', 'composition']) assert.deepEqual(has(brief('supernova_remnant'), a), [], a);
 });
 
@@ -27,9 +27,9 @@ test('they pass their settings on, keep them within reason and say what they mea
 });
 
 test('without a level or a strength of its own a step takes the goals of the kind of target', async () => {
-  const seen = [], h = remnantHandlers({ onPixels: async (_c, _id, work) => work({}), evenSky: (_i, v) => { seen.push(v); return { before: 0.09, even: true }; }, settleTwoColours: (_i, w) => { seen.push(w); return { before: {}, after: {} }; } }), hoo = brief('emission_nebula', { workflow: 'HOO', narrowband: true, channels: {} });
+  const seen = [], h = remnantHandlers({ onPixels: async (_c, _id, work) => work({}), evenSky: (_i, v) => { seen.push(v); return { before: 0.09, even: true }; }, settleTwoColours: (_i, w) => { seen.push(w); return { before: {}, after: {} }; } }), hoo = brief('supernova_remnant', { workflow: 'HOO', narrowband: true, channels: {} });
   await h.even_sky({}, null, brief('emission_nebula'), { view_id: 'V' }); await h.even_sky({}, null, hoo, { view_id: 'V', level: 0.09 }); assert.deepEqual(seen.splice(0), [0.07, 0.09]);
-  await h.settle_red_teal({}, null, hoo, { view_id: 'V' }); await h.settle_red_teal({}, null, hoo, { view_id: 'V', red: 0.5, hue: 90 }); assert.deepEqual(seen, [{ sky: 0.07, red: 0.66, teal: 0.2, hue: 14, tealHue: 198, gold: true }, { sky: 0.07, red: 0.5, teal: 0.2, hue: 14, tealHue: 198, gold: true }]);
+  await h.settle_red_teal({}, null, hoo, { view_id: 'V' }); await h.settle_red_teal({}, null, hoo, { view_id: 'V', red: 0.5, hue: 90 }); assert.deepEqual(seen, [{ sky: 0.058, red: 0.59, teal: 0.47, hue: 6, tealHue: 178 }, { sky: 0.058, red: 0.5, teal: 0.47, hue: 10, tealHue: 178 }]);
 });
 
 test('on a picture with its stars in it the two object tools refuse', async () => {

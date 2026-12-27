@@ -22,7 +22,7 @@ test('a galaxy after a stretch worked out from the image has its brightness alre
 });
 
 test('a nebula: every step finds its strength in the picture; the list holds no amounts, only which look is wanted', () => {
-  const lists = { emission: [...OBJECT('settle_colour'), ...STARS], remnant: [...OBJECT('settle_red_teal'), ...STARS], hoo: OBJECT('settle_red_teal'), hooRemnant: OBJECT('settle_red_teal') };   // the RGB stars of HOO are added after it
+  const lists = { emission: [...OBJECT('settle_colour'), ...STARS], remnant: [...OBJECT('settle_red_teal'), ...STARS], hoo: OBJECT('settle_colour'), hooRemnant: OBJECT('settle_red_teal') };   // the RGB stars of HOO are added after it
   for (const [kind, steps] of Object.entries(lists)) for (const stretch of ['ghs-calm', 'ghs-middle', 'ghs-bold', 'seti', 'mas']) {
     const f = finishAfter(FIXED_FINISHES[kind], stretch); assert.deepEqual(kinds(f), steps, `${kind} ${stretch}`); assert.equal(f.measured, true); const own = f.steps.slice(0, 7); assert.ok(own.every(s => Object.values(s.args).every(v => typeof v === 'string')), 'no number in it');
     assert.deepEqual(own.filter(s => s.args.look).map(s => [s.tool, s.args.look]), ['raise_detail', 'settle_tone', 'check_finish'].map(t => [t, stretch.startsWith('ghs-') ? stretch : 'ghs-middle']));
@@ -121,7 +121,7 @@ test('preparation leaves the untouched star layer in the run, before anything st
 });
 
 test('the bolder copy of a nebula works towards the bold look: tone, colour and check again, no second sky, grain or detail step', () => {
-  for (const [kind, colour] of [['emission', 'settle_colour'], ['remnant', 'settle_red_teal'], ['hoo', 'settle_red_teal'], ['hooRemnant', 'settle_red_teal']]) {
+  for (const [kind, colour] of [['emission', 'settle_colour'], ['remnant', 'settle_red_teal'], ['hoo', 'settle_colour'], ['hooRemnant', 'settle_red_teal']]) {
     const f = bolderSteps(finishAfter(FIXED_FINISHES[kind], 'ghs-middle')); assert.deepEqual(kinds(f), [colour, 'settle_tone', 'check_finish', ...(kind.startsWith('hoo') ? [] : STARS)]); assert.deepEqual(f.steps.filter(s => s.args.look).map(s => s.args.look), ['ghs-bold', 'ghs-bold']); assert.equal(f.kind, `${FIXED_FINISHES[kind].kind} stars`);
   }
 });

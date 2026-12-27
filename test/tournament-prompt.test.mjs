@@ -101,7 +101,7 @@ test('the fixed steps are those of the run without AI, with their numbers', () =
   assert.doesNotMatch(text, /IMG|STARS|view_id/);
   const hoo = describeSteps(briefFor('emission_nebula', DATA['HOO, RGB stars'], RESULT['seti won']).brief, { files: HOO }).join('\n');
   assert.doesNotMatch(hoo, /star_protected_blend/);
-  assert.match(hoo, /`settle_tone` \{look: "ghs-middle"\}/); assert.match(hoo, /`settle_red_teal`$/m); assert.doesNotMatch(hoo, /adjust_levels|run_curves|0\.\d/, 'a nebula: no amounts');
+  assert.match(hoo, /`settle_tone` \{look: "ghs-middle"\}/); assert.match(hoo, /`settle_colour`$/m); assert.doesNotMatch(hoo, /adjust_levels|run_curves|0\.\d/, 'a nebula: no amounts');
   assert.equal(describeSteps(briefFor('planetary_nebula', RGB).brief, { files: RGB }), null);
 });
 

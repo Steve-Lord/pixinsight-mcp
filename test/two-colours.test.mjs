@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { REMNANT, evenSky, measureTwoColours, ownStarColour, settleTwoColours } from '../agents/ops/two-colours.mjs';
+import { REMNANT, evenSky, measureTwoColours, mixGases, ownStarColour, settleTwoColours } from '../agents/ops/two-colours.mjs';
 import { onPixels } from '../agents/ops/pixels.mjs';
 import { writePicture, readPicture } from '../agents/ops/finish-field.mjs';
 
@@ -45,11 +45,6 @@ test('red and teal are each brought to their strength, the red to orange-red; br
   assert.deepEqual([r.before.teal.strength, r.after.teal.strength].map(v => v.toFixed(3)), [was.teal.strength, now.teal.strength].map(v => v.toFixed(3)), 'it says what it did');
   for (const p of [RED, TEAL]) { const l = m => 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; near(l(mean(out, p)), l(mean(img, p)), 0.002, 'brightness'); }
   const s = mean(out, SKY); near(Math.max(...s) - Math.min(...s), 0, 0.001, 'the sky gets no colour'); near(s[1], 0.058, 0.001);
-});
-
-test('the teal of a dual-band nebula, green and blue alike, is brought to the bluer hue that is wanted', () => {
-  const HOO = { sky: 0.058, red: 0.5, hue: 6, teal: 0.3, tealHue: 198 }, r = settleTwoColours(nebula({ teal: [0.21, 0.3, 0.3] }), HOO); near(r.before.teal.hue, 180, 1.5); near(r.after.teal.hue, 198, 2.5, 'hue'); near(r.after.teal.strength, 0.3, 0.03, 'strength');
-  const back = settleTwoColours({ W, H, ch: r.ch }, HOO); near(back.after.teal.hue, 198, 2.5, 'done twice');
 });
 
 // Dual-band Rosette, 2026-12-26: while a wide, weak teal was taken back, its palest parts fell out of the measured ones, the rest measured as strong as before, and the glow ended grey.
@@ -102,8 +97,9 @@ test('a sky of pure black gives no invalid pixels', () => {
   const r = settleTwoColours(picture(W, H, (x, y) => (inside(x, y, RED) ? [0.36, 0.2, 0.205] : [0, 0, 0])), REMNANT); assert.ok(r.before.red && !r.before.teal); assert.ok(r.ch.every(a => a.every(Number.isFinite)));
 });
 
-// Dual-band Rosette, 2026-12-26: green and blue are one gas there, and every mixed place came out pinkish and dull beside the gold of today's program.
-test('gold: in dual-band pictures pale red places turn golden too and get brighter, not duller; elsewhere brightness stays', () => {
-  const make = () => nebula({ red: [0.5, 0.2, 0.2], teal: [0.42, 0.375, 0.375] }), two = { ...REMNANT, red: 0.6, hue: 14 }, at = (o, box) => mean({ W, H, ch: settleTwoColours(make(), o).ch }, box), plain = at(two, TEAL), gold = at({ ...two, gold: true }, TEAL), was = mean(make(), TEAL), red = at({ ...two, gold: true }, RED);
-  assert.ok(gold[1] - gold[2] > 0.008 && gold[1] - gold[2] > 3 * (plain[1] - plain[2]), `gold ${gold}, plain ${plain}`); assert.ok(gold[0] >= was[0] - 0.01, `red ${gold[0]} from ${was[0]}`); assert.ok(red[0] > at(two, RED)[0] + 0.01, `clear red ${red}`); near(settleTwoColours(make(), { ...two, gold: true }).after.red.hue, 14, 2);
+// Dual-band Rosette, 2026-12-26: brought to strengths of their own, its gold turned salmon and its faint blue came out in patches with hard edges. One mix for every place has neither.
+test('mixGases: green is one even mix of the two gases, and a second time changes nothing', () => {
+  const img = picture(W, H, (x, y) => (inside(x, y, RED) ? [0.5, 0.07, 0.07] : inside(x, y, TEAL) ? [0.07, 0.4, 0.4] : [0.07, 0.07, 0.07])), r = mixGases(img, 0.3), out = { W, H, ch: r.ch }; assert.equal(out.ch[0], img.ch[0]); assert.equal(out.ch[2], img.ch[2]);
+  const [red, green, blue] = mean(out, RED); near(green, 0.7 * 0.07 + 0.3 * 0.5, 1e-4); assert.ok(red > green && green > blue, 'golden'); const t = mean(out, TEAL); assert.ok(t[2] > t[1] && t[1] > t[0], 'and OIII turns bluer'); near(r.after.red.hue, 18, 1);
+  const again = mixGases(out, 0.3); assert.ok(again.ch[1].every((v, k) => Math.abs(v - out.ch[1][k]) < 1e-6)); assert.deepEqual(mean(out, SKY), mean(img, SKY), 'a grey sky stays grey');
 });

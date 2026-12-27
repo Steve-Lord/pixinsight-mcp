@@ -18,13 +18,13 @@ const TURN = 12;
 /**
  * sky: level of the strongest channel. hue: degrees, at least that far from crimson towards orange-red (the user's word, 2026-12-25). red, teal: strength
  * ((strongest - weakest) / strongest) and hue of two gases side by side. In a remnant they stand
- * for one whose raw data were not measured, otherwise see twoGases; in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. gold: see settleTwoColours.
+ * for one whose raw data were not measured, otherwise see twoGases; in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. mix: share of Ha in the green, see mixGases.
  */
 export const GOALS = Object.freeze({
   emission: { sky: 0.07, grain: GRAIN, hue: 5 },
   remnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.58, hue: 6 }, teal: { strength: 0.47, hue: 176 } },
-  hoo: { sky: 0.07, grain: GRAIN, red: { strength: 0.66, hue: 14 }, teal: { strength: 0.2, hue: 198 }, gold: true, provisional: true },
-  hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, gold: true, provisional: true },
+  hoo: { sky: 0.07, grain: GRAIN, mix: 0.3, provisional: true },
+  hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true },
 });
 
 /** Which kind of finish a target gets: a key of GOALS, 'galaxy', or null for kinds these steps are not made for. */
@@ -42,7 +42,7 @@ function twoGases(g, scene) {
 }
 /** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
 export function goalsFor(brief) {
-  const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.red) return own && !g.gold ? twoGases(g, scene) : { ...g };
+  const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.mix) return { ...g }; if (g.red) return own ? twoGases(g, scene) : { ...g };
   return { ...g, hue: !own ? g.hue : own.red?.share >= HYDROGEN ? Math.min(g.hue, (own.red.hue ?? g.hue) + TURN) : null, colour: own ? vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)) : null, raw: own?.all.strength ?? null };
 }
 

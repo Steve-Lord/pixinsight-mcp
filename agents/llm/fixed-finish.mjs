@@ -48,7 +48,7 @@ export const FIXED_FINISHES = {
   ] },
   emission: { kind: 'emission', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...OWN_STARS] },
   remnant: { kind: 'remnant', first: 'ghs-middle', measured: true, steps: [...towards('settle_red_teal'), ...OWN_STARS] },
-  hoo: { kind: 'hoo', first: 'ghs-middle', measured: true, steps: towards('settle_red_teal') },
+  hoo: { kind: 'hoo', first: 'ghs-middle', measured: true, steps: towards('settle_colour') },
   hooRemnant: { kind: 'hoo remnant', first: 'ghs-middle', measured: true, steps: towards('settle_red_teal') },
 };
 

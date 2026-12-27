@@ -132,9 +132,9 @@ that of its raw data (measured on the Crescent: 0.28 / 0.28, 0.42 / 0.43, 0.27 /
 again, ends near 2.3 on every target, as in `vivid`, and never passes 3. One gain for the whole picture turned nearly grey star clouds into purple and green stains. Places
 that stand less than five times the unevenness of the sky above it do not count for the raw colour. The hue
 moves towards orange-red, at most 12 degrees from its raw hue (M8 turned brown), and only as far as red dominates a place, and is measured with the same weight. So the pink of M42 and the violet
-core of M8, where blue light is mixed in, stay. Where red is less than 30 % of the body the hue is left alone altogether. Dual-band pictures use `settleTwoColours`; this replaces the
-fixed red-into-green mix. Their colours are a choice and not in the data, so here the goals are still those of the kept Rosette and Veil, marked as
-provisional. There every place with more Ha than OIII takes part in the orange, and the green comes on top of its red, or mixed places turn pinkish.
+core of M8, where blue light is mixed in, stay. Where red is less than 30 % of the body the hue is left alone altogether. Dual-band nebulae get one even mix of the two
+gases: green is 70 % OIII and 30 % Ha for every place alike, so red turns golden and OIII blue, without edges. The share is a choice and not in the data, marked as
+provisional. Dual-band remnants keep red and teal apart, with the goals of the kept Veil, provisional too.
 Remnants in colour take red and teal, each on its own, from their raw data, made vivid in the same way. The Eastern Veil gets 0.59 and 0.47 by itself;
 the picture the user chose has 0.58 and 0.47.
 

@@ -20,7 +20,7 @@ const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolS
 
 test('an agent has them for the nebulae they are made for: hydrogen or two gases, never both', () => {
   assert.deepEqual(Object.keys(MEASURED_TOOLS), NAMES); const all = ['even_sky', ...NAMES], two = all.filter(n => n !== 'settle_colour');
-  assert.deepEqual(has(brief()), all); assert.deepEqual(has(brief('supernova_remnant')), [...two, 'settle_red_teal', 'color_stars']); assert.deepEqual(has(brief('emission_nebula', HOO)), [...two.filter(n => n !== 'curve_stars'), 'settle_red_teal']);
+  assert.deepEqual(has(brief()), all); assert.deepEqual(has(brief('supernova_remnant')), [...two, 'settle_red_teal', 'color_stars']); assert.deepEqual(has(brief('emission_nebula', HOO)), all.filter(n => n !== 'curve_stars')); assert.deepEqual(has(brief('supernova_remnant', HOO)), [...two.filter(n => n !== 'curve_stars'), 'settle_red_teal']);
   for (const b of [brief('galaxy_spiral'), brief('reflection_nebula'), brief('star_cluster_open'), brief('emission_nebula', SHO)]) assert.deepEqual(has(b), [], b.target.classification);
   const ha = { ...RGB, channels: { Ha: true } }, not = more => withheldTools('giga_orchestrator', brief('emission_nebula', ha, more)).has('ha_inject_red'); assert.deepEqual([not({}), not({ _haMixed: { used: true } }), not({ _haMixed: { used: false } })], [false, true, false], 'closed once the Ha master is in');
   for (const n of [...NAMES, 'settle_red_teal']) assert.ok(['generate_candidates', 'compose'].every(s => { const m = new StateMachine(300); m.state = s; return m.checkToolAccess(n).allowed; }), n);
@@ -51,6 +51,10 @@ test('what cannot be done is said: no goals, two gases, no object, a view that i
   const { h, calls } = bench({ colour: { before: null } }); for (const n of NAMES) assert.match((await h[n]({}, null, brief('galaxy_spiral'), { view_id: 'V' })).text, /^REFUSED: /, n); assert.equal(calls.length, 0);
   assert.match((await h.settle_colour({}, null, brief('supernova_remnant'), { view_id: 'V' })).text, /^REFUSED: .*settle_red_teal/); assert.match((await h.settle_colour({}, null, brief(), { view_id: 'V' })).text, /^No object above the sky/);
   const broken = measuredHandlers({ onPixels: async () => { throw new Error('no view V'); }, pixelsOf: async () => img }); for (const n of NAMES) assert.match((await broken[n]({}, null, brief(), { view_id: 'V' })).text, /^ERROR: .*no view V/, n);
+});
+
+test('in HOO settle_colour mixes the two gases into the green and says how', async () => {
+  const { calls, h } = bench({ colour: { before: null, after: { red: { strength: 0.6, hue: 17 }, teal: null } } }), b = brief('emission_nebula', HOO); assert.match((await h.settle_colour({}, null, b, { view_id: 'V' })).text, /^Green of V: 30 % Ha and 70 % OIII.* red 0\.60 at 17 degrees, no teal/); assert.deepEqual(calls, ['V', ['colour', goalsFor(b)]]);
 });
 
 test('not on a picture with its stars in it; grain and detail not a second time on picture B, the steps with a goal any time', async () => {

@@ -1314,7 +1314,7 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **M33 (galaxy):** only the `ghs-fixed` stretch gets the galaxy bright enough. `ghs-faint`, `seti` and `mas` end pale with the same steps.
 - **Rosette in colour:** `ghs-faint` is on par with the pick. `ghs-body` ends white (9 % of the picture above 0.9 in all channels).
 - **Rosette HOO:** the kept orange comes from Ha in the green channel (`hoo_o_weight` 0.65, so 35 %); the stretches use pure OIII there and
-  come out red. Mixing 30 % red into green afterwards (replaced on 2026-12-26 by `gold` in `settleTwoColours`) gives nearly the same colour. With a harder
+  come out red. Mixing 30 % red into green afterwards (since 2026-12-26 `mixGases`, part of `settle_colour`) gives nearly the same colour. With a harder
   contrast curve 35 % turned yellow and 25 % stayed too red. All four stretches work with it.
 - **The bolder curve on A** (last picture of a run without AI, 2026-12-23): good on M33 and the Rosette in HOO. On the Rosette in colour the
   background gets very dark (a third below 0.045), because that list darkens the shadows already.
@@ -1549,4 +1549,5 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
 - **Threads that differ in colour alone** (M42's red ones, no brighter than the blue gas): a 5 px blur of the colour kept 45 % of them, detail raised in brightness only passed them by. Both steps now work on
   the channels. More colour must come from the smoothed picture; multiplied pixel by pixel it raised the grain to speckles.
 - **Dual-band:** each gas has its own stretch curve, so the mix of a place in the picture is not that of the raw data; a slope in the sky of the weak gas counts as gas (Rosette OIII, 0.29 of its bright level).
-- **Dual-band, colour:** green and blue are one gas, so mixed places turn pinkish. Orange goes to every place with more Ha than OIII and comes on top of its red (`gold`).
+- **Dual-band, colour of a nebula:** one even mix (green = 0.7 OIII + 0.3 Ha) beats strengths of their own for red and teal: those turned the Rosette's gold salmon and doubled its faint blue in
+  patches with hard edges. Also tried: both gases on the curve of Ha (the hollow turns blue, but the weak OIII comes out as blue blotches all over the sky), 20 % (redder), 40 % (brownish yellow). Remnants keep `settle_red_teal`: thin threads, two clear colours.
