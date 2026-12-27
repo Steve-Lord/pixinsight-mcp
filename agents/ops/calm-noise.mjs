@@ -2,15 +2,9 @@
 // from the calmest places of that brightness in the picture itself; whatever varies more than that is structure and stays. After the
 // scripts behind the export2 pictures of 2026-12-26.
 import { grainOf } from './finish-measure.mjs';
-import { brightness, clamp } from './pixels.mjs';
+import { box, brightness, clamp } from './pixels.mjs';
 
 const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, BROAD = 16, SOFT = 3, REGION = 48, DOUBLE = [1.5, 2.5], RARE = 0.01, LEAVE = 0.3;
-
-/** Mean over a square of 2 r + 1 px. */
-function box(a, W, H, r) {
-  const n = 2 * r + 1, one = (from, lines, length, at) => { const to = new Float32Array(from.length); for (let j = 0; j < lines; j++) { let s = 0; for (let i = -r; i <= r; i++) s += from[at(j, clamp(i, 0, length - 1))]; for (let i = 0; i < length; i++) { to[at(j, i)] = s / n; s += from[at(j, Math.min(length - 1, i + r + 1))] - from[at(j, Math.max(0, i - r))]; } } return to; };
-  return one(one(a, H, W, (y, x) => y * W + x), W, H, (x, y) => y * W + x);
-}
 
 /**
  * How many times more grain (in variance) a region has than the picture usually has at its brightness, for every pixel; 1 where it is no more than DOUBLE. Fewer exposures overlap

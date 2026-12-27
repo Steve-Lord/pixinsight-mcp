@@ -12,12 +12,19 @@ import { saveView } from '../llm/recipe-stage.mjs';
 export const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b, clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v)), ramp = (x, a, b) => { const t = clamp((x - a) / Math.max(b - a, 1e-9)); return t * t * (3 - 2 * t); };
 export const median = a => Float32Array.from(a).sort()[a.length >> 1], brightness = ({ ch: [r, g, b] }) => r.map((v, k) => lum(v, g[k], b[k]));
 
-/** Three running means in both directions, close to a Gaussian of `sigma`; the edge pixels are repeated. */
-export function soft(a, W, H, sigma) {
-  const r = Math.max(1, Math.round((Math.sqrt(4 * sigma * sigma + 1) - 1) / 2)), n = 2 * r + 1; let from = a, to = new Float32Array(a.length);
-  const pass = (lines, length, at) => { for (let j = 0; j < lines; j++) { let s = 0; for (let i = -r; i <= r; i++) s += from[at(j, clamp(i, 0, length - 1))]; for (let i = 0; i < length; i++) { to[at(j, i)] = s / n; s += from[at(j, Math.min(length - 1, i + r + 1))] - from[at(j, Math.max(0, i - r))]; } } if (from === a) { from = to; to = new Float32Array(a.length); } else [from, to] = [to, from]; };
-  for (let i = 0; i < 3; i++) { pass(H, W, (y, x) => y * W + x); pass(W, H, (x, y) => y * W + x); } return from;
+/** Mean over a square of 2 r + 1 px; the edge pixels are repeated. Columns go row by row with one sum for each, which is several times faster than column by column. */
+export function box(a, W, H, r) {
+  const n = 2 * r + 1, across = new Float32Array(a.length), out = new Float32Array(a.length), sum = new Float64Array(W);
+  for (let y = 0, o = 0; y < H; y++, o += W) {
+    let s = 0; for (let i = -r; i <= r; i++) s += a[o + clamp(i, 0, W - 1)];
+    for (let x = 0; x < W; x++) { across[o + x] = s / n; const on = x + r + 1, off = x - r; s += a[o + (on < W ? on : W - 1)] - a[o + (off > 0 ? off : 0)]; }
+  }
+  for (let i = -r; i <= r; i++) { const o = clamp(i, 0, H - 1) * W; for (let x = 0; x < W; x++) sum[x] += across[o + x]; }
+  for (let y = 0, o = 0; y < H; y++, o += W) { const on = Math.min(H - 1, y + r + 1) * W, off = Math.max(0, y - r) * W; for (let x = 0; x < W; x++) { out[o + x] = sum[x] / n; sum[x] += across[on + x] - across[off + x]; } }
+  return out;
 }
+/** Three running means in both directions, close to a Gaussian of `sigma`; the edge pixels are repeated. */
+export function soft(a, W, H, sigma) { const r = Math.max(1, Math.round((Math.sqrt(4 * sigma * sigma + 1) - 1) / 2)); return box(box(box(a, W, H, r), W, H, r), W, H, r); }
 
 const blockRows = new Function(`${BLOCK_ROWS}; return blockRows;`)();
 /** The rows stretch-sequence.mjs measureBlocks gives for an open view, from pixels at hand; blocks that touch a black border are left out. */
