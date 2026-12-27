@@ -1,7 +1,7 @@
 // The stretch planner: wanted levels in, black point and GHS passes out. Pure arithmetic on block tables.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LOOKS, WANTED, goalOf, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf, paler } from '../agents/llm/stretch-plan.mjs';
+import { LOOKS, WANTED, goalOf, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf, paler, steepness, STEEP } from '../agents/llm/stretch-plan.mjs';
 
 /** Blocks of a made-up picture: [r, g, b, spread, grain] per block. `bright` scales the raw data, `red` colours the object. */
 function field({ n = 3000, sky = 0.0005, bright = 1, noise = 0.06, share = 0.4, reach = 3, red = 0.5, mono = false, tint = [0, 0, 0] } = {}) {
@@ -157,4 +157,17 @@ test('proportional: thin filaments get the brightness their own light gives them
     assert.ok(g.brightest > g.bright && g.brightest <= WANTED.nebula[look].brightest);
   }
   assert.deepEqual(goalOf(s, 'ghs-middle', { nebula: true, proportional: false }), goalOf(s, 'ghs-middle', { nebula: true }));
+});
+
+// Crescent, 2026-12-26: a wide, very faint glow and one small bright nebula in it. The middle version put a step between the two (steepness 9): the shell came out as torn white scraps.
+// The pictures the user kept lie at 1.0 to 1.7; dual-band Veils with hard edges at 2 to 3.
+test('a small bright nebula in a wide faint glow is not cut out: the curve never climbs like a step', () => {
+  const rows = field({ share: 0.3, reach: 0.25, noise: 0.05 }).map((r, i) => { if (i >= 180) return r; const o = 0.0005 * (0.2 + 5 * ((i * 0.6180339887) % 1) ** 2); return [r[0] + 1.4 * o, r[1] + 0.9 * o, r[2] + 0.9 * o, r[3] * 3, r[4] * 1.5]; }), scene = sceneOf(rows), t = tableOf(rows, scene), o = { nebula: true };
+  for (const look of LOOKS) { const p = planStretch(scene, t, goalOf(scene, look, o), o); assert.ok(p.steep <= STEEP * 1.1, `${look}: ${p.steep}`); assert.ok(p.levels.sky > 0.055 && p.levels.sky < 0.095, `${look}: sky ${p.levels.sky}`); assert.ok(p.levels.bright > 0.3, `${look}: bright ${p.levels.bright}`); }
+});
+
+test('steepness: 1 for a plain stretch, about the power for a held-back one, many times that for a step', () => {
+  const scene = { sky: 0.001, parts: [0.002, 0.004, 0.02, 0.05] }, one = { D: 5, b: 0.5, HP: 1 };
+  const plain = steepness({ blackPoint: 0.0005, passes: [{ ...one, SP: 0.0005 }] }, scene), step = steepness({ blackPoint: 0.0005, passes: [{ ...one, D: 1, SP: 0.0005 }, { D: 6.4, b: 14.9, SP: 0.012, HP: 0.6 }] }, scene);
+  assert.ok(plain < 1.3, `plain ${plain}`); assert.ok(step > 3 * STEEP, `step ${step}`);
 });

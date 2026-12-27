@@ -24,6 +24,11 @@ export const GRAIN = 0.018;
 export const FULL = 0.88;
 /** The darkest 2 % of a picture against its sky level: theirs 0.79-0.97. Much less, and dark lanes look cut out in black. */
 export const DARK = 0.8;
+/**
+ * How steeply a curve may climb, against a part's own height above the sky (steepness). The pictures the user kept: 1.0 to 1.7;
+ * dual-band Veils with hard edges: 2 to 3; a Crescent torn to white scraps by a step between the glow around it and the shell: 9 (2026-12-26).
+ */
+export const STEEP = 2;
 /** Strengths tried in turn when the grain keeps the stretch from the wanted levels. */
 export const CLEANING = Object.freeze([0, 0.6, 0.9]);
 const LUMA = [0.2126, 0.7152, 0.0722], clip = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -83,6 +88,16 @@ export function curveOf(plan) {
   return (x) => { let y = Math.max(0, (x - bp) / (1 - bp)); for (const c of cs) y = ghsValue(c, Math.min(1, y)); return clip(y, 0, 1); };
 }
 
+/**
+ * The steepest place of a plan's curve between the sky and the brightest parts: by how many per cent the height above the sky grows when the
+ * light above the sky grows by one per cent. 1 = in proportion, less = flattening, 2 = as its square; a step is many times that.
+ */
+export function steepness(plan, scene) {
+  const f = curveOf(plan), s = f(scene.sky), top = scene.parts[3] - scene.sky, at = Array.from({ length: 61 }, (_, i) => { const d = top * 0.02 ** (1 - i / 60); return [Math.log(d), f(scene.sky + d) - s]; }); let most = 0;
+  for (let i = 2; i < at.length; i++) if (at[i - 2][1] > 0.004) most = Math.max(most, Math.log(at[i][1] / at[i - 2][1]) / (at[i][0] - at[i - 2][0]));
+  return most;
+}
+
 const HI = [Math.log(120), 11, 2.7, 1, 1], REACH = [[0, 0.35], [0.25, 0.7], [0.6, 1]];   // pass 1 aims between sky and faint, 2 at the body, 3 at the bright parts
 /** Search point -> plan: v = [log black point distance in noise units, then per pass D, log b, aim (0 sky .. 1 brightest), HP]. Each pass is aimed at the levels the one before left. */
 function decode(v, passes, scene) {
@@ -137,11 +152,12 @@ function search(passes, before, cost) {
 /**
  * Black point and GHS passes for the wanted levels `goal`: { blackPoint, passes, levels, dark, grain, full, miss, cost }.
  * One pass, unless a second or third brings the result clearly nearer. The same data always give the same plan.
+ * A plan that climbs like a step (STEEP) is searched for again with that counted in; the levels then give way, not the shape of the object.
  */
 export function planStretch(scene, table, goal, { nebula = true } = {}) {
-  let use = null, before = null;
-  for (const n of [1, 2, 3]) { const got = search(n, before, v => judge(decode(v, n, scene), scene, table, goal, nebula).cost); before = got.v; if (!use || got.c < use.c * 0.85 - 0.002) use = { ...got, n }; }
-  const plan = decode(use.v, use.n, scene); return { ...plan, ...judge(plan, scene, table, goal, nebula) };
+  const full = plan => { const j = judge(plan, scene, table, goal, nebula), steep = steepness(plan, scene); return { ...j, steep, cost: j.cost + 6 * Math.max(0, Math.log(steep / STEEP)) ** 2 + 2 * Math.max(0, Math.log(steep / STEEP)) }; };
+  const find = cost => { let use = null, before = null; for (const n of [1, 2, 3]) { const got = search(n, before, v => cost(decode(v, n, scene)).cost); before = got.v; if (!use || got.c < use.c * 0.85 - 0.002) use = { ...got, n }; } const plan = decode(use.v, use.n, scene); return { ...plan, ...full(plan) }; };
+  const first = find(p => judge(p, scene, table, goal, nebula)); return first.steep > STEEP ? find(full) : first;
 }
 
 /** Which cleaning to use, tries = [{ clean, cost }] in rising strength: the weakest that reaches the wanted levels or does about as well as the best. */
@@ -155,11 +171,12 @@ const alike = (a, b) => a < 1.1 * b && b < 1.1 * a;
 export const sameLevels = (a, b) => !!a && !!b && alike(a.bright, b.bright) && alike(a.middle, b.middle);
 
 /** Why a planned version is not worth making, { kind, text } (null: make it). others = the levels of the versions made already. */
-export function whyNot({ levels: l, grain, full, dark = 1 }, goal, { nebula = true, others = [] } = {}) {
+export function whyNot({ levels: l, grain, full, dark = 1, steep = 1 }, goal, { nebula = true, others = [] } = {}) {
   if (!(l.sky >= 0.055 && l.sky <= 0.095)) return { kind: 'sky', text: `sky at ${l.sky.toFixed(3)}, wanted ${goal.sky}` };
   if (nebula && (l.brightest > FULL || full > 0.004)) return { kind: 'burnt', text: `brightest parts burnt out (${l.brightest.toFixed(2)})` };
   if (dark < 0.5) return { kind: 'cut', text: `dark parts cut out in black (${Math.round(100 * dark)} % of the sky level)` };
   if (l.bright < 0.7 * goal.bright) return { kind: 'dim', text: `object stays too dim (${l.bright.toFixed(2)}, wanted ${goal.bright})` };
+  if (steep > 1.25 * STEEP) return { kind: 'cut', text: `object cut out of its surroundings (steepness ${steep.toFixed(1)}, at most ${STEEP})` };
   if (grain > 2 * GRAIN) return { kind: 'grain', text: `too much grain (${grain.toFixed(3)})` };
   if (others.some(o => sameLevels(l, o))) return { kind: 'same', text: 'same as another version' };
   return null;

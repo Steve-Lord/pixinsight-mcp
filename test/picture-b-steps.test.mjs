@@ -31,7 +31,7 @@ test('detail and noise reduction are refused with other settings too; a curve on
 });
 
 test('every tool of the lists is covered; only the steps that work towards a goal may run again, which changes little twice', () => {
-  const used = new Set(Object.values(FIXED_FINISHES).flatMap(f => doneSteps(f).map(s => s.tool))); assert.deepEqual([...used].filter(t => !ONCE_ON_B.includes(t)), ['settle_tone', 'settle_colour', 'check_finish', 'settle_red_teal']);
+  const used = new Set(Object.values(FIXED_FINISHES).flatMap(f => doneSteps(f).map(s => s.tool))); assert.deepEqual([...used].filter(t => !ONCE_ON_B.includes(t)), ['settle_colour', 'settle_tone', 'check_finish', 'settle_red_teal']);
   assert.equal(fixedStepRefusal('settle_red_teal', { view_id: 'R' }, brief('hoo')), null); assert.equal(fixedStepRefusal('ha_inject_red', { target_id: 'R', ha_id: 'H', strength: 0.3 }, brief()), null, 'where the preparation could not put Ha in, the agent may');
 });
 
@@ -42,7 +42,7 @@ test('a step B could not do is open; other pictures and runs without B are free'
 });
 
 test('the steps of B are kept without its star steps and without what failed', () => {
-  const all = ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'sharpen_fine', 'check_finish']; assert.deepEqual(doneSteps(FIXED_FINISHES.emission, []).map(s => s.tool), all);
+  const all = ['even_sky', 'calm_noise', 'raise_detail', 'settle_colour', 'settle_tone', 'sharpen_fine', 'check_finish']; assert.deepEqual(doneSteps(FIXED_FINISHES.emission, []).map(s => s.tool), all);
   assert.deepEqual(doneSteps(FIXED_FINISHES.emission, ['raise_detail']).map(s => s.tool), all.filter(t => t !== 'raise_detail'));
   assert.ok(doneSteps(FIXED_FINISHES.emission, []).every(s => !('view_id' in s.args)));
 });

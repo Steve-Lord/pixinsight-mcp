@@ -16,7 +16,7 @@ test('each kind of target has its list and the stretch that comes first', () => 
 });
 
 const kinds = f => f.steps.map(s => s.tool || Object.keys(s).find(k => k !== 'level'));
-const OBJECT = colour => ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', colour, 'sharpen_fine', 'check_finish'], STARS = ['curve_stars', 'check_star_layer_integrity', 'star_protected_blend'];
+const OBJECT = colour => ['even_sky', 'calm_noise', 'raise_detail', colour, 'settle_tone', 'sharpen_fine', 'check_finish'], STARS = ['curve_stars', 'check_star_layer_integrity', 'star_protected_blend'];
 test('a galaxy after a stretch worked out from the image has its brightness already: the step that sets it is left out', () => {
   const g = FIXED_FINISHES.galaxy; for (const old of ['seti', 'mas', 'ghs3', 'ghs-fixed']) assert.deepEqual(finishAfter(g, old).steps, g.steps, 'the others keep every step'); assert.ok(!kinds(finishAfter(g, 'ghs-bold')).includes('sky')); assert.equal(finishAfter(g, 'ghs-calm').kind, 'galaxy'); assert.equal(finishAfter(null, 'ghs-middle'), null);
 });
@@ -122,6 +122,6 @@ test('preparation leaves the untouched star layer in the run, before anything st
 
 test('the bolder copy of a nebula works towards the bold look: tone, colour and check again, no second sky, grain or detail step', () => {
   for (const [kind, colour] of [['emission', 'settle_colour'], ['remnant', 'settle_red_teal'], ['hoo', 'settle_red_teal'], ['hooRemnant', 'settle_red_teal']]) {
-    const f = bolderSteps(finishAfter(FIXED_FINISHES[kind], 'ghs-middle')); assert.deepEqual(kinds(f), ['settle_tone', colour, 'check_finish', ...(kind.startsWith('hoo') ? [] : STARS)]); assert.deepEqual(f.steps.filter(s => s.args.look).map(s => s.args.look), ['ghs-bold', 'ghs-bold']); assert.equal(f.kind, `${FIXED_FINISHES[kind].kind} stars`);
+    const f = bolderSteps(finishAfter(FIXED_FINISHES[kind], 'ghs-middle')); assert.deepEqual(kinds(f), [colour, 'settle_tone', 'check_finish', ...(kind.startsWith('hoo') ? [] : STARS)]); assert.deepEqual(f.steps.filter(s => s.args.look).map(s => s.args.look), ['ghs-bold', 'ghs-bold']); assert.equal(f.kind, `${FIXED_FINISHES[kind].kind} stars`);
   }
 });

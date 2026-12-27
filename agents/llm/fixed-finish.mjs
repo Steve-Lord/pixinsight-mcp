@@ -25,10 +25,10 @@ const stars = blend => [
   { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, ...blend } },
 ];
 
-/** A nebula, starless: one even sky, less grain, more larger detail, then tone and colour to their goals, fine detail, and a last check that repairs what the later steps moved. */
+/** A nebula, starless: one even sky, less grain, more larger detail, then colour and tone to their goals, fine detail, and a last check that repairs what the later steps moved. Colour goes first: it moves the strongest channel, while tone scales the three alike. */
 const towards = colour => [
   ...['even_sky', 'calm_noise', 'raise_detail'].map(tool => ({ tool, args: { view_id: IMG } })),
-  { tool: 'settle_tone', args: { view_id: IMG, look: LOOK } }, { tool: colour, args: { view_id: IMG } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } },
+  { tool: colour, args: { view_id: IMG } }, { tool: 'settle_tone', args: { view_id: IMG, look: LOOK } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } },
 ];
 /** Its stars: how bright they become follows from the star layer, so they go on as they are. */
 const OWN_STARS = [

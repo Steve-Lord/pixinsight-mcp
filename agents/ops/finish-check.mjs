@@ -12,7 +12,7 @@ export const settleGases = (img, goals) => goals.red ? settleTwoColours(img, { s
 export function checkFinish(img, goals, wanted) {
   const before = measureFinish(img), levels = { sky: wanted.sky, bright: wanted.bright, brightest: wanted.noLift && before?.brightest != null ? Math.min(wanted.brightest, before.brightest) : wanted.brightest }, all = { ...goals, bright: undefined, ...levels }, tone = ['sky', 'dark', 'bright', 'brightest'], done = [];
   let ch = img.ch, off = offGoal(before, all); const now = () => ({ W: img.W, H: img.H, ch }), look = () => { off = offGoal(measureFinish(now()), all); };
-  if (off.some(o => tone.includes(o.what))) { ch = settleTone(now(), wanted).ch; done.push('tone'); look(); }
   if (off.some(o => !tone.includes(o.what) && o.what !== 'grain')) { ch = settleGases(now(), goals).ch; done.push('colour'); look(); }
+  if (off.some(o => tone.includes(o.what))) { ch = settleTone(now(), wanted).ch; done.push('tone'); look(); }   // after the colour: it scales the three channels alike
   return { ch, before, after: done.length ? measureFinish(now()) : before, done, off };
 }

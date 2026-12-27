@@ -77,6 +77,11 @@ test('the last check leaves a good picture alone, and brings back tone and colou
   const pale = checkFinish(nebula(1, 0.3), goals, wanted); assert.ok(pale.done.includes('colour')); assert.ok(Math.abs(pale.after.hydrogen.strength - goals.colour) < 0.03, String(pale.after.hydrogen.strength));
 });
 
+test('a colour set right does not leave the brightness off: tone comes after it and keeps the colour', () => {
+  const first = measureFinish(nebula()), wanted = { sky: 0.07, faint: first.faint, middle: first.middle, bright: first.bright, brightest: first.brightest }, r = checkFinish(nebula(1, 0.15), { ...GOALS, colour: first.hydrogen.strength, hue: first.hydrogen.hue }, wanted);
+  assert.deepEqual(r.off, []); assert.ok(Math.abs(r.after.bright / first.bright - 1) < 0.05, String(r.after.bright)); assert.ok(Math.abs(r.after.hydrogen.strength - first.hydrogen.strength) < 0.03);
+});
+
 test('what stays off is named, and without levels from the raw data a dark picture is not lifted', () => {
   const r = checkFinish(nebula(0.5), GOALS, { sky: 0.07, brightest: 0.855, noLift: true }); assert.ok(!r.off.some(o => ['bright', 'brightest'].includes(o.what)), 'no wish for more light'); assert.ok(measureFinish({ W, H, ch: r.ch }).brightest < 0.6);
   assert.ok(offGoal(measureFinish(nebula(0.5)), GOALS).some(o => o.what === 'bright'));
