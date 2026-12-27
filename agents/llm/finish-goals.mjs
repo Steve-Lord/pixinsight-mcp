@@ -2,7 +2,7 @@
 // from the picture; and the wish is a better picture, not the same one as an earlier edit (2026-12-26). So brightness and colour of a target come
 // from its own raw data (stretch-plan.mjs finishLevels, colourOf). What is fixed here is what an eye wants of any picture, and the user's own words.
 
-import { finishLevels, FINISHED, vivid } from './stretch-plan.mjs';
+import { finishLevels, FINISHED, STEEP, vivid } from './stretch-plan.mjs';
 
 /** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. grain: times the goal, since a third of it always stays. */
 export const TOLERANCE = Object.freeze({ level: 0.1, colour: 0.03, hue: 2, dark: 0.8, grain: 2 });
@@ -62,3 +62,5 @@ export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(br
 
 /** Does a separate Ha master go into the linear picture, before the stretch? For hydrogen nebulae and remnants in colour; a galaxy gets its Ha laid over the finished picture. */
 export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(brief));
+/** How steeply the stretch may climb: a limit for nebulae with goals only. Galaxies, star fields and the rest are planned as before. */
+export const steepestFor = brief => (goalsFor(brief) ? STEEP : null);

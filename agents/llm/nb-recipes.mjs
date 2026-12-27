@@ -23,6 +23,7 @@ import { defaultRecipeFor } from './tournament.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 import { getStats } from '../ops/stats.mjs';
 import { createPlannedStretch, VariantSkipped } from './planned-stretch.mjs';
+import { steepestFor } from './finish-goals.mjs';
 import { LOOKS } from './stretch-plan.mjs';
 
 export const NB_CHANNEL_IDS = Object.freeze({ H: 'FILTER_Ha', O: 'FILTER_O', S: 'FILTER_S' });
@@ -62,7 +63,7 @@ export const nbPostStretch = (ctx, ops = DEFAULT_NB_OPS) => async (id) => { awai
  * @param channels { H: linearPath, O: linearPath, S?: linearPath } (the linear starless snapshots)
  * @returns { stretchers, subRounds, planGhs, channelFiles }
  */
-export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, nebula = true, proportional = false, log = () => {}, ops = DEFAULT_NB_OPS }) {
+export function createNbStretchers({ ctx, channels, workflow, nb, target, headroom, profileStretch = {}, outDir, starLayers = {}, nebula = true, proportional = false, steepest = null, log = () => {}, ops = DEFAULT_NB_OPS }) {
   const keys = Object.keys(channels);
   const tmp = (k) => `__nb_${k}`;
   // mono channels: GHS in channels mode (the luminance formula reads $T[1]/$T[2], which a mono channel lacks)
@@ -122,7 +123,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     async planGhs() {
       try {
         for (const k of keys) {
-          const id = `__nb_m_${k}`, p = ops.planned({ ctx, nebula, proportional, beside: nebula && !proportional && nb.palette === 'hoo' && k !== 'H' ? planned.H : null, log }); await ops.open(ctx, channels[k], id);
+          const id = `__nb_m_${k}`, p = ops.planned({ ctx, nebula, proportional, steepest, beside: nebula && !proportional && nb.palette === 'hoo' && k !== 'H' ? planned.H : null, log }); await ops.open(ctx, channels[k], id);
           try { await p.measure(id); planned[k] = p; } finally { try { await ops.close(ctx, id); } catch { /* */ } }
         }
         out.subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; out.scenes = Object.fromEntries(keys.map(k => [k, planned[k].scene]));
@@ -161,7 +162,7 @@ export async function runNbTournament(ctx, { brief, result, targetName, workflow
   const outDir = path.join(runDir, 'prep', 'recipes');
   try {
     const nbs = d.createNbStretchers({ ctx, channels: Object.fromEntries(keys.map(k => [k, lin[k]])), workflow, nb, target, headroom, profileStretch, outDir,
-      starLayers: result.narrowband.starLayers || {}, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), proportional: brief.target?.classification === 'supernova_remnant', log });
+      starLayers: result.narrowband.starLayers || {}, nebula: !String(brief.target?.classification || '').startsWith('galaxy'), proportional: brief.target?.classification === 'supernova_remnant', steepest: steepestFor(brief), log });
     if (brief.tournament?.ghsAdaptive !== false) await nbs.planGhs();
     log(`  Recipe tournament (narrowband ${workflow}): ${brief.tournament.recipes.join(', ')}, each channel stretched on its own${nbs.subRounds.ghs3 ? ` (ghs3 = round of ${LOOKS.join(', ')})` : ''}...`);
     const t = await d.runRecipeStage(ctx, {

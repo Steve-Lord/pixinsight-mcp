@@ -17,15 +17,15 @@ export const plannedInfo = (p) => `${p.passes.length} ${p.passes.length === 1 ? 
  * measure(viewId) reads the linear starless image and plans every version; the image itself is not changed. `plans` then holds
  * { clean, blackPoint, passes, levels, grain, miss, cost, why } per version. stretcher(look)(viewId) cleans and stretches a copy
  * of that image; a version with a reason against it (`why`) throws VariantSkipped unless `always` is set. `goals` = wanted levels
- * per look, when they are not the usual ones; `proportional`: see goalOf; `beside`: the measured instance of a stronger gas of the same field.
+ * per look, when they are not the usual ones; `proportional`: see goalOf; `beside`: the measured instance of a stronger gas of the same field; `steepest`: see planStretch.
  */
-export function createPlannedStretch({ ctx, nebula, proportional = false, beside = null, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
+export function createPlannedStretch({ ctx, nebula, proportional = false, beside = null, steepest = null, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
   const plans = {}; let scene = null, rows = null;
   return {
     plans, get scene() { return scene; }, get rows() { return rows; },
     async measure(viewId) {
       rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const strong = beside && { scene: beside.scene, patches: patchesBeside(rows, beside.rows) }, wanted = goals || Object.fromEntries(looks.map(l => [l, goalOf(scene, l, { nebula, proportional, beside: strong })])), tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
-      const add = (clean, r) => { const t = tableOf(r, scene); for (const l of open()) tries[l].push({ clean, ...planStretch(scene, t, wanted[l], { nebula }) }); };
+      const add = (clean, r) => { const t = tableOf(r, scene); for (const l of open()) tries[l].push({ clean, ...planStretch(scene, t, wanted[l], { nebula, steepest }) }); };
       add(0, rows);
       for (const s of CLEANING.slice(1)) {
         if (!open().length) break;
@@ -33,7 +33,7 @@ export function createPlannedStretch({ ctx, nebula, proportional = false, beside
       }
       const others = [], middleFirst = [...looks].sort((a, b) => (b === 'ghs-middle') - (a === 'ghs-middle'));   // of two versions that come out alike the middle one stays
       for (const l of looks) plans[l] = null;
-      for (const l of middleFirst) { const p = chooseCleaning(tries[l]), why = whyNot(p, wanted[l], { nebula, others }); plans[l] = { ...p, why }; if (!why) others.push(p.levels); }
+      for (const l of middleFirst) { const p = chooseCleaning(tries[l]), why = whyNot(p, wanted[l], { nebula, others, steepest }); plans[l] = { ...p, why }; if (!why) others.push(p.levels); }
       for (const l of looks) { const p = plans[l], why = p.why; log(`  ${viewId} ${l}: ${plannedInfo(p)}${why ? ` -> not made, ${why.text}` : ''}`); }
       return scene;
     },

@@ -1,6 +1,7 @@
 // The stretch planner: wanted levels in, black point and GHS passes out. Pure arithmetic on block tables.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { steepestFor } from '../agents/llm/finish-goals.mjs';
 import { LOOKS, WANTED, goalOf, patchesBeside, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf, paler, steepness, STEEP } from '../agents/llm/stretch-plan.mjs';
 
 /** Blocks of a made-up picture: [r, g, b, spread, grain] per block. `bright` scales the raw data, `red` colours the object. */
@@ -162,8 +163,16 @@ test('proportional: thin filaments get the brightness their own light gives them
 // Crescent, 2026-12-26: a wide, very faint glow and one small bright nebula in it. The middle version put a step between the two (steepness 9): the shell came out as torn white scraps.
 // The pictures the user kept lie at 1.0 to 1.7; dual-band Veils with hard edges at 2 to 3.
 test('a small bright nebula in a wide faint glow is not cut out: the curve never climbs like a step', () => {
-  const rows = field({ share: 0.3, reach: 0.25, noise: 0.05 }).map((r, i) => { if (i >= 180) return r; const o = 0.0005 * (0.2 + 5 * ((i * 0.6180339887) % 1) ** 2); return [r[0] + 1.4 * o, r[1] + 0.9 * o, r[2] + 0.9 * o, r[3] * 3, r[4] * 1.5]; }), scene = sceneOf(rows), t = tableOf(rows, scene), o = { nebula: true };
+  const rows = field({ share: 0.3, reach: 0.25, noise: 0.05 }).map((r, i) => { if (i >= 180) return r; const o = 0.0005 * (0.2 + 5 * ((i * 0.6180339887) % 1) ** 2); return [r[0] + 1.4 * o, r[1] + 0.9 * o, r[2] + 0.9 * o, r[3] * 3, r[4] * 1.5]; }), scene = sceneOf(rows), t = tableOf(rows, scene), o = { nebula: true, steepest: STEEP };
   for (const look of LOOKS) { const p = planStretch(scene, t, goalOf(scene, look, o), o); assert.ok(p.steep <= STEEP * 1.1, `${look}: ${p.steep}`); assert.ok(p.levels.sky > 0.055 && p.levels.sky < 0.095, `${look}: sky ${p.levels.sky}`); assert.ok(p.levels.bright > 0.3, `${look}: bright ${p.levels.bright}`); }
+});
+
+// Cygnus_Field_2028_44, a Milky Way field, 2026-12-27: the limit was meant for nebulae with goals only, but every target was planned with it, and the field lost its bold version.
+test('the limit on steepness holds only where it is asked for: galaxies and star fields are planned as before', () => {
+  const rows = Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1, w = ((i * 0.7548776662) % 1 - 0.5) * 0.05, o = i < 150 ? 0.00015 * (0.1 + 4 * u ** 6) : 0, L = 0.0005 * (1 + w) + o; return [L + 0.6 * o, L - 0.2 * o, L - 0.3 * o, 3e-5, 6e-5]; }), scene = sceneOf(rows), t = tableOf(rows, scene), g = goalOf(scene, 'ghs-middle', { nebula: true });
+  const free = planStretch(scene, t, g, { nebula: true }), held = planStretch(scene, t, g, { nebula: true, steepest: STEEP }); assert.ok(free.steep > 1.25 * STEEP, `a little faint light in noise needs a steep curve: ${free.steep}`); assert.ok(held.steep <= 1.05 * STEEP, `${held.steep}`); assert.ok(free.cost < held.cost, 'free of the limit it comes nearer to its levels');
+  assert.equal(whyNot(free, g, { nebula: true })?.kind === 'cut', false); assert.equal(whyNot(free, g, { nebula: true, steepest: STEEP }).kind, 'cut');
+  const of = (classification, dataDescription = {}) => steepestFor({ target: { classification }, dataDescription }); assert.deepEqual([of('emission_nebula'), of('supernova_remnant'), of('emission_nebula', { narrowband: true, workflow: 'HOO' })], [STEEP, STEEP, STEEP]); assert.deepEqual([of('galaxy_spiral'), of('mixed_field'), of('star_cluster'), of('reflection_nebula')], [null, null, null, null]);
 });
 
 test('steepness: 1 for a plain stretch, about the power for a held-back one, many times that for a step', () => {
