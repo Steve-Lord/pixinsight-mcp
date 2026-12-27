@@ -1415,7 +1415,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       await ctx.pjsr(`var w=ImageWindow.windowById('${haStars.id}');if(!w.isNull)w.forceClose();`);
     }
 
-    haFile = path.join(outputDir, 'ha_linear_starless.xisf'); await saveView(ctx, 'FILTER_Ha', haFile); result.haFile = haFile;   // for the fixed finish, which stretches it to match each picture
+    haFile = path.join(outputDir, 'ha_linear_starless.xisf'); await saveView(ctx, 'FILTER_Ha', haFile);   // for haBeforeStretch
     return haFile;
   };
   // In a hydrogen nebula or a remnant the Ha belongs in the red before the stretch (agents/ops/ha-master.mjs); a galaxy gets it at the end
