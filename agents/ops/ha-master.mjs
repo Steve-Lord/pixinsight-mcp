@@ -42,8 +42,12 @@ export function mixHa(img, ha) {
   const { slope: scale, base } = fit, has = a.map((v, k) => (v > 0 && red[k] > 0 ? 1 : 0)), h = a.map((v, k) => (has[k] ? scale * v + base : red[k])), inside = soft(a, W, H, 8).map((v, k) => (has[k] && v > object.h && red[k] > 0 ? 1 : 0));
   // where the Ha has no data, and close to it, it counts for nothing
   const near = soft(has, W, H, 6).map(v => ramp(v, 0.9, 0.999));
-  // the largest layer in which both show the same
-  const same = SIZES.map(s => { const layer = x => { const p = soft(x, W, H, s / 2), q = soft(x, W, H, s); return p.map((v, k) => v - q[k]); }, p = layer(red), q = layer(h); let pq = 0, pp = 0, qq = 0; for (let k = 0; k < N; k++) if (inside[k] && near[k] === 1) { pq += p[k] * q[k]; pp += p[k] * p[k]; qq += q[k] * q[k]; } return pp && qq ? pq / Math.sqrt(pp * qq) : 0; });
+  // the largest layer in which both show the same: compared place by place, then the middle one of the places of the object. One sum over the
+  // whole object would be decided by its few brightest places, such as the glow of a blue star, which the Ha does not have (Horsehead, 2026-12-27)
+  const same = SIZES.map(s => {
+    const layer = x => { const p = soft(x, W, H, s / 2), q = soft(x, W, H, s); return p.map((v, k) => (near[k] === 1 ? v - q[k] : 0)); }, p = layer(red), q = layer(h), round = f => soft(f, W, H, 2 * s), pq = round(p.map((v, k) => v * q[k])), pp = round(p.map(v => v * v)), qq = round(q.map(v => v * v)), o = [];
+    for (let k = 0; k < N; k += 7) if (inside[k] && near[k] === 1) o.push(pp[k] > 0 && qq[k] > 0 ? pq[k] / Math.sqrt(pp[k] * qq[k]) : 0); return o.length ? median(o) : 0;
+  });
   const cut = SIZES.filter((s, i) => i > 0 && same[i] >= AGREE && same[i - 1] >= AGREE).pop(); if (!cut) return no('the Ha and the red show different structure');
   // broader light from the red; places that differ far more than the rest (a falsely bright edge, blue light) do not leak into it
   const over = (x, w, s) => { const n = soft(w, W, H, s), v = soft(x.map((u, k) => u * w[k]), W, H, s); return v.map((u, k) => (n[k] > 1e-3 ? u / n[k] : 0)); }, some = x => { const o = []; for (let k = 0; k < N; k += 7) if (near[k] === 1) o.push(x[k]); return o; };

@@ -101,7 +101,8 @@ patches of its own sky, measured in the same places, stay out of sight; its pixe
 **Ha master.** It is scaled to the red by a line through the places where both show nebula. Then the red becomes a weighted mean of the two,
 the weights taken
 from the grain each has at that place, so a rough strip counts for little. Broad light comes from the colour master alone, because
-there the Ha has slopes of its own; from which size on is read from where the two stop agreeing. Blue and green stay, so dust and reflection
+there the Ha has slopes of its own; from which size on is read from where the two stop agreeing. How well they agree is measured place by place, and the middle
+place of the object decides: a blue star's glow or a reflection nebula, bright in the red alone, must not cost the rest its Ha. Blue and green stay, so dust and reflection
 nebulae keep their colour. The brightness gains the same structure in proportion. Because this comes before the stretch, every later step is
 worked out from the
 better picture, and the colour goals still hold: Ha must make a picture clearer, not redder.

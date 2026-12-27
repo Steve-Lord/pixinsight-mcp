@@ -41,6 +41,12 @@ test('light the Ha does not have stays: a blue patch and a slow slope of the sky
   const r = mixHa(img, haOf(1e-4)); for (const box of [[60, 60, 120, 120], [10, 300, 80, 370], [460, 300, 505, 370]]) for (const c of [0, 1, 2]) assert.ok(Math.abs(mean(r.ch[c], box) / mean(img.ch[c], box) - 1) < 0.03, `${box} channel ${c}: ${mean(r.ch[c], box)} from ${mean(img.ch[c], box)}`);
 });
 
+test('a bright star glow or reflection nebula in the red alone does not cost the rest its Ha', () => {
+  const glow = make((x, y) => 0.06 * Math.exp(-(((x - 250) / 14) ** 2) - ((y - 130) / 14) ** 2) * (1 + 0.3 * Math.sin(x / 4))), img = colour(); for (let c = 0; c < 3; c++) for (let k = 0; k < N; k++) img.ch[c][k] += [0.6, 0.8, 1][c] * glow[k];
+  const r = mixHa(img, haOf(1e-4)), far = [300, 150, 420, 280]; assert.equal(r.used, true, r.reason); assert.ok(r.share > 0.5, `share ${r.share}`); assert.ok(error(img.ch[0], LIGHT, far) / error(r.ch[0], LIGHT, far) > 1.3, 'the cloud gains');
+  for (const c of [0, 1, 2]) assert.ok(Math.abs(mean(r.ch[c], [238, 118, 263, 143]) / mean(img.ch[c], [238, 118, 263, 143]) - 1) < 0.02, `the glow stays, channel ${c}`);
+});
+
 test('the colour of the object stays', () => {
   const img = colour(), r = mixHa(img, haOf(1e-4)), strength = i => { const m = i.ch.map(a => mean(a, OBJECT) - 0.001); return (Math.max(...m) - Math.min(...m)) / Math.max(...m); }; assert.ok(Math.abs(strength(r) - strength(img)) < 0.01); for (const a of r.ch) assert.ok(a.every(Number.isFinite));
 });
