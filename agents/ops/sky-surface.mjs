@@ -12,6 +12,8 @@ const spread = v => 1.4826 * quantile(v.map(Math.abs), 0.5);
 const NINTHS = 6, SHARE = 0.25;
 /** Sky strays from its surface about as much as neighbouring blocks differ (the Seestar Veil: 1.2 and 1.1 times); a nebula all over the frame strays further (the Rosette: 1.7 and 1.8). */
 const STRAY = 1.5;
+/** A place shows a gas from this many waves of its sky on. */
+const CLEAR = 5;
 
 /**
  * blocks = [x, y, value per channel ...], x and y at the block's centre. Fits, leaves out what stands above the surface (nebula) or
@@ -33,12 +35,25 @@ export function skySurface(blocks, W, H) {
   return { at, slope: each(c => Math.max(...all.map(v => v[c])) - Math.min(...all.map(v => v[c]))), noise, fine, share: sky.length / blocks.length };
 }
 
-/** Takes the slope of the sky out of an open linear view of one channel; its level stays. Returns { applied, slope, noise } or { applied: false, reason }. */
-export async function levelSky(ctx, viewId) {
-  const { W, H, blocks } = JSON.parse(await run(ctx, `(function(){ var w = ImageWindow.windowById('${viewId}'); if (w.isNull) throw new Error('no view ${viewId}');
+/** Blocks of an open view of one channel: { W, H, blocks: [x, y, median] }. */
+const blocksOf = async (ctx, viewId) => JSON.parse(await run(ctx, `(function(){ var w = ImageWindow.windowById('${viewId}'); if (w.isNull) throw new Error('no view ${viewId}');
     var im = w.mainView.image, W = im.width, H = im.height, B = 32, out = [], a = new Float32Array(B * B);
     for (var y = 0; y + B <= H; y += B) for (var x = 0; x + B <= W; x += B) { im.getSamples(a, new Rect(x, y, x + B, y + B), 0); a.sort(); out.push([x + B / 2, y + B / 2, +((a[B * B / 2 - 1] + a[B * B / 2]) / 2).toPrecision(8)]); }
     return JSON.stringify({ W: W, H: H, blocks: out }); })()`, `sky of ${viewId}`));
+
+/** The blocks in which `guide`, another gas of the same field, shows nothing: no more than CLEAR times the waves of its own sky above it. */
+function emptyIn(guide, blocks) {
+  const of = new Map(guide.map(([x, y, v]) => [`${x},${y}`, v])), dark = guide.map(b => b[2]).filter(v => v > 0).sort((p, q) => p - q).slice(0, Math.floor(guide.length / 5)); if (!dark.length) return [];
+  const sky = quantile(dark, 0.5), limit = sky + CLEAR * spread(dark.map(v => v - sky)); return blocks.filter(([x, y, v]) => { const g = of.get(`${x},${y}`); return v > 0 && g > 0 && g < limit; });
+}
+
+/**
+ * Takes the slope of the sky out of an open linear view of one channel; its level stays. Returns { applied, slope, noise } or { applied: false, reason }.
+ * `guide`: the open view of a stronger gas of the same field, both without stars. Then the sky is looked for only where that gas shows none: in a
+ * nebula that fills the frame the light of its weak gas is otherwise taken for sky, or no sky is found at all (Rosette OIII, 2026-12-26).
+ */
+export async function levelSky(ctx, viewId, { guide = null } = {}) {
+  const { W, H, blocks: all } = await blocksOf(ctx, viewId), blocks = guide ? emptyIn((await blocksOf(ctx, guide)).blocks, all) : all; if (blocks.length < SHARE * all.length) return { applied: false, reason: 'too little open sky for a surface' };
   const s = skySurface(blocks, W, H); if (!s) return { applied: false, reason: 'too little open sky for a surface' };
   const slope = s.slope[0], noise = s.noise[0]; if (slope < 2 * noise) return { applied: false, reason: 'the sky is level', slope, noise };
   const e = v => v.toFixed(12), middle = s.at(W / 2, H / 2)[0], at = (u, v) => s.at((u + 1) * W / 2, (v + 1) * H / 2)[0];
