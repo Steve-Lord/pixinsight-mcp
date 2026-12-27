@@ -2,7 +2,7 @@
 
 Direction from the user, 2026-12-26: "integrate the knowledge so we can generate better images from the image data and not from
 pre-recorded constants ... another adaptation of the curves work", for colour and for Ha/OIII data. Way chosen: "Step by step".
-**Status: waiting for the user's approval. Nothing is built.**
+**Status: approved by the user on 2026-12-26 ("Approve it"). Nothing is built yet.**
 
 ## Why
 On 2026-12-26 the 22 pictures of `export2` were finished with throwaway Python (`~/AstroWork/export2_recipes/`), because the program's own
