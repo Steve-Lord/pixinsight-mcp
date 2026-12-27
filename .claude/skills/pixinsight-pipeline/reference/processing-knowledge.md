@@ -1568,3 +1568,5 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
 - **Faint gas round a full nebula stays** (2026-12-27, `bodyOf` in `agents/ops/tone.mjs`): the Rosette's body was fuller than its raw data want; bringing it down took half the height of the faint
   petals and wisps with it. Now only the middle comes down there. How much the faint parts are held depends on how clear they stand in the raw data (`clear` in `finishLevels`: 0 at the noise of the
   sky, 1 from three times that): Rosette 3.2, NGC 7000 2.7, but Crescent 0.8 and Bubble 0.7, where holding them brought up patches of the sky. Holding only a narrow edge drew a contour.
+- **Every amount needs its own measurement** (2026-12-27, `settleTwoColours`): the share of green taken out of the teal was worked out once and never checked. In the Western Veil half of the teal is blue already and
+  stays, so 178 degrees went to 183 instead of 180 and every look was reported as off its goals. Now it is measured again like the other amounts.

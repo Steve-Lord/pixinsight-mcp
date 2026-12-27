@@ -68,7 +68,7 @@ export function settleTwoColours(img, wanted) {
   const { W, H, ch } = img, before = measureTwoColours(img); if (!before.red && !before.teal) return { ch, before, after: before };
   const N = W * H, L = brightness(img), near = soft(L, W, H, 4), wide = soft(L, W, H, 24), lead = [Math.min, Math.max].map(f => soft(ch[0].map((v, k) => f(ch[1][k], ch[2][k]) - v), W, H, 3)), green = soft(ch[1].map((v, k) => v - ch[2][k]), W, H, 2);
   const nebula = near.map((v, k) => ramp(v, 1.12 * before.sky, 1.9 * before.sky) * ramp(wide[k], 1.03 * before.sky, 1.22 * before.sky)), [tealer, redder] = lead.map(a => a.map((v, k) => v / Math.max(near[k], 0.02))), out = [0, 1, 2].map(() => new Float32Array(N));
-  const greenLess = before.teal ? clamp(1 - (180 - wanted.tealHue) / Math.max(180 - before.teal.hue, 1e-3)) : 0; let red = 1, teal = 1, orange = 0, after = before;
+  let greenLess = before.teal ? clamp(1 - (180 - wanted.tealHue) / Math.max(180 - before.teal.hue, 1e-3)) : 0, red = 1, teal = 1, orange = 0, after = before;
   const apply = () => {
     for (let k = 0; k < N; k++) {
       const l = L[k], n = nebula[k], wt = ramp(tealer[k], -0.02, 0.1), wr = ramp(-redder[k], 0.05, 0.25), f = 1 + ((teal - 1) * wt + (red - 1) * wr) * n; let r = (ch[0][k] - l) * f, g = (ch[1][k] - l) * f, b = (ch[2][k] - l) * f;
@@ -79,10 +79,13 @@ export function settleTwoColours(img, wanted) {
     after = measureTwoColours({ W, H, ch: out });
   };
   for (let i = 0; i < 5; i++) {
-    apply(); const was = [red, teal, orange];
+    apply(); const was = [red, teal, orange, greenLess];
     if (before.red && after.red) { red = clamp(red * wanted.red / after.red.strength, LEAST, MOST.red); orange = clamp(orange + (wanted.hue - after.red.hue) / 63, 0, MOST.orange); }
-    if (before.teal && after.teal) teal = clamp(teal * wanted.teal / after.teal.strength, LEAST, MOST.teal);
-    if (Math.max(Math.abs(red - was[0]), Math.abs(teal - was[1]), 5 * Math.abs(orange - was[2])) < 0.01) break;
+    if (before.teal && after.teal) {
+      teal = clamp(teal * wanted.teal / after.teal.strength, LEAST, MOST.teal);
+      const way = after.teal.hue - before.teal.hue; if (greenLess > 0 && way > 0.5) greenLess = clamp(greenLess * (wanted.tealHue - before.teal.hue) / way);   // what is blue already stays, so the first guess goes too far
+    }
+    if (Math.max(Math.abs(red - was[0]), Math.abs(teal - was[1]), 5 * Math.abs(orange - was[2]), Math.abs(greenLess - was[3]) / 5) < 0.01) break;
   }
   apply(); return { ch: out, before, after, red, teal, orange };
 }

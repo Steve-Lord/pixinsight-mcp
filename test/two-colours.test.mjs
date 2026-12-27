@@ -52,6 +52,11 @@ test('a weak teal glow is not driven to grey: the same places are measured befor
   const img = picture(W, H, (x, y) => { const k = inside(x, y, TEAL) ? (x % 32) / 31 : 0; return inside(x, y, RED) ? [0.36, 0.2, 0.205] : inside(x, y, TEAL) ? [0.3 - 0.08 * k, 0.3, 0.3] : [0.058, 0.058, 0.058]; });
   const was = measureTwoColours(img).teal.strength, r = settleTwoColours(img, { ...REMNANT, tealHue: 180, teal: was - 0.04 }); assert.ok(r.teal > 0.6, `factor ${r.teal}`);
 });
+// The Western Veil, 2026-12-27: teal of 178 degrees went to 183 instead of 180, since green was taken out where green led, and blue places stayed as they were.
+test('teal ends at its wanted hue also where half of it is green and half is blue', () => {
+  const img = nebula({ teal: null, sky: (x, y) => (!inside(x, y, TEAL) ? [0.058, 0.058, 0.058] : y < 224 ? [0.2, 0.31, 0.275] : [0.2, 0.285, 0.31]) }), was = measureTwoColours(img).teal; assert.ok(was.hue > 176 && was.hue < 180, `before ${was.hue}`);
+  const r = settleTwoColours(img, { ...REMNANT, tealHue: 180 }); near(r.after.teal.hue, 180, 1, 'hue'); near(r.after.teal.strength, REMNANT.teal, 0.03, 'strength');
+});
 
 test('a yellowish glow of unresolved stars is no red nebula: its colour stays', () => {
   const GLOW = [0, 384, 640, 448], img = nebula({ sky: (x, y) => (y >= 384 ? [0.1, 0.094, 0.075] : [0.058, 0.058, 0.058]) }), r = settleTwoColours(img, REMNANT), was = mean(img, GLOW), now = mean({ W, H, ch: r.ch }, GLOW); assert.ok(r.red > 1.2);
