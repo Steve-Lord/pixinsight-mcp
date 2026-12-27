@@ -51,7 +51,7 @@ test('B says what is missing', async () => {
 });
 
 test('no B where no fixed steps fit, without a star layer, and when the steps break: nothing is left open', async () => {
-  for (const o of [{ cls: 'reflection_nebula' }, { stars: false }, { error: 'PixInsight said no' }]) {
+  for (const o of [{ cls: 'dark_nebula' }, { stars: false }, { error: 'PixInsight said no' }]) {
     const b = bench(o); assert.equal(await makePictureB({}, b.args), null); assert.deepEqual([...b.win.keys()], ['M33', 'M33_stars', 'FILTER_Ha']); assert.equal(b.win.get('M33'), 'stretch');
   }
   const b = bench(); delete b.brief._tournament.candidates.ghs3.stretchedXisf; assert.equal(await makePictureB({}, b.args), null);
@@ -63,12 +63,12 @@ test('the agent starts from B without its stars; the stretch before the steps st
   assert.deepEqual(b.prepResult.views, { rgb: 'M33', stars: 'M33_stars', stretch: 'M33_stretch' });
   assert.equal(b.prepResult.stats.rgb.median, 'stretch+steps'.length, 'measured again'); assert.equal(b.prepResult.stats.stretch.median, 'stretch'.length); assert.equal(b.prepResult.stats.stars.median, 2);
   const kept = b.saved.at(-1); assert.equal(kept._tournament.pictureB.how, 'fixed finish (ghs-middle)', 'the tool server and a resumed run read it from the saved brief');
-  assert.deepEqual(kept._holdsPictureB, { M33: true }, 'its steps are done: the tools refuse them a second time'); assert.deepEqual(kept._tournament.pictureB.steps.map(s => s.tool), ['masked_galaxy_finish', 'run_nxt', 'run_curves', 'sharpen_fine']);
+  assert.deepEqual(kept._holdsPictureB, { M33: true }, 'its steps are done: the tools refuse them a second time'); assert.deepEqual(kept._tournament.pictureB.steps.map(s => s.tool), ['even_sky', 'calm_noise', 'raise_detail', 'settle_colour', 'settle_tone', 'sharpen_fine', 'check_finish']);
   assert.equal(kept._maskedNxt, undefined, 'the stretch put back into this view may have its one noise reduction');
 });
 
 test('without B, or when it cannot be put in place, the agent starts from the stretch as before', async () => {
-  for (const o of [{ cls: 'reflection_nebula' }, { copyFails: true }]) {
+  for (const o of [{ cls: 'dark_nebula' }, { copyFails: true }]) {
     const b = bench(o); await startFromPictureB({}, { ...b.args, prepResult: b.prepResult });
     assert.deepEqual([...b.win.entries()], [['M33', 'stretch'], ['M33_stars', 'linear stars'], ['FILTER_Ha', 'ha']]); assert.deepEqual(b.prepResult.views, { rgb: 'M33', stars: 'M33_stars' });
     assert.ok(!b.brief._tournament.pictureB); assert.equal(b.brief._holdsPictureB, undefined);

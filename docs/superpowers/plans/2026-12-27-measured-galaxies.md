@@ -74,7 +74,7 @@ Changed: `agents/ops/galaxy-sky.mjs`, `hydrogen-colour.mjs`, `tone.mjs`, `larger
 - [ ] Fail, build, pass; the agent's instructions for galaxies name the measured steps. Whole suite. Commit.
 
 ### Task 6: free runs, by eye
-- [ ] The eight data sets, sheets today / new / export2, and M33 beside the chosen version in full and at the core; M31 and M33 shrunk to a quarter.
+- [ ] The seven data sets (the user, 2026-12-27: without the noisy M33 of the Canon 10D), sheets today / new / export2, and M33 beside the chosen version in full and at the core; M31 and M33 shrunk to a quarter.
 - [ ] Every fault seen gets a cause before a change; goals and method numbers may change for all targets at once. Ledger each round.
 
 ### Task 7: proof and docs

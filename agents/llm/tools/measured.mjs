@@ -1,10 +1,10 @@
-// The finishing steps of a nebula that work towards a wanted result (agents/llm/finish-goals.mjs) and find out from the picture how strongly
+// The finishing steps of a nebula or galaxy that work towards a wanted result (agents/llm/finish-goals.mjs) and find out from the picture how strongly
 // they have to act. Used by the fixed finish and by the agent alike; they take a goal, never an amount.
 import { detailWanted, goalsFor, MOST_DETAIL, wantedLevels } from '../finish-goals.mjs';
 import { LOOKS } from '../stretch-plan.mjs';
 import { calmNoise } from '../../ops/calm-noise.mjs';
 import { checkFinish, settleGases } from '../../ops/finish-check.mjs';
-import { raiseDetail } from '../../ops/larger-detail.mjs';
+import { innerDetail, raiseDetail, widthOf } from '../../ops/larger-detail.mjs';
 import { onPixels, pixelsOf } from '../../ops/pixels.mjs';
 import { starCurve } from '../../ops/star-curve.mjs';
 import { brightGoal, settleTone } from '../../ops/tone.mjs';
@@ -12,17 +12,17 @@ import { markStarsCurved, starsCurvedIn } from './shared.mjs';
 
 const text = t => ({ type: 'text', text: t }), n = (v, d = 2) => (v == null ? '-' : v.toFixed(d)), LEVELS = ['sky', 'faint', 'middle', 'bright', 'brightest'], levels = l => LEVELS.map(k => n(l?.[k])).join(' / ');
 /** Runs a tool that needs goals; without goals for the target it refuses, and what breaks is named. */
-const guarded = (name, run) => async (ctx, _store, brief, input) => { const goals = goalsFor(brief, input.look); if (!goals) return text(`REFUSED: ${name}: these steps are made for hydrogen nebulae and supernova remnants, in colour or HOO.`); try { return text(await run(ctx, input, brief, goals)); } catch (e) { return text(`ERROR: ${name}: ${e.message}`); } };
+const guarded = (name, run) => async (ctx, _store, brief, input) => { const goals = goalsFor(brief, input.look); if (!goals) return text(`REFUSED: ${name}: these steps are made for hydrogen nebulae and supernova remnants, in colour or HOO, and for galaxies and reflection nebulae in colour.`); try { return text(await run(ctx, input, brief, goals)); } catch (e) { return text(`ERROR: ${name}: ${e.message}`); } };
 
 /** The handlers; `parts` replaces the pixel work in tests. */
 export function measuredHandlers(parts = {}) {
-  const p = { onPixels, pixelsOf, calmNoise, raiseDetail, settleTone, settleGases, checkFinish, starCurve, ...parts };
+  const p = { onPixels, pixelsOf, calmNoise, innerDetail, widthOf, raiseDetail, settleTone, settleGases, checkFinish, starCurve, ...parts };
   return {
     calm_noise: guarded('calm_noise', async (ctx, { view_id }, _brief, { grain }) => {
       const r = await p.onPixels(ctx, view_id, img => p.calmNoise(img, { grain })); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}`;
     }),
-    raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain }) => {
-      const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => p.raiseDetail(img, { gain: want, grain })); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
+    raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain, levels }) => {
+      const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), galaxy = levels === 'galaxy', r = await p.onPixels(ctx, view_id, img => { if (galaxy) brief._innerDetail = { ...brief._innerDetail, [view_id]: p.innerDetail(img) }; return p.raiseDetail(img, { gain: want, grain, ...(galaxy && { size: p.widthOf(img) }) }); }); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
     }),
     settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
       const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted) })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
@@ -31,10 +31,10 @@ export function measuredHandlers(parts = {}) {
       if (goals.red) return 'REFUSED: settle_colour: this nebula shows two gases; settle_red_teal brings each to its own strength.';
       const { before, after, k, warm } = await p.onPixels(ctx, view_id, img => p.settleGases(img, goals)), one = (name, c) => (c ? `${name} ${n(c.strength)} at ${n(c.hue, 0)} degrees` : `no ${name}`);
       if (goals.mix) return `Green of ${view_id}: OIII with up to ${Math.round(100 * goals.mix)} % Ha, the brighter the Ha the more. The nebula has now ${one('red', after.red)}, ${one('teal', after.teal)}.`;
-      return before ? `Colour strength of ${view_id}: ${n(before.strength)} to ${n(after.strength)}, ${goals.colour == null ? 'its own (the raw data were not measured)' : `wanted ${n(goals.colour)} (raw data ${n(goals.raw)})`}; hue of the hydrogen ${n(before.hue, 1)} to ${n(after.hue, 1)} degrees${goals.hue == null ? ', left as it is' : `, wanted ${n(goals.hue, 0)} or more`} (the palest colours x ${n(k)} at most, ${n(Math.min(warm, 1))} of the surplus blue out${warm > 1 ? `, ${n(12 * (warm - 1), 0)} % of the red into the green` : ''}).` : `No object above the sky in ${view_id}: colour unchanged.`;
+      return before ? `Colour strength of ${view_id}: ${n(before.strength)} to ${n(after.strength)}, ${goals.colour == null ? 'its own (the raw data were not measured)' : `wanted ${n(goals.colour)} (raw data ${n(goals.raw)})`}; ${goals.levels ? 'hues' : `hue of the hydrogen ${n(before.hue, 1)} to ${n(after.hue, 1)} degrees`}${goals.levels ? ' left as they are' : goals.hue == null ? ', left as it is' : `, wanted ${n(goals.hue, 0)} or more`} (the palest colours x ${n(k)} at most, ${n(Math.min(warm, 1))} of the surplus blue out${warm > 1 ? `, ${n(12 * (warm - 1), 0)} % of the red into the green` : ''}).` : `No object above the sky in ${view_id}: colour unchanged.`;
     }),
     check_finish: guarded('check_finish', async (ctx, { view_id, look }, brief, goals) => {
-      const r = await p.onPixels(ctx, view_id, img => p.checkFinish(img, goals, wantedLevels(brief, look))); brief._offGoals = r.off; return `${view_id} measured against its goals${r.done.length ? `; ${r.done.join(' and ')} brought back once more` : ''}: ${r.off.length ? `off are ${r.off.map(o => `${o.what} ${n(o.is, o.what === 'grain' ? 4 : 3)} (wanted ${n(o.wanted, o.what === 'grain' ? 4 : 3)})`).join(', ')}` : 'everything within its limits'}. Levels ${levels(r.after)}, grain ${n(r.after?.grain, 4)}.`;
+      const r = await p.onPixels(ctx, view_id, img => p.checkFinish(img, goals, wantedLevels(brief, look), ...(brief._innerDetail?.[view_id] != null ? [undefined, { inner: brief._innerDetail[view_id] }] : []))); brief._offGoals = r.off; return `${view_id} measured against its goals${r.done.length ? `; ${r.done.join(' and ')} brought back once more` : ''}: ${r.off.length ? `off are ${r.off.map(o => `${o.what} ${n(o.is, o.what === 'grain' ? 4 : 3)} (wanted ${n(o.wanted, o.what === 'grain' ? 4 : 3)})`).join(', ')}` : 'everything within its limits'}. Levels ${levels(r.after)}, grain ${n(r.after?.grain, 4)}.`;
     }),
     curve_stars: guarded('curve_stars', async (ctx, { view_id, picture_id }, brief) => {
       if (starsCurvedIn(brief, view_id)) return `REFUSED: curve_stars: ${view_id} is stretched already.`;

@@ -10,10 +10,10 @@ import { REMNANT } from '../agents/ops/two-colours.mjs';
 const NAMES = ['even_sky', 'settle_red_teal', 'color_stars'], brief = (classification, dataDescription = { workflow: 'RGB', channels: {} }) => ({ target: { classification }, dataDescription, processingProfile: {} });
 const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolSet(agent, [], { brief: b }).definitions.map(d => d.name)), not = withheldTools(agent, b); return NAMES.filter(n => own.has(n) && !not.has(n)); };
 
-test('who has them: one even sky for every nebula with goals, red and teal apart for remnants, star colours for remnants whose stars go on in the run', () => {
+test('who has them: one even sky for every kind with goals, red and teal apart for remnants, star colours for remnants whose stars go on in the run', () => {
   assert.deepEqual(NAMES, Object.keys(REMNANT_TOOLS)); assert.deepEqual(has(brief('supernova_remnant')), NAMES);
-  for (const b of [brief('galaxy_spiral'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true, channels: {} })]) assert.deepEqual(has(b), [], b.target.classification);
-  assert.deepEqual(has(brief('emission_nebula')), ['even_sky']); assert.deepEqual(has(brief('emission_nebula', { workflow: 'HOO', narrowband: true, starless: true, channels: {} })), ['even_sky']);
+  for (const b of [brief('star_cluster_open'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true, channels: {} })]) assert.deepEqual(has(b), [], b.target.classification);
+  for (const c of ['emission_nebula', 'galaxy_spiral', 'reflection_nebula']) assert.deepEqual(has(brief(c)), ['even_sky'], c); assert.deepEqual(has(brief('emission_nebula', { workflow: 'HOO', narrowband: true, starless: true, channels: {} })), ['even_sky']);
   for (const more of [{ workflow: 'RGB' }, { workflow: 'HOO', narrowband: true }]) assert.deepEqual(has(brief('supernova_remnant', { ...more, channels: {}, starless: true })), NAMES.slice(0, 2)); for (const a of ['core_specialist', 'gradient_agent', 'composition']) assert.deepEqual(has(brief('supernova_remnant'), a), [], a);
 });
 

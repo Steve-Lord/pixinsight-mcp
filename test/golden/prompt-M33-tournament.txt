@@ -23,24 +23,27 @@ What they chose in earlier runs, newest first:
 
 ## The fixed steps
 
-Your picture has been through these steps, in this order. They come from the pictures of this kind that the user picked. This is the record of what was done, not a list of things to do:
+Your picture has been through these steps, in this order. Their goals were worked out from the raw data of this target, not from earlier pictures. This is the record of what was done, not a list of things to do:
 
-- `masked_galaxy_finish` {core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80,0.34,1.9],[180,0.12,1.5]], core_saturation: 0.5}
-- sky brought to 0.095
-- `run_nxt` {denoise: 0.3, detail: 0.15}
-- `run_curves` {channel: "RGB", points: [[0,0],[0.3,0.3],[0.6,0.6],[0.85,0.85],[1,0.92]]}
+- `even_sky`
+- `calm_noise`
+- `raise_detail` {look: "ghs-middle"}
+- `settle_colour`
+- `settle_tone` {look: "ghs-middle"}
 - `sharpen_fine`
+- `check_finish` {look: "ghs-middle"}
 
-Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies `masked_galaxy_finish`, `run_nxt`, `sharpen_fine` and the curves above are refused.
+Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies `even_sky`, `calm_noise`, `raise_detail` and `sharpen_fine` are refused.
+
+`settle_tone`, `settle_colour` and `check_finish` measure the picture and bring brightness and colour to what the raw data of this target call for. They may run again: `check_finish` last, after anything that moved tone or colour. A brightness or colour you chose on purpose they take back.
 
 The stars are left. They come last; in B they were done like this:
 
-1. `stretch_stars` {midtone: 0.25, iterations: 4} on the star layer
-2. `run_curves` {channel: "RGB", points: [[0,0],[0.8,0.8],[1,0.93]]} on the star layer
-3. `check_star_layer_integrity` on the star layer
-4. `star_protected_blend` {strength: 0.85, reduction: 2.5}
+1. `curve_stars` on the star layer
+2. `check_star_layer_integrity` on the star layer
+3. `star_protected_blend` {strength: 1, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1}
 
-A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in `_stretch`) and do them all there, each once, in this order, with your change, before the stars. Sky to 0.095: measure it with `check_background_floor`. Above: `adjust_levels` with shadows = (sky - 0.095) / 0.905. Below: midtones = 0.905 x sky / (0.095 + 0.81 x sky). Within 0.003: leave it. Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.
+A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in `_stretch`) and do them all there, each once, in this order, with your change, before the stars. The stretch and `settle_tone` set the brightness, the sky included: leave the sky where it is. Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.
 
 ## Limits
 
@@ -72,7 +75,7 @@ Only advice, whatever a tool's report calls it: stars_brightness, stars_fwhm, st
 ## This target and its data
 
 - A bright, full disc: arms and dust lanes that stand out, a warm yellowish bulge, bluer outer arms. The bulge keeps its colour and does not burn white.
-- `masked_galaxy_finish` does lanes, disc and colour in one call. To change them, run it again on a copy of the untouched stretch with other settings instead of adding tools on top; more saturation, curves through a mask and a second `run_nxt` (or one above 0.35) are refused here. A disc that turns lilac: `trim_disc_hue`.
+- For quite another look, `masked_galaxy_finish` does lanes, disc and colour in one call with amounts you set: on a copy of the untouched stretch, instead of the fixed steps and never on top of them; more saturation, curves through a mask and a second `run_nxt` (or one above 0.35) are refused here. A disc that turns lilac: `trim_disc_hue`.
 - If the sky still runs from one colour or brightness to another (`measure_color_gradient`): `run_gradient_correction` on your picture, before anything else. Keep it only when the corners come closer and the object loses nothing.
 
 ## The end

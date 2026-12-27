@@ -1,19 +1,30 @@
 // More contrast in the larger detail (10 and 50 px) of a stretched starless nebula, in brightness and in colour, only where that detail
 // stands clear of the grain and only in the object. Finer detail is the business of sharpen_fine (fine-detail.mjs).
 import { grainOf, measureFinish } from './finish-measure.mjs';
-import { brightness, clamp, ramp, soft } from './pixels.mjs';
+import { brightness, clamp, median, ramp, rowsOf, soft } from './pixels.mjs';
 
 /** LOSE: no place gets darker by more than this part of its height above the sky, or dark rims appear beside bright edges. */
 const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1;
 
-/** Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had. */
-export function raiseDetail(img, { gain = 0.4, grain = 0 } = {}) {
+/** Width in pixels of a disc as large as the object. */
+export function widthOf(img) { const m = measureFinish(img), rows = rowsOf(img); return m?.from == null ? null : Math.sqrt(4 / Math.PI * img.W * img.H * rows.filter(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b > m.from).length / Math.max(rows.length, 1)); }
+/** Where the bright inner disc begins and is fully reached, between sky and bright parts. */
+const INNER = [0.45, 0.7];
+/** Contrast of the detail up to 10 px in the bright inner disc of a galaxy, against its height above the sky; null without one. A curve that lifts the disc and keeps the core below white takes it away. */
+export function innerDetail(img) {
+  const { W, H } = img, m = measureFinish(img); if (m?.bright == null) return null; const L = brightness(img), a = soft(L, W, H, SIZES[0]), b = soft(L, W, H, SIZES[1]), power = soft(a.map((v, k) => (v - b[k]) ** 2), W, H, SIZES[1]), from = m.sky + INNER[1] * (m.bright - m.sky), some = [];
+  for (let k = 0; k < L.length; k += 7) if (L[k] > 0 && b[k] > from && b[k] < TOP[0]) some.push(Math.sqrt(power[k]) / (b[k] - m.sky)); return some.length < 200 ? null : median(some);
+}
+
+/** `size`: width of the object; its larger detail is no wider than a tenth of it (at half height; a sigma of width / 24), or the galaxy itself would count as detail. `inner`: only the bright inner disc gains. Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had. */
+export function raiseDetail(img, { gain = 0.4, grain = 0, size = null, inner = false } = {}) {
+  const wide = size == null ? SIZES[2] : Math.min(SIZES[2], Math.max(3, size / 24)), sizes = wide === SIZES[2] ? SIZES : [SIZES[0], Math.min(SIZES[1], 0.6 * wide), wide];
   const { W, H, ch } = img, N = W * H, m = measureFinish(img); if (!m || m.bright == null) return { ch, gain: 0, held: false };
-  const L = brightness(img), full = L.map(v => (v > 0 ? 1 : 0)), part = soft(full, W, H, SIZES[2]), base = soft(L, W, H, 6), where = L.map((v, k) => ramp(base[k], m.sky * 1.15, m.from * 1.3) * (1 - ramp(v, ...TOP))), cover = SIZES.map(s => soft(full, W, H, s));
+  const L = brightness(img), full = L.map(v => (v > 0 ? 1 : 0)), part = soft(full, W, H, sizes[2]), base = soft(L, W, H, 6), [low, high] = inner ? INNER.map(x => m.sky + x * (m.bright - m.sky)) : [m.sky * 1.15, m.from * 1.3], where = L.map((v, k) => ramp(base[k], low, high) * (1 - ramp(v, ...TOP))), cover = sizes.map(s => soft(full, W, H, s));
   // every channel by itself: threads often differ from the gas around them in colour alone (M42), and what is only grain in one channel gains nothing there
   const adds = ch.map(x => {
-    const [a, b, c] = SIZES.map((s, i) => soft(x, W, H, s).map((v, k) => (cover[i][k] > 0 ? v / cover[i][k] : 0))), add = new Float32Array(N);
-    for (const [fine, broad, size] of [[a, b, SIZES[1]], [b, c, SIZES[2]]]) {
+    const [a, b, c] = sizes.map((s, i) => soft(x, W, H, s).map((v, k) => (cover[i][k] > 0 ? v / cover[i][k] : 0))), add = new Float32Array(N);
+    for (const [fine, broad, size] of [[a, b, sizes[1]], [b, c, sizes[2]]]) {
       const d = fine.map((v, k) => (full[k] ? v - broad[k] : 0)), local = soft(d.map(v => v * v), W, H, size).map(Math.sqrt), some = []; for (let k = 0; k < N; k += 13) if (full[k] && part[k] > 0.99) some.push(local[k]);
       const calm = Float32Array.from(some).sort()[Math.floor(some.length * CALMEST)] * Math.max(1, m.objectGrain / m.grain || 1);   // its grain at this size: the calmest places of the picture
       for (let k = 0; k < N; k++) add[k] += clamp(d[k], -LIMIT, LIMIT) * ramp(local[k] / Math.max(calm, 1e-6), ...CLEAR);

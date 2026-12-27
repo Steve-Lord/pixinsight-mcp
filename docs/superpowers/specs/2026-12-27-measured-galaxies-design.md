@@ -8,6 +8,7 @@ Said by the user:
 - 2026-12-27, on whether small galaxies will come too: "Mostly large ones". So the steps are made for galaxies like M31 and M33; small ones must only not get worse.
 - 2026-12-27: "In the m31 stars image there is a central spot where some galaxy color appears to be leaking through. This may in turn cause a discoloration in the final image." It does, see below.
 - 2026-12-27, way chosen: "Own measured steps".
+- 2026-12-27, while building: the M33 of the Canon 10D is very noisy and not worth using here. It is left out of the trial: seven data sets instead of eight.
 - Earlier: for M33 four times the fuller, brighter disc; a level galaxy sky; stars and faint light not pushed down; saturation must look real.
 
 ## Why
@@ -145,14 +146,14 @@ M45's three stretches are marked `burn_clip` today, most likely because of its v
 ## How it is tested
 1. Each new part alone, with made-up images whose right answer is known, test first.
 2. The two repairs before anything else: the star layers of all eight data sets and of the nebula data at hand, and M31's rings through the preparation once more.
-3. Free runs of the eight data sets: M33 (Seestar, 30D, 10D), M31 (Seestar, 30D, both), M45 (three nights, 2013), today's program beside the new one. About 40 minutes a round, no tokens.
+3. Free runs of the seven data sets: M33 (Seestar, 30D), M31 (Seestar, 30D, both), M45 (three nights, 2013), today's program beside the new one. About 40 minutes a round, no tokens.
 4. M33 (Seestar) beside the version the user chose, in full and at the core.
 5. Small galaxies: there are no data of one. As a stand-in M31 and M33 are shrunk to a quarter and laid into empty sky of the same picture, old steps against new.
    This tests the finish only, not star removal or sharpening.
 6. All tests and the same-image check. The galaxy cases will change, and nebula cases where light goes back from the star layer; every changed reference is named with its reason.
 
 ## Done when
-- By eye none of the eight looks worse than today and most look better, M33 holds its own against the chosen version, and the user has seen the sheets.
+- By eye none of the seven looks worse than today and most look better, M33 holds its own against the chosen version, and the user has seen the sheets.
 - M31's rings keep their colour through the preparation, and no patch is left in the star layers.
 - `SKILL.md`, `processing-knowledge.md`, `xterminator-tools.md` and `CLAUDE.md` describe the new steps.
 - Merging, pushing and new pictures in `export2` are the user's decision.
