@@ -11,10 +11,10 @@ const looks = (calm, middle, bold) => ({ 'ghs-calm': level(calm), 'ghs-middle': 
 /**
  * sky, bright and brightest (95 and 99.5 % of the object): levels of the strongest channel. How full the body in between is follows from
  * the raw data (stretch-plan.mjs goalOf). grain: finest noise of the sky, at the most. colour, hue: strength ((strongest - weakest) / strongest) and
- * hue in degrees where hydrogen leads; for two gases red and teal apart. The middle look is the median, calm and bold the quarters.
+ * hue in degrees of the hydrogen in the body of the nebula (the nine that are mostly hydrogen: 0.52 to 0.63); for two gases red and teal apart. The middle look is the median, calm and bold the quarters.
  */
 export const GOALS = Object.freeze({
-  emission: { sky: 0.07, looks: looks([0.555, 0.84], [0.645, 0.855], [0.715, 0.875]), grain: 0.001, colour: 0.47, hue: 5, from: 'the 11 nebulae of export2, 2026-12-26' },
+  emission: { sky: 0.07, looks: looks([0.555, 0.84], [0.645, 0.855], [0.715, 0.875]), grain: 0.001, colour: 0.55, hue: 5, from: 'the 11 nebulae of export2, 2026-12-26' },
   remnant: { sky: 0.058, looks: looks([0.47, 0.76], [0.54, 0.8], [0.6, 0.82]), grain: 0.005, red: { strength: 0.58, hue: 6 }, teal: { strength: 0.47, hue: 176 }, from: 'both Veils of export2 and the Eastern Veil of 2026-12-25' },
   hoo: { sky: 0.075, looks: looks([0.475, 0.565], [0.59, 0.69], [0.63, 0.72]), grain: 0.004, red: { strength: 0.66, hue: 14 }, teal: { strength: 0.2, hue: 198 }, provisional: true, from: 'three kept versions of the Rosette in HOO (04bd553a A and C, the blend of 2026-12-09)' },
   hooRemnant: { sky: 0.058, looks: looks([0.43, 0.52], [0.535, 0.66], [0.61, 0.745]), grain: 0.003, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true, from: 'the dual-band Eastern Veil (93d47c93 A, B and C)' },

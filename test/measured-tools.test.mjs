@@ -31,7 +31,7 @@ function bench(answers = {}) {
   const calls = [], step = (name, answer) => (_i, ...args) => { calls.push([name, ...args]); return answers[name] ?? answer; };
   return { calls, h: measuredHandlers({ onPixels: async (_c, id, work) => { calls.push(id); return work(img); }, pixelsOf: async (_c, id) => { calls.push(`read ${id}`); return img; },
     calmNoise: step('calm', { before: 0.0063, after: 0.001, share: 0.8 }), raiseDetail: step('detail', { gain: 0.4, held: false }), settleTone: step('tone', { before: levels, after: { ...levels, bright: 0.64 }, rounds: 2 }),
-    settleGases: step('colour', { before: { strength: 0.3, hue: 1 }, after: { strength: 0.47, hue: 5 }, k: 1.6, warm: 0.7 }), checkFinish: step('check', { done: ['tone'], off: [{ what: 'bright', is: 0.5, wanted: 0.645 }], after: { ...levels, grain: 0.0009 } }), starCurve: step('stars', { stars: 812, faint: 2e-5, bright: 0.004, held: 0.4, cover: 0.02 }) }) };
+    settleGases: step('colour', { before: { strength: 0.3, hue: 1 }, after: { strength: 0.55, hue: 5 }, k: 1.6, warm: 0.7 }), checkFinish: step('check', { done: ['tone'], off: [{ what: 'bright', is: 0.5, wanted: 0.645 }], after: { ...levels, grain: 0.0009 } }), starCurve: step('stars', { stars: 812, faint: 2e-5, bright: 0.004, held: 0.4, cover: 0.02 }) }) };
 }
 
 test('they take the goals of the kind of target and the look, and say what was measured, wanted and reached', async () => {
@@ -39,7 +39,7 @@ test('they take the goals of the kind of target and the look, and say what was m
   assert.match(await run('calm_noise'), /0\.0063, wanted 0\.001 at most.*80 %.*0\.0010/s); assert.deepEqual(calls.splice(0), ['V', ['calm', { grain: 0.001 }]]);
   assert.match(await run('raise_detail', { gain: 3 }), /40 % more contrast, wanted 80 %/); assert.deepEqual(calls.splice(0), ['V', ['detail', { gain: 0.8, grain: 0.001 }]]);
   assert.match(await run('settle_tone', { look: 'ghs-bold' }), /0\.07 \/ 0\.10 \/ 0\.20 \/ 0\.50 \/ 0\.70, wanted 0\.07 .*After 2 curves: .*0\.64/s); assert.deepEqual(calls.splice(0), ['V', ['tone', wantedLevels(b, 'ghs-bold')]]);
-  assert.match(await run('settle_colour'), /strength 0\.30 to 0\.47, wanted 0\.47; hue 1\.0 to 5\.0/); assert.deepEqual(calls.splice(0), ['V', ['colour', goalsFor(b)]]);
+  assert.match(await run('settle_colour'), /strength 0\.30 to 0\.55, wanted 0\.55; hue 1\.0 to 5\.0/); assert.deepEqual(calls.splice(0), ['V', ['colour', goalsFor(b)]]);
   assert.match(await run('check_finish'), /tone brought back once more: off are bright 0\.500 \(wanted 0\.645\)/); assert.deepEqual(b._offGoals.map(o => o.what), ['bright']); assert.deepEqual(calls.splice(0), ['V', ['check', goalsFor(b), wantedLevels(b, 'ghs-middle')]]);
   assert.match(await run('curve_stars', { view_id: 'S', picture_id: 'V' }), /812 stars.*2\.0 % of the open sky; the faint ones were held back/s); assert.deepEqual(calls.splice(0), ['read V', 'S', ['stars', img]]);
   assert.match(await run('curve_stars', { view_id: 'S', picture_id: 'V' }), /^REFUSED: curve_stars: S is stretched already/); assert.equal(calls.length, 0);
@@ -66,7 +66,7 @@ test('levels follow from the raw data where the preparation measured them; of tw
 
 const W = 320, H = 256, N = W * H, GOALS = goalsFor(brief());
 /** Hydrogen on an even sky; `f` scales its brightness, `strength` is its colour. */
-function nebula(f = 1, strength = 0.47) {
+function nebula(f = 1, strength = 0.55) {
   const ch = [0, 1, 2].map(() => new Float32Array(N)); let s = 9; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff - 0.5; };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const d = Math.hypot((x - 170) / 110, (y - 128) / 90), v = d < 1 ? f * 0.86 * (1 - d) ** 0.75 : 0, k = y * W + x, n = 0.0012 * rnd(), r = 0.07 + v; ch[0][k] = r + n; ch[1][k] = 0.07 + v * (1 - strength) + 0.04 * v * strength + n; ch[2][k] = 0.07 + v * (1 - strength) - 0.04 * v * strength + n; } return { W, H, ch };
 }
@@ -78,7 +78,7 @@ test('the last check leaves a good picture alone, and brings back tone and colou
 });
 
 test('a colour set right does not leave the brightness off: tone comes after it and keeps the colour', () => {
-  const first = measureFinish(nebula()), wanted = { sky: 0.07, faint: first.faint, middle: first.middle, bright: first.bright, brightest: first.brightest }, r = checkFinish(nebula(1, 0.15), { ...GOALS, colour: first.hydrogen.strength, hue: first.hydrogen.hue }, wanted);
+  const first = measureFinish(nebula()), wanted = { sky: 0.07, faint: first.faint, middle: first.middle, bright: first.bright, brightest: first.brightest }, r = checkFinish(nebula(1, 0.3), { ...GOALS, colour: first.hydrogen.strength, hue: first.hydrogen.hue }, wanted);
   assert.deepEqual(r.off, []); assert.ok(Math.abs(r.after.bright / first.bright - 1) < 0.05, String(r.after.bright)); assert.ok(Math.abs(r.after.hydrogen.strength - first.hydrogen.strength) < 0.03);
 });
 

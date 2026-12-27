@@ -1,7 +1,7 @@
 // What a finished starless picture measures (agents/ops/finish-measure.mjs) and what of it is off the goals.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { measureFinish, offGoal, redLead } from '../agents/ops/finish-measure.mjs';
+import { measureFinish, offGoal, redLead, bodyFrom, hydrogenOf } from '../agents/ops/finish-measure.mjs';
 import { rowsOf } from '../agents/ops/pixels.mjs';
 
 export function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
@@ -45,3 +45,13 @@ test('only what is out of its tolerance is named', () => {
 });
 
 test('the blocks are those PixInsight measures', () => { const r = rowsOf(nebula()); assert.equal(r.length, (W / 16) * (H / 16)); assert.equal(r[0].length, 5); });
+
+test('colour is measured in the body: a wide faint glow round a nebula does not make it count as paler', () => {
+  const row = (v, s) => [v, v * (1 - s), v * (1 - s), 0.001, 0.001], body = Array.from({ length: 200 }, () => row(0.5, 0.6)), glow = n => Array.from({ length: n }, () => row(0.13, 0.3)), l = { sky: 0.07, bright: 0.5 };
+  const small = hydrogenOf([...body, ...glow(50)], 0.08, bodyFrom(l)), wide = hydrogenOf([...body, ...glow(2000)], 0.08, bodyFrom(l)); assert.ok(Math.abs(small.strength - 0.6) < 0.01 && Math.abs(wide.strength - 0.6) < 0.01, `${small.strength} ${wide.strength}`);
+  assert.ok(hydrogenOf([...body, ...glow(2000)], 0.08).strength < 0.4, 'over everything it does'); assert.ok(hydrogenOf(glow(400), 0.08, bodyFrom(l)).strength > 0.25, 'without a body the glow is what there is');
+});
+
+test('a nebula with little hydrogen is not called off its colour goal', () => {
+  const m = { sky: 0.07, dark: 0.95, bright: 0.6, brightest: 0.8, grain: 0.001, hydrogen: { strength: 0.35, hue: -20, share: 0.1 } }, goals = { colour: 0.55, hue: 5 }; assert.deepEqual(offGoal(m, goals), []); m.hydrogen.share = 0.9; assert.deepEqual(offGoal(m, goals).map(o => o.what), ['colour', 'hue']);
+});

@@ -1,8 +1,8 @@
 // The colour of glowing hydrogen in a stretched starless nebula, brought to a wanted strength and hue. How far each has to go is
-// worked out on the picture's own blocks and checked on its pixels. The strongest channel of a place never changes, so the levels stay.
+// worked out on the picture's own blocks and checked on its pixels. Where hydrogen is the smaller part of the light (Crescent, M42) it goes only part of the way. The strongest channel of a place never changes, so the levels stay.
 // Hue goes one way only, from crimson towards orange-red (the user's word, 2026-12-25), and only where red leads: pink with blue light
 // in it (M8, M42) and blue nebulae keep theirs. For two gases side by side: two-colours.mjs settleTwoColours.
-import { hydrogenOf, redLead } from './finish-measure.mjs';
+import { bodyFrom, HYDROGEN, hydrogenOf, redLead } from './finish-measure.mjs';
 import { pictureLevels } from './picture-levels.mjs';
 import { measureTwoColours } from './two-colours.mjs';
 import { clamp, ramp, rowsOf, soft } from './pixels.mjs';
@@ -25,10 +25,11 @@ const reach = (f, wanted, lo, hi) => { if (f(hi) <= wanted) return hi; for (let 
  * (k 1 and warm 0 = none). `teal`: the picture shows real teal, so its green stays; otherwise green above the mean of red and blue is a cast.
  */
 export function settleHydrogen(img, { colour, hue }, { teal = measureTwoColours(img).teal != null } = {}) {
-  const { W, H } = img, rows = rowsOf(img), l = pictureLevels(rows), before = l?.bright == null ? null : hydrogenOf(rows, l.from), same = { ch: img.ch, before, after: before, k: 1, warm: 0 }; if (!before) return same;
+  const { W, H } = img, rows = rowsOf(img), l = pictureLevels(rows), before = l?.bright == null ? null : hydrogenOf(rows, l.from, bodyFrom(l)), same = { ch: img.ch, before, after: before, k: 1, warm: 0 }; if (!before) return same;
+  colour = before.strength + (colour - before.strength) * ramp(before.share, 0.05, HYDROGEN);
   let ch = img.ch; if (!teal) { const [r, g, b] = ch.map(a => soft(a, W, H, 2)), over = g.map((v, k) => Math.max(0, v - (r[k] + b[k]) / 2)); ch = [ch[0], ch[1].map((v, k) => (v > 0 ? Math.max(0, v - over[k]) : v)), ch[2]]; }
   const start = rowsOf({ W, H, ch }), inside = v => ramp(v, 1.15 * l.sky, 1.3 * l.from), turned = (rs, warm, k) => rs.map(([r, g, b, ...rest]) => { const c = warmer(r, g, b, warm, redLead(r, g, b)), v = Math.max(...c), f = k == null ? 1 : stronger(...c, k, inside(v)); return [...c.map(x => v - (v - x) * f), ...rest]; });
-  const measured = rs => hydrogenOf(rs, l.from) || { strength: 0, hue: 0, share: 0 }, done = m => Math.abs(m.strength - colour) <= NEAR.strength && m.hue >= hue - NEAR.hue; if (done(before)) return { ...same, ch };
+  const measured = rs => hydrogenOf(rs, l.from, bodyFrom(l)) || { strength: 0, hue: 0, share: 0 }, done = m => Math.abs(m.strength - colour) <= NEAR.strength && m.hue >= hue - NEAR.hue; if (done(before)) return { ...same, ch };
   const [r, g, b] = ch.map(a => soft(a, W, H, 2)), aim = { strength: colour, hue }; let best = null;
   for (let i = 0; i < ROUNDS; i++) {
     const warm = measured(start).hue >= hue - NEAR.hue ? 0 : reach(w => measured(turned(start, w)).hue, aim.hue, 0, 2), k = reach(x => measured(turned(start, warm, x)).strength, aim.strength, ...K), out = ch.map(a => new Float32Array(a.length));
