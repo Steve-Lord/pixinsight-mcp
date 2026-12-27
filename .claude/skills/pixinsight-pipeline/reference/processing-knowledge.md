@@ -1548,6 +1548,8 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
   pressed that hard. At 120 % they are as clear as with the old steps; at 200 % the core glares. Look at 1:1, not only at the whole frame.
 - **Faint patches of colour 10 to 30 px wide** in the stretched picture (Horsehead, M8, M42) pass a noise step that works on 3 to 7 px; detail then colour multiply them into red, blue and violet stains.
   They go out in one broad round (33 px squares) on the smoothed colour. On the unsmoothed colour that round took 57 % of thin coloured threads with it.
+- **Two colours that lie close together must stay close together.** A limit with a short way from "nothing happens" to "all of it happens" turns a slight difference into a stain: in NGC 281 the pale
+  pink core became tan and the slightly paler gas round its stars stayed violet (3.9 times the difference). `leadOf` (hydrogen-colour.mjs) rises evenly up to the lead of the nebula's own reddest quarter.
 - **Where fewer exposures overlap** there is more grain at the same brightness (IC 1805: up to 27 times in variance at two edges; IC 1396: a third of the frame). Measured per brightness only, it
   counts as structure, stays, and gets coloured: red and blue speckle. `roughness` (calm-noise.mjs) compares the finest differences of 48 px blocks with what is usual at their brightness.
 - **Star layers of HDR data** have stars 5000 times weaker than the bright ones; a curve hung on the stars found swells the bright ones to blue balls. Shares of all pixels work for every target.

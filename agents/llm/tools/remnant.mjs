@@ -6,7 +6,7 @@ import { readPicture } from '../../ops/finish-field.mjs';
 
 const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), text = t => ({ type: 'text', text: t });
 const guarded = (name, run) => async (ctx, _store, brief, input) => { try { return text(await run(ctx, input, brief)); } catch (e) { return text(`ERROR: ${name}: ${e.message}`); } };
-const told = (name, before, after, wanted) => (before ? `${name} ${before.strength.toFixed(2)} to ${after?.strength.toFixed(2) ?? 'none'} (hue ${before.hue.toFixed(0)} to ${after?.hue.toFixed(0) ?? '-'}), wanted ${wanted}` : `no ${name} in this nebula`);
+const told = (name, before, after, wanted) => (before ? `${name} ${before.strength.toFixed(2)} to ${after?.strength.toFixed(2) ?? 'none'} (hue ${before.hue.toFixed(0)} to ${after?.hue.toFixed(0) ?? '-'}), wanted ${wanted.toFixed(2)}` : `no ${name} in this nebula`);
 
 /** The handlers; `parts` replaces the pixel work in tests. */
 export function remnantHandlers(parts = {}) {

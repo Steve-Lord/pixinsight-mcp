@@ -134,7 +134,8 @@ down a Rosette as too saturated to look real. **Each place gets its own colour:*
 that of its raw data (measured on the Crescent: 0.28 / 0.28, 0.42 / 0.43, 0.27 / 0.27). It rises along `m (1 - exp(-k s / m))`; `k` is found by measuring
 again, ends near 2.3 on every target, as in `vivid`, and never passes 3. One gain for the whole picture turned nearly grey star clouds into purple and green stains. Places
 that stand less than five times the unevenness of the sky above it do not count for the raw colour. The hue
-moves towards orange-red, at most 12 degrees from its raw hue (M8 turned brown), and only as far as red dominates a place, and is measured with the same weight. So the pink of M42 and the violet
+moves towards orange-red, at most 12 degrees from its raw hue (M8 turned brown), and only as far as red dominates a place. How far that is comes from the nebula itself: its reddest quarter turns whole, paler gas by as much
+less as it is paler. (With one fixed limit NGC 281's pale core turned tan and the slightly paler gas round its stars stood in it like a violet stain.) So the pink of M42 and the violet
 core of M8, where blue light is mixed in, stay. Where red is less than 30 % of the body the hue is left alone altogether. Dual-band nebulae get one even mix of the two
 gases: green is 70 % OIII and 30 % Ha for every place alike, so red turns golden and OIII blue, without edges. The share is a choice and not in the data, marked as
 provisional. Dual-band remnants keep red and teal apart, with the goals of the kept Veil, provisional too.

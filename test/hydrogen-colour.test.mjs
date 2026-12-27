@@ -48,3 +48,10 @@ test('stronger colour multiplies the colour of a place, not its grain', () => {
   const speckle = ch => { const v = []; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = y * W + x; v.push(ch[0][k] - ch[2][k]); } const m = v.reduce((p, q) => p + q, 0) / v.length; return Math.sqrt(v.reduce((p, q) => p + (q - m) ** 2, 0) / v.length); };
   const was = strength(mean(img.ch, PATCH)), is = strength(mean(r.ch, PATCH)); assert.ok(is > 1.4 * was, `colour ${was} to ${is}`); assert.ok(speckle(r.ch) < 1.2 * speckle(img.ch), `speckle ${speckle(img.ch)} to ${speckle(r.ch)}`);
 });
+
+// NGC 281, 2026-12-27: the pale pink core turned tan, the slightly paler gas around its stars stayed pink and looked like a violet stain. The two colours are measured there. It was 3.9 times the difference then;
+// the stronger colour alone makes it nearly 2.
+test('two pale pinks that lie close together stay close together', () => {
+  const pale = [0.566, 0.413, 0.428].map(v => v / 0.566), paler = [0.577, 0.473, 0.506].map(v => v / 0.577), done = other => { const img = nebula([1, 0.42, 0.44], { other, level: 0.57 }), r = settleHydrogen(img, { colour: 0.72, hue: 5 }); return mean(r.ch, PATCH); };
+  const bluer = ([r, g, b]) => (b - g) / r, was = bluer(paler) - bluer(pale), now = bluer(done(paler)) - bluer(done(pale)); assert.ok(now < 3 * was, `${now} apart, before ${was}`); assert.ok(now > 0.5 * was);
+});

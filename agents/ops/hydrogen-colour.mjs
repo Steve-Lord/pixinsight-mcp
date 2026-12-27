@@ -2,7 +2,8 @@
 // worked out on the picture's own blocks and checked on its pixels. The strongest channel of a place never changes, so the levels stay.
 // Hue goes one way only, from crimson towards orange-red (the user's word, 2026-12-25), and only where red leads: pink with blue light
 // in it (M8, M42) and blue nebulae keep theirs. For two gases side by side: two-colours.mjs settleTwoColours.
-import { bodyFrom, hydrogenOf, redLead, strengthOf } from './finish-measure.mjs';
+import { bodyFrom, hydrogenOf, strengthOf } from './finish-measure.mjs';
+import { redExcess } from './hue.mjs';
 import { pictureLevels } from './picture-levels.mjs';
 import { measureTwoColours } from './two-colours.mjs';
 import { clamp, ramp, rowsOf, soft } from './pixels.mjs';
@@ -11,9 +12,16 @@ import { clamp, ramp, rowsOf, soft } from './pixels.mjs';
  * most: no place gets a stronger colour; blue: share of the green the blue may keep; orange: the most red that goes into the green; pale: part of the change bright pale places are spared;
  * k: how many times the weakest colours may gain (vivid in stretch-plan.mjs: 2.3); trust: from which height above the sky, against that of the bright parts, a colour may gain (near the sky it is mostly the sky's own).
  */
-const MOST = 0.9, BLUE = 0.92, ORANGE = 0.12, PALE = 1 / 3, K = [0.15, 3], TRUST = [0.05, 0.3], NEAR = { strength: 0.01, hue: 1 }, ROUNDS = 4;
+const MOST = 0.9, BLUE = 0.92, ORANGE = 0.12, PALE = 1 / 3, K = [0.15, 3], TRUST = [0.05, 0.3], NEAR = { strength: 0.01, hue: 1 }, ROUNDS = 4, NONE = 0.05, FULL = [0.25, 0.55], REDDEST = 0.75;
 
-/** Hue step on one colour: `warm` 0 to 1 takes blue out, 1 to 2 also brings red into the green; `lead` = redLead there. */
+/**
+ * From which lead of red a place of this nebula turns like hydrogen: that of its own reddest quarter. Paler gas turns by as much less as it is paler. With one fixed limit for all nebulae, two pale pinks
+ * that differ slightly were treated so differently that one looked like a stain in the other (NGC 281), and hydrogen that is pale everywhere would hardly turn at all.
+ */
+const fullLead = (rows, body) => { const some = rows.filter(([r, g, b]) => r > body && redExcess(r, g, b) > NONE).map(([r, g, b]) => redExcess(r, g, b)).sort((a, b) => a - b); return some.length < 12 ? FULL[0] : clamp(some[Math.floor(some.length * REDDEST)], ...FULL); };
+/** How much of a hydrogen place it is, 0 to 1, rising evenly; pink with much blue in it is none. */
+const leadOf = (r, g, b, full) => clamp((redExcess(r, g, b) - NONE) / (full - NONE));
+/** Hue step on one colour: `warm` 0 to 1 takes blue out, 1 to 2 also brings red into the green; `lead` = leadOf there. */
 const warmer = (r, g, b, warm, lead) => [r, g + ORANGE * clamp(warm - 1) * lead * Math.max(0, r - g), b - clamp(warm) * lead * Math.max(0, b - BLUE * g)];
 /**
  * Factor on the distance of every channel from the strongest one. The strength of a place is taken above the sky, where the stretch keeps it as in the raw data, so each place gets its own colour
@@ -35,13 +43,13 @@ export function settleHydrogen(img, { colour, hue }, { teal = measureTwoColours(
   const { W, H } = img, rows = rowsOf(img), l = pictureLevels(rows), body = l?.bright == null ? null : bodyFrom(l), measured = rs => ({ strength: strengthOf(rs, l.sky, body), hue: hydrogenOf(rs, l.from, l.sky, body)?.hue ?? null }), before = body == null ? null : measured(rows);
   if (before?.strength == null) return { ch: img.ch, before: null, after: null, k: 1, warm: 0 }; colour ??= before.strength;
   let ch = img.ch; if (!teal) { const [r, g, b] = ch.map(a => soft(a, W, H, 2)), over = g.map((v, k) => Math.max(0, v - (r[k] + b[k]) / 2)); ch = [ch[0], ch[1].map((v, k) => (v > 0 ? Math.max(0, v - over[k]) : v)), ch[2]]; }
-  const start = rowsOf({ W, H, ch }), height = l.bright - l.sky, turned = (rs, warm, k) => rs.map(([r, g, b, ...rest]) => { const c = warmer(r, g, b, warm, redLead(r, g, b)), v = Math.max(...c), f = k == null ? 1 : stronger(...c, k, l.sky, height); return [...c.map(x => v - (v - x) * f), ...rest]; });
+  const start = rowsOf({ W, H, ch }), height = l.bright - l.sky, full = fullLead(start, body), turned = (rs, warm, k) => rs.map(([r, g, b, ...rest]) => { const c = warmer(r, g, b, warm, leadOf(r, g, b, full)), v = Math.max(...c), f = k == null ? 1 : stronger(...c, k, l.sky, height); return [...c.map(x => v - (v - x) * f), ...rest]; });
   const short = m => (m.hue == null || hue == null ? 0 : Math.max(0, hue - m.hue)), done = m => Math.abs(m.strength - colour) <= NEAR.strength && short(m) <= NEAR.hue; if (done(before)) return { ch, before, after: before, k: 1, warm: 0 };
   const [r, g, b] = ch.map(a => soft(a, W, H, 2)), aim = { strength: colour, hue }; let best = null;
   for (let i = 0; i < ROUNDS; i++) {
     const warm = short(measured(start)) <= NEAR.hue ? 0 : reach(w => measured(turned(start, w)).hue ?? 90, aim.hue, 0, 2), k = reach(x => measured(turned(start, warm, x)).strength, aim.strength, ...K), out = ch.map(a => new Float32Array(a.length));
     for (let p = 0; p < r.length; p++) {
-      const lead = redLead(r[p], g[p], b[p]), s = warmer(r[p], g[p], b[p], warm, lead), f = stronger(...s, k, l.sky, height), c = warmer(ch[0][p], ch[1][p], ch[2][p], warm, lead), hi = Math.max(c[0], c[1], c[2]), top = Math.max(s[0], s[1], s[2]);
+      const lead = leadOf(r[p], g[p], b[p], full), s = warmer(r[p], g[p], b[p], warm, lead), f = stronger(...s, k, l.sky, height), c = warmer(ch[0][p], ch[1][p], ch[2][p], warm, lead), hi = Math.max(c[0], c[1], c[2]), top = Math.max(s[0], s[1], s[2]);
       for (let j = 0; j < 3; j++) out[j][p] = clamp(f > 1 ? c[j] - (top - s[j]) * (f - 1) : hi - (hi - c[j]) * f);   // what is added comes from the smoothed colour, or the grain would grow with it
     }
     const after = measured(rowsOf({ W, H, ch: out })), miss = Math.abs(after.strength - colour) + short(after) / 60; if (!best || miss < best.miss) best = { ch: out, after, k, warm, miss }; if (done(after)) break;
