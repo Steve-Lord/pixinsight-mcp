@@ -1553,6 +1553,8 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
   pink core became tan and the slightly paler gas round its stars stayed violet (3.9 times the difference). `leadOf` (hydrogen-colour.mjs) rises evenly up to the lead of the nebula's own reddest quarter.
 - **Where fewer exposures overlap** there is more grain at the same brightness (IC 1805: up to 27 times in variance at two edges; IC 1396: a third of the frame). Measured per brightness only, it
   counts as structure, stays, and gets coloured: red and blue speckle. `roughness` (calm-noise.mjs) compares the finest differences of 48 px blocks with what is usual at their brightness.
+  Two traps (2026-12-27): (1) with only the fine grain gone, mottling some 10 px wide stays and raising detail multiplies it, so it has to go in the noise step, where the region can still be recognised (9 to 12 times the usual variance before, about 1 after);
+  (2) the fine structure of a bright core looks like such a region: in a test only 27 % of it survived. Count a region only when it is joined to the edge of the picture.
 - **Clipped star cores still have a colour, right beside the core.** 500 to 3000 stars of a field are clipped, and those are the ones one sees. Taken as "no colour" they all came out white; one of M52's
   orange giants has 0.127 / 0.078 / 0.042 at 4 px from its core. `ownStarColour` gives a clipped core the colour of the light around it.
 - **Star layers of HDR data** have stars 5000 times weaker than the bright ones; a curve hung on the stars found swells the bright ones to blue balls. Shares of all pixels work for every target.

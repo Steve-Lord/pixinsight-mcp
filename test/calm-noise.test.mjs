@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { calmNoise } from '../agents/ops/calm-noise.mjs';
 import { raiseDetail } from '../agents/ops/larger-detail.mjs';
 import { measureFinish } from '../agents/ops/finish-measure.mjs';
-import { brightness } from '../agents/ops/pixels.mjs';
+import { brightness, soft } from '../agents/ops/pixels.mjs';
 
 function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 const W = 640, H = 480, N = W * H, near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} instead of ${b}`);
@@ -88,4 +88,18 @@ test('a region with three times the grain of the rest ends as calm as the rest, 
   const part = x => x > 420, clean = (x, y) => { const v = x < 200 ? 0.07 : 0.2 + (Math.abs(x - 540) < 1.5 ? 0.12 : 0); return [1.2 * v, v, 0.9 * v]; }, quiet = picture(clean, 0.004), rough = picture(clean, 0.012, 9), img = { W, H, ch: quiet.ch.map((a, c) => a.map((v, k) => (part(k % W) ? rough.ch[c][k] : v))) }, r = calmNoise(img, { grain: 0.0015 }), L = brightness(r);
   const calm = spread(L, [230, 40, 390, 440]), there = Math.max(spread(L, [460, 40, 520, 440]), spread(L, [560, 40, 620, 440])); assert.ok(there < 1.6 * calm, `${there} beside ${calm}`);
   const height = a => average(a, [539, 40, 542, 440]) - (average(a, [526, 40, 532, 440]) + average(a, [550, 40, 556, 440])) / 2; assert.ok(height(L) > 0.8 * height(brightness(img)), `thread ${height(L)} of ${height(brightness(img))}`);
+});
+
+// IC 1805, 2026-12-27: the fine grain went there, but mottling some 10 px wide stayed, and raise_detail took it for structure: its edges looked worse than with the older steps.
+test('where fewer exposures overlap the coarse mottling goes too; elsewhere it is left alone, and a broad band keeps its height and its edges', () => {
+  const part = x => x > 420, clean = x => 0.14 + (Math.abs(x - 540) < 14 ? 0.05 : 0), grain = (much, seed) => { const rnd = random(seed), white = new Float32Array(W * H).map(() => rnd() + rnd() + rnd() - 1.5), broad = soft(white, W, H, 3), most = spread(broad, [0, 0, W, H]), own = spread(white, [0, 0, W, H]); return white.map((v, k) => much * (v / own + 0.35 * broad[k] / most)); };
+  const made = much => { const g = [1, 2, 3].map(i => [grain(0.004, i), grain(much, i + 3)]); return { W, H, ch: g.map(([a, b]) => a.map((v, k) => clean(k % W) + (part(k % W) ? b[k] : v))) }; }, img = made(0.012), r = calmNoise(img, { grain: 0.0015 }), L = brightness(img), M = brightness(r), wide = a => soft(a, W, H, 4);
+  const mottle = (a, x0, x1) => spread(wide(a), [x0, 40, x1, 440]); assert.ok(mottle(M, 450, 500) < 0.75 * mottle(L, 450, 500), `mottling ${mottle(M, 450, 500)} of ${mottle(L, 450, 500)}`); assert.ok(mottle(M, 500, 520) < 1.1 * mottle(L, 500, 520), `the band smears: ${mottle(M, 500, 520)} from ${mottle(L, 500, 520)}`); near(mottle(M, 60, 380), mottle(L, 60, 380), 0.35 * mottle(L, 60, 380), 'where all overlap');
+  const band = a => average(a, [532, 40, 548, 440]) - (average(a, [505, 40, 515, 440]) + average(a, [565, 40, 575, 440])) / 2; assert.ok(band(M) > 0.9 * band(L), `band ${band(M)} of ${band(L)}`);
+});
+
+// M42, 2026-12-27: the fine structure of its core looked like the grain of a region with few exposures and was smoothed. Such regions lie at the edge of the picture, never as an island in it.
+test('a finely structured place in the middle of the picture is no region with few exposures', () => {
+  const fine = (x, y) => 0.03 * Math.sin(2 * Math.PI * x / 5) * Math.sin(2 * Math.PI * y / 5), inside = (x, y) => x > 380 && x < 530 && y > 160 && y < 310, img = picture((x, y) => { const v = x < 200 ? 0.07 : 0.3 + (inside(x, y) ? fine(x, y) : 0); return [1.1 * v, v, 0.9 * v]; }, 0.004), r = calmNoise(img, { grain: 0.0015 });
+  const kept = a => { let s = 0, q = 0; for (let y = 180; y < 290; y++) for (let x = 400; x < 510; x++) { const t = fine(x, y); s += a[y * W + x] * t; q += t * t; } return s / q; }, L = brightness(img), M = brightness(r); assert.ok(kept(M) > 0.85 * kept(L), `${kept(M)} of ${kept(L)}`);
 });

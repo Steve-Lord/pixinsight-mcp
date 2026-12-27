@@ -111,7 +111,8 @@ better picture, and the colour goals still hold: Ha must make a picture clearer,
 only where a place is no livelier than
 that. Threads and rims stand out from it and stay, also those that differ in colour alone (M42). Bright gas can be structure everywhere (M42), so the very finest differences between neighbours set
 a limit to what counts as noise. The first goal, 0.001, was read off earlier pictures and made gas look like wax.
-A region where fewer exposures overlap has more grain at the same brightness, so how much counts as noise is measured per region too.
+A region where fewer exposures overlap has more grain at the same brightness, so how much counts as noise is measured per region too. There mottling 6 to 12 px wide goes as well, except what stands clear of the noise of that size;
+after the fine grain is gone the detail step would take it for structure. Such a region always reaches the edge of the picture: an island of fine differences (the core of M42) is structure and stays.
 Broad patches of colour (10 to 30 px) that differ no more than the calm places do go out whole, or the next two steps make stains of them.
 
 **Larger detail.** The curve from raw light to picture presses bright cores together and takes contrast from the detail in them. The step gives that
