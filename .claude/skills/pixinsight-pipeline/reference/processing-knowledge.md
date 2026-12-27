@@ -1544,7 +1544,7 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
 - **Do not end a tone curve at the 99.5 % level.** What lies above it is pressed into one flat patch (bright bar of IC 1396, 2026-12-27: contrast inside it 0.24 -> 0.15; with one more point at the brightest 0.2 %, below 0.89: 0.20).
 - **Order:** colour before tone, since colour moves the strongest channel by up to 10 %, while tone scales the three alike.
 - **Bright gas can be structure everywhere** (M42): its calmest third is no noise. The very finest differences between neighbours, scaled to the sky, set the limit.
-- **Detail raised by 80 % digs black rims** into the faint glow beside bright edges (Bubble, Crescent, Veil). Limiting the loss to 40 % of the height above the sky cured it.
+- **Detail raised by 80 % digs black rims** into the faint glow beside bright edges (Bubble, Crescent, Veil). Limiting the loss to 40 % of the height above the sky cured it; 25 % since 2026-12-27, for thin gas (below).
 - **Threads that run together at 1:1** (M42) were not lost in the noise step but never got their contrast back: the limit of 80 % for the larger detail was too low for a core
   pressed that hard. At 120 % they are as clear as with the old steps; at 200 % the core glares. Look at 1:1, not only at the whole frame.
 - **Faint patches of colour 10 to 30 px wide** in the stretched picture (Horsehead, M8, M42) pass a noise step that works on 3 to 7 px; detail then colour multiply them into red, blue and violet stains.
@@ -1573,3 +1573,17 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
   sky, 1 from three times that): Rosette 3.2, NGC 7000 2.7, but Crescent 0.8 and Bubble 0.7, where holding them brought up patches of the sky. Holding only a narrow edge drew a contour.
 - **Every amount needs its own measurement** (2026-12-27, `settleTwoColours`): the share of green taken out of the teal was worked out once and never checked. In the Western Veil half of the teal is blue already and
   stays, so 178 degrees went to 183 instead of 180 and every look was reported as off its goals. Now it is measured again like the other amounts.
+- **Known weak spots of the new steps** (seen in the free runs of 2026-12-27, tried and left):
+  (1) Horsehead: mottling with vertical streaks in the faint blue-green gas gets louder with the larger detail. Nothing measured in the one picture tells it from gas: at 10 px it stands 2-3 times
+  above the calm sky, the real veil behind the horse only 1.5-2.2; likeness of the channels and fine grain overlap as well. Would need half stacks or more exposures.
+  (2) IC 1396: the brightest bar keeps about two thirds of the contrast it had. More detail does not help (0.145 at 40 %, 0.133 at 120 %), since the brightest places share the short range below "burnt".
+  (3) Horsehead: levelling the sky takes a smooth slope over the whole frame away, and half of the faintest glow with it. One picture cannot tell that slope from wide gas.
+  (4) A fault of the master shows more: M42's violet-blue ring round the core is in its long exposure stack.
+- **Faint gas and stars were pushed down too far** (user, 2026-12-27: "push down the stars a little too far", "faint gas is being suppressed"). Measured in classes of brightness against the old program's pictures:
+  - *Tone step, IC 1396:* a third of the height of the faint gas went. Its limit for doubtful gas asked only for the noise of one block (1.3 times), but a wide glow has to be told from the **unevenness** of
+    the sky, and there it stands at 4.4 times. Now either is enough. Bubble, Crescent and NGC 281 (0.7-0.8 times the noise, 3.1-3.8 times the unevenness) stay held at the faint end. IC 1396: 0.65-0.75 -> 0.88-0.96.
+  - *Eastern Veil:* bright threads that had to come down took the gas beside them along on one even slope. Now the curve keeps its slope up to a knee and only the top is pressed (at least 0.6 steep): 0.59-0.70 -> 0.74-0.98.
+    Larger detail took part of it as well (loss limit 40 % -> 25 %).
+  - *Stars:* a curve that puts 1 % of the pixels above a level gives **every field the same share of stars**. NGC 7000, IC 1396, M17 and the Bubble had 1.8-2.0 % of the open sky in stars instead of 6-7 %; the 2 % limit was not the cause.
+    Bright / faint of the star layer says how crowded a field is (45-70 in the Milky Way, 350 and more in a sparse one); below 600 the faint level goes down by the root of the rest. Bright stars stay small.
+- **Controls:** M33 and a Milky Way field in Cygnus come out identical pixel by pixel in all versions. Repeat both after any change to `stretch-plan.mjs`: a limit meant for nebulae had changed the field.

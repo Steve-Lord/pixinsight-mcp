@@ -4,7 +4,7 @@ import { grainOf, measureFinish } from './finish-measure.mjs';
 import { brightness, clamp, ramp, soft } from './pixels.mjs';
 
 /** LOSE: no place gets darker by more than this part of its height above the sky, or dark rims appear beside bright edges. */
-const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.4, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1;
+const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1;
 
 /** Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had. */
 export function raiseDetail(img, { gain = 0.4, grain = 0 } = {}) {

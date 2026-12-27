@@ -4,7 +4,7 @@
 import { pictureLevels } from './picture-levels.mjs';
 import { clamp, lum, rowsOf, soft } from './pixels.mjs';
 
-const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.93, RIM = 0.9, ROOM = 0.89, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096, GENTLE = [0.7, 1.5];
+const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.93, RIM = 0.9, ROOM = 0.89, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096, GENTLE = [0.7, 1.5], KNEE = 0.6;
 const at = (s, p) => { const i = (s.length - 1) * p / 100, k = Math.floor(i); return k + 1 < s.length ? s[k] + (s[k + 1] - s[k]) * (i - k) : s[k]; };
 
 /** pictureLevels, with the body (25 and 60 %) of the brightest `area` of the picture: that much of it is object in the raw data, however much stands out now. */
@@ -24,11 +24,13 @@ function curve(points) {
 
 /**
  * The points the curve goes through: measured level -> wanted level, both rising. Above the brightest parts it keeps the steepness it has there up to the brightest 0.2 %, as far as there is room
- * below ROOM (above 0.9 counts as full): ended at the brightest parts, it pressed the bar of IC 1396 into one flat patch.
+ * below ROOM (above 0.9 counts as full): ended at the brightest parts, it pressed the bar of IC 1396 into one flat patch. Bright parts that come down do it alone: what lies between them and the middle
+ * parts keeps its height as far as the curve stays at least KNEE steep above it. On an even slope the red gas beside the threads of the Eastern Veil lost a third with them.
  */
 function pointsOf(now, wanted) {
   const sky = wanted.sky ?? now.sky, f = Math.min(1, (1 - DARK) / Math.max(1 - now.dark, 1e-6)), low = [[0, sky * (1 - f)], [now.sky / 2, sky * (1 - f / 2)], [now.sky, sky]], pts = low.filter(([x], i) => i === 0 || x > 0);   // below the sky in proportion, flatter where dark parts would turn black
   for (const k of PARTS) if (now[k] != null && wanted[k] != null) { const [x, y] = pts.at(-1); if (now[k] > x + 0.01 && now[k] < 0.985) pts.push([now[k], clamp(wanted[k], y + 0.1 * (now[k] - x), Math.max(MOST * now[k], y + 0.1 * (now[k] - x)))]); }
+  const top = pts.findIndex(([x]) => x === now.bright); if (top > 0 && wanted.bright != null) { const [x0, y0] = pts[top - 1], [x1, y1] = pts[top], wide = x1 - x0, slope = (y1 - y0) / wide, same = wide * (slope - KNEE) / (1 - KNEE); if (slope < 1 && same > 0.03 && wide - same > 0.03) pts.splice(top, 0, [x0 + same, y0 + same]); }
   if (pts.length > low.length && now.top != null) { const [x, y] = pts.at(-1), up = now.top - x, least = 0.2 * up; if (up > 0.01 && now.top < 0.985) pts.push([now.top, y + clamp(up * Math.max(1, y / x), least, Math.max(least, ROOM - y))]); }
   const [x, y] = pts.at(-1); pts.push([1, pts.length === low.length ? 1 : clamp(Math.max(y + 0.2 * (1 - x), Math.min(TOP, y + 1.5 * (1 - x))), y, 1)]); return pts;
 }
@@ -36,13 +38,14 @@ function pointsOf(now, wanted) {
 /**
  * Where the faint and the middle parts go when the bright ones go to `bright`: on one curve, on which the faint parts keep the height above the
  * sky that the stretch gave them (the kept dual-band Rosettes: 0.13-0.14 with bright parts anywhere from 0.47 to 0.63). A body fuller than wanted
- * comes down; as far as its faint parts are `clear` of the noise in the raw data they stay, and the middle keeps half its distance from them, or it turns flat there. Never steeper than GENTLE, the height above the sky as a power of what it was: a faint glow lifted off the sky ends in a contour.
+ * comes down; as far as its faint parts are `clear` in the raw data they stay, and the middle keeps half its distance from them, or it turns flat there. Middle parts that are clear themselves
+ * (`clearMiddle`) come down half of the way to `body`, the fullest wanted, and not to what the noise would allow: the stretch shows them cleanly already. Never steeper than GENTLE, the height above the sky as a power of what it was: a faint glow lifted off the sky ends in a contour.
  */
 function bodyOf(now, sky, bright, wanted) {
   const h = k => now[k] - now.sky, top = bright - sky, none = { faint: null, middle: null }; if (!(h('bright') > 0.01 && top > 0)) return none;
   const power = !(h('faint') > 0.003 && h('bright') > 1.2 * h('faint')) ? 1 : clamp(1 + Math.log(top / h('bright')) / Math.log(h('bright') / h('faint')), ...GENTLE), on = (k, p) => sky + top * (h(k) / h('bright')) ** p;
-  const held = k => (h(k) > 0.003 ? Math.max(on(k, GENTLE[1]), Math.min(on(k, power), wanted[k] ?? 1)) : null), clear = wanted.clear ?? 0; let faint = held('faint'), middle = held('middle');
-  if (faint != null && middle != null) { faint += clear * (on('faint', power) - faint); middle = Math.max(middle, Math.min(on('middle', power), faint + clear * (now.middle - now.faint) / 2)); } return { faint, middle };
+  const held = (k, most) => (h(k) > 0.003 ? Math.max(on(k, GENTLE[1]), Math.min(on(k, power), most ?? 1)) : null), clear = wanted.clear ?? 0; let faint = held('faint', wanted.faint), middle = held('middle', wanted.middle);
+  if (faint != null && middle != null) { faint += clear * (on('faint', power) - faint); middle = Math.max(middle, Math.min(on('middle', power), faint + clear * (now.middle - now.faint) / 2)); middle += (wanted.clearMiddle ?? 0) * Math.max(0, (on('middle', power) + held('middle', wanted.body)) / 2 - middle); } return { faint, middle };
 }
 
 /**

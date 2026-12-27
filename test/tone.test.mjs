@@ -37,6 +37,22 @@ test('a body fuller than wanted comes down, the faint wisps round it stay where 
   const at = part => { const s = raw({}), o = finishLevels({ ...s, parts: [s.sky + part * s.sigma, ...s.parts.slice(1)] }, SEE, GOAL); return o.clear; }; assert.deepEqual([at(0.8), at(3.2)], [0, 1]); assert.ok(at(2) > 0.3 && at(2) < 0.7, `${at(2)}`);
 });
 
+// IC 1396, 2026-12-27: its faint gas lies at 1.3 to 2 times the noise of a single block but far above the unevenness of its sky, and lost a third of the height the stretch had given it ("faint gas is being suppressed").
+test('gas that stands clear of the unevenness of the sky keeps the height the stretch gave it, also where a single block is hardly above the noise', () => {
+  const s = raw({}), at = (part, patches) => { const o = finishLevels({ ...s, uneven: patches * s.sigma, parts: [s.sky + part * s.sigma, s.sky + part * s.sigma, ...s.parts.slice(2)] }, SEE, GOAL); return [o.clear, o.clearMiddle]; };
+  assert.deepEqual(at(0.8, 0.4), [0, 0], 'patches of the sky'); assert.deepEqual(at(1.5, 0.25), [1, 1]); assert.deepEqual(at(3.2, 0), [1, 1], 'unevenness not known'); const [half] = at(1, 0.25); assert.ok(half > 0.3 && half < 0.7, `${half}`);
+  const n = (s.parts[2] - s.sky) / 2.9, thin = finishLevels({ ...s, sigma: n, parts: [s.sky + 1.3 * n, s.sky + 1.9 * n, ...s.parts.slice(2)] }, SEE, GOAL); assert.ok(thin.body > thin.middle + 0.01, `${thin.body} ${thin.middle}`);
+  const img = lit({ top: 0.55, sky: 0.08 }), b = levelsOf(img, WISH.area), low = { ...WISH, sky: b.sky, faint: b.sky + 0.4 * (b.faint - b.sky), middle: b.sky + 0.5 * (b.middle - b.sky), bright: b.bright, clear: 1 }, h = l => (l.middle - l.sky) / (b.middle - b.sky);
+  const doubt = h(settleTone(img, { ...low, clearMiddle: 0 }).after), sure = h(settleTone(img, { ...low, clearMiddle: 1, body: 0.9 }).after), full = h(settleTone(img, { ...low, clearMiddle: 1, body: b.sky + 0.7 * (b.middle - b.sky) }).after);
+  assert.ok(sure > 0.95, `clear gas ${sure}`); assert.ok(doubt < 0.8, `doubtful gas ${doubt}`); assert.ok(full > doubt && full > 0.78 && full < 0.92, `clear, but a body fuller than wanted comes half of the way: ${full}`);
+});
+// The Eastern Veil, 2026-12-27: its bright threads came down from 0.79 to 0.62, and the red gas beside them lost as much of its height (59 to 70 % were left).
+test('where bright parts come down, the gas between them and the sky keeps its height', () => {
+  const img = lit({ top: 1.05, sky: 0.07 }); for (const a of img.ch) for (let k = 0; k < N; k++) a[k] = Math.min(a[k], 0.9); const b = levelsOf(img, 0.6), r = settleTone(img, { sky: b.sky, faint: b.faint, middle: b.middle, bright: 0.62, brightest: 0.85, area: 0.6, clear: 1, clearMiddle: 1, body: 0.9 });
+  const mean = (ch, x) => { let s = 0; for (let y = 0; y < H; y++) for (let i = -3; i <= 3; i++) s += ch[0][y * W + x + i]; return s / H / 7; }; assert.ok(b.bright > 0.75, `bright ${b.bright}`); near(r.after.bright, 0.62, 0.06, 'bright');
+  let last = 0; for (let x = 270; x < 630; x += 10) { const was = mean(img.ch, x) - b.sky, v = mean(r.ch, x) - r.after.sky; if (was > 0.03 && was < 0.2) assert.ok(v > 0.92 * was, `at ${x}: ${v} of ${was}`); if (was < 0.8) assert.ok(v > last, `rising at ${x}`); last = v; }
+});
+
 test('colour stays as it is, and what was brighter stays brighter', () => {
   const img = picture(), r = settleTone(img, WISH), a = measureFinish(img).hydrogen, b = measureFinish({ W, H, ch: r.ch }).hydrogen; assert.ok(Math.abs(a.hue - b.hue) < 1); for (let k = 40 * W; k < N; k += 997) { const s = i => { const c = i.map(x => x[k]); return (Math.max(...c) - Math.min(...c)) / Math.max(...c); }; assert.ok(Math.abs(s(img.ch) - s(r.ch)) < 0.001); }
   let last = 0; for (let x = 250; x < 640; x += 10) { let s = 0; for (let y = 60; y < 420; y++) s += r.ch[0][y * W + x]; assert.ok(s >= last, `at ${x}`); last = s; }

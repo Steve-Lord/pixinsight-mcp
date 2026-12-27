@@ -118,19 +118,19 @@ Broad patches of colour (10 to 30 px) that differ no more than the calm places d
 **Larger detail.** The curve from raw light to picture presses bright cores together and takes contrast from the detail in them. The step gives that
 back: 40 % more contrast for a nebula shown nearly in proportion, up to 120 % where a core was pressed hard, in every channel by itself. How much of
 that a place gets follows from how far its structure stands above the grain, and
-the whole step is held back when the grain in the object would pass its goal. No place loses more than 40 % of its height above the sky, or black
+the whole step is held back when the grain in the object would pass its goal. No place loses more than 25 % of its height above the sky, or black
 rims appear in the faint glow beside bright edges (Bubble, Crescent, Veil).
 
 **Tone.** One power curve per target from height above the sky in the raw data to height in the picture. Its power is the mean of two: the one that brings
 the middle of the object to where the eye sees it as an object (0.30), and the one that makes the bright parts glow (0.70); never below 0.25 (flat and
-grey) or above 1.1 (dark lanes tear open). Faint and middle parts are held down where they hardly stand clear of the noise. The brightest parts go to
+grey) or above 1.1 (dark lanes tear open). Faint and middle parts are held down where they hardly stand clear of the noise and of the unevenness of the sky. The brightest parts go to
 0.86, but wide bright areas of a red nebula without a core stay below the level where their red would turn pink; the paler the red, the lower.
 A single narrowband channel without a core ends at the glow
 level: where Ha and OIII are both bright the picture is nearly white. An extreme core (M42: a thousand times brighter than its outer gas) runs into the lower
 limit; the level of the bright parts is then what the curve allows and not what an eye wants, so what the stretch gave them stays, up to the 0.70. Above the brightest parts (99.5 %) the curve goes on as steeply up to the brightest 0.2 %, as far as there is
 room below 0.89, so the brightest places keep their structure (IC 1396: its bar had become one flat patch). Rims and specks too thin for the blocks are pressed together
-between 0.90 and 0.93; above 0.95 counts as burnt. A body fuller than wanted comes down, but faint gas round it stays as far as the raw data show it clear of the noise (from 1 to 3 times the noise of the sky): these
-wisps make a nebula large. The step brings the picture to these levels on a smooth rising curve, colour kept in proportion. It comes after detail and colour, which shift the levels. The dark-lane rule of the stretches (0.8 of the sky level) holds here too. Since this
+between 0.90 and 0.93; above 0.95 counts as burnt. A body fuller than wanted comes down half of the way, but faint gas round it stays as far as the raw data show it clear of the noise (from 1 to 3 times the noise of the sky) or of its
+unevenness (3 to 5 times): these wisps make a nebula large. Where bright parts come down, the gas between them and the sky keeps its height; only the top is pressed (user, 2026-12-27: "faint gas is being suppressed"). The step brings the picture to these levels on a smooth rising curve, colour kept in proportion. It comes after detail and colour, which shift the levels. The dark-lane rule of the stretches (0.8 of the sky level) holds here too. Since this
 step works after any stretch, the separate lists for planned and other stretches (`level`, `planned`) go away.
 
 **Colour.** How strong the colours of a target are, its raw data say: strongest minus weakest channel, against the height above the sky. Shown one to
@@ -153,8 +153,9 @@ still off is named in the log. Tolerances: 10 % for the levels, 0.03 for colour 
 (burnt, black, too dim) decide whether the picture is offered. Burnt is asked of the stretch too, before the steps: they bring a white core below the
 limit but not its structure back (the MAS stretch of M42), so such a stretch is not finished.
 
-**Stars.** The curve is worked out from the star layer itself: a bright star ends just below white (star and picture together below 0.945, or the burn check takes it for a burnt core), a faint one just above the sky. A clipped core takes the colour of the light beside it. If the
-stars would cover more than about 2 % of the open sky, the faint ones are held back until they do not. A star also has to outshine the gas it stands in, so
+**Stars.** The curve is worked out from the star layer itself: a bright star ends just below white (star and picture together below 0.945, or the burn check takes it for a burnt core), a faint one just above the sky. A clipped core takes the colour of the light beside it. How
+many faint ones show follows from how crowded the field is, so a Milky Way field looks rich and a sparse one stays sparse (user, 2026-12-27: the first version pushed the stars down too far). If they would cover more than 6 % of the
+open sky, the faint ones are held back until they do not. A star also has to outshine the gas it stands in, so
 the specks that star removal leaves in a glaring core stay unseen. Colour comes from the linear ratios, as measured. Dual-band pictures get their RGB stars through the same step.
 The starting point is `starlayer()` in `export2_recipes/py/stars.py`, whose bright and faint level already come from the data. This is the goal
 I trust least, so it is the first to be compared by eye.

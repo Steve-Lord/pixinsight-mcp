@@ -54,9 +54,10 @@ test('some grain always stays, however much there was', () => {
 });
 
 // Bubble, Crescent and Eastern Veil, 2026-12-26: 80 % more detail dug black rims into the faint glow beside their bright edges.
+// 2026-12-27: at 40 % of its height the red gas beside the threads of the Eastern Veil still looked thinned out; a quarter is the most now.
 test('more detail digs no dark rim beside a bright edge: the faint glow there stays well above the sky, a dark lane in the sky as it is', () => {
   const img = picture((x, y) => (x < 200 ? (y < 200 && x > 60 && x < 90 ? [0.06, 0.06, 0.06] : [0.07, 0.07, 0.07]) : x < 320 ? [0.13, 0.09, 0.09] : [0.7, 0.35, 0.33]), 0.001), r = raiseDetail(img, { gain: 0.8, grain: 0.002 }), b = brightness(r);
-  const rim = average(b, [296, 40, 316, 440]), glow = average(brightness(img), [296, 40, 316, 440]); assert.ok(rim - 0.07 > 0.55 * (glow - 0.07), `the rim is at ${rim}, the glow was at ${glow}`); near(average(b, [65, 40, 85, 160]), 0.06, 0.002, 'dark lane'); assert.ok(average(b, [322, 40, 330, 440]) > average(brightness(img), [322, 40, 330, 440]) + 0.03, 'the bright side still gains');
+  const rim = average(b, [296, 40, 316, 440]), glow = average(brightness(img), [296, 40, 316, 440]); assert.ok(rim - 0.07 > 0.7 * (glow - 0.07), `the rim is at ${rim}, the glow was at ${glow}`); near(average(b, [65, 40, 85, 160]), 0.06, 0.002, 'dark lane'); assert.ok(average(b, [322, 40, 330, 440]) > average(brightness(img), [322, 40, 330, 440]) + 0.03, 'the bright side still gains');
 });
 
 // M42, 2026-12-26: its red threads are as bright as the blue-green gas around them; smoothed over 5 px they were gone, and the picture looked soft.

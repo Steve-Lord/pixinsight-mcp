@@ -26,12 +26,17 @@ test('a bright star ends just below white and keeps its colour; a faint one stay
 });
 
 test('where stars would crowd the open sky the faint ones are held back, a sparse field is left alone', () => {
-  const few = starCurve(field(60), sky), many = starCurve(field(2600), sky); assert.equal(few.held, 0); assert.ok(few.cover < 0.02); assert.ok(many.held > 0); assert.ok(many.cover <= 0.021 || many.held === 1.5, `cover ${many.cover}, held ${many.held}`);
+  const few = starCurve(field(60), sky), many = starCurve(field(2600), sky); assert.equal(few.held, 0); assert.ok(few.cover < 0.02); assert.ok(many.held > 0); assert.ok(many.cover <= 0.061 || many.held === 1.5, `cover ${many.cover}, held ${many.held}`);
   assert.ok(starCurve(field(2600), sky, { cover: 0.5 }).held === 0);
 });
 
+// NGC7000, IC1396, the Bubble with M52, 2026-12-27: every field got the same share of its sky in stars, and those in the Milky Way looked empty ("the new runs push down the stars a little too far").
+test('a field rich in stars looks rich, a sparse one is not filled up', () => {
+  const [few, some, many] = [120, 400, 1000].map(n => starCurve(field(n), sky)); assert.ok(few.cover < 0.01, `sparse ${few.cover}`); assert.ok(some.cover > 2.5 * few.cover, `${some.cover} after ${few.cover}`); assert.ok(many.cover > 1.6 * some.cover, `${many.cover} after ${some.cover}`); assert.ok(many.held === 0 && many.cover < 0.06, `${many.cover}`);
+});
+
 test('only the open sky counts for that; without any the stars are not held back', () => {
-  const r = starCurve(field(2600), half); assert.ok(r.cover <= 0.021 || r.held === 1.5); const none = starCurve(field(2600), flat(0.3)); assert.equal(none.held, 0); assert.equal(none.cover, null);
+  const r = starCurve(field(2600), half); assert.ok(r.cover <= 0.061 || r.held === 1.5); const none = starCurve(field(2600), flat(0.3)); assert.equal(none.held, 0); assert.equal(none.cover, null);
 });
 
 test('a layer that is aligned with its picture later is curved first and held back afterwards, with the same result', () => {
