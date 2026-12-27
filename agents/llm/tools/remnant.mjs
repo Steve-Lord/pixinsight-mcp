@@ -1,5 +1,6 @@
 // The tools for supernova remnants in true colour and in HOO (agents/ops/two-colours.mjs), used by the fixed finish and by the agent alike.
-import { REMNANT, evenSky, onPixels, ownStarColour, settleTwoColours } from '../../ops/two-colours.mjs';
+import { REMNANT, evenSky, ownStarColour, settleTwoColours } from '../../ops/two-colours.mjs';
+import { onPixels } from '../../ops/pixels.mjs';
 import { readPicture } from '../../ops/finish-field.mjs';
 
 const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), text = t => ({ type: 'text', text: t });

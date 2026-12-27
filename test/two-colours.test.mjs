@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { REMNANT, evenSky, measureTwoColours, onPixels, ownStarColour, settleTwoColours } from '../agents/ops/two-colours.mjs';
+import { REMNANT, evenSky, measureTwoColours, ownStarColour, settleTwoColours } from '../agents/ops/two-colours.mjs';
+import { onPixels } from '../agents/ops/pixels.mjs';
 import { writePicture, readPicture } from '../agents/ops/finish-field.mjs';
 
 function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
@@ -20,6 +21,11 @@ test('the sky becomes one grey of the wanted level; the nebula keeps its brightn
   for (const where of [[16, 16, 80, 80], [540, 16, 620, 80], [16, 360, 80, 430], [540, 360, 620, 430], SKY]) for (const v of mean(out, where)) near(v, REMNANT.sky, 0.002, `sky at ${where}`);
   const before = mean(img, RED), after = mean(out, RED); near(0.2126 * after[0] + 0.7152 * after[1] + 0.0722 * after[2], 0.2126 * before[0] + 0.7152 * before[1] + 0.0722 * before[2], 0.02, 'brightness of the red patch');
   assert.ok(Math.min(...out.ch.map(a => a.reduce((s, v) => Math.min(s, v), 1))) > 0.03);
+});
+
+test('a black border round the picture stays black and is not taken for sky', () => {
+  const inner = nebula({ sky: () => [0.09, 0.085, 0.08] }), img = picture(W, H, (x, y) => (x < 80 || y < 64 ? [0, 0, 0] : inner.ch.map(a => a[y * W + x]))), out = { W, H, ch: evenSky(img, REMNANT.sky).ch };
+  assert.deepEqual(mean(out, [0, 0, 80, 448]), [0, 0, 0]); near(mean(out, SKY.map((v, i) => (i === 1 ? 96 : v)))[1], REMNANT.sky, 0.003, 'sky');
 });
 
 test('a sky that is seen in one corner only gives no slope for the rest of the picture', () => {
