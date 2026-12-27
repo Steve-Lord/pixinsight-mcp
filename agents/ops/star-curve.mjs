@@ -5,7 +5,7 @@ import { lum, median, ramp, soft } from './pixels.mjs';
 import { ownStarColour } from './two-colours.mjs';
 
 /** `cover`: most of the open sky that stars brighter than `seen` may take. `open`: the sky of the finished picture is below this (its goal is 0.07). `most`: how far faint stars are held back at the most. */
-export const STAR = { top: 0.95, full: 0.97, bright: 98, faint: 30, clear: 5, cover: 0.03, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1.5 };
+export const STAR = { top: 0.95, full: 0.97, bright: 98, faint: 30, clear: 5, cover: 0.02, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1.5 };
 const at = (sorted, p) => sorted[Math.round((sorted.length - 1) * p / 100)];
 
 /** Brightness of every star: the local peaks that stand clear of the grain between them, sorted. */

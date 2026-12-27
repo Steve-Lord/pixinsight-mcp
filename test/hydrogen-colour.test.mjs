@@ -1,0 +1,35 @@
+// The colour of glowing hydrogen in a stretched starless nebula, brought to a wanted strength and hue (agents/ops/hydrogen-colour.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { settleHydrogen } from '../agents/ops/hydrogen-colour.mjs';
+import { hueOf, measureFinish } from '../agents/ops/finish-measure.mjs';
+
+function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
+const W = 640, H = 480, N = W * H, GOAL = { colour: 0.47, hue: 5 };
+/** Sky at the left, hydrogen of colour `red` (strongest channel = 1) at the right in many brightnesses, with a patch of `other`. */
+const nebula = (red, { other = null, level = null, seed = 5, grain = 0.002 } = {}) => { const rnd = random(seed), ch = [0, 1, 2].map(() => new Float32Array(N)); for (let k = 0; k < N; k++) { const x = k % W, y = (k / W) | 0, patch = other && x > 400 && x < 500 && y > 160 && y < 320, v = patch && level ? level : 0.15 + 0.6 * ((x - 240) / 400) * (0.7 + 0.3 * Math.sin(y / 40)), c = x < 240 ? [0.07, 0.07, 0.07] : (patch ? other : red).map(a => a * v); for (let i = 0; i < 3; i++) ch[i][k] = c[i] + grain * (rnd() - 0.5); } return { W, H, ch }; };
+const mean = (ch, [x0, y0, x1, y1]) => ch.map(a => { let s = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) s += a[y * W + x]; return s / ((x1 - x0) * (y1 - y0)); }), PATCH = [410, 170, 490, 310], strength = c => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+
+test('strength and hue end at their goals, from pale crimson and from too strong a red', () => {
+  for (const red of [[1, 0.72, 0.8], [1, 0.62, 0.7], [1, 0.3, 0.35], [1, 0.55, 0.55]]) { const img = nebula(red), r = settleHydrogen(img, GOAL), m = measureFinish({ W, H, ch: r.ch }).hydrogen; assert.ok(Math.abs(m.strength - 0.47) <= 0.03, `${red}: strength ${m.strength}`); assert.ok(Math.abs(m.hue - 5) <= 2, `${red}: hue ${m.hue}`); assert.ok(Math.abs(r.after.hue - m.hue) < 1e-6); assert.ok(r.before.strength > 0); }
+});
+
+test('an orange past the goal is not turned back towards crimson', () => { const img = nebula([1, 0.62, 0.45]), r = settleHydrogen(img, GOAL); assert.ok(r.before.hue > 12); assert.ok(r.after.hue > r.before.hue - 1.5, `${r.after.hue} from ${r.before.hue}`); assert.equal(r.warm, 0); });
+
+test('pink with blue light in it turns far less than hydrogen, a blue patch not at all', () => {
+  const turn = (other) => { const img = nebula([1, 0.6, 0.72], { other }), r = settleHydrogen(img, GOAL); return hueOf(...mean(r.ch, PATCH)) - hueOf(...mean(img.ch, PATCH)); }, red = turn([1, 0.6, 0.72]), pink = turn([1, 0.72, 0.95]); assert.ok(red > 8); assert.ok(Math.abs(pink) < red / 3, `pink turned ${pink}, red ${red}`); assert.ok(Math.abs(turn([0.6, 0.8, 1])) < 1);
+});
+
+test('brightness stays, the sky stays, bright pale places keep part of their paleness', () => {
+  const img = nebula([1, 0.7, 0.78], { other: [1, 0.92, 0.9] }), r = settleHydrogen(img, GOAL); for (const box of [[260, 40, 380, 440], [520, 40, 630, 440], PATCH]) assert.ok(Math.abs(Math.max(...mean(r.ch, box)) - Math.max(...mean(img.ch, box))) < 0.01); const s = mean(r.ch, [20, 20, 200, 460]); for (const v of s) assert.ok(Math.abs(v - 0.07) < 0.001, `sky ${s}`);
+  const more = level => { const i = nebula([1, 0.7, 0.78], { other: [1, 0.92, 0.9], level }); return strength(mean(settleHydrogen(i, GOAL).ch, PATCH)) / strength(mean(i.ch, PATCH)) - 1; }, core = more(0.88), dim = more(0.35); assert.ok(core > 0 && core < 0.75 * dim, `a pale core gains ${core}, a dim pale place ${dim}`); for (const a of r.ch) assert.ok(a.every(v => v >= 0 && v <= 1));
+});
+
+test('without hydrogen nothing changes, and a second time nothing either', () => {
+  const blue = nebula([0.6, 0.8, 1]); const none = settleHydrogen(blue, GOAL); assert.equal(none.ch, blue.ch); assert.equal(none.before, null);
+  const once = settleHydrogen(nebula([1, 0.7, 0.8]), GOAL), again = settleHydrogen({ W, H, ch: once.ch }, GOAL); let most = 0; for (const c of [0, 1, 2]) for (let k = 0; k < N; k += 7) most = Math.max(most, Math.abs(again.ch[c][k] - once.ch[c][k])); assert.ok(most < 0.003, `moved ${most}`);
+});
+
+test('a green cast goes, real teal stays', () => {
+  const cast = nebula([1, 0.6, 0.7], { other: [0.5, 0.7, 0.5] }), r = settleHydrogen(cast, GOAL, { teal: false }), g = mean(r.ch, PATCH); assert.ok(g[1] <= 1.03 * (g[0] + g[2]) / 2, `green ${g}`); const t = nebula([1, 0.6, 0.7], { other: [0.4, 0.75, 0.7] }), kept = settleHydrogen(t, GOAL, { teal: true }); assert.ok(Math.abs(mean(kept.ch, PATCH)[1] / mean(t.ch, PATCH)[1] - 1) < 0.02);
+});

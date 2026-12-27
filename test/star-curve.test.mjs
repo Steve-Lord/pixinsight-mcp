@@ -25,12 +25,12 @@ test('a bright star ends just below white and keeps its colour; a faint one stay
 });
 
 test('where stars would crowd the open sky the faint ones are held back, a sparse field is left alone', () => {
-  const few = starCurve(field(60), sky), many = starCurve(field(2600), sky); assert.equal(few.held, 0); assert.ok(few.cover < 0.03); assert.ok(many.held > 0); assert.ok(many.cover <= 0.031 || many.held === 1.5, `cover ${many.cover}, held ${many.held}`);
+  const few = starCurve(field(60), sky), many = starCurve(field(2600), sky); assert.equal(few.held, 0); assert.ok(few.cover < 0.02); assert.ok(many.held > 0); assert.ok(many.cover <= 0.021 || many.held === 1.5, `cover ${many.cover}, held ${many.held}`);
   assert.ok(starCurve(field(2600), sky, { cover: 0.5 }).held === 0);
 });
 
 test('only the open sky counts for that; without any the stars are not held back', () => {
-  const r = starCurve(field(2600), half); assert.ok(r.cover <= 0.031 || r.held === 1.5); const none = starCurve(field(2600), flat(0.3)); assert.equal(none.held, 0); assert.equal(none.cover, null);
+  const r = starCurve(field(2600), half); assert.ok(r.cover <= 0.021 || r.held === 1.5); const none = starCurve(field(2600), flat(0.3)); assert.equal(none.held, 0); assert.equal(none.cover, null);
 });
 
 test('nothing becomes negative, black stays black, and a layer without stars is refused', () => {
