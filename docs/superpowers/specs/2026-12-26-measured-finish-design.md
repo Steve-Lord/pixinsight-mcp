@@ -111,22 +111,30 @@ a limit to what counts as noise. The first goal, 0.001, was read off earlier pic
 **Larger detail.** The curve from raw light to picture presses bright cores together and takes contrast from the detail in them. The step gives that
 back: 40 % more contrast for a nebula shown nearly in proportion, up to 80 % where a core was pressed hard. How much of
 that a place gets follows from how far its structure stands above the grain, and
-the whole step is held back when the grain in the object would pass its goal.
+the whole step is held back when the grain in the object would pass its goal. No place loses more than 40 % of its height above the sky, or black
+rims appear in the faint glow beside bright edges (Bubble, Crescent, Veil).
 
 **Tone.** One power curve per target from height above the sky in the raw data to height in the picture. Its power is the mean of two: the one that brings
 the middle of the object to where the eye sees it as an object (0.30), and the one that makes the bright parts glow (0.70); never below 0.3 (flat and
 grey) or above 1.1 (dark lanes tear open). Faint and middle parts are held down where they hardly stand clear of the noise. The brightest parts go to
 0.86, but wide bright areas of a red nebula without a core stay below the level where their red would turn pink; the paler the red, the lower.
-The step brings the picture to these levels on a smooth rising curve, colour kept in proportion. It comes after detail and colour, which shift the levels. The dark-lane rule of the stretches (0.8 of the sky level) holds here too. Since this
+A single narrowband channel without a core ends at the glow
+level: where Ha and OIII are both bright the picture is nearly white. Rims and specks too thin for the blocks are pressed together below 0.93; above
+0.95 counts as burnt. The step brings the picture to these levels on a smooth rising curve, colour kept in proportion. It comes after detail and colour, which shift the levels. The dark-lane rule of the stretches (0.8 of the sky level) holds here too. Since this
 step works after any stretch, the separate lists for planned and other stretches (`level`, `planned`) go away.
 
 **Colour.** How strong the colours of a target are, its raw data say: strongest minus weakest channel, against the height above the sky. Shown one to
 one this looks dusty, so all colours are made a little more vivid, weak ones most (`vivid`), and hydrogen stays below 0.75, because the user turned
-down a Rosette as too saturated to look real. Strength rises along `m (1 - exp(-k s / m))`, a soft ceiling, instead of a plain factor; `k` is found by measuring again. The hue
-moves towards orange-red only as far as red dominates a place, and is measured with the same weight. So the pink of M42 and the violet
+down a Rosette as too saturated to look real. **Each place gets its own colour:** right after the stretch the strength of a place above the sky is still
+that of its raw data (measured on the Crescent: 0.28 / 0.28, 0.42 / 0.43, 0.27 / 0.27). It rises along `m (1 - exp(-k s / m))`; `k` is found by measuring
+again, ends near 2.3 on every target, as in `vivid`, and never passes 3. One gain for the whole picture turned nearly grey star clouds into purple and green stains. Places
+that stand less than five times the unevenness of the sky above it do not count for the raw colour. The hue
+moves towards orange-red, at most 12 degrees from its raw hue (M8 turned brown), and only as far as red dominates a place, and is measured with the same weight. So the pink of M42 and the violet
 core of M8, where blue light is mixed in, stay. Where red is less than 30 % of the body the hue is left alone altogether. Dual-band pictures use `settleTwoColours`; this replaces the
 fixed red-into-green mix. Their colours are a choice and not in the data, so here the goals are still those of the kept Rosette and Veil, marked as
-provisional. For remnants in colour the user asked for richer colour than the data show (Eastern Veil, 2026-12-25), so they have fixed goals too.
+provisional. There every place with more Ha than OIII takes part in the orange, and the green comes on top of its red, or mixed places turn pinkish.
+Remnants in colour take red and teal, each on its own, from their raw data, made vivid in the same way. The Eastern Veil gets 0.59 and 0.47 by itself;
+the picture the user chose has 0.58 and 0.47.
 
 **Last check.** Measures all goals once more. If tone or colour moved out of tolerance, both run once again, never noise or detail. What is
 still off is named in the log. Tolerances: 10 % for the levels, 0.03 for colour strength, 2 degrees for the hue towards crimson; further into orange is no fault. Then the existing faults
@@ -156,10 +164,12 @@ when they still look different from the others by the rule the stretches use. A 
 | Sky | 0.07, remnants 0.058 | dark but not black; the same on every target, so the object has the same ground to stand on |
 | Middle, bright, brightest of the object | 0.30 / 0.70 / 0.86 in the middle look | where the eye sees an object, sees it glow, and still sees something in the core; the raw data decide how near a target gets |
 | Red areas without a core | weakest channel at most 0.2 above the sky | the user: no blown-out pink nebulae |
-| Hue of hydrogen | 5 degrees or more | the user prefers orange-red to crimson |
+| Hue of hydrogen | 5 degrees or more, at most 12 from the raw hue | the user prefers orange-red to crimson; a full turn of a pink with blue light in it ends in brown |
 | Strength of hydrogen | at most 0.75 above the sky | the user: "too saturated to look realistic" |
 | Grain of the sky | at most 0.002 | not visible |
-| Remnants, dual-band | red and teal by number | the user's wish for the Veil; dual-band colours are a choice |
+| Thin rims | at most 0.93 | above 0.95 counts as burnt |
+| Teal of remnants | hue 176 to 180 degrees | OIII shines in green and blue-green; a surplus of green is a cast |
+| Dual-band pictures | red and teal by number | their colours are a choice, not in the data; one object each so far |
 
 ## How it is tested
 1. Each step alone, with made-up images whose right answer is known, test first.
@@ -180,7 +190,7 @@ when they still look different from the others by the rule the stretches use. A 
 
 ## My calls, to be corrected by the user
 - Fewer pictures per run, when `seti` or `mas` come out like another one.
-- Remnants use the same steps with their own goals (`REMNANT`), also for larger detail, which the dual-band Veil gets none of today; the grain
+- Remnants use the same steps with red and teal apart, also for larger detail, which the dual-band Veil gets none of today; the grain
   decides how much it can take.
 - The dual-band pictures are called `Rosette_HOO` and `Veil_East_HOO`; their sky is brought to neutral instead of being blended in from the
   colour picture.
