@@ -95,6 +95,7 @@ SXT takes compact nebulae and small galaxies for stars in narrowband too. The Ga
   teal), and an object that touches the frame in one channel only must come back there too (else it is red).
 - **No fallback by shape.** In the OIII of the Rosette the shape rule took two stars side by side for a nebula. Without a plate solution on the
   Ha master nothing is looked for, and the log says so (`Gaia stars of the field: none (...)`).
+- Clusters, glows, spikes and star points are kept out as in colour (2026-12-26), channel by channel.
 - Options as for colour: `config.prep.starNebulae = false`, `config.prep.starNebulaeOptions.catalogue`. Both are in the cache key. The places are
   in `result.narrowband.nebulae` (`boxes`, `found` per channel; also in `nb-prep.json` and the cache).
 

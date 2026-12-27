@@ -1333,9 +1333,22 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   on camera or exposure.
 - A find has 40+ px, 1.3x the light of the faintest catalogue star, and ground covered 3x as densely as around it. Beside a star it also
   needs 10 % of that star's light: halos of bright stars reach 1.5 %, nebulae and galaxies have 14 % and more.
-- Finds in 12 real layers: M33 48 (NGC 604, 592, IC 133, 135, 143, star clouds, small galaxies), M31 3, NGC 281 2 small galaxies, M42 1 (a
+- Finds in the first 12 real layers: M33 48 (NGC 604, 592, IC 133, 135, 143, star clouds, small galaxies), M31 3, NGC 281 2 small galaxies, M42 1 (a
   wisp), M8 1 (a strip of its rim), none in Rosette, NGC 7000, IC 1396, Crescent, Veil, M17, Bubble. The 24 weakest were looked at: no star among them.
   Each limit moved by 15-50 % either way leaves the seven empty fields empty, but for one or two finds in the Veil.
+- **What is starlight all the same** (2026-12-26, found while 22 pictures were reworked: M22, M23, clusters in Aquila and a glow in M42 had
+  been moved into the starless picture as white blobs, and M8 in a wide field had not):
+  - *Wide fields:* Gaia lists 17 million stars where the picture shows those to G 10-11.5, so no spot held exactly one listed star, and the
+    shape decided. Now the list is cut where fewer than half of its stars stand on light, and it is fetched magnitude by magnitude only
+    until there is one star per 25 px (17 million of them had also ended in `Invalid string length`). Too crowded even then: nothing is moved.
+  - *Clusters:* Gaia is asked once more, only around the find, for the stars below the picture's depth. In M22 they add up to 176 % of the
+    light (19 % around it), in M55 105 % (5 %), in M8 17 % (18 %): from half the light on it is a cluster.
+  - *Glow of a bright star:* centred on the star (0.08 of its radius off in M42); a nebula around a star is not (0.27-0.42). A very bright
+    star Gaia lacks (Altair, Deneb) counts with the light it has in the picture.
+  - *Points with nothing between them* (less than 1.5x the light of stars with those peaks): one or two are stars Gaia lacks (M31); more are a
+    find only where chance does not make such groups (NGC 592 in M33 yes, five stars in IC 1396 no).
+  - *Diffraction spikes:* over 10x as long as wide and in line with a very bright star (M45 16x; the longest real find 6x).
+  - *Mosaics with curved edges:* stars listed outside the picture do not count, and nothing is taken at its rim, where the lens smears stars.
 - Under a cut star the nebula goes on at its level around the star. A listed star with more than 2x the light
   of its magnitude is a part of the nebula (NGC 604's knots, IC 135's centre) and goes back whole; single stars reach 1.9x.
 - The Gaia file installed here (gdr3 01) ends near G 17, and only stars to G 17 are asked for. Fainter stars form chains in crowded fields (in
@@ -1498,3 +1511,21 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
   0.15). Red 0.60, teal 0.50, hue 6, sky 0.056, as in the colour pictures. The RGB stars (starlight 5.2) needed no reduction.
 - 26 minutes are enough to judge the steps, hardly for a picture to keep: the faint parts lean on 60-90 % noise reduction.
 - **Not tried**: SHO remnants (stretched only, but with the level sky and the proportional curve), an agent run, the user's pick.
+
+## Finishing from the plain starless layers (2026-12-26, 22 pictures reworked without tokens)
+`giga-run --no-ai --keep-runs N` leaves the starless `prep/recipes/{ghs-calm,ghs-middle,ghs-bold,seti,mas}/stretched.xisf` and
+`prep/stars_linear.xisf`. Where the fixed steps' finalists were weak (Crescent, M31, most Canon nebulae), a finish worked out from
+these layers was better every time. Supernova remnants are the exception: there the remnant steps' finalist won.
+- **Nebulae:** start from `ghs-middle` (M8, M17: mixed with `mas`). Colour strength with a soft ceiling, `s' = m (1 - exp(-k s / m))` with
+  m about 0.85, never a plain factor. Hydrogen towards orange-red by taking a little blue out where red dominates, brightness kept.
+  Hue of the red parts in the finished set: 2 to 5 degrees (Rosette 10); below 0 it looks crimson beside the others.
+- **Stars:** own layer from `stars_linear`, own colour, screened on last.
+- **Milky Way fields:** start from the gentle layers (`mas`, `seti`), not from GHS. Take off the skyglow (low-order surface through the
+  darkest parts), smooth colour broadly and brightness by signal, black at 0 to 0.05 of white: higher cuts the clouds into islands.
+  Balance the sky to neutral and the bright clouds to a warm white; the outer clouds then stay cooler by themselves, which is real.
+- **Hydrogen or dust in a Milky Way field:** dust reddens all colours in a fixed proportion, hydrogen adds red only. Fit
+  `ln(R/G) = k ln(G/B)` over the bright clouds; what lies more than 2 scatters above the line is hydrogen. It found exactly
+  the North America Nebula, Gamma Cygni and M8; limits on R/G alone painted dust lanes and cloud edges pink.
+- **Star cluster alone (Double Cluster):** the starless layer holds only camera blotches: star layer on a neutral sky.
+- **Names on a cut-out of a mosaic:** `Crop` drops the coordinates of a plate-carree master. Shift the whole picture's `sky-objects.json`
+  instead (as `followCrop` does) and take the field from `fieldOf`.
