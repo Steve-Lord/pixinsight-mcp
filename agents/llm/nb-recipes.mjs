@@ -70,8 +70,9 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
   const planned = {};   // key -> createPlannedStretch instance, one per channel
   const channelFiles = (recipe) => Object.fromEntries(keys.map(k => [k, path.join(outDir, recipe, `FILTER_${k}.xisf`)]));
 
-  // open every channel, stretch each with stretchOne(key, id), NXT + repair, save, composite into rId
-  async function build(recipe, rId, stretchOne) {
+  // open every channel, stretch each with stretchOne(key, id), NXT + repair, save, composite into rId. `balanced`: the stretches gave both gases of an HOO
+  // picture their levels already; the balance by percentiles took a fifth of the OIII away again (Rosette, 2026-12-26)
+  async function build(recipe, rId, stretchOne, { balanced = false } = {}) {
     const opened = [], comp = `__nb_comp_${recipe.replace(/[^A-Za-z0-9_]/g, '_')}`;
     const info = {};
     try {
@@ -85,7 +86,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
       opened.push(comp);
       await ops.combine(ctx, workflow === 'SHO' ? tmp('S') : null, tmp('H'), tmp('O'), {
         palette: nb.palette, output_id: comp,
-        h_gain: nb.palette === 'sho' ? nb.hGain : undefined, hoo_o_weight: nb.palette === 'hoo' ? nb.hooOWeight : undefined,
+        h_gain: nb.palette === 'sho' ? nb.hGain : undefined, hoo_o_weight: nb.palette === 'hoo' ? nb.hooOWeight : undefined, o_gain: balanced && nb.palette === 'hoo' ? 1 : undefined,
       });
       if (nb.palette === 'sho') {
         if (nb.hueShift) await ops.hueShift(ctx, comp, nb.hueShift);
@@ -109,7 +110,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     stretchers[v] = async (rId) => {
       if (keys.some(k => !planned[k])) throw new Error(`${v} is not planned`);
       const why = against(v); if (why) throw new VariantSkipped(why);
-      return build(v, rId, (k, id) => planned[k].stretcher(v, { always: true })(id));
+      return build(v, rId, (k, id) => planned[k].stretcher(v, { always: true })(id), { balanced: true });
     };
   }
 
@@ -121,7 +122,7 @@ export function createNbStretchers({ ctx, channels, workflow, nb, target, headro
     async planGhs() {
       try {
         for (const k of keys) {
-          const id = `__nb_m_${k}`, p = ops.planned({ ctx, nebula, proportional, log }); await ops.open(ctx, channels[k], id);
+          const id = `__nb_m_${k}`, p = ops.planned({ ctx, nebula, proportional, beside: nebula && !proportional && nb.palette === 'hoo' && k !== 'H' ? planned.H : null, log }); await ops.open(ctx, channels[k], id);
           try { await p.measure(id); planned[k] = p; } finally { try { await ops.close(ctx, id); } catch { /* */ } }
         }
         out.subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; out.scenes = Object.fromEntries(keys.map(k => [k, planned[k].scene]));

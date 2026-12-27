@@ -95,7 +95,8 @@ All work on the starless picture until the stars go on, step 2 on the linear one
 
 **Sky.** `evenSky` from the remnant steps, for every nebula. Where too little sky shows it only sets the level, as today.
 Dual-band: a slope in the sky of the weak gas has to go before the stretch, or it counts as gas. Where the nebula leaves too little open sky, the places without Ha
-show the sky of OIII (Rosette: slope 0.29 of its bright level).
+show the sky of OIII (Rosette: slope 0.29 of its bright level). The weak gas then follows the curve of Ha as far as the
+patches of its own sky, measured in the same places, stay out of sight; its pixel noise does not count, it is cleaned away. No second balance after that.
 
 **Ha master.** It is scaled to the red by a line through the places where both show nebula. Then the red becomes a weighted mean of the two,
 the weights taken

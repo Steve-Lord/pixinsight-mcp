@@ -181,7 +181,10 @@ No amounts are fixed: the steps measure the starless picture (SKILL.md, "Nebulae
 - Levels come from Ha and OIII apart, and the fuller channel counts, part by part. Without a bright core both end at the glow level (0.70 in the middle look):
   where Ha and OIII are both bright the picture is nearly white, and the ring of the Rosette glared.
 - Colour is a choice, not in the data: `GOALS.hoo` and `GOALS.hooRemnant` hold strength and hue of red and teal, marked `provisional` (one object each).
-- `gold`: every place with more Ha than OIII takes part in the orange, and the green comes on top of its red. This replaces the fixed 30 % Ha in green.
+- Stretch: Ha first; OIII then follows the curve of Ha as far as the patches of its own sky stay out of sight (`beside` in `goalOf`, `patchesBeside`): measured where Ha shows nothing. Before, its
+  pixel noise held it back, though the cleaning before the stretch removes that: a brown hollow, 1 % of the Rosette blue. Remnants are stretched in proportion and need none of this.
+- `ghs-calm/middle/bold` are combined with `o_gain` 1. The balance by percentiles in `shoCombine` (OIII to 85 % of the span of Ha) is for `seti`, `mas` and SHO; on top of planned curves it took a fifth of the OIII away.
+- Colour (`settle_colour`, `mixGases`): green = 70 % OIII + 30 % Ha, everywhere alike. The palette gate wants 5 % of the nebula cyan or blue: Rosette 1 % before, 10 % now.
 - The RGB stars go through `curve_stars`' method as well: `add-rgb-stars --curve measured` (`star-curve.mjs`: curve before the alignment, `outshine` and `holdBack` after it).
 
 ## Recipe tournament on narrowband (2026-12-17)

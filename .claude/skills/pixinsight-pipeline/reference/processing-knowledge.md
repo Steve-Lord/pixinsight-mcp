@@ -1549,5 +1549,7 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
 - **Threads that differ in colour alone** (M42's red ones, no brighter than the blue gas): a 5 px blur of the colour kept 45 % of them, detail raised in brightness only passed them by. Both steps now work on
   the channels. More colour must come from the smoothed picture; multiplied pixel by pixel it raised the grain to speckles.
 - **Dual-band:** each gas has its own stretch curve, so the mix of a place in the picture is not that of the raw data; a slope in the sky of the weak gas counts as gas (Rosette OIII, 0.29 of its bright level).
+- **Dual-band, weak OIII:** "OIII not reading" on the Rosette had two causes. Curves from the data were followed by a balance by percentiles (x 0.78); and OIII was held back by its pixel noise (13 % of
+  its bright parts), which is cleaned away before the stretch, instead of by the patches of its sky, which stay (2 %). See narrowband-sho.md.
 - **Dual-band, colour of a nebula:** one even mix (green = 0.7 OIII + 0.3 Ha) beats strengths of their own for red and teal: those turned the Rosette's gold salmon and doubled its faint blue in
   patches with hard edges. Also tried: both gases on the curve of Ha (the hollow turns blue, but the weak OIII comes out as blue blotches all over the sky), 20 % (redder), 40 % (brownish yellow). Remnants keep `settle_red_teal`: thin threads, two clear colours.

@@ -225,3 +225,9 @@ test('only a supernova remnant is stretched in proportion', async () => {
   const asked = async classification => { let got; const t = tournamentSetup(); t.brief.target = { classification }; await runNbTournament({}, { brief: t.brief, result: t.result, targetName: 'V', workflow: 'HOO', nb: {}, target: 0.1, headroom: 0.05, runDir: t.dir, log: t.log, deps: { ...t.deps, createNbStretchers: o => { got = o.proportional; return t.deps.createNbStretchers(o); } } }); return got; };
   assert.equal(await asked('supernova_remnant'), true); assert.equal(await asked('emission_nebula'), false);
 });
+
+test('two gases of a nebula: the curve of the weak one is planned beside that of Ha, and planned gases are not balanced again', async () => {
+  const run = async (s, more = {}) => { const beside = [], made = [], ops = fakeOps({ planned: o => { beside.push(o.beside ?? null); const p = fakePlanned()(o); made.push(p); return p; } }), nbs = createNbStretchers({ ctx: {}, ...s, ops, ...more }); await nbs.planGhs(); for (const n of ['ghs-middle', 'seti']) await nbs.stretchers[n]('T__r'); return { beside: beside.map(b => b && made.indexOf(b)), gains: ops.calls.filter(c => c[0] === 'combine').map(c => c[4].o_gain) }; };
+  assert.deepEqual(await run(setup()), { beside: [null, 0], gains: [1, undefined] }); assert.deepEqual(await run(setup(), { proportional: true }), { beside: [null, null], gains: [1, undefined] }); assert.deepEqual(await run(setup(), { nebula: false }), { beside: [null, null], gains: [1, undefined] });
+  assert.deepEqual(await run(setup({ workflow: 'SHO' })), { beside: [null, null, null], gains: [undefined, undefined] }, 'three gases: as before');
+});

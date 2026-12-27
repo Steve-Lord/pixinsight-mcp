@@ -66,6 +66,14 @@ export function colourOf(rows, sky, shift, from, uneven = 0) {
   return { all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
 }
 
+/** So much of the noise limit (perNoise) the patches of the sky may show: 0.010 in the middle look. At 0.004 the hollow of the Rosette stays brown, at 0.02 blue patches come out all over the sky. */
+const PATCHY = 0.29;
+/** How much a gas varies from block to block where `guide`, the blocks of a stronger gas in the same places, shows nothing. A nebula all over the frame counts as patches, which holds the gas back. */
+export function patchesBeside(rows, guide) {
+  if (rows.length !== guide.length) return null; const dark = guide.map(r => r[0]).sort((a, b) => a - b).slice(0, Math.floor(guide.length / 5)), spread = (v, m = med(v)) => 1.4826 * med(v.map(x => Math.abs(x - m))), limit = med(dark) + 5 * spread(dark);
+  return spread(rows.filter((_, i) => guide[i][0] < limit).map(r => r[0]));
+}
+
 /**
  * The wanted levels for this image: sky, bright and brightest from WANTED, faint (25 %) and middle (60 % of the object) from where
  * they lie between sky and bright parts in the data. That position, to a power: 0.7 for an object that stands 28 times the noise
@@ -76,10 +84,14 @@ export function colourOf(rows, sky, shift, from, uneven = 0) {
  * as between middle and bright parts. A shell without a core (Rosette: 1.1 times, not the 1.4 of WANTED) is left room for its body.
  * proportional: no power and no perNoise. For thin filaments on an open, level sky (dual-band supernova remnants): held back, the faint
  * veils between them went dark and the bright ones stood alone with hard edges (Seestar Veil East, 2026-12-25).
+ * beside: { scene, patches } of a dual-band nebula: the stronger gas, and how patchy the sky of this one is (patchesBeside). A weak gas is held
+ * back by its pixel noise, which the cleaning before the stretch takes away; what stays are the patches. So it follows the curve of the stronger gas
+ * as far as those stay out of sight (PATCHY). Without it the OIII of the Rosette hardly showed (2026-12-26).
  */
-export function goalOf(scene, look, { nebula, proportional = false, wanted = null }) {
-  const w = { ...WANTED[nebula ? 'nebula' : 'galaxy'][look], ...wanted }, [faint, middle, bright, brightest] = scene.parts, span = bright - scene.sky, power = w.lift * clip(2.2 - 0.45 * Math.log(Math.max(span / Math.max(scene.sigma, 1e-9), 1e-3)), 0.65, 1.6);
-  const share = x => clip((x - scene.sky) / span, 0, 1), level = proportional ? x => w.sky + (w.bright - w.sky) * share(x) : (x, least) => w.sky + Math.min((w.bright - w.sky) * Math.max(least / w.lift, share(x) ** power), Math.max(0.2 * least, w.perNoise * (x - scene.sky) / Math.max(scene.sigma, 1e-9)));
+export function goalOf(scene, look, { nebula, proportional = false, wanted = null, beside = null }) {
+  const w = { ...WANTED[nebula ? 'nebula' : 'galaxy'][look], ...wanted }, [faint, middle, bright, brightest] = scene.parts, span = bright - scene.sky, powerOf = s => w.lift * clip(2.2 - 0.45 * Math.log(Math.max((s.parts[2] - s.sky) / Math.max(s.sigma, 1e-9), 1e-3)), 0.65, 1.6), power = powerOf(scene);
+  const share = x => clip((x - scene.sky) / span, 0, 1), own = proportional ? x => w.sky + (w.bright - w.sky) * share(x) : (x, least) => w.sky + Math.min((w.bright - w.sky) * Math.max(least / w.lift, share(x) ** power), Math.max(0.2 * least, w.perNoise * (x - scene.sky) / Math.max(scene.sigma, 1e-9)));
+  const level = beside?.patches != null ? (x, least) => Math.max(own(x, least), w.sky + Math.min((w.bright - w.sky) * share(x) ** powerOf(beside.scene), PATCHY * w.perNoise * (x - scene.sky) / Math.max(beside.patches, 1e-9))) : own;
   const mid = level(middle, 0.14), slope = (w.bright - mid) / Math.max(bright - middle, 0.1 * span);
   return { sky: w.sky, faint: level(faint, 0.07), middle: mid, bright: w.bright, brightest: Math.min(w.brightest, w.bright + Math.max(FLATTER * slope * (brightest - bright), 0.04 * w.bright)) };
 }

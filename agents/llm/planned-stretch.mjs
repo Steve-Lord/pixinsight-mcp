@@ -1,6 +1,6 @@
 // The GHS round of a run: `ghs-calm`, `ghs-middle` and `ghs-bold`, each worked out from the image (stretch-plan.mjs) and made on
 // its own copy (agents/ops/stretch-sequence.mjs). One instance per image: colour, L, or one narrowband channel.
-import { LOOKS, goalOf, CLEANING, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot } from './stretch-plan.mjs';
+import { LOOKS, goalOf, patchesBeside, CLEANING, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot } from './stretch-plan.mjs';
 import { pictureLevels } from '../ops/picture-levels.mjs';
 import { measureBlocks, cleanLinear, applySequence } from '../ops/stretch-sequence.mjs';
 import { cloneImage, closeImage } from '../ops/image-mgmt.mjs';
@@ -17,14 +17,14 @@ export const plannedInfo = (p) => `${p.passes.length} ${p.passes.length === 1 ? 
  * measure(viewId) reads the linear starless image and plans every version; the image itself is not changed. `plans` then holds
  * { clean, blackPoint, passes, levels, grain, miss, cost, why } per version. stretcher(look)(viewId) cleans and stretches a copy
  * of that image; a version with a reason against it (`why`) throws VariantSkipped unless `always` is set. `goals` = wanted levels
- * per look, when they are not the usual ones; `proportional`: see goalOf.
+ * per look, when they are not the usual ones; `proportional`: see goalOf; `beside`: the measured instance of a stronger gas of the same field.
  */
-export function createPlannedStretch({ ctx, nebula, proportional = false, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
-  const plans = {}; let scene = null;
+export function createPlannedStretch({ ctx, nebula, proportional = false, beside = null, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
+  const plans = {}; let scene = null, rows = null;
   return {
-    plans, get scene() { return scene; },
+    plans, get scene() { return scene; }, get rows() { return rows; },
     async measure(viewId) {
-      const rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const wanted = goals || Object.fromEntries(looks.map(l => [l, goalOf(scene, l, { nebula, proportional })])), tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
+      rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const strong = beside && { scene: beside.scene, patches: patchesBeside(rows, beside.rows) }, wanted = goals || Object.fromEntries(looks.map(l => [l, goalOf(scene, l, { nebula, proportional, beside: strong })])), tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
       const add = (clean, r) => { const t = tableOf(r, scene); for (const l of open()) tries[l].push({ clean, ...planStretch(scene, t, wanted[l], { nebula }) }); };
       add(0, rows);
       for (const s of CLEANING.slice(1)) {
