@@ -7,7 +7,7 @@ import { checkFinish, settleGases } from '../../ops/finish-check.mjs';
 import { raiseDetail } from '../../ops/larger-detail.mjs';
 import { onPixels, pixelsOf } from '../../ops/pixels.mjs';
 import { starCurve } from '../../ops/star-curve.mjs';
-import { settleTone } from '../../ops/tone.mjs';
+import { brightGoal, settleTone } from '../../ops/tone.mjs';
 
 const text = t => ({ type: 'text', text: t }), n = (v, d = 2) => (v == null ? '-' : v.toFixed(d)), LEVELS = ['sky', 'faint', 'middle', 'bright', 'brightest'], levels = l => LEVELS.map(k => n(l?.[k])).join(' / ');
 /** Runs a tool that needs goals; without goals for the target it refuses, and what breaks is named. */
@@ -24,7 +24,7 @@ export function measuredHandlers(parts = {}) {
       const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => p.raiseDetail(img, { gain: want, grain })); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
     }),
     settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
-      const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels(wanted)}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
+      const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted) })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
     }),
     settle_colour: guarded('settle_colour', async (ctx, { view_id }, _brief, goals) => {
       if (goals.red) return 'REFUSED: settle_colour: this nebula shows two gases; settle_red_teal brings each to its own strength.';

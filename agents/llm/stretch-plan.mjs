@@ -102,7 +102,7 @@ export function goalOf(scene, look, { nebula, proportional = false, wanted = nul
  */
 export const FINISHED = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.24, glow: 0.64, brightest: 0.80 }), 'ghs-middle': Object.freeze({ body: 0.30, glow: 0.70, brightest: 0.86 }), 'ghs-bold': Object.freeze({ body: 0.36, glow: 0.76, brightest: 0.90 }) });
 /** The one curve from raw light to the finished picture: height above the sky to a power. 1 = in proportion; below FULLEST a picture looks flat and grey, above PLAIN dark lanes tear open. */
-const FULLEST = 0.25, PLAIN = 1.1;
+const FULLEST = 0.25, PLAIN = 1.1, NEARLY = 0.08;
 /** Height above the sky the weakest channel of glowing hydrogen may reach: more, and red turns to pink. The user never accepts blown-out pink. */
 const PINK = 0.2;
 /**
@@ -122,7 +122,9 @@ export function finishLevels(scene, look, { sky }, { proportional = false } = {}
   const key = LOOKS.includes(look) ? look : 'ghs-middle', { body, glow, brightest: white } = FINISHED[key], { perNoise } = WANTED.nebula[key], [faint, middle, bright, top] = scene.parts, height = x => Math.max(x - scene.sky, 0), share = x => clip(height(x) / Math.max(height(top), 1e-12), 1e-4, 1);
   const red = scene.colour?.red, limit = scene.mono ? glow : red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = (scene.mono ? 1 : red ? clip(red.share, 0, 1) : 0) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))), brightest = white - wide * Math.max(0, white - limit);
   const to = (wish, x) => Math.log(wish) / Math.min(Math.log(share(x)), -1e-3), power = clip((clip(to(body, middle), FULLEST, PLAIN) + clip(to(glow, bright), FULLEST, PLAIN)) / 2, FULLEST, PLAIN), level = (x, held) => sky + Math.min((brightest - sky) * share(x) ** power, held ? perNoise * height(x) / Math.max(scene.sigma, 1e-9) : 1);
-  return { sky, faint: level(faint, !proportional), middle: level(middle, !proportional), bright: level(bright), brightest, power, area: scene.area, clear: clip((height(faint) / Math.max(scene.sigma, 1e-9) - 1) / 2, 0, 1) };
+  // An extreme core (M42) runs into FULLEST: `bright` is then what the curve allows, not what an eye wants; up to `glow`, the wish, a picture may keep what it has. Elsewhere the two are the same.
+  const hit = clip((FULLEST - to(glow, bright)) / NEARLY, 0, 1), most = level(bright) + hit * Math.max(0, (brightest - sky) * glow + sky - level(bright));
+  return { sky, faint: level(faint, !proportional), middle: level(middle, !proportional), bright: level(bright), glow: most, brightest, power, area: scene.area, clear: clip((height(faint) / Math.max(scene.sigma, 1e-9) - 1) / 2, 0, 1) };
 }
 
 /** The blocks of an image (raw or cleaned) as the search needs them: brightness, how far the strongest colour lies above it, grain at scene.at. */

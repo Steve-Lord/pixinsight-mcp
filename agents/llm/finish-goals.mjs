@@ -52,7 +52,7 @@ export function goalsFor(brief) {
  */
 export function wantedLevels(brief, look = 'ghs-middle') {
   const g = goalsFor(brief), scenes = scenesOf(brief); if (!g) return null; if (!scenes.length) return { sky: g.sky, brightest: (FINISHED[look] || FINISHED['ghs-middle']).brightest, noLift: true };
-  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'brightest', 'area', 'clear'].map(k => [k, Math.max(...all.map(l => l[k]))]));
+  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'clear'].map(k => [k, Math.max(...all.map(l => l[k]))]));
 }
 
 /** The most the larger detail may gain. More than this lights the core of M42 up; at 0.8 its threads ran together. */

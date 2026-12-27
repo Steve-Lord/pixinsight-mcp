@@ -13,6 +13,9 @@ export function levelsOf(img, area = null) {
   const o = rows.map(r => ({ L: lum(r[0], r[1], r[2]), x: Math.max(r[0], r[1], r[2]) })).sort((a, b) => a.L - b.L).slice(-Math.max(12, Math.round(area * rows.length))).map(b => b.x).sort((a, b) => a - b); return { ...l, faint: at(o, 25), middle: at(o, 60) };
 }
 
+/** Where the bright parts go: to `wanted.bright`, but what already stands above it stays, up to `wanted.glow` (finishLevels: more only where the core is extreme). */
+export const brightGoal = (now, wanted) => (now == null || wanted.bright == null ? wanted.bright : clamp(now, wanted.bright, Math.max(wanted.bright, wanted.glow ?? 0)));
+
 /** A rising curve through the points without overshoot (Fritsch-Carlson), as a table of STEPS + 1 values. */
 function curve(points) {
   const n = points.length, x = points.map(p => p[0]), y = points.map(p => p[1]), d = x.slice(1).map((v, i) => (y[i + 1] - y[i]) / (v - x[i])), m = x.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i])));
@@ -48,12 +51,12 @@ export function easeTop(ch, from) {
 }
 
 /**
- * `wanted`: { sky, faint, middle, bright, brightest, area, noLift }; faint, middle = the fullest body wanted, clear = how sure the faint parts are, 0 to 1 (bodyOf); noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
+ * `wanted`: { sky, faint, middle, bright, glow, brightest, area, noLift }; glow: see brightGoal; faint, middle = the fullest body wanted, clear = how sure the faint parts are, 0 to 1 (bodyOf); noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
  * as levelsOf gives them. A part is lifted 2.5 times at the most; the darkest 2 % stay at 0.8 of the sky or more.
  */
 export function settleTone(img, wanted) {
   const { W, H } = img; let ch = img.ch, now = levelsOf(img, wanted.area), rounds = 0; const before = now; if (!now) return { ch, before, after: now, rounds };
-  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])); if (aim.bright != null && !wanted.noLift) Object.assign(aim, bodyOf(before, aim.sky ?? before.sky, aim.bright, wanted)); const parts = l => [Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0], off = l => Math.max(...parts(l)), all = l => parts(l).reduce((s, v) => s + v, 0);   // a part that cannot be reached does not stop the others
+  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])); aim.bright = brightGoal(before.bright, aim); if (aim.bright != null && !wanted.noLift) Object.assign(aim, bodyOf(before, aim.sky ?? before.sky, aim.bright, wanted)); const parts = l => [Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0], off = l => Math.max(...parts(l)), all = l => parts(l).reduce((s, v) => s + v, 0);   // a part that cannot be reached does not stop the others
   let miss = all(now); while (rounds < ROUNDS && off(now) > CLOSE) {
     const table = curve(pointsOf(now, aim)), strongest = ch[0].map((v, k) => Math.max(v, ch[1][k], ch[2][k])), g = soft(strongest, W, H, 1.5), next = ch.map(a => new Float32Array(a.length));
     for (let k = 0; k < g.length; k++) { const s = strongest[k]; if (!(s > 0)) continue; const v = clamp(Math.max(g[k], 0.25 * s)), i = Math.min(STEPS - 1, Math.floor(v * STEPS)), y = table[i] + (table[i + 1] - table[i]) * (v * STEPS - i), t = y / v; for (let c = 0; c < 3; c++) next[c][k] = ch[c][k] * t; }

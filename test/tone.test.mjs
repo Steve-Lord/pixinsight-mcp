@@ -1,7 +1,8 @@
 // The levels of a finished starless nebula, brought to wanted ones worked out from its raw data (agents/ops/tone.mjs, agents/llm/stretch-plan.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { easeTop, settleTone, levelsOf } from '../agents/ops/tone.mjs';
+import { brightGoal, easeTop, settleTone, levelsOf } from '../agents/ops/tone.mjs';
+import { checkFinish } from '../agents/ops/finish-check.mjs';
 import { FINISHED, finishLevels, goalOf, sceneOf, vivid, WANTED } from '../agents/llm/stretch-plan.mjs';
 import { measureFinish } from '../agents/ops/finish-measure.mjs';
 import { goalsFor } from '../agents/llm/finish-goals.mjs';
@@ -55,6 +56,15 @@ test('thin rims brighter than every block stay below what counts as burnt and ke
     assert.ok(full <= 0.931, `${brightest}: ${full}`); assert.ok(full > 0.8 && less < full - 0.003, `${brightest}: ${less} ${full}`); near(hue(121), 0.45, 0.01, 'its colour');
     const again = settleTone({ ...img, ch: r.ch }, { ...WISH, brightest }); near(again.ch[0][k(121)], full, 0.03, 'a second time it stays'); assert.equal(easeTop(r.ch, brightest), r.ch, 'what was eased needs no more');
   }
+});
+
+// M42, 2026-12-27: its core is a thousand times brighter than its outer gas, so the curve ran into its limit and asked for less light than the stretch
+// had given without harm. All gas came down with it, and the bold picture became a copy of the middle one. A limit is not a wish.
+test('where only the limit of the curve keeps the bright parts from what an eye wants, what the stretch gave them stays', () => {
+  const usual = finishLevels(raw({ power: 1.6 }), SEE, GOAL), extreme = finishLevels(raw({ core: 0.9 }), SEE, GOAL); assert.equal(usual.glow, usual.bright); near(extreme.glow, GOAL.sky + (extreme.brightest - GOAL.sky) * FINISHED[SEE].glow, 0.01, 'the wish'); assert.ok(extreme.bright < extreme.glow - 0.1, `${extreme.bright} ${extreme.glow}`);
+  const img = picture({ top: 0.7, core: 0.1 }), b = levelsOf(img, WISH.area), of = o => settleTone(img, { ...WISH, sky: b.sky, bright: b.bright - 0.1, ...o }).after; near(of({ glow: b.bright + 0.05 }).bright, b.bright, 0.03, 'stays'); near(of({ glow: b.bright - 0.04 }).bright, b.bright - 0.04, 0.03, 'no more than the wish'); near(of({}).bright, b.bright - 0.1, 0.03, 'without a wish the level holds');
+  near(settleTone(img, { ...WISH, bright: b.bright + 0.06, glow: b.bright + 0.12 }).after.bright, b.bright + 0.06, 0.03, 'what is darker rises to the level, not to the wish'); assert.equal(brightGoal(0.6, { bright: 0.5, glow: 0.7 }), 0.6); assert.equal(brightGoal(0.6, { sky: 0.07 }), undefined);
+  const wanted = { ...WISH, sky: b.sky, bright: b.bright - 0.12, brightest: b.brightest }, off = w => checkFinish(img, GOAL, w).off.map(o => o.what); assert.ok(!off({ ...wanted, glow: b.bright + 0.05 }).includes('bright')); near(checkFinish(img, GOAL, { ...wanted, glow: b.bright + 0.05 }).after.bright, b.bright, 0.03, 'the last check leaves it too');
 });
 
 test('no part is lifted more than two and a half times, and without a wish for the body only sky and top move', () => {
