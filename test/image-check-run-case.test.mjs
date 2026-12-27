@@ -62,6 +62,11 @@ test('a case can say what the data are, and bring a coverage map', async () => {
   const b = k.calls[0][2]; assert.deepEqual(b.dataDescription, { workflow: 'SHO', channels: { S: true } }); const m = JSON.parse(fs.readFileSync(b.coverageSource.explicit)); assert.equal(m.grid.length, m.w * m.h); assert.equal(m.w * m.factor, 1200);
 });
 
+test('a case can bring what the raw data of its target measured; the rest of the saved run stays', async () => {
+  const k = kit({ tools: { t: () => 'ok' } }), scenes = { rgb: { sky: 0.0004 } }; await run(k, tool('t', {}, { W: 'NEB' }, { scenes })); assert.deepEqual(k.calls[0][2]._tournament.scenes, scenes);
+  const plain = kit({ tools: { t: () => 'ok' } }); await run(plain, tool('t', {}, { W: 'NEB' })); assert.equal(plain.calls[0][2]._tournament?.scenes, undefined);
+});
+
 test('a case has no camera curves unless it asks for those of a run; they lie where the colour tool looks', async () => {
   const seen = [], t = (_a, _v, _b, store) => { const f = spccCurvesFile(store.baseDir); seen.push(fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null); return 'ok'; };
   for (const more of [{}, { curves: true }]) { const k = kit({ tools: { t } }); Object.assign(k.stack, { curvesFile: spccCurvesFile, curves: config => ({ red: '1,2', of: config.files.targetName }) }); await run(k, tool('t', {}, { W: 'NEB' }, more)); }
