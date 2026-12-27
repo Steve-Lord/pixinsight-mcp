@@ -1314,7 +1314,7 @@ Fixed steps copied from the runs behind the user's picks (`agents/llm/fixed-fini
 - **M33 (galaxy):** only the `ghs-fixed` stretch gets the galaxy bright enough. `ghs-faint`, `seti` and `mas` end pale with the same steps.
 - **Rosette in colour:** `ghs-faint` is on par with the pick. `ghs-body` ends white (9 % of the picture above 0.9 in all channels).
 - **Rosette HOO:** the kept orange comes from Ha in the green channel (`hoo_o_weight` 0.65, so 35 %); the stretches use pure OIII there and
-  come out red. Mixing 30 % red into green afterwards (`mixRedIntoGreen`) gives nearly the same colour. With a harder
+  come out red. Mixing 30 % red into green afterwards (replaced on 2026-12-26 by `gold` in `settleTwoColours`) gives nearly the same colour. With a harder
   contrast curve 35 % turned yellow and 25 % stayed too red. All four stretches work with it.
 - **The bolder curve on A** (last picture of a run without AI, 2026-12-23): good on M33 and the Rosette in HOO. On the Rosette in colour the
   background gets very dark (a third below 0.045), because that list darkens the shadows already.

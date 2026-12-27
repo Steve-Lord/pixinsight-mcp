@@ -45,10 +45,3 @@ export function createPlannedStretch({ ctx, nebula, proportional = false, looks 
     },
   };
 }
-
-/** Stretches the linear one-channel image `monoId` in place to the levels the red of the finished `viewId` has, so that it can go into it. */
-export async function matchToRed(ctx, monoId, viewId, { log = () => {}, ops = PLANNED_OPS } = {}) {
-  const goal = pictureLevels((await ops.measure(ctx, viewId)).map(r => r.length > 3 ? [r[0], r[3], r[4]] : r)); if (goal?.bright == null) throw new Error('no object in the picture to match');
-  const p = createPlannedStretch({ ctx, nebula: true, looks: ['as the red'], goals: { 'as the red': goal }, log, ops }); await p.measure(monoId);
-  return p.stretcher('as the red', { always: true })(monoId);
-}

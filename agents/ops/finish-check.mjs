@@ -3,7 +3,7 @@
 import { measureFinish, offGoal } from './finish-measure.mjs';
 import { TOLERANCE } from '../llm/finish-goals.mjs';
 import { settleHydrogen } from './hydrogen-colour.mjs';
-import { settleTone } from './tone.mjs';
+import { easeTop, settleTone } from './tone.mjs';
 import { settleTwoColours } from './two-colours.mjs';
 
 /** The colour step for these goals: one strength and hue for hydrogen, or red and teal apart. */
@@ -16,5 +16,6 @@ export function checkFinish(img, goals, wanted, steps = { settleGases, settleTon
   const again = (name, next) => { const to = offGoal(measureFinish({ ...now(), ch: next }), all); if (far(to) >= far(off)) return; ch = next; off = to; done.push(name); };   // a repair that brings it no nearer is not kept
   if (off.some(o => !tone.includes(o.what) && o.what !== 'grain')) again('colour', (steps.settleGases || settleGases)(now(), goals).ch);
   if (off.some(o => tone.includes(o.what))) again('tone', (steps.settleTone || settleTone)(now(), { ...wanted, faint: null, middle: null }).ch);   // after the colour: it scales the three channels alike
+  if (before?.brightest != null) { const eased = easeTop(ch, Math.max(before.brightest, levels.brightest ?? 0)); if (eased !== ch) { ch = eased; done.push('bright rims'); } }   // sharpening lifts rims too thin for the blocks
   return { ch, before, after: done.length ? measureFinish(now()) : before, done, off };
 }

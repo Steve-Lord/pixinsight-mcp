@@ -84,6 +84,12 @@ test('a colour set right does not leave the brightness off: tone comes after it 
   assert.deepEqual(r.off, []); assert.ok(Math.abs(r.after.bright / first.bright - 1) < 0.05, String(r.after.bright)); assert.ok(Math.abs(r.after.hydrogen.strength - first.hydrogen.strength) < 0.03);
 });
 
+test('rims that sharpening lifted too far are eased back by the last check, the rest stays', () => {
+  const img = nebula(), first = measureFinish(img), wanted = { sky: 0.07, faint: first.faint, middle: first.middle, bright: first.bright, brightest: first.brightest }, goals = { ...GOALS, colour: first.hydrogen.strength, hue: first.hydrogen.hue };
+  for (let x = 150; x < 200; x++) for (let y = 100; y < 102; y++) img.ch.forEach((c, i) => { c[y * W + x] = [0.99, 0.5, 0.5][i]; }); const r = checkFinish(img, goals, wanted), k = 100 * W + 170;
+  assert.ok(r.ch[0][k] <= 0.931 && r.ch[0][k] > 0.85, String(r.ch[0][k])); assert.deepEqual(r.done, ['bright rims']); assert.equal(img.ch[0][k], Math.fround(0.99), 'the picture it was given stays'); assert.ok(Math.abs(r.ch[0][60 * W + 60] - img.ch[0][60 * W + 60]) < 1e-6);
+});
+
 test('a repair of the last check that does not bring the picture nearer is not kept', () => {
   const img = nebula(), m = measureFinish(img), wanted = { sky: m.sky, faint: m.faint, middle: m.middle, bright: m.bright, brightest: m.brightest }, r = checkFinish(img, { ...GOALS, colour: m.hydrogen.strength + 0.2, hue: m.hydrogen.hue }, wanted, { settleGases: i => ({ ch: i.ch.map(a => a.map(v => v * 0.5)) }) });
   assert.deepEqual(r.done, []); assert.equal(r.ch, img.ch); assert.ok(r.off.some(o => o.what === 'colour'));
