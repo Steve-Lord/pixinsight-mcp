@@ -2,7 +2,7 @@
 
 Part 1 (nebulae): `2026-12-26-measured-finish-design.md`. Its rules hold here too: goals come from the raw data of the target, earlier pictures only
 help to find faults, and the eye decides whether a picture is better.
-**Status: waiting for the user's approval. Nothing is built.**
+**Status: approved by the user on 2026-12-27 ("Approve it"). Being built on branch `feat/measured-galaxies`.**
 
 Said by the user:
 - 2026-12-27, on whether small galaxies will come too: "Mostly large ones". So the steps are made for galaxies like M31 and M33; small ones must only not get worse.
