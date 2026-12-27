@@ -127,7 +127,7 @@ const towards = f => `${['settle_tone', 'settle_colour', 'settle_red_teal', 'che
 function stepsAfterB(brief, config, f) {
   const { done, stars, tools, sky: setsSky, measured } = stepParts(brief, config), { failed: broken, sky, off = [] } = f.B, failed = broken.filter(t => tools.includes(t)), once = [...new Set(tools)].filter(t => ONCE_ON_B.includes(t) && t !== 'run_curves' && !failed.includes(t));
   return [
-    `Your picture has been through these steps, in this order${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}. They come from the pictures of this kind that the user picked. This is the record of what was done, not a list of things to do:`, list(done),
+    `Your picture has been through these steps, in this order${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}. ${measured ? 'Their goals were worked out from the raw data of this target, not from earlier pictures.' : 'They come from the pictures of this kind that the user picked.'} This is the record of what was done, not a list of things to do:`, list(done),
     setsSky && Number.isFinite(sky) && Math.abs(sky - SKY) > 0.01 && `After them the sky stands at ${round(sky, 3)}: the contrast curve darkened it. That belongs to the look of B and is no mistake: do not bring it back to ${SKY} for the number's sake.`,
     `Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies ${[...once.map(t => `\`${t}\``), ...(measured ? [] : ['the curves above'])].join(', ').replace(/, ([^,]*)$/, ' and $1')} are refused.`,
     measured && `${towards(f)}${off.length ? ` In B still off its goal: ${off.map(o => `${o.what} at ${round(o.is, 3)}, wanted ${round(o.wanted, 3)}`).join('; ')}.` : ''}`,
@@ -139,7 +139,7 @@ function stepsAfterB(brief, config, f) {
 function steps(brief, config, f) {
   if (f.B) return stepsAfterB(brief, config, f);
   const own = describeSteps(brief, config), lines = (own || order(f)).map((l, i) => `${i + 1}. ${l}`).join('\n');
-  return `${own ? 'These steps come from the pictures of this kind that the user picked:' : 'There is no tested list for this kind of target and data. This order works, with settings from single targets:'}\n\n${lines}\n\n`
+  return `${own ? (finishFor(brief).measured ? 'The goals of these steps were worked out from the raw data of this target:' : 'These steps come from the pictures of this kind that the user picked:') : 'There is no tested list for this kind of target and data. This order works, with settings from single targets:'}\n\n${lines}\n\n`
     + `They are your starting point, not your task: follow them, look, and change what this picture needs. ${own && finishFor(brief).measured ? `${towards(f)} ` : ''}${TWO_VERSIONS} The noise reduction comes once${own && finishFor(brief).measured ? '' : ', with that strength'}${f.starless ? '' : ', before the stars'}.`;
 }
 

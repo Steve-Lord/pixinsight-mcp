@@ -122,6 +122,11 @@ test('a nebula: the agent is told that the steps with a goal may run again, and 
   assert.match(promptFor('supernova_remnant', 'colour').text, /`settle_tone`, `settle_red_teal` and `check_finish`/); assert.doesNotMatch(promptFor('galaxy_spiral', 'colour').text, /settle_|check_finish/); assert.match(withoutB('emission_nebula', 'colour', null), /measure the picture and bring brightness.*comes once, before the stars/s);
 });
 
+test('where the steps come from: a nebula is worked from its own data, not from pictures the user picked before', () => {
+  for (const say of [promptFor('emission_nebula', 'colour').text, promptFor('supernova_remnant', 'colour').text, withoutB('emission_nebula', 'colour', null)]) { assert.doesNotMatch(say, /that the user picked/); assert.match(say, /worked out from the raw data of this target/); }
+  const galaxy = promptFor('galaxy_spiral', 'colour').text; assert.match(galaxy, /They come from the pictures of this kind that the user picked\./); assert.doesNotMatch(galaxy, /worked out from the raw data/);
+});
+
 const withoutB = (cls, data, starsFile) => { const { brief, config } = briefFor(cls, DATA[data]); delete brief._tournament.pictureB; if (starsFile !== undefined) brief._tournament.starsFile = starsFile; return buildTournamentPrompt(brief, config, { maxTurns: 300 }); };
 
 test('with picture B: the agent begins where the fixed steps end, and has to beat it', () => {
