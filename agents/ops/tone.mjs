@@ -4,7 +4,7 @@
 import { pictureLevels } from './picture-levels.mjs';
 import { clamp, lum, rowsOf, soft } from './pixels.mjs';
 
-const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.95, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096;
+const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.95, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096, GENTLE = [0.7, 1.5];
 const at = (s, p) => { const i = (s.length - 1) * p / 100, k = Math.floor(i); return k + 1 < s.length ? s[k] + (s[k + 1] - s[k]) * (i - k) : s[k]; };
 
 /** pictureLevels, with the body (25 and 60 %) of the brightest `area` of the picture: that much of it is object in the raw data, however much stands out now. */
@@ -27,12 +27,23 @@ function pointsOf(now, wanted) {
 }
 
 /**
- * `wanted`: { sky, faint, middle, bright, brightest, area, noLift }; noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
+ * Where the faint and the middle parts go when the bright ones go to `bright`: on one curve, on which the faint parts keep the height above the
+ * sky that the stretch gave them (the kept dual-band Rosettes: 0.13-0.14 with bright parts anywhere from 0.47 to 0.63). A body fuller than wanted
+ * comes down. Never steeper than GENTLE, the height above the sky as a power of what it was: a faint glow lifted off the sky ends in a contour.
+ */
+function bodyOf(now, sky, bright, wanted) {
+  const h = k => now[k] - now.sky, top = bright - sky, all = h('faint') > 0.003 && h('bright') > 1.2 * h('faint') && top > 0; if (!all) return {};
+  const power = clamp(1 + Math.log(top / h('bright')) / Math.log(h('bright') / h('faint')), ...GENTLE), on = (k, p) => sky + top * (h(k) / h('bright')) ** p;
+  return Object.fromEntries(['faint', 'middle'].map(k => [k, Math.max(on(k, GENTLE[1]), Math.min(on(k, power), wanted[k] ?? 1))]));
+}
+
+/**
+ * `wanted`: { sky, faint, middle, bright, brightest, area, noLift }; faint, middle = the fullest body wanted (bodyOf); noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
  * as levelsOf gives them. A part is lifted 2.5 times at the most; the darkest 2 % stay at 0.8 of the sky or more.
  */
 export function settleTone(img, wanted) {
   const { W, H } = img; let ch = img.ch, now = levelsOf(img, wanted.area), rounds = 0; const before = now; if (!now) return { ch, before, after: now, rounds };
-  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])), off = l => Math.max(Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0);
+  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])); if (aim.bright != null && !wanted.noLift) Object.assign(aim, bodyOf(before, aim.sky ?? before.sky, aim.bright, wanted)); const off = l => Math.max(Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0);
   let miss = off(now); while (rounds < ROUNDS && miss > CLOSE) {
     const table = curve(pointsOf(now, aim)), strongest = ch[0].map((v, k) => Math.max(v, ch[1][k], ch[2][k])), g = soft(strongest, W, H, 1.5), next = ch.map(a => new Float32Array(a.length));
     for (let k = 0; k < g.length; k++) { const s = strongest[k]; if (!(s > 0)) continue; const v = clamp(Math.max(g[k], 0.25 * s)), i = Math.min(STEPS - 1, Math.floor(v * STEPS)), y = table[i] + (table[i + 1] - table[i]) * (v * STEPS - i), t = Math.min(y / v, 1 / s); for (let c = 0; c < 3; c++) next[c][k] = ch[c][k] * t; }

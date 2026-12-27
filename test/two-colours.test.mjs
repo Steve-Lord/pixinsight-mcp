@@ -47,6 +47,17 @@ test('red and teal are each brought to their strength, the red to orange-red; br
   const s = mean(out, SKY); near(Math.max(...s) - Math.min(...s), 0, 0.001, 'the sky gets no colour'); near(s[1], 0.058, 0.001);
 });
 
+test('the teal of a dual-band nebula, green and blue alike, is brought to the bluer hue that is wanted', () => {
+  const HOO = { sky: 0.058, red: 0.5, hue: 6, teal: 0.3, tealHue: 198 }, r = settleTwoColours(nebula({ teal: [0.21, 0.3, 0.3] }), HOO); near(r.before.teal.hue, 180, 1.5); near(r.after.teal.hue, 198, 2.5, 'hue'); near(r.after.teal.strength, 0.3, 0.03, 'strength');
+  const back = settleTwoColours({ W, H, ch: r.ch }, HOO); near(back.after.teal.hue, 198, 2.5, 'done twice');
+});
+
+// Dual-band Rosette, 2026-12-26: while a wide, weak teal was taken back, its palest parts fell out of the measured ones, the rest measured as strong as before, and the glow ended grey.
+test('a weak teal glow is not driven to grey: the same places are measured before and after', () => {
+  const img = picture(W, H, (x, y) => { const k = inside(x, y, TEAL) ? (x % 32) / 31 : 0; return inside(x, y, RED) ? [0.36, 0.2, 0.205] : inside(x, y, TEAL) ? [0.3 - 0.08 * k, 0.3, 0.3] : [0.058, 0.058, 0.058]; });
+  const was = measureTwoColours(img).teal.strength, r = settleTwoColours(img, { ...REMNANT, tealHue: 180, teal: was - 0.04 }); assert.ok(r.teal > 0.6, `factor ${r.teal}`);
+});
+
 test('a yellowish glow of unresolved stars is no red nebula: its colour stays', () => {
   const GLOW = [0, 384, 640, 448], img = nebula({ sky: (x, y) => (y >= 384 ? [0.1, 0.094, 0.075] : [0.058, 0.058, 0.058]) }), r = settleTwoColours(img, REMNANT), was = mean(img, GLOW), now = mean({ W, H, ch: r.ch }, GLOW); assert.ok(r.red > 1.2);
   was.forEach((v, c) => near(now[c], v, 0.002, 'glow'));
