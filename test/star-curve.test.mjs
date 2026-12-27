@@ -41,3 +41,10 @@ test('a layer that is aligned with its picture later is curved first and held ba
 test('nothing becomes negative, black stays black, and a layer without stars is refused', () => {
   const r = starCurve(field(120), sky); for (const a of r.ch) assert.ok(a.every(v => v >= 0 && v <= 1)); assert.ok(r.ch[0].filter(v => v < 0.02).length > 0.8 * N); assert.throws(() => starCurve(flat(0), sky), /no star/); assert.throws(() => starCurve(field(9), { W: 10, H: 10, ch: [] }), /size/);
 });
+
+// Horsehead and M42, 2026-12-26: in HDR data the faintest stars are 5000 times weaker than the bright ones; a curve hung on them lit the halos and turned bright stars into blue balls.
+test('stars far below the grain of ordinary data do not make the bright ones swell', () => {
+  const more = [[100, 100, 0.3, [0.8, 1, 1.3]], [360, 90, 0.2, [0.8, 1, 1.3]], [240, 300, 0.25, [1.2, 1, 0.8]]], wide = l => { for (const [x, y, p, c] of more) for (let j = -40; j <= 40; j++) for (let i = -40; i <= 40; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const v = 0.002 * p * Math.exp(-(i * i + j * j) / (2 * 14 * 14)); c.forEach((f, k) => { l.ch[k][Y * W + X] += v * f; }); } return l; };
+  const deep = field(500, { seed: 11 }); for (const a of deep.ch) for (let k = 0; k < N; k++) a[k] *= 0.01; const both = wide(field(90, { more })); for (let c = 0; c < 3; c++) for (let k = 0; k < N; k++) both.ch[c][k] += deep.ch[c][k];
+  const lit = r => { let n = 0; for (let k = 0; k < N; k++) if (lum(r.ch, k) > 0.3) n++; return n / N; }, a = lit(starCurve(both, sky)); assert.ok(a < 0.012, `${(100 * a).toFixed(2)} % of the picture is bright star`); assert.ok(a > 0.001);
+});

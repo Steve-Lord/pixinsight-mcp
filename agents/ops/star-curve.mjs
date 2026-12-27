@@ -4,9 +4,12 @@
 import { lum, median, ramp, soft } from './pixels.mjs';
 import { ownStarColour } from './two-colours.mjs';
 
-/** `cover`: most of the open sky that stars brighter than `seen` may take. `open`: the sky of the finished picture is below this (its goal is 0.07). `most`: how far faint stars are held back at the most. */
-export const STAR = { top: 0.95, full: 0.97, bright: 98, faint: 30, clear: 5, cover: 0.02, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1.5 };
-const at = (sorted, p) => sorted[Math.round((sorted.length - 1) * p / 100)];
+/**
+ * The curve hangs on the pixels, not on the stars found: `part` of all pixels lie above twice the level `faint`, `few` above `bright`, and `power` keeps
+ * faint stars small. So stars light up as much of every frame as in the approved pictures (seven compared: 1.2-1.7 % brighter than 0.1), also in
+ * HDR data, where the faintest stars are 5000 times weaker than the bright ones: hung on those, bright stars swelled to blue balls (Horsehead, M42).
+ * `cover`: most of the open sky that stars brighter than `seen` may take. `open`: the sky of the finished picture is below this (its goal is 0.07). `most`: how far faint stars are held back at the most. */
+export const STAR = { top: 0.95, full: 0.97, part: 0.01, few: 0.00005, power: 1.3, clear: 5, cover: 0.02, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1.5 };
 
 /** Brightness of every star: the local peaks that stand clear of the grain between them, sorted. */
 function peaksOf(L, W, H) {
@@ -35,7 +38,8 @@ export function holdBack(stars, starless, { cover = STAR.cover } = {}) {
 export function starCurve(linear, starless, options) {
   const { W, H, ch } = linear, N = W * H; if (starless && (starless.W !== W || starless.H !== H)) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
   const L = ch[0].map((v, k) => Math.max(0, lum(v, ch[1][k], ch[2][k]))), peaks = peaksOf(L, W, H); if (peaks.length < 5) throw new Error('no stars in the star layer');
-  const faint = at(peaks, STAR.faint), bright = Math.max(at(peaks, STAR.bright), 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full); return v * ramp(v, 0, 0.02); });
+  const order = Float32Array.from(L).sort(), above = share => order[Math.max(0, Math.floor((N - 1) * (1 - share)))];
+  const faint = Math.max(above(STAR.part) / 2, peaks[0]), bright = Math.max(above(STAR.few), 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** STAR.power; return v * ramp(v, 0, 0.02); });
   const { ch: [flat], held, cover } = starless ? holdBack({ W, H, ch: [all, all, all] }, starless, options) : { ch: [all], held: 0, cover: null }, stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, STAR.colour);
   for (let k = 0; k < N; k++) { const hi = Math.max(stars.ch[0][k], stars.ch[1][k], stars.ch[2][k]), l = flat[k]; if (hi > STAR.full) { const f = Math.max(0, STAR.full - l) / Math.max(hi - l, 1e-6); for (const a of stars.ch) a[k] = l + (a[k] - l) * f; } }   // paler, not darker
   return { ch: stars.ch, faint, bright, held, cover, stars: peaks.length };
