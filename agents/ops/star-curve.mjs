@@ -9,8 +9,9 @@ import { ownStarColour } from './two-colours.mjs';
  * faint stars small. So stars are points that leave the nebula the picture, 1 to 2 % of the frame brighter than 0.1, also in
  * HDR data, where the faintest stars are 5000 times weaker than the bright ones: hung on those, bright stars swelled to blue balls (Horsehead, M42).
  * `cover`: most of the open sky that stars brighter than `seen` may take. `open`: the sky of the finished picture is below this (its goal is 0.07). `most`: how far faint stars are held back at the most.
+ * `colour`: 1 = as measured; at 1.5 bright blue stars looked like lamps (Alnitak, the stars around M42).
  * `beside`: a star with this part of the light of the gas around it is dimmed to a half. */
-export const STAR = { top: 0.95, full: 0.97, part: 0.01, few: 0.00005, power: 1.3, clear: 5, cover: 0.02, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1.5, beside: 0.3 };
+export const STAR = { top: 0.95, full: 0.97, part: 0.01, few: 0.00005, power: 1.3, clear: 5, cover: 0.02, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1, beside: 0.3 };
 
 /** Brightness of every star: the local peaks that stand clear of the grain between them, sorted. */
 function peaksOf(L, W, H) {

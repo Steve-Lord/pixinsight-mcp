@@ -55,3 +55,9 @@ test('a star has to outshine the gas it stands in: leftovers in a glaring core s
   const dark = starCurve(layer, sky), r = starCurve(layer, core), at = (s, x, y) => lum(s.ch, y * W + x); assert.ok(at(dark, 300, 100) > 0.3, 'over dark sky it is a star'); assert.ok(at(r, 300, 100) < 0.35 * at(dark, 300, 100), `in the core ${at(r, 300, 100)} of ${at(dark, 300, 100)}`);
   assert.ok(at(r, 360, 300) > 0.8 * at(dark, 360, 300), 'a bright star there stays'); assert.ok(Math.abs(at(r, 90, 100) - at(dark, 90, 100)) < 0.02 && Math.abs(at(r, 90, 300) - at(dark, 90, 300)) < 0.02);
 });
+
+// Alnitak beside the Flame and the stars around M42, 2026-12-26: shown 1.5 times as colourful as measured they looked like blue lamps.
+test('a star is no more colourful than it was measured', () => {
+  const c = [0.8, 1, 1.25], r = starCurve(field(120, { more: [[100, 100, 0.05, c]] }), sky), at = r.ch.map(a => a[100 * W + 104]), share = v => (Math.max(...v) - Math.min(...v)) / Math.max(...v);
+  assert.ok(Math.max(...at) < 0.9, `beside the white middle ${at}`); assert.ok(share(at) <= share(c) + 0.01, `colour strength ${share(at)}, measured ${share(c)}`); assert.ok(share(at) > 0.6 * share(c), `still blue: ${share(at)}`);
+});
