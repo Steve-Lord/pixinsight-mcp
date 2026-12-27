@@ -45,6 +45,7 @@ test('gas that stands clear of the unevenness of the sky keeps the height the st
   const img = lit({ top: 0.55, sky: 0.08 }), b = levelsOf(img, WISH.area), low = { ...WISH, sky: b.sky, faint: b.sky + 0.4 * (b.faint - b.sky), middle: b.sky + 0.5 * (b.middle - b.sky), bright: b.bright, clear: 1 }, h = l => (l.middle - l.sky) / (b.middle - b.sky);
   const doubt = h(settleTone(img, { ...low, clearMiddle: 0 }).after), sure = h(settleTone(img, { ...low, clearMiddle: 1, body: 0.9 }).after), full = h(settleTone(img, { ...low, clearMiddle: 1, body: b.sky + 0.7 * (b.middle - b.sky) }).after);
   assert.ok(sure > 0.95, `clear gas ${sure}`); assert.ok(doubt < 0.8, `doubtful gas ${doubt}`); assert.ok(full > doubt && full > 0.78 && full < 0.92, `clear, but a body fuller than wanted comes half of the way: ${full}`);
+  const up = settleTone(img, { ...low, bright: b.bright + 0.12, brightest: 0.9, clearMiddle: 1, body: 0.9 }).after; assert.ok(h(up) > 0.93 && h(up) < 1.05, `it keeps its height, it does not rise with the bright parts, or they no longer stand out: ${h(up)}`);
 });
 // The Eastern Veil, 2026-12-27: its bright threads came down from 0.79 to 0.62, and the red gas beside them lost as much of its height (59 to 70 % were left).
 test('where bright parts come down, the gas between them and the sky keeps its height', () => {

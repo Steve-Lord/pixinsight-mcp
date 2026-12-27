@@ -39,13 +39,13 @@ function pointsOf(now, wanted) {
  * Where the faint and the middle parts go when the bright ones go to `bright`: on one curve, on which the faint parts keep the height above the
  * sky that the stretch gave them (the kept dual-band Rosettes: 0.13-0.14 with bright parts anywhere from 0.47 to 0.63). A body fuller than wanted
  * comes down; as far as its faint parts are `clear` in the raw data they stay, and the middle keeps half its distance from them, or it turns flat there. Middle parts that are clear themselves
- * (`clearMiddle`) come down half of the way to `body`, the fullest wanted, and not to what the noise would allow: the stretch shows them cleanly already. Never steeper than GENTLE, the height above the sky as a power of what it was: a faint glow lifted off the sky ends in a contour.
+ * (`clearMiddle`) keep the height the stretch gave them, or come down half of the way to `body`, the fullest wanted; what the noise would allow does not count there: the stretch shows them cleanly already. Never steeper than GENTLE, the height above the sky as a power of what it was: a faint glow lifted off the sky ends in a contour.
  */
 function bodyOf(now, sky, bright, wanted) {
   const h = k => now[k] - now.sky, top = bright - sky, none = { faint: null, middle: null }; if (!(h('bright') > 0.01 && top > 0)) return none;
   const power = !(h('faint') > 0.003 && h('bright') > 1.2 * h('faint')) ? 1 : clamp(1 + Math.log(top / h('bright')) / Math.log(h('bright') / h('faint')), ...GENTLE), on = (k, p) => sky + top * (h(k) / h('bright')) ** p;
   const held = (k, most) => (h(k) > 0.003 ? Math.max(on(k, GENTLE[1]), Math.min(on(k, power), most ?? 1)) : null), clear = wanted.clear ?? 0; let faint = held('faint', wanted.faint), middle = held('middle', wanted.middle);
-  if (faint != null && middle != null) { faint += clear * (on('faint', power) - faint); middle = Math.max(middle, Math.min(on('middle', power), faint + clear * (now.middle - now.faint) / 2)); middle += (wanted.clearMiddle ?? 0) * Math.max(0, (on('middle', power) + held('middle', wanted.body)) / 2 - middle); } return { faint, middle };
+  if (faint != null && middle != null) { faint += clear * (on('faint', power) - faint); middle = Math.max(middle, Math.min(on('middle', power), faint + clear * (now.middle - now.faint) / 2)); const kept = Math.min(on('middle', power), sky + h('middle')); middle += (wanted.clearMiddle ?? 0) * Math.max(0, (kept + Math.min(kept, held('middle', wanted.body))) / 2 - middle); } return { faint, middle };
 }
 
 /**

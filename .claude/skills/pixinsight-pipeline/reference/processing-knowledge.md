@@ -1581,7 +1581,8 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
   (4) A fault of the master shows more: M42's violet-blue ring round the core is in its long exposure stack.
 - **Faint gas and stars were pushed down too far** (user, 2026-12-27: "push down the stars a little too far", "faint gas is being suppressed"). Measured in classes of brightness against the old program's pictures:
   - *Tone step, IC 1396:* a third of the height of the faint gas went. Its limit for doubtful gas asked only for the noise of one block (1.3 times), but a wide glow has to be told from the **unevenness** of
-    the sky, and there it stands at 4.4 times. Now either is enough. Bubble, Crescent and NGC 281 (0.7-0.8 times the noise, 3.1-3.8 times the unevenness) stay held at the faint end. IC 1396: 0.65-0.75 -> 0.88-0.96.
+    the sky, and there it stands at 4.4 times. Now either is enough. Bubble, Crescent and NGC 281 (0.7-0.8 times the noise, 3.1-3.8 times the unevenness) stay held at the faint end. IC 1396: 0.65-0.75 -> 0.86-1.0.
+    Clear gas keeps its height but does not rise with the bright parts: when it did, the bright bar no longer stood out of the cloud.
   - *Eastern Veil:* bright threads that had to come down took the gas beside them along on one even slope. Now the curve keeps its slope up to a knee and only the top is pressed (at least 0.6 steep): 0.59-0.70 -> 0.74-0.98.
     Larger detail took part of it as well (loss limit 40 % -> 25 %).
   - *Stars:* a curve that puts 1 % of the pixels above a level gives **every field the same share of stars**. NGC 7000, IC 1396, M17 and the Bubble had 1.8-2.0 % of the open sky in stars instead of 6-7 %; the 2 % limit was not the cause.
