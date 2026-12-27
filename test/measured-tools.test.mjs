@@ -54,7 +54,7 @@ test('what cannot be done is said: no goals, two gases, no object, a view that i
 });
 
 test('in HOO settle_colour mixes the two gases into the green and says how', async () => {
-  const { calls, h } = bench({ colour: { before: null, after: { red: { strength: 0.6, hue: 17 }, teal: null } } }), b = brief('emission_nebula', HOO); assert.match((await h.settle_colour({}, null, b, { view_id: 'V' })).text, /^Green of V: 30 % Ha and 70 % OIII.* red 0\.60 at 17 degrees, no teal/); assert.deepEqual(calls, ['V', ['colour', goalsFor(b)]]);
+  const { calls, h } = bench({ colour: { before: null, after: { red: { strength: 0.6, hue: 17 }, teal: null } } }), b = brief('emission_nebula', HOO); assert.match((await h.settle_colour({}, null, b, { view_id: 'V' })).text, /^Green of V: OIII with up to 30 % Ha.* red 0\.60 at 17 degrees, no teal/); assert.deepEqual(calls, ['V', ['colour', goalsFor(b)]]);
 });
 
 test('not on a picture with its stars in it; grain and detail not a second time on picture B, the steps with a goal any time', async () => {
