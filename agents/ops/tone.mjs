@@ -29,12 +29,13 @@ function pointsOf(now, wanted) {
 /**
  * Where the faint and the middle parts go when the bright ones go to `bright`: on one curve, on which the faint parts keep the height above the
  * sky that the stretch gave them (the kept dual-band Rosettes: 0.13-0.14 with bright parts anywhere from 0.47 to 0.63). A body fuller than wanted
- * comes down. Never steeper than GENTLE, the height above the sky as a power of what it was: a faint glow lifted off the sky ends in a contour.
+ * comes down; as far as its faint parts are `clear` of the noise in the raw data they stay, and the middle keeps half its distance from them, or it turns flat there. Never steeper than GENTLE, the height above the sky as a power of what it was: a faint glow lifted off the sky ends in a contour.
  */
 function bodyOf(now, sky, bright, wanted) {
   const h = k => now[k] - now.sky, top = bright - sky, none = { faint: null, middle: null }; if (!(h('bright') > 0.01 && top > 0)) return none;
   const power = !(h('faint') > 0.003 && h('bright') > 1.2 * h('faint')) ? 1 : clamp(1 + Math.log(top / h('bright')) / Math.log(h('bright') / h('faint')), ...GENTLE), on = (k, p) => sky + top * (h(k) / h('bright')) ** p;
-  return Object.fromEntries(['faint', 'middle'].map(k => !(h(k) > 0.003) ? [k, null] : [k, Math.max(on(k, GENTLE[1]), Math.min(on(k, power), wanted[k] ?? 1))]));
+  const held = k => (h(k) > 0.003 ? Math.max(on(k, GENTLE[1]), Math.min(on(k, power), wanted[k] ?? 1)) : null), clear = wanted.clear ?? 0; let faint = held('faint'), middle = held('middle');
+  if (faint != null && middle != null) { faint += clear * (on('faint', power) - faint); middle = Math.max(middle, Math.min(on('middle', power), faint + clear * (now.middle - now.faint) / 2)); } return { faint, middle };
 }
 
 /**
@@ -47,7 +48,7 @@ export function easeTop(ch, from) {
 }
 
 /**
- * `wanted`: { sky, faint, middle, bright, brightest, area, noLift }; faint, middle = the fullest body wanted (bodyOf); noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
+ * `wanted`: { sky, faint, middle, bright, brightest, area, noLift }; faint, middle = the fullest body wanted, clear = how sure the faint parts are, 0 to 1 (bodyOf); noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
  * as levelsOf gives them. A part is lifted 2.5 times at the most; the darkest 2 % stay at 0.8 of the sky or more.
  */
 export function settleTone(img, wanted) {

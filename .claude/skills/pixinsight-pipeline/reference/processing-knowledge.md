@@ -1565,3 +1565,6 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
   degrees: deep red outside, golden inside. From 0 degrees on, the hollow turned violet; a lower limit for the blue turned the gold salmon.
 - **Dual-band, colour of a nebula:** one mix for every place (green = OIII with up to 0.3 Ha) beats strengths of their own for red and teal: those turned the Rosette's gold salmon and doubled its faint blue in
   patches with hard edges. Also tried: both gases on the curve of Ha (the hollow turns blue, but the weak OIII comes out as blue blotches all over the sky), 20 % (redder), 40 % (brownish yellow). Remnants keep `settle_red_teal`: thin threads, two clear colours.
+- **Faint gas round a full nebula stays** (2026-12-27, `bodyOf` in `agents/ops/tone.mjs`): the Rosette's body was fuller than its raw data want; bringing it down took half the height of the faint
+  petals and wisps with it. Now only the middle comes down there. How much the faint parts are held depends on how clear they stand in the raw data (`clear` in `finishLevels`: 0 at the noise of the
+  sky, 1 from three times that): Rosette 3.2, NGC 7000 2.7, but Crescent 0.8 and Bubble 0.7, where holding them brought up patches of the sky. Holding only a narrow edge drew a contour.

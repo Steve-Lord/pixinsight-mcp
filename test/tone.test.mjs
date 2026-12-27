@@ -25,6 +25,16 @@ test('the body rises on one gentle curve: the faint glow keeps its height above 
   const h = [b.faint, b.middle, b.bright].map(v => Math.log(v - b.sky)), g = [a.faint, a.middle, a.bright].map(v => Math.log(v - a.sky)); for (const i of [1, 2]) { const steep = (g[i] - g[i - 1]) / (h[i] - h[i - 1]); assert.ok(steep > 0.6 && steep < 1.7, `steepness ${steep}`); }
   const full = settleTone(img, { ...WISH, faint: 0.085, middle: 0.12, bright: b.bright }).after, s = Math.log((full.bright - full.sky) / (full.middle - full.sky)) / Math.log((b.bright - b.sky) / (b.middle - b.sky)); assert.ok(full.middle < b.middle - 0.02, `a body fuller than wanted comes down: ${full.middle} from ${b.middle}`); assert.ok(s < 1.75, `but not so far that it is cut out: ${s}`);
 });
+// The Rosette in colour, 2026-12-27: its body was fuller than wanted, and with it the wisps round it lost half their height. They are what makes the nebula large.
+// But only what is clear of the noise in the raw data: round the Crescent (0.8 times the noise) the same rule brought up the patches of the sky.
+test('a body fuller than wanted comes down, the faint wisps round it stay where the stretch put them', () => {
+  const img = lit({ top: 0.55, sky: 0.08 }), b = levelsOf(img, WISH.area), r = settleTone(img, { ...WISH, sky: b.sky, faint: b.sky + 0.4 * (b.faint - b.sky), middle: b.sky + 0.8 * (b.middle - b.sky), bright: b.bright, clear: 1 }), a = r.after, mean = (ch, x) => { let s = 0; for (let y = 0; y < H; y++) for (let i = -6; i <= 6; i++) s += ch[0][y * W + x + i]; return s / H / 13; };
+  assert.ok(a.middle < b.middle - 0.02, `middle ${a.middle} from ${b.middle}`); near(a.faint - a.sky, b.faint - b.sky, 0.08, 'height of the faint parts');
+  for (const x of [280, 300, 320]) near(mean(r.ch, x) - a.sky, mean(img.ch, x) - b.sky, 0.12, `wisp at ${x}`);
+  let last = 0; for (let x = 260; x < 630; x += 10) { const v = mean(r.ch, x); assert.ok(v > last + 0.0015, `flat at ${x}: ${v} after ${last}`); last = v; }
+  const noise = settleTone(img, { ...WISH, sky: b.sky, faint: b.sky + 0.4 * (b.faint - b.sky), middle: b.sky + 0.8 * (b.middle - b.sky), bright: b.bright, clear: 0 }).after; assert.ok(noise.faint - noise.sky < 0.6 * (b.faint - b.sky), `hardly above the noise: ${noise.faint} from ${b.faint}`);
+  const at = part => { const s = raw({}), o = finishLevels({ ...s, parts: [s.sky + part * s.sigma, ...s.parts.slice(1)] }, SEE, GOAL); return o.clear; }; assert.deepEqual([at(0.8), at(3.2)], [0, 1]); assert.ok(at(2) > 0.3 && at(2) < 0.7, `${at(2)}`);
+});
 
 test('colour stays as it is, and what was brighter stays brighter', () => {
   const img = picture(), r = settleTone(img, WISH), a = measureFinish(img).hydrogen, b = measureFinish({ W, H, ch: r.ch }).hydrogen; assert.ok(Math.abs(a.hue - b.hue) < 1); for (let k = 40 * W; k < N; k += 997) { const s = i => { const c = i.map(x => x[k]); return (Math.max(...c) - Math.min(...c)) / Math.max(...c); }; assert.ok(Math.abs(s(img.ch) - s(r.ch)) < 0.001); }
