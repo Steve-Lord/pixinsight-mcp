@@ -17,8 +17,8 @@ const HYDROGEN = 0.3;
 const TURN = 12;
 /**
  * sky: level of the strongest channel. hue: degrees, at least that far from crimson towards orange-red (the user's word, 2026-12-25). red, teal: strength
- * ((strongest - weakest) / strongest) and hue of two gases side by side. For remnants the user asked for richer colour than the data show
- * (Eastern Veil, 2026-12-25); in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. gold: see settleTwoColours.
+ * ((strongest - weakest) / strongest) and hue of two gases side by side. In a remnant they stand
+ * for one whose raw data were not measured, otherwise see twoGases; in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. gold: see settleTwoColours.
  */
 export const GOALS = Object.freeze({
   emission: { sky: 0.07, grain: GRAIN, hue: 5 },
@@ -35,9 +35,14 @@ export function kindOf(brief) {
 }
 
 const scenesOf = brief => Object.values(brief?._tournament?.scenes || {});
+/** Red and teal of a remnant in true colour, each as strong as the raw data show it, made vivid. Raw strengths are taken above the sky; settleTwoColours measures with the sky in it, so they are put at the level of the glowing parts. */
+function twoGases(g, scene) {
+  const l = finishLevels(scene, 'ghs-middle', g, { proportional: true }), seen = 1 - g.sky / ((l.middle + l.bright) / 2), as = c => Math.min(MOST_COLOUR, vivid(c.strength)) * seen, { red, teal } = scene.colour;
+  return { ...g, red: red ? { strength: as(red), hue: Math.min(g.red.hue, red.hue + TURN) } : g.red, teal: teal ? { strength: as(teal), hue: Math.min(180, Math.max(g.teal.hue, (teal.hue + 360) % 360)) } : g.teal };
+}
 /** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
 export function goalsFor(brief) {
-  const g = GOALS[kindOf(brief)]; if (!g) return null; if (g.red) return { ...g }; const own = scenesOf(brief).map(s => s.colour).find(c => c?.all);
+  const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.red) return own && !g.gold ? twoGases(g, scene) : { ...g };
   return { ...g, hue: !own ? g.hue : own.red?.share >= HYDROGEN ? Math.min(g.hue, (own.red.hue ?? g.hue) + TURN) : null, colour: own ? vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)) : null, raw: own?.all.strength ?? null };
 }
 

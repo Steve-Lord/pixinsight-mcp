@@ -30,6 +30,13 @@ test('hydrogen is turned towards orange-red, but never far from what its raw dat
   const at = raw => goalsFor({ ...brief('emission_nebula'), _tournament: { scenes: { rgb: { colour: { all: { strength: 0.6 }, red: { strength: 0.6, share: 0.9, hue: raw }, teal: null } } } } }).hue; for (const raw of [11, 0, -5]) assert.equal(at(raw), GOALS.emission.hue, `${raw}`); assert.ok(at(-23) > -23 && at(-23) <= -8, `${at(-23)}`);
 });
 
+test('red and teal of a remnant follow from its raw data too, each on its own; real teal keeps its hue', () => {
+  const at = (red, teal, hue = 168) => goalsFor({ ...brief('supernova_remnant'), _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-5, uneven: 1e-6, area: 0.2, parts: [0.0012, 0.0016, 0.003, 0.005], at: [0.001, 0.0012, 0.0016, 0.003, 0.005], colour: { all: { strength: 0.47 }, red: { strength: red, share: 0.79, hue: 4 }, teal: teal && { strength: teal, share: 0.07, hue } } } } } });
+  const east = at(0.54, 0.35), pale = at(0.4, 0.25); assert.ok(east.red.strength > 0.54 && east.red.strength < 0.64, `${east.red.strength}`); assert.ok(east.teal.strength > 0.42 && east.teal.strength < 0.52, `${east.teal.strength}`);
+  assert.ok(pale.red.strength < east.red.strength - 0.05 && pale.teal.strength < east.teal.strength - 0.05); assert.equal(at(0.54, 0.35, -178).teal.hue, 180); assert.equal(east.teal.hue, GOALS.remnant.teal.hue); assert.deepEqual(at(0.54, null).teal, GOALS.remnant.teal);
+  assert.deepEqual(goalsFor(brief('supernova_remnant')).red, GOALS.remnant.red, 'without raw data the wish stands'); assert.equal(goalsFor({ ...brief('supernova_remnant'), _tournament: { scenes: { rgb: { colour: { all: null, red: null, teal: null } } } } }).red, GOALS.remnant.red);
+});
+
 test('larger detail gets back what the curve took from it', () => {
   const at = parts => detailWanted({ ...brief('emission_nebula'), _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-6, area: 0.5, parts } } } }), shell = at([0.0018, 0.0039, 0.0081, 0.011]), core = at([0.00101, 0.00106, 0.002, 0.011]);
   assert.equal(shell, 0.4); assert.ok(core > 0.6 && core <= 0.8, `${core}`); assert.equal(detailWanted(brief('emission_nebula')), 0.4); assert.equal(detailWanted(brief('galaxy_spiral')), 0.4);
