@@ -17,14 +17,14 @@ export const plannedInfo = (p) => `${p.passes.length} ${p.passes.length === 1 ? 
  * measure(viewId) reads the linear starless image and plans every version; the image itself is not changed. `plans` then holds
  * { clean, blackPoint, passes, levels, grain, miss, cost, why } per version. stretcher(look)(viewId) cleans and stretches a copy
  * of that image; a version with a reason against it (`why`) throws VariantSkipped unless `always` is set. `goals` = wanted levels
- * per look, when they are not the usual ones; `proportional`: see goalOf; `beside`: the measured instance of a stronger gas of the same field; `steepest`: see planStretch.
+ * per look, when they are not the usual ones, or a function (scene, look) that works them out; `proportional`: see goalOf; `beside`: the measured instance of a stronger gas of the same field; `steepest`: see planStretch.
  */
 export function createPlannedStretch({ ctx, nebula, proportional = false, beside = null, steepest = null, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
   const plans = {}; let scene = null, rows = null;
   return {
     plans, get scene() { return scene; }, get rows() { return rows; },
     async measure(viewId) {
-      rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const strong = beside && { scene: beside.scene, patches: patchesBeside(rows, beside.rows) }, wanted = goals || Object.fromEntries(looks.map(l => [l, goalOf(scene, l, { nebula, proportional, beside: strong })])), tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
+      rows = await ops.measure(ctx, viewId); scene = sceneOf(rows); const strong = beside && { scene: beside.scene, patches: patchesBeside(rows, beside.rows) }, wanted = goals && typeof goals !== 'function' ? goals : Object.fromEntries(looks.map(l => [l, goals ? goals(scene, l) : goalOf(scene, l, { nebula, proportional, beside: strong })])), tries = Object.fromEntries(looks.map(l => [l, []])), copy = `${viewId}__clean`, open = () => looks.filter(l => !tries[l].length || needsCleaning(tries[l].at(-1)));
       const add = (clean, r) => { const t = tableOf(r, scene); for (const l of open()) tries[l].push({ clean, ...planStretch(scene, t, wanted[l], { nebula, steepest }) }); };
       add(0, rows);
       for (const s of CLEANING.slice(1)) {

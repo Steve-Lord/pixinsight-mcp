@@ -55,6 +55,11 @@ test('smooth data: no cleaning, three versions, each applied once with what it i
   assert.deepEqual(ops.calls.slice(1), ['apply A true true']); assert.equal(info.variant, 'ghs-bold'); assert.equal(info.clean, 0); assert.ok(info.levels.bright > 0.5 && info.levels.brightest < 0.88); assert.ok(info.passes.length >= 1 && info.blackPoint >= 0);
 });
 
+test('wanted levels can follow from the measured scene: a galaxy is stretched to what its finish wants', async () => {
+  const asked = [], goals = (scene, look) => { asked.push([scene.parts.length, look]); return { sky: 0.07, faint: 0.2, middle: 0.36, bright: 0.7, brightest: 0.88 }; }, run = async o => { const p = createPlannedStretch({ ctx: {}, nebula: false, looks: ['ghs-middle'], log: () => {}, ops: fakeOps(1e-6), ...o }); await p.measure('M'); return p.plans['ghs-middle'].levels; };
+  const own = await run({ goals }), usual = await run({}); assert.deepEqual(asked, [[4, 'ghs-middle']]); assert.ok(own.middle > usual.middle + 0.02, `${usual.middle} ${own.middle}`); assert.ok(Math.abs(own.sky - 0.07) < 0.01);
+});
+
 test('noisy data: tried on a copy, cleaned before the stretch only as far as needed', async () => {
   const ops = fakeOps(4.5e-5), p = createPlannedStretch({ ctx: {}, nebula: true, log: () => {}, ops }); await p.measure('M');
   assert.ok(ops.calls.includes('clean M__clean 0.6'), ops.calls.join()); assert.equal(ops.views.M, 0, 'the image itself is untouched'); assert.deepEqual(Object.keys(ops.views), ['M'], 'the copy is closed');

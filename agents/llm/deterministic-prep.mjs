@@ -41,7 +41,7 @@ import { noteObjects } from './run-names.mjs';
 import { HEADER_FACTORS, solveView } from '../ops/plate-solve.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
-import { haComesFirst, steepestFor } from './finish-goals.mjs';
+import { haComesFirst, steepestFor, stretchGoalsFor } from './finish-goals.mjs';
 import { haBeforeStretch } from '../ops/ha-master.mjs';
 import { runRecipeStage, ghs3Params, saveView } from './recipe-stage.mjs';
 import { createPlannedStretch } from './planned-stretch.mjs';
@@ -1474,7 +1474,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       let subRounds = {}, scenes = null;
       if (brief.tournament.ghsAdaptive !== false && brief.tournament.recipes.includes('ghs3')) {
         try {
-          const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), log }); await planned.measure(targetName);
+          const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), goals: stretchGoalsFor(brief), log }); await planned.measure(targetName);
           for (const v of LOOKS) stretchers[v] = planned.stretcher(v);
           subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; scenes = { rgb: planned.scene };
         } catch (e) { log(`  No stretches from the data (${e.message}): plain ghs3 recipe`); }
@@ -1608,7 +1608,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     let lDone = false;
     if (tWin === 'ghs3' && ghsVariant) {   // the winning version, worked out on L's own levels
       try {
-        const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), looks: [ghsVariant], log }); await planned.measure('FILTER_L');
+        const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), goals: stretchGoalsFor(brief), looks: [ghsVariant], log }); await planned.measure('FILTER_L');
         noteApplied(`GHS ${ghsVariant} (tournament)`, 'FILTER_L', await planned.stretcher(ghsVariant, { always: true })('FILTER_L')); lDone = true;
       } catch (e) { log(`  L: no stretch from the data (${e.message}): plain ghs3 recipe`); }
     }

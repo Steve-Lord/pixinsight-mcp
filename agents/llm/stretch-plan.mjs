@@ -4,6 +4,7 @@
 // point and one to three GHS passes, each aimed at its own brightness range, are searched for every image. Pure arithmetic on a
 // table of block medians; the PixInsight side is agents/ops/stretch-sequence.mjs.
 import { hueOf, redLead } from '../ops/hue.mjs';
+import { ownColour } from '../ops/own-colour.mjs';
 import { computeGHSCoefficients, ghsValue } from '../ops/stretch.mjs';
 
 export const LOOKS = Object.freeze(['ghs-calm', 'ghs-middle', 'ghs-bold']);
@@ -58,12 +59,12 @@ export function sceneOf(rows) {
 /**
  * The colours the data themselves show in the body of the object, above a neutral sky: { all, red, teal }, each { strength, hue, share } or null; all = every place of the body alike. Strength =
  * (strongest - weakest) / strongest channel; share = part of the body that has this colour. red is weighted with how far it leads, as in finish-measure.mjs. `uneven`: so much difference between the channels the sky
- * alone makes (Crescent, 2026-12-26: a tenth of the light of the shell), so it is no colour of the object.
+ * alone makes (Crescent, 2026-12-26: a tenth of the light of the shell), so it is no colour of the object. own = the median colour of the body and the spread around it, for galaxies (galaxy-colour.mjs); part = share of the picture that is body.
  */
 export function colourOf(rows, sky, shift, from, uneven = 0) {
   const body = rows.map(r => [0, 1, 2].map(k => Math.max(0, r[k] - shift[k] - sky))).filter(c => Math.max(...c) > from); if (body.length < 12) return { all: null, red: null, teal: null };
   const mean = weight => { let sum = 0, s = 0; const c = [0, 0, 0]; for (const p of body) { const w = weight(...p), hi = Math.max(...p); if (!(w > 0)) continue; sum += w; s += w * Math.max(0, hi - Math.min(...p) - uneven) / hi; p.forEach((v, k) => { c[k] += w * v; }); } return sum / body.length < 0.02 ? null : { strength: s / sum, hue: hueOf(...c), share: sum / body.length }; };
-  return { all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
+  const own = ownColour(body); return { ...(own ? { own: { ...own, part: body.length / rows.length } } : {}), all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
 }
 
 /** So much of the noise limit (perNoise) the patches of the sky may show: 0.010 in the middle look. At 0.004 the hollow of the Rosette stays brown, at 0.02 blue patches come out all over the sky. */

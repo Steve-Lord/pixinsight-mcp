@@ -2,6 +2,7 @@
 // from the picture; and the wish is a better picture, not the same one as an earlier edit (2026-12-26). So brightness and colour of a target come
 // from its own raw data (stretch-plan.mjs finishLevels, colourOf). What is fixed here is what an eye wants of any picture, and the user's own words.
 
+import { wantedOwn } from '../ops/own-colour.mjs';
 import { finishLevels, FINISHED, FINISHED_GALAXY, STEEP, vivid } from './stretch-plan.mjs';
 
 /** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. grain: times the goal, since a third of it always stays. */
@@ -43,10 +44,11 @@ function twoGases(g, scene) {
   const l = finishLevels(scene, 'ghs-middle', g, { proportional: true }), seen = 1 - g.sky / ((l.middle + l.bright) / 2), as = c => Math.min(MOST_COLOUR, vivid(c.strength)) * seen, { red, teal } = scene.colour;
   return { ...g, red: red ? { strength: as(red), hue: Math.min(g.red.hue, red.hue + TURN) } : g.red, teal: teal ? { strength: as(teal), hue: Math.min(180, Math.max(g.teal.hue, (teal.hue + 360) % 360)) } : g.teal };
 }
-/** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; green: how much of it may stand above red and blue (hydrogen-colour.mjs); hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
+/** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; green: how much of it may stand above red and blue (hydrogen-colour.mjs); own, for galaxies: their mean colour and the spread around it, instead of one strength; hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
 export function goalsFor(brief) {
   const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.mix) return { ...g }; if (g.red) return own ? twoGases(g, scene) : { ...g };
-  const green = g.levels === 'galaxy' ? { green: 0 } : g.levels ? { green: 'own' } : {};
+  if (g.levels === 'galaxy') return { ...g, green: 0, hue: null, colour: null, own: wantedOwn(own?.own), raw: own?.own ?? null };   // its colours lie around its own (galaxy-colour.mjs)
+  const green = g.levels ? { green: 'own' } : {};
   return { ...g, ...green, hue: g.levels ? null : !own ? g.hue : own.red?.share >= HYDROGEN ? Math.min(g.hue, (own.red.hue ?? g.hue) + TURN) : null, colour: own ? vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)) : null, raw: own?.all.strength ?? null };
 }
 
@@ -67,5 +69,7 @@ export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(br
 
 /** Does a separate Ha master go into the linear picture, before the stretch? For hydrogen nebulae and remnants in colour; a galaxy gets its Ha laid over the finished picture. */
 export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(brief));
+/** What the stretch of a galaxy aims at: the levels its finish wants, as (scene, look) => levels; null for the rest, planned by goalOf. The tone step may not lift a faint disc far, so what the stretch leaves thin stays thin (M33, 2026-12-27). */
+export const stretchGoalsFor = brief => { const g = goalsFor(brief); return g?.levels !== 'galaxy' ? null : (scene, look) => { const { sky, faint, middle, bright, brightest } = finishLevels(scene, look, g); return { sky, faint, middle, bright, brightest }; }; };
 /** How steeply the stretch may climb: a limit for nebulae with goals only. Galaxies, star fields and the rest are planned as before. */
 export const steepestFor = brief => { const g = goalsFor(brief); return g && !g.levels ? STEEP : null; };

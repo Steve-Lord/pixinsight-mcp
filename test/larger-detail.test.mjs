@@ -28,6 +28,14 @@ test('the peak of a galaxy is not detail: light falls outwards as before, the la
   const swing = ({ ch }) => { const v = []; for (let i = 0; i < 720; i++) { const t = i * Math.PI / 360; v.push(ch[0][Math.round(H / 2 + 160 * Math.sin(t)) * W + Math.round(W / 2 + 160 * Math.cos(t))]); } v.sort((a, b) => a - b); return v[680] - v[40]; }; assert.ok(swing(r) > 1.3 * swing(peak), `${swing(r)} of ${swing(peak)}`);
 });
 
+// M32 beside M31, 2026-12-27: lifted by 0.17 as "detail", it ended as a white disc with a ring.
+test('a compact companion stands out already: it stays as it is, without a ring, while the lanes of the galaxy gain', () => {
+  const img = galaxy(700, 0.1, 0.5), X = W / 2 + 330, Y = H / 2 - 230; for (let y = Y - 110; y < Y + 110; y++) for (let x = X - 110; x < X + 110; x++) { const r = Math.hypot(x - X, y - Y), v = 0.25 * Math.exp(-r / 8) + 0.55 * Math.exp(-((r / 38) ** 2)); img.ch.forEach((a, i) => { a[y * W + x] = Math.min(1, a[y * W + x] + v * [1, 0.92, 0.8][i]); }); }
+  const r = raiseDetail(img, { gain: 1.2, grain: 0.002, size: 700 }), ring = (ch, d) => { let s = 0; for (let i = 0; i < 90; i++) { const t = i * Math.PI / 45; s += ch[0][Math.round(Y + d * Math.sin(t)) * W + Math.round(X + d * Math.cos(t))]; } return s / 90; };
+  let last = 2; for (let d = 0; d <= 60; d += 4) { const was = ring(img.ch, d), is = ring(r.ch, d); assert.ok(Math.abs(is - was) < 0.045, `at ${d}: ${was} to ${is}`); assert.ok(is < last + 0.004, `falls outwards at ${d}`); last = is; }
+  const swing = ch => { const v = []; for (let x = W / 2 - 200; x < W / 2 + 60; x++) { let s = 0; for (let y = 0; y < 9; y++) s += ch[0][(H / 2 + y) * W + x]; v.push(s / 9 / Math.exp(-2 * ((x - W / 2) / 350) ** 2)); } v.sort((p, q) => p - q); return v[240] - v[20]; }; assert.ok(swing(r.ch) > 1.25 * swing(img.ch), `${swing(img.ch)} ${swing(r.ch)}`);
+});
+
 test('the bright inner disc: its contrast is measured against its height, and comes back where a curve took it', () => {
   const img = galaxy(700), inner = innerDetail(img), flat = galaxy(700, 0.05), m = measureFinish(flat), wanted = { sky: m.sky, bright: m.bright, brightest: m.brightest }, goals = { sky: m.sky, grain: 0.002, colour: m.colour, hue: null, green: 0 }; assert.ok(inner > 1.6 * innerDetail(flat), `${inner} ${innerDetail(flat)}`);
   const r = checkFinish(flat, goals, wanted, {}, { inner }); assert.ok(r.done.includes('inner detail'), r.done.join()); assert.ok(innerDetail({ W, H, ch: r.ch }) > 0.65 * inner, `${innerDetail({ W, H, ch: r.ch })} of ${inner}`); assert.ok(Math.abs(r.after.bright / m.bright - 1) < 0.06);

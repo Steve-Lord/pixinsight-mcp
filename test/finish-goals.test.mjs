@@ -1,7 +1,7 @@
 // The wanted results of finished nebulae (agents/llm/finish-goals.mjs): wishes in one place, the rest from the raw data of the target.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detailWanted, GOALS, goalsFor, GRAIN, haComesFirst, kindOf, MOST_COLOUR, MOST_DETAIL, steepestFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
+import { detailWanted, stretchGoalsFor, GOALS, goalsFor, GRAIN, haComesFirst, kindOf, MOST_COLOUR, MOST_DETAIL, steepestFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
 
 const brief = (classification, data = {}) => ({ target: { classification }, dataDescription: data }), HOO = { workflow: 'HOO', narrowband: true }, SHO = { workflow: 'SHO', narrowband: true };
 
@@ -62,8 +62,12 @@ test('a reflection nebula: levels of a nebula, its wide faint dust further up', 
   const l = wantedLevels(run('reflection_nebula', M45)), as = wantedLevels(run('emission_nebula', M45)); about(l.bright, 0.61, 0.01); about(l.brightest, 0.86, 1e-9); assert.ok(l.middle > 0.25 && l.middle <= 0.33, `${l.middle}`); assert.ok(as.middle < 0.17, 'the same data as an emission nebula, unchanged'); assert.ok(l.faint > as.faint);
 });
 
+test('a galaxy is stretched to the levels its finish wants; other kinds are planned as before', () => {
+  const b = run('galaxy_spiral', M33), f = stretchGoalsFor(b), w = wantedLevels(b, 'ghs-bold'), g = f(M33, 'ghs-bold'); assert.deepEqual(Object.keys(g), ['sky', 'faint', 'middle', 'bright', 'brightest']); for (const k of Object.keys(g)) about(g[k], w[k], 1e-9); for (const c of ['emission_nebula', 'reflection_nebula', 'star_cluster']) assert.equal(stretchGoalsFor(brief(c)), null, c);
+});
+
 test('colour of galaxies and reflection nebulae: their own, more vivid, no wish for a hue; a galaxy without green, a reflection nebula with its own', () => {
-  const g = goalsFor(run('galaxy_spiral', M31)), p = goalsFor(run('galaxy_spiral', M33)), b = goalsFor(run('reflection_nebula', M45)); for (const x of [g, p, b]) assert.equal(x.hue, null); about(g.colour, 0.39, 0.01); about(p.colour, 0.13, 0.01); assert.ok(b.colour > 0.58 && b.colour <= MOST_COLOUR);
+  const g = goalsFor(run('galaxy_spiral', M31)), p = goalsFor(run('galaxy_spiral', M33)), b = goalsFor(run('reflection_nebula', M45)); for (const x of [g, p, b]) assert.equal(x.hue, null); for (const x of [g, p]) { assert.equal(x.colour, null); assert.equal(x.own, null, 'raw data from before the own colour was measured: the picture keeps its colours'); } const own = goalsFor(run('galaxy_spiral', { ...M31, colour: { ...M31.colour, own: { tint: [-0.09, -0.26], spread: 0.06, part: 0.2 } } })); assert.equal(own.own.part, 0.2); assert.ok(Math.abs(own.own.tint[1] + 0.25) < 0.02 && own.own.spread > 0.11 && own.own.spread < 0.14, JSON.stringify(own.own)); assert.equal(own.raw.spread, 0.06); assert.ok(b.colour > 0.58 && b.colour <= MOST_COLOUR);
   assert.deepEqual([g.green, p.green], [0, 0], 'no star shines green'); assert.equal(b.green, 'own'); assert.equal(goalsFor(run('emission_nebula', M31)).green, undefined);
 });
 
