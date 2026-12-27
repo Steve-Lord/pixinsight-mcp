@@ -1,0 +1,42 @@
+// The levels of a stretched starless nebula, brought to the wanted ones. The stretch aims at them already, but noise, detail and colour
+// steps move them and no single curve hits all five; so the picture is measured, one rising curve goes through measured -> wanted,
+// and it is measured again. Brightness only: the three channels of a place are scaled alike.
+import { pictureLevels } from './picture-levels.mjs';
+import { clamp, lum, rowsOf, soft } from './pixels.mjs';
+
+const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.95, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096;
+const at = (s, p) => { const i = (s.length - 1) * p / 100, k = Math.floor(i); return k + 1 < s.length ? s[k] + (s[k + 1] - s[k]) * (i - k) : s[k]; };
+
+/** pictureLevels, with the body (25 and 60 %) of the brightest `area` of the picture: that much of it is object in the raw data, however much stands out now. */
+export function levelsOf(img, area = null) {
+  const rows = rowsOf(img), l = pictureLevels(rows); if (!l || l.bright == null || area == null) return l;
+  const o = rows.map(r => ({ L: lum(r[0], r[1], r[2]), x: Math.max(r[0], r[1], r[2]) })).sort((a, b) => a.L - b.L).slice(-Math.max(12, Math.round(area * rows.length))).map(b => b.x).sort((a, b) => a - b); return { ...l, faint: at(o, 25), middle: at(o, 60) };
+}
+
+/** A rising curve through the points without overshoot (Fritsch-Carlson), as a table of STEPS + 1 values. */
+function curve(points) {
+  const n = points.length, x = points.map(p => p[0]), y = points.map(p => p[1]), d = x.slice(1).map((v, i) => (y[i + 1] - y[i]) / (v - x[i])), m = x.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i])));
+  const t = new Float32Array(STEPS + 1); for (let i = 0, k = 0; k <= STEPS; k++) { const v = k / STEPS; while (i < n - 2 && v > x[i + 1]) i++; const h = x[i + 1] - x[i], u = clamp((v - x[i]) / h), a = 1 - u; t[k] = a * a * (1 + 2 * u) * y[i] + u * a * a * h * m[i] + u * u * (3 - 2 * u) * y[i + 1] - u * u * a * h * m[i + 1]; } return t;
+}
+
+/** The points the curve goes through: measured level -> wanted level, both rising. */
+function pointsOf(now, wanted) {
+  const sky = wanted.sky ?? now.sky, f = Math.min(1, (1 - DARK) / Math.max(1 - now.dark, 1e-6)), low = [[0, sky * (1 - f)], [now.sky / 2, sky * (1 - f / 2)], [now.sky, sky]], pts = low.filter(([x], i) => i === 0 || x > 0);   // below the sky in proportion, flatter where dark parts would turn black
+  for (const k of PARTS) if (now[k] != null && wanted[k] != null) { const [x, y] = pts.at(-1); if (now[k] > x + 0.01 && now[k] < 0.985) pts.push([now[k], clamp(wanted[k], y + 0.1 * (now[k] - x), Math.max(MOST * now[k], y + 0.1 * (now[k] - x)))]); }
+  const [x, y] = pts.at(-1); pts.push([1, pts.length === low.length ? 1 : clamp(Math.max(y + 0.2 * (1 - x), Math.min(TOP, y + 1.5 * (1 - x))), y, 1)]); return pts;
+}
+
+/**
+ * `wanted`: { sky, faint, middle, bright, brightest, area }; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
+ * as levelsOf gives them. A part is lifted 2.5 times at the most; the darkest 2 % stay at 0.8 of the sky or more.
+ */
+export function settleTone(img, wanted) {
+  const { W, H } = img; let ch = img.ch, now = levelsOf(img, wanted.area), rounds = 0; const before = now; if (!now) return { ch, before, after: now, rounds };
+  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, most[k]) : v])), off = l => Math.max(Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0);
+  let miss = off(now); while (rounds < ROUNDS && miss > CLOSE) {
+    const table = curve(pointsOf(now, aim)), strongest = ch[0].map((v, k) => Math.max(v, ch[1][k], ch[2][k])), g = soft(strongest, W, H, 1.5), next = ch.map(a => new Float32Array(a.length));
+    for (let k = 0; k < g.length; k++) { const s = strongest[k]; if (!(s > 0)) continue; const v = clamp(Math.max(g[k], 0.25 * s)), i = Math.min(STEPS - 1, Math.floor(v * STEPS)), y = table[i] + (table[i + 1] - table[i]) * (v * STEPS - i), t = Math.min(y / v, 1 / s); for (let c = 0; c < 3; c++) next[c][k] = ch[c][k] * t; }
+    const l = levelsOf({ W, H, ch: next }, wanted.area), left = off(l); if (left >= miss) break; ch = next; now = l; miss = left; rounds++;
+  }
+  return { ch, before, after: now, rounds };
+}
