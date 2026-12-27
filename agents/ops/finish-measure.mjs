@@ -38,7 +38,7 @@ export function grainOf(img, from = null, rows = rowsOf(img)) { const some = fro
  */
 export function measureFinish(img, rows = rowsOf(img)) {
   const l = pictureLevels(rows); if (!l) return null;
-  const tone = [0, 1, 2].map(c => mid(darkest(rows).map(r => r[c]))), { red, teal } = measureTwoColours(img), { area, white, peak, ...levels } = l;
+  const tone = [0, 1, 2].map(c => mid(darkest(rows).map(r => r[c]))), { red, teal } = measureTwoColours(img), { area, white, top, peak, ...levels } = l;
   return { ...levels, tint: Math.max(...tone) - Math.min(...tone), grain: grainOf(img, null, rows), objectGrain: grainOf(img, l.from, rows), colour: l.bright == null ? null : strengthOf(rows, l.sky, bodyFrom(l)), hydrogen: l.bright == null ? null : hydrogenOf(rows, l.from, l.sky, bodyFrom(l)), red, teal };
 }
 

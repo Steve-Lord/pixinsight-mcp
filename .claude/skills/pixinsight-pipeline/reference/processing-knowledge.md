@@ -1540,7 +1540,8 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
   own colour more vivid. One gain that brings the average to a goal exaggerates pale places most: the star clouds round the Crescent (0.06-0.28) became
   purple, green and blue stains (0.4-1.1). An uneven sky fakes colour in faint raw data (Crescent 0.49 instead of about 0.3). Pure hydrogen is then 0.72-0.83 on almost every target; the average body 0.3 (M42) to 0.7 (IC 1805).
 - **Colours shown one to one look dusty** (IC 1396 worst), hence `vivid`: weak ones gain most.
-- **Too steep a stretch cuts the object out.** Crescent 9.1, hard-edged Veils 2-3, good pictures 1.0-1.7. `stretch-plan.mjs` keeps it at 2 or below (`STEEP`); no later step can repair it.
+- **Too steep a stretch cuts the object out.** Crescent 9.1, hard-edged Veils 2-3, good pictures 1.0-1.7. `stretch-plan.mjs` keeps it at 2 or below (`STEEP`), for nebulae with goals only (`steepestFor`: galaxies, star fields and clusters keep their stretches); no later step can repair it.
+- **Do not end a tone curve at the 99.5 % level.** What lies above it is pressed into one flat patch (bright bar of IC 1396, 2026-12-27: contrast inside it 0.24 -> 0.15; with one more point at the brightest 0.2 %, below 0.89: 0.20).
 - **Order:** colour before tone, since colour moves the strongest channel by up to 10 %, while tone scales the three alike.
 - **Bright gas can be structure everywhere** (M42): its calmest third is no noise. The very finest differences between neighbours, scaled to the sky, set the limit.
 - **Detail raised by 80 % digs black rims** into the faint glow beside bright edges (Bubble, Crescent, Veil). Limiting the loss to 40 % of the height above the sky cured it.

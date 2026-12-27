@@ -4,7 +4,7 @@
 import { pictureLevels } from './picture-levels.mjs';
 import { clamp, lum, rowsOf, soft } from './pixels.mjs';
 
-const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.93, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096, GENTLE = [0.7, 1.5];
+const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.93, RIM = 0.9, ROOM = 0.89, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096, GENTLE = [0.7, 1.5];
 const at = (s, p) => { const i = (s.length - 1) * p / 100, k = Math.floor(i); return k + 1 < s.length ? s[k] + (s[k + 1] - s[k]) * (i - k) : s[k]; };
 
 /** pictureLevels, with the body (25 and 60 %) of the brightest `area` of the picture: that much of it is object in the raw data, however much stands out now. */
@@ -22,10 +22,14 @@ function curve(points) {
   const t = new Float32Array(STEPS + 1); for (let i = 0, k = 0; k <= STEPS; k++) { const v = k / STEPS; while (i < n - 2 && v > x[i + 1]) i++; const h = x[i + 1] - x[i], u = clamp((v - x[i]) / h), a = 1 - u; t[k] = a * a * (1 + 2 * u) * y[i] + u * a * a * h * m[i] + u * u * (3 - 2 * u) * y[i + 1] - u * u * a * h * m[i + 1]; } return t;
 }
 
-/** The points the curve goes through: measured level -> wanted level, both rising. */
+/**
+ * The points the curve goes through: measured level -> wanted level, both rising. Above the brightest parts it keeps the steepness it has there up to the brightest 0.2 %, as far as there is room
+ * below ROOM (above 0.9 counts as full): ended at the brightest parts, it pressed the bar of IC 1396 into one flat patch.
+ */
 function pointsOf(now, wanted) {
   const sky = wanted.sky ?? now.sky, f = Math.min(1, (1 - DARK) / Math.max(1 - now.dark, 1e-6)), low = [[0, sky * (1 - f)], [now.sky / 2, sky * (1 - f / 2)], [now.sky, sky]], pts = low.filter(([x], i) => i === 0 || x > 0);   // below the sky in proportion, flatter where dark parts would turn black
   for (const k of PARTS) if (now[k] != null && wanted[k] != null) { const [x, y] = pts.at(-1); if (now[k] > x + 0.01 && now[k] < 0.985) pts.push([now[k], clamp(wanted[k], y + 0.1 * (now[k] - x), Math.max(MOST * now[k], y + 0.1 * (now[k] - x)))]); }
+  if (pts.length > low.length && now.top != null) { const [x, y] = pts.at(-1), up = now.top - x, least = 0.2 * up; if (up > 0.01 && now.top < 0.985) pts.push([now.top, y + clamp(up * Math.max(1, y / x), least, Math.max(least, ROOM - y))]); }
   const [x, y] = pts.at(-1); pts.push([1, pts.length === low.length ? 1 : clamp(Math.max(y + 0.2 * (1 - x), Math.min(TOP, y + 1.5 * (1 - x))), y, 1)]); return pts;
 }
 
@@ -42,10 +46,10 @@ function bodyOf(now, sky, bright, wanted) {
 }
 
 /**
- * Rims and specks too thin for the blocks: what is brighter than `from`, the brightest parts of the object, is pressed together below TOP, short of the
+ * Rims and specks too thin for the blocks: what is brighter than `from` is pressed together below TOP, short of the
  * 0.95 that counts as burnt. The curve starts with slope 1 and always rises, so their structure stays, and the three channels are scaled alike. Without such places it returns `ch` itself.
  */
-export function easeTop(ch, from) {
+export function easeTop(ch, from = RIM) {
   const k0 = Math.min(from, TOP - 0.03), n = ch[0].length; let most = 0; for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]); if (s > most) most = s; } if (!(most > TOP + 1e-4)) return ch;
   const a = 1 / (TOP - k0) - 1 / (most - k0), out = ch.map(c => Float32Array.from(c)); for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]), u = s - k0; if (u > 0) { const f = (k0 + u / (1 + a * u)) / s; for (const c of out) c[k] *= f; } } return out;
 }
@@ -60,8 +64,8 @@ export function settleTone(img, wanted) {
   let miss = all(now); while (rounds < ROUNDS && off(now) > CLOSE) {
     const table = curve(pointsOf(now, aim)), strongest = ch[0].map((v, k) => Math.max(v, ch[1][k], ch[2][k])), g = soft(strongest, W, H, 1.5), next = ch.map(a => new Float32Array(a.length));
     for (let k = 0; k < g.length; k++) { const s = strongest[k]; if (!(s > 0)) continue; const v = clamp(Math.max(g[k], 0.25 * s)), i = Math.min(STEPS - 1, Math.floor(v * STEPS)), y = table[i] + (table[i + 1] - table[i]) * (v * STEPS - i), t = y / v; for (let c = 0; c < 3; c++) next[c][k] = ch[c][k] * t; }
-    const eased = easeTop(next, aim.brightest ?? TOP), l = levelsOf({ W, H, ch: eased }, wanted.area), left = all(l); if (left >= miss - 0.001) break; ch = eased; now = l; miss = left; rounds++;
+    const eased = easeTop(next), l = levelsOf({ W, H, ch: eased }, wanted.area), left = all(l); if (left >= miss - 0.001) break; ch = eased; now = l; miss = left; rounds++;
   }
-  if (now.brightest != null) ch = easeTop(ch, now.brightest);
+  if (now.brightest != null) ch = easeTop(ch);
   return { ch, before, after: now, rounds };
 }

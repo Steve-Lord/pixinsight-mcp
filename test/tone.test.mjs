@@ -58,6 +58,13 @@ test('thin rims brighter than every block stay below what counts as burnt and ke
   }
 });
 
+// IC 1396, 2026-12-27: its bright bar came out as one flat red patch. The curve ended at the brightest 0.5 % and pressed everything above it together, although there was room up to 0.9.
+test('the very brightest parts keep their structure where there is room for it', () => {
+  const img = picture({ top: 0.5 }), at = (ch, y) => { let s = 0; for (let x = 570; x < 590; x++) s += ch[0][y * W + x]; return s / 20; }; for (let y = 180; y < 300; y++) for (let x = 560; x < 600; x++) img.ch.forEach((c, i) => { c[y * W + x] = (0.6 + 0.2 * (y - 180) / 120) * [1, 0.45, 0.4][i]; });
+  const b = levelsOf(img, WISH.area), r = settleTone(img, { ...WISH, sky: b.sky, bright: b.bright + 0.1, brightest: b.brightest + 0.1 }), spread = ch => (at(ch, 292) - at(ch, 188)) / at(ch, 240); assert.ok(spread(r.ch) > 0.75 * spread(img.ch), `spread ${spread(r.ch)} from ${spread(img.ch)}`);
+  assert.ok(r.ch[0].every(v => v < 0.935)); near(r.after.brightest, b.brightest + 0.1, 0.04, 'the level itself is reached');
+});
+
 // M42, 2026-12-27: its core is a thousand times brighter than its outer gas, so the curve ran into its limit and asked for less light than the stretch
 // had given without harm. All gas came down with it, and the bold picture became a copy of the middle one. A limit is not a wish.
 test('where only the limit of the curve keeps the bright parts from what an eye wants, what the stretch gave them stays', () => {

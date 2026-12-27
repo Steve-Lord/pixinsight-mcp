@@ -126,8 +126,9 @@ grey) or above 1.1 (dark lanes tear open). Faint and middle parts are held down 
 0.86, but wide bright areas of a red nebula without a core stay below the level where their red would turn pink; the paler the red, the lower.
 A single narrowband channel without a core ends at the glow
 level: where Ha and OIII are both bright the picture is nearly white. An extreme core (M42: a thousand times brighter than its outer gas) runs into the lower
-limit; the level of the bright parts is then what the curve allows and not what an eye wants, so what the stretch gave them stays, up to the 0.70. Rims and specks too thin for the blocks are pressed together below 0.93; above
-0.95 counts as burnt. A body fuller than wanted comes down, but faint gas round it stays as far as the raw data show it clear of the noise (from 1 to 3 times the noise of the sky): these
+limit; the level of the bright parts is then what the curve allows and not what an eye wants, so what the stretch gave them stays, up to the 0.70. Above the brightest parts (99.5 %) the curve goes on as steeply up to the brightest 0.2 %, as far as there is
+room below 0.89, so the brightest places keep their structure (IC 1396: its bar had become one flat patch). Rims and specks too thin for the blocks are pressed together
+between 0.90 and 0.93; above 0.95 counts as burnt. A body fuller than wanted comes down, but faint gas round it stays as far as the raw data show it clear of the noise (from 1 to 3 times the noise of the sky): these
 wisps make a nebula large. The step brings the picture to these levels on a smooth rising curve, colour kept in proportion. It comes after detail and colour, which shift the levels. The dark-lane rule of the stretches (0.8 of the sky level) holds here too. Since this
 step works after any stretch, the separate lists for planned and other stretches (`level`, `planned`) go away.
 
