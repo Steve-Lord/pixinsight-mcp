@@ -29,7 +29,7 @@ export function measuredHandlers(parts = {}) {
     settle_colour: guarded('settle_colour', async (ctx, { view_id }, _brief, goals) => {
       if (goals.red) return 'REFUSED: settle_colour: this nebula shows two gases; settle_red_teal brings each to its own strength.';
       const { before, after, k, warm } = await p.onPixels(ctx, view_id, img => p.settleGases(img, goals)), one = (name, c) => (c ? `${name} ${n(c.strength)} at ${n(c.hue, 0)} degrees` : `no ${name}`);
-      if (goals.mix) return `Green of ${view_id}: ${Math.round(100 * goals.mix)} % Ha and ${Math.round(100 - 100 * goals.mix)} % OIII, everywhere alike. The nebula has now ${one('red', after.red)}, ${one('teal', after.teal)}.`;
+      if (goals.mix) return `Green of ${view_id}: OIII with up to ${Math.round(100 * goals.mix)} % Ha, the brighter the Ha the more. The nebula has now ${one('red', after.red)}, ${one('teal', after.teal)}.`;
       return before ? `Colour strength of ${view_id}: ${n(before.strength)} to ${n(after.strength)}, ${goals.colour == null ? 'its own (the raw data were not measured)' : `wanted ${n(goals.colour)} (raw data ${n(goals.raw)})`}; hue of the hydrogen ${n(before.hue, 1)} to ${n(after.hue, 1)} degrees${goals.hue == null ? ', left as it is' : `, wanted ${n(goals.hue, 0)} or more`} (the palest colours x ${n(k)} at most, ${n(Math.min(warm, 1))} of the surplus blue out${warm > 1 ? `, ${n(12 * (warm - 1), 0)} % of the red into the green` : ''}).` : `No object above the sky in ${view_id}: colour unchanged.`;
     }),
     check_finish: guarded('check_finish', async (ctx, { view_id, look }, brief, goals) => {

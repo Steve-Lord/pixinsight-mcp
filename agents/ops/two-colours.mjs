@@ -3,7 +3,8 @@
 // half its strength. So each is measured and brought to its own wanted strength, on the starless picture. The user's rule holds:
 // only the wanted result is fixed, the amounts follow from the picture. An image is { W, H, ch: [R, G, B] } (finish-field.mjs).
 import { fitSky, skyBlocks, subtractSky } from './finish-field.mjs';
-import { brightness, clamp, lum, median, ramp, soft } from './pixels.mjs';
+import { pictureLevels } from './picture-levels.mjs';
+import { brightness, clamp, lum, median, ramp, rowsOf, soft } from './pixels.mjs';
 
 /**
  * What the Eastern Veil measures that the user chose on 2026-12-25. `red`, `teal`: strength = (strongest - weakest) / strongest channel of
@@ -87,12 +88,14 @@ export function settleTwoColours(img, wanted) {
 }
 
 /**
- * The colours of a dual-band nebula (red = Ha, blue = OIII): green becomes one even mix, `share` of it Ha, for every place alike. So red turns golden, OIII blue, and where both
- * glow it stays pale; without places apart there are no edges either. Strengths of their own for red and teal made the gold of the Rosette salmon and its faint
- * blue patchy (2026-12-26). The mix is made from red and blue alone, so a second time changes nothing. Returns { ch, before, after } as settleTwoColours does.
+ * The colours of a dual-band nebula (red = Ha, blue = OIII): green becomes a mix of both. The share of Ha in it grows with the height of the Ha above the sky, from RED (5 degrees,
+ * the least the user wants of any hydrogen) up to `share` in the bright parts: there red turns golden, where both glow it stays pale, and faint hydrogen stays red, since dark orange looks brown. One rule for every place, so there are no edges. Strengths of their own for
+ * red and teal made the gold of the Rosette salmon and its faint blue patchy (2026-12-26). The mix is made from red and blue alone, so a second time changes nothing. Returns { ch, before, after } as settleTwoColours does.
  */
+const RED = 5 / 60;
 export function mixGases(img, share) {
-  const { W, H, ch } = img, next = [ch[0], ch[2].map((o, k) => clamp((1 - share) * o + share * ch[0][k])), ch[2]]; return { ch: next, before: measureTwoColours(img), after: measureTwoColours({ W, H, ch: next }) };
+  const { W, H, ch } = img, l = pictureLevels(rowsOf(img)), sky = l?.sky ?? 0, span = Math.max((l?.bright ?? 1) - sky, 1e-3), next = [ch[0], ch[2].map((o, k) => { const s = RED + (share - RED) * clamp((ch[0][k] - sky) / span); return clamp((1 - s) * o + s * ch[0][k]); }), ch[2]];
+  return { ch: next, before: measureTwoColours(img), after: measureTwoColours({ W, H, ch: next }) };
 }
 
 // ---------- stars ----------

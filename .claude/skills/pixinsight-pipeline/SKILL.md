@@ -86,7 +86,7 @@ node agents/llm/giga-run.mjs --config <config.json> --no-ai
 |---|---|---|---|
 | galaxy, colour | `ghs-middle` | masked_galaxy_finish, sky \*, NXT, highlight curve, fine sharpening, stars small (blend 0.85, reduction 2.5) | M33 run 8b431dc9 |
 | emission nebula, colour | `ghs-middle` | (Ha master into the linear picture, before the stretch), then the measured steps with `settle_colour`, stars by `curve_stars` | the raw data of the target |
-| emission nebula, HOO | `ghs-middle` | the measured steps with `settle_colour`, here one even mix of the two gases; RGB stars at the end (`add-rgb-stars --curve measured`) | raw data; 30 % Ha in the green (a choice, provisional) |
+| emission nebula, HOO | `ghs-bold` | the measured steps with `settle_colour`, here one mix of the two gases; RGB stars at the end (`add-rgb-stars --curve measured`) | raw data; Ha in the green, 8 % where it is faint up to 30 % where it is bright (a choice, provisional) |
 | supernova remnant, colour | `ghs-middle` | the measured steps with `settle_red_teal`, `curve_stars` | raw data, red and teal too |
 | supernova remnant, HOO | `ghs-middle` | the same without `curve_stars`; RGB stars at the end | raw data; red and teal by number (a choice, provisional) |
 | anything else | the profile's stretch | **stretched only**: stars, no finish. The label says so | none yet: add a list after the user's first pick |

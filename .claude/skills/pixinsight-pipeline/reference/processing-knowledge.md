@@ -1561,5 +1561,7 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
 - **Dual-band:** each gas has its own stretch curve, so the mix of a place in the picture is not that of the raw data; a slope in the sky of the weak gas counts as gas (Rosette OIII, 0.29 of its bright level).
 - **Dual-band, weak OIII:** "OIII not reading" on the Rosette had two causes. Curves from the data were followed by a balance by percentiles (x 0.78); and OIII was held back by its pixel noise (13 % of
   its bright parts), which is cleaned away before the stretch, instead of by the patches of its sky, which stay (2 %). See narrowband-sho.md.
-- **Dual-band, colour of a nebula:** one even mix (green = 0.7 OIII + 0.3 Ha) beats strengths of their own for red and teal: those turned the Rosette's gold salmon and doubled its faint blue in
+- **Dark orange looks brown.** With 30 % Ha in the green everywhere, the wide faint outskirts of the dual-band Rosette came out brown (14 degrees, strength 0.9). Now the share grows with the height of the Ha, from 5 to 18
+  degrees: deep red outside, golden inside. From 0 degrees on, the hollow turned violet; a lower limit for the blue turned the gold salmon.
+- **Dual-band, colour of a nebula:** one mix for every place (green = OIII with up to 0.3 Ha) beats strengths of their own for red and teal: those turned the Rosette's gold salmon and doubled its faint blue in
   patches with hard edges. Also tried: both gases on the curve of Ha (the hollow turns blue, but the weak OIII comes out as blue blotches all over the sky), 20 % (redder), 40 % (brownish yellow). Remnants keep `settle_red_teal`: thin threads, two clear colours.

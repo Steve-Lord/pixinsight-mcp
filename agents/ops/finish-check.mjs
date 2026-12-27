@@ -6,7 +6,7 @@ import { settleHydrogen } from './hydrogen-colour.mjs';
 import { easeTop, settleTone } from './tone.mjs';
 import { mixGases, settleTwoColours } from './two-colours.mjs';
 
-/** The colour step for these goals: one even mix of two gases, red and teal apart, or one strength and hue for hydrogen. */
+/** The colour step for these goals: one mix of two gases, red and teal apart, or one strength and hue for hydrogen. */
 export const settleGases = (img, goals) => goals.mix ? mixGases(img, goals.mix) : goals.red ? settleTwoColours(img, { sky: goals.sky, red: goals.red.strength, hue: goals.red.hue, teal: goals.teal.strength, tealHue: goals.teal.hue }) : settleHydrogen(img, goals);
 
 /** `wanted`: levels as settleTone takes them. Returns { ch, before, after, done, off }: done = the steps that were needed again, off = offGoal of the result. */

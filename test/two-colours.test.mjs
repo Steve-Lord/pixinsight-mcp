@@ -98,9 +98,10 @@ test('a sky of pure black gives no invalid pixels', () => {
   const r = settleTwoColours(picture(W, H, (x, y) => (inside(x, y, RED) ? [0.36, 0.2, 0.205] : [0, 0, 0])), REMNANT); assert.ok(r.before.red && !r.before.teal); assert.ok(r.ch.every(a => a.every(Number.isFinite)));
 });
 
-// Dual-band Rosette, 2026-12-26: brought to strengths of their own, its gold turned salmon and its faint blue came out in patches with hard edges. One mix for every place has neither.
-test('mixGases: green is one even mix of the two gases, and a second time changes nothing', () => {
-  const img = picture(W, H, (x, y) => (inside(x, y, RED) ? [0.5, 0.07, 0.07] : inside(x, y, TEAL) ? [0.07, 0.4, 0.4] : [0.07, 0.07, 0.07])), r = mixGases(img, 0.3), out = { W, H, ch: r.ch }; assert.equal(out.ch[0], img.ch[0]); assert.equal(out.ch[2], img.ch[2]);
-  const [red, green, blue] = mean(out, RED); near(green, 0.7 * 0.07 + 0.3 * 0.5, 1e-4); assert.ok(red > green && green > blue, 'golden'); const t = mean(out, TEAL); assert.ok(t[2] > t[1] && t[1] > t[0], 'and OIII turns bluer'); near(r.after.red.hue, 18, 1);
-  const again = mixGases(out, 0.3); assert.ok(again.ch[1].every((v, k) => Math.abs(v - out.ch[1][k]) < 1e-6)); assert.deepEqual(mean(out, SKY), mean(img, SKY), 'a grey sky stays grey');
+// Dual-band Rosette, 2026-12-26: brought to strengths of their own, its gold turned salmon and its faint blue came out in patches with hard edges. One rule for every place has neither.
+// With one share everywhere its wide faint outskirts came out brown, since dark orange looks brown (2026-12-27): the fainter the hydrogen, the redder it stays.
+test('mixGases: bright hydrogen turns golden, faint hydrogen stays red but never crimson, and a second time changes nothing', () => {
+  const FAINT = [96, 32, 224, 90], img = picture(W, H, (x, y) => (inside(x, y, RED) ? [0.5, 0.07, 0.07] : inside(x, y, FAINT) ? [0.16, 0.07, 0.07] : inside(x, y, TEAL) ? [0.07, 0.4, 0.4] : [0.07, 0.07, 0.07])), r = mixGases(img, 0.3), out = { W, H, ch: r.ch }; assert.equal(out.ch[0], img.ch[0]); assert.equal(out.ch[2], img.ch[2]);
+  const hue = where => { const [red, green, blue] = mean(out, where); assert.ok(red > green && green >= blue); return 60 * (green - blue) / (red - blue); }; near(hue(RED), 18, 1, 'golden'); assert.ok(hue(FAINT) >= 5 && hue(FAINT) < 9, `faint hydrogen at ${hue(FAINT)} degrees`);
+  const t = mean(out, TEAL); near(t[1], 0.4, 0.03, 'OIII alone nearly keeps its colour'); const again = mixGases(out, 0.3); assert.ok(again.ch[1].every((v, k) => Math.abs(v - out.ch[1][k]) < 1e-6)); assert.deepEqual(mean(out, SKY), mean(img, SKY), 'a grey sky stays grey');
 });

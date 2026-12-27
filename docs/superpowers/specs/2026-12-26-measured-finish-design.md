@@ -136,8 +136,9 @@ again, ends near 2.3 on every target, as in `vivid`, and never passes 3. One gai
 that stand less than five times the unevenness of the sky above it do not count for the raw colour. The hue
 moves towards orange-red, at most 12 degrees from its raw hue (M8 turned brown), and only as far as red dominates a place. How far that is comes from the nebula itself: its reddest quarter turns whole, paler gas by as much
 less as it is paler. (With one fixed limit NGC 281's pale core turned tan and the slightly paler gas round its stars stood in it like a violet stain.) So the pink of M42 and the violet
-core of M8, where blue light is mixed in, stay. Where red is less than 30 % of the body the hue is left alone altogether. Dual-band nebulae get one even mix of the two
-gases: green is 70 % OIII and 30 % Ha for every place alike, so red turns golden and OIII blue, without edges. The share is a choice and not in the data, marked as
+core of M8, where blue light is mixed in, stay. Where red is less than 30 % of the body the hue is left alone altogether. Dual-band nebulae get one mix of the two
+gases, the same rule for every place: green is OIII with some Ha, 8 % where the Ha is faint (5 degrees, orange-red) up to 30 % in the bright parts (golden), without edges. With 30 % everywhere the
+faint outskirts came out brown, since dark orange looks brown. The picture shown first is the bold look: where both gases are bright it is nearly white, which keeps it further from the top. The share is a choice and not in the data, marked as
 provisional. Dual-band remnants keep red and teal apart, with the goals of the kept Veil, provisional too.
 Remnants in colour take red and teal, each on its own, from their raw data, made vivid in the same way. The Eastern Veil gets 0.59 and 0.47 by itself;
 the picture the user chose has 0.58 and 0.47.

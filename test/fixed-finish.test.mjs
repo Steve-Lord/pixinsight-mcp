@@ -11,7 +11,7 @@ const brief = (classification, dataDescription = { workflow: 'RGB' }) => ({ targ
 
 test('each kind of target has its list and the stretch that comes first', () => {
   assert.deepEqual([finishFor(brief('galaxy_spiral')), finishFor(brief('galaxy_edge_on')), finishFor(brief('emission_nebula')), finishFor(brief('emission_nebula', HOO)), finishFor(brief('supernova_remnant')), finishFor(brief('supernova_remnant', HOO))].map(f => [f.kind, f.first]),
-    [['galaxy', 'ghs-middle'], ['galaxy', 'ghs-middle'], ['emission', 'ghs-middle'], ['hoo', 'ghs-middle'], ['remnant', 'ghs-middle'], ['hoo remnant', 'ghs-middle']]);
+    [['galaxy', 'ghs-middle'], ['galaxy', 'ghs-middle'], ['emission', 'ghs-middle'], ['hoo', 'ghs-bold'], ['remnant', 'ghs-middle'], ['hoo remnant', 'ghs-middle']]);
   for (const b of [brief('emission_nebula', { workflow: 'SHO', narrowband: true }), brief('reflection_nebula'), brief('star_cluster'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true }), brief('galaxy_spiral', HOO)]) assert.equal(finishFor(b), null);
 });
 
