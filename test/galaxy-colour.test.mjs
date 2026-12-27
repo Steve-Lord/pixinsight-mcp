@@ -13,7 +13,7 @@ function galaxy({ core = [1, 0.88, 0.74], disc = [1, 0.93, 0.9], green = 0, clou
   for (let k = 0; k < N; k++) { const x = k % W, y = (k / W) | 0, r = Math.hypot(x - X, y - Y), h = 0.75 * Math.exp(-r / 90) ** power, t = Math.min(1, r / 160), c = cloud && Math.hypot(x - 420, y - 240) < 12 ? [1, 0.4, 0.45] : core.map((v, i) => v + t * (disc[i] - v)); for (const i of [0, 1, 2]) ch[i][k] = SKY + h * (c[i] + (i === 1 ? green : 0)) + grain * (rnd() - 0.5); }
   return { W, H, ch };
 }
-const at = (ch, dx, r = 3) => { const s = [0, 0, 0]; let n = 0; for (let y = Y - r; y <= Y + r; y++) for (let x = X + dx - r; x <= X + dx + r; x++) { for (const c of [0, 1, 2]) s[c] += ch[c][y * W + x] - SKY; n++; } return s.map(v => v / n); }, blue = c => c[2] / c[0], top = c => Math.max(...c);
+const at = (ch, dx, r = 3) => { const s = [0, 0, 0]; let n = 0; for (let y = Y - r; y <= Y + r; y++) for (let x = X + dx - r; x <= X + dx + r; x++) { for (const c of [0, 1, 2]) s[c] += ch[c][y * W + x] - SKY; n++; } return s.map(v => v / n); }, blue = c => c[2] / c[0], light = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const raw = (img, part = 0.25) => ownOf(rowsOf(img), SKY, part), goals = (img, more = {}) => ({ sky: SKY, grain: 0.01, colour: null, hue: null, levels: 'galaxy', green: 0, own: { ...wantedOwn(raw(img)), part: 0.25 }, ...more });
 
 test('own colour and spread: of the places, whatever their brightness, so raw data and picture can be compared', () => {
@@ -22,12 +22,12 @@ test('own colour and spread: of the places, whatever their brightness, so raw da
 });
 
 test('what is wanted: the own colour as it is, as star light without a green cast, and the differences vivid', () => {
-  const w = wantedOwn({ tint: [Math.log(0.91), Math.log(0.77)], spread: 0.08, part: 0.3 }), [g, b] = w.tint.map(Math.exp); assert.ok(b < 0.8 && b > 0.74, String(b)); assert.ok(Math.abs(Math.log(g) - 0.49 * Math.log(b)) < 0.02, 'star light'); assert.ok(w.spread > 0.15 && w.spread < 0.184, String(w.spread)); assert.equal(w.part, 0.3);
+  const w = wantedOwn({ tint: [Math.log(0.91), Math.log(0.77)], spread: 0.08, part: 0.3 }), [g, b] = w.tint.map(Math.exp); assert.ok(b < 0.8 && b > 0.74, String(b)); assert.ok(Math.abs(Math.log(g) - 0.49 * Math.log(b)) < 0.02, 'star light'); assert.ok(w.spread > 0.19 && w.spread < 0.24, String(w.spread)); for (const [is, liked] of [[0.053, 0.167], [0.042, 0.126]]) { const s = wantedOwn({ tint: [0, 0], spread: is }).spread; assert.ok(s > 0.85 * liked && s < liked, `M33 and M31 as the user likes them, not beyond: ${s} of ${liked}`); } assert.equal(w.part, 0.3);
   const cool = wantedOwn({ tint: [0.02, 0.1], spread: 0.05 }); assert.ok(cool.tint[1] > 0.07 && cool.tint[0] > 0, 'a blue galaxy stays blue'); assert.equal(wantedOwn(null), null);
 });
 
-test('the core gets warmer and the disc bluer, the levels stay; the wanted values are met, and a second time nothing changes', () => {
-  const img = galaxy(), g = goals(img), r = settleGalaxy(img, g), [c0, c1, d0, d1] = [at(img.ch, 0), at(r.ch, 0), at(img.ch, 150), at(r.ch, 150)]; assert.ok(blue(c1) < blue(c0) - 0.04, `${blue(c0)} ${blue(c1)}`); assert.ok(blue(d1) > blue(d0) + 0.01, `${blue(d0)} ${blue(d1)}`); assert.ok(blue(d1) - blue(c1) > 1.5 * (blue(d0) - blue(c0)), 'the difference between them grows'); for (const [a, b] of [[c0, c1], [d0, d1]]) assert.ok(Math.abs(top(a) - top(b)) < 0.012, `${top(a)} ${top(b)}`);
+test('the core gets warmer and the disc bluer, the brightness stays; the wanted values are met, and a second time nothing changes', () => {
+  const img = galaxy(), g = goals(img), r = settleGalaxy(img, g), [c0, c1, d0, d1] = [at(img.ch, 0), at(r.ch, 0), at(img.ch, 150), at(r.ch, 150)]; assert.ok(blue(c1) < blue(c0) - 0.04, `${blue(c0)} ${blue(c1)}`); assert.ok(blue(d1) > blue(d0) + 0.01, `${blue(d0)} ${blue(d1)}`); assert.ok(blue(d1) - blue(c1) > 1.5 * (blue(d0) - blue(c0)), 'the difference between them grows'); for (const [a, b] of [[c0, c1], [d0, d1]]) assert.ok(Math.abs(light(a) - light(b)) < 0.012, `${light(a)} ${light(b)}`);
   assert.ok(Math.abs(r.after.spread - g.own.spread) < 0.2 * g.own.spread, `${r.after.spread} of ${g.own.spread}`); r.after.tint.forEach((v, i) => assert.ok(Math.abs(v - g.own.tint[i]) < 0.04, `${r.after.tint} of ${g.own.tint}`));
   const again = settleGalaxy({ W, H, ch: r.ch }, g); for (const d of [0, 60, 150]) assert.ok(Math.abs(blue(at(again.ch, d)) - blue(at(r.ch, d))) < 0.03, `${d}: ${blue(at(r.ch, d))} ${blue(at(again.ch, d))}`); const sky = c => c.ch.map(a => a[5 * W + 5]); sky(img).forEach((v, i) => assert.ok(Math.abs(v - r.ch[i][5 * W + 5]) < 0.004, 'sky'));
 });
@@ -40,6 +40,31 @@ test('no green cast is left, a red cloud stays red without glaring, and the grai
   const img = galaxy({ green: 0.05, cloud: true }), r = settleGalaxy(img, goals(img)); for (const d of [0, 40, 90, 150]) { const [x, y, z] = at(r.ch, d); assert.ok(y <= (x + z) / 2 + 0.012, `${d}: ${[x, y, z]}`); }
   const c = at(r.ch, 100), was = at(img.ch, 100), strength = v => 1 - Math.min(...v) / Math.max(...v); assert.ok(strength(c) > strength(was) - 0.02 && strength(c) < 0.86, `${strength(was)} ${strength(c)}`);
   const rough = ch => { let s = 0, n = 0; for (let k = 200 * W + 60; k < 200 * W + 160; k++) { const v = ch[2][k] - ch[2][k + 1]; s += v * v; n++; } return Math.sqrt(s / n); }; assert.ok(rough(r.ch) < 1.25 * rough(img.ch), `${rough(img.ch)} ${rough(r.ch)}`);
+});
+
+test('a hydrogen cloud far off the colours of stars gets pinker with the rest; pink as weak as the usual scatter does not', () => {
+  const off = c => Math.log(c[1] / c[0]) - 0.49 * Math.log(c[2] / c[0]), img = galaxy(), put = (x0, c) => { for (let y = 226; y < 255; y++) for (let x = x0 - 14; x < x0 + 15; x++) if (Math.hypot(x - x0, y - 240) < 13) { const k = y * W + x, h = Math.max(...img.ch.map(a => a[k])) - SKY; img.ch.forEach((a, i) => { a[k] = SKY + h * c[i]; }); } };
+  put(420, [1, 0.73, 0.8]); put(220, [1, 0.905, 0.87]); const r = settleGalaxy(img, goals(img)), [cloud, weak] = [100, -100].map(d => [off(at(img.ch, d)), off(at(r.ch, d))]); assert.ok(cloud[1] < 1.4 * cloud[0], `cloud ${cloud}`); assert.ok(Math.abs(weak[1] - weak[0]) < 0.02, `weak ${weak}`);
+  const again = settleGalaxy({ W, H, ch: r.ch }, goals(img)); assert.ok(off(at(again.ch, 100)) > cloud[1] - 0.06, 'a second time changes little');
+});
+
+// The outskirts of M31 got violet and wine-red patches (2026-12-27).
+test('next to the sky pink and green are the sky\'s: they fade, and the light of stars there stays', () => {
+  const off = c => Math.log(c[1] / c[0]) - 0.49 * Math.log(c[2] / c[0]); for (const c of [[1, 0.84, 0.95], [1, 1.0, 0.8]]) { const img = galaxy({ grain: 0.001 }); for (let y = 200; y < 280; y++) for (let x = 520; x < 600; x++) { const k = y * W + x, h = Math.max(...img.ch.map(a => a[k])) - SKY; img.ch.forEach((a, i) => { a[k] = SKY + h * c[i]; }); }
+    const r = settleGalaxy(img, goals(img)), [a, b] = [at(img.ch, 240, 12), at(r.ch, 240, 12)]; assert.ok(Math.abs(off(a)) > 0.09, String(off(a))); assert.ok(Math.abs(off(b)) < 0.45 * Math.abs(off(a)), `${c}: ${off(a)} to ${off(b)}`); assert.ok(Math.abs(light(a) - light(b)) < 0.006); }
+});
+
+// With the strongest channel kept, the grey between yellow and blue was brighter than both: pale rims around every blue star cloud in the core of M33 (2026-12-27).
+test('no pale rim where yellow turns into blue, and nothing burns out', () => {
+  const img = galaxy({ grain: 0.0005 }); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x, r = Math.hypot(x - X, y - Y); if (r > 170) continue; const t = 0.5 + 0.5 * Math.cos(r / 170 * Math.PI), c = [0, 1, 2].map(i => [0.97, 0.97, 1][i] + t * ([1, 0.97, 0.93][i] - [0.97, 0.97, 1][i])), f = 0.62 / light(c) * (1 - 0.03 * r / 170); img.ch.forEach((a, i) => { a[k] = SKY + f * c[i]; }); }
+  const r = settleGalaxy(img, { ...goals(img), own: { ...raw(img), spread: 0.2, part: 0.25 } }), ring = d => light(at(r.ch, d, 2)); assert.ok(blue(at(r.ch, 5)) < 0.9 && blue(at(r.ch, 160)) > 1.05, `${blue(at(r.ch, 5))} ${blue(at(r.ch, 160))}`);
+  let last = 9; for (let d = 0; d < 160; d += 5) { const v = ring(d); assert.ok(v < last + 0.002, `brighter again at ${d}: ${last} ${v}`); last = v; } assert.ok(Math.max(...r.ch.map(a => a.reduce((m, v) => Math.max(m, v), 0))) < 0.99);
+});
+
+// The core of M33: blue islands in orange, where the picture the user chose is bright and pale.
+test('bright places gain less colour than the disc', () => {
+  const img = galaxy({ core: [1, 0.96, 0.92], disc: [1, 0.96, 0.92] }), dent = [0, 1, 2].map(i => [1, 0.99, 0.98][i] / [1, 0.96, 0.92][i]); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (((x / 40) | 0) % 2) { const k = y * W + x; img.ch.forEach((a, i) => { a[k] = SKY + (a[k] - SKY) * dent[i]; }); }
+  img.ch.forEach(a => { for (let k = 0; k < N; k++) a[k] = SKY + (a[k] - SKY) * 1.15; }); const r = settleGalaxy(img, { ...goals(img), own: { ...raw(img), spread: 0.08, part: 0.25 } }), gain = (ch, d) => Math.log(blue(at(ch, d, 6)) / blue(at(ch, d + 40, 6))), more = d => gain(r.ch, d) / gain(img.ch, d); assert.ok(more(140) > 1.8, `disc ${more(140)}`); assert.ok(more(-20) < 1 + 0.75 * (more(140) - 1), `core ${more(-20)}, disc ${more(140)}`);
 });
 
 test('without raw data only the green goes; the colour step and the last check use it for galaxies', () => {

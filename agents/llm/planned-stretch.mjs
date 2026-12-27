@@ -17,10 +17,11 @@ export const plannedInfo = (p) => `${p.passes.length} ${p.passes.length === 1 ? 
  * measure(viewId) reads the linear starless image and plans every version; the image itself is not changed. `plans` then holds
  * { clean, blackPoint, passes, levels, grain, miss, cost, why } per version. stretcher(look)(viewId) cleans and stretches a copy
  * of that image; a version with a reason against it (`why`) throws VariantSkipped unless `always` is set. `goals` = wanted levels
- * per look, when they are not the usual ones, or a function (scene, look) that works them out; `proportional`: see goalOf; `beside`: the measured instance of a stronger gas of the same field; `steepest`: see planStretch.
+ * per look, when they are not the usual ones, or a function (scene, look) that works them out; `proportional`: see goalOf; `beside`: the measured instance of a stronger gas of the same field; `steepest`: see planStretch;
+ * `spare`: noise reduction leaves what stands far above the noise (cleanLinear).
  */
-export function createPlannedStretch({ ctx, nebula, proportional = false, beside = null, steepest = null, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
-  const plans = {}; let scene = null, rows = null;
+export function createPlannedStretch({ ctx, nebula, proportional = false, beside = null, steepest = null, spare = false, looks = LOOKS, goals = null, log = () => {}, ops = PLANNED_OPS }) {
+  const plans = {}; let scene = null, rows = null; const keep = () => (spare ? { sky: scene.sky, sigma: scene.sigma } : null);
   return {
     plans, get scene() { return scene; }, get rows() { return rows; },
     async measure(viewId) {
@@ -29,7 +30,7 @@ export function createPlannedStretch({ ctx, nebula, proportional = false, beside
       add(0, rows);
       for (const s of CLEANING.slice(1)) {
         if (!open().length) break;
-        try { await ops.clone(ctx, viewId, copy); await ops.clean(ctx, copy, s); add(s, await ops.measure(ctx, copy)); } catch (e) { log(`  Noise reduction before the stretch: ${e.message}; planned without it`); break; } finally { await ops.close(ctx, copy); }
+        try { await ops.clone(ctx, viewId, copy); await ops.clean(ctx, copy, s, keep()); add(s, await ops.measure(ctx, copy)); } catch (e) { log(`  Noise reduction before the stretch: ${e.message}; planned without it`); break; } finally { await ops.close(ctx, copy); }
       }
       const others = [], middleFirst = [...looks].sort((a, b) => (b === 'ghs-middle') - (a === 'ghs-middle'));   // of two versions that come out alike the middle one stays
       for (const l of looks) plans[l] = null;
@@ -39,7 +40,7 @@ export function createPlannedStretch({ ctx, nebula, proportional = false, beside
     },
     stretcher: (look, { always = false } = {}) => async (viewId) => {
       const p = plans[look]; if (!p) throw new Error(`${look} is not planned`); if (p.why && !always) throw new VariantSkipped(p.why.text);
-      if (p.clean) await ops.clean(ctx, viewId, p.clean);
+      if (p.clean) await ops.clean(ctx, viewId, p.clean, keep());
       await ops.apply(ctx, viewId, p, scene, { nebula });
       return { variant: look, clean: p.clean, blackPoint: p.blackPoint, passes: p.passes, levels: p.levels, grain: p.grain, miss: p.miss };
     },

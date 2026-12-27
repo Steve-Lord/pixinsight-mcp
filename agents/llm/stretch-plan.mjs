@@ -103,10 +103,10 @@ export function goalOf(scene, look, { nebula, proportional = false, wanted = nul
  */
 export const FINISHED = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.24, glow: 0.64, brightest: 0.80 }), 'ghs-middle': Object.freeze({ body: 0.30, glow: 0.70, brightest: 0.86 }), 'ghs-bold': Object.freeze({ body: 0.36, glow: 0.76, brightest: 0.90 }) });
 /**
- * The same for a galaxy: body = its middle, a quarter of the way up; glow = its bright inner disc, high up. The user chose the fuller M33 four times. Here the two hold apart, each with a
+ * The same for a galaxy: body = its middle, a quarter of the way up; glow = its bright inner disc, high up. The user chose the fuller M33 four times; the brightest parts of that and of their M31 end at 0.92 and 0.89. Here the two hold apart, each with a
  * curve of its own: half way between them, as for nebulae, M33 stayed thin and dark outside its core. least: the flattest curve allowed for the bright parts, or the core of M31 would spread over its disc.
  */
-export const FINISHED_GALAXY = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.25, glow: 0.82, brightest: 0.84, least: 0.25 }), 'ghs-middle': Object.freeze({ body: 0.25, glow: 0.90, brightest: 0.88, least: 0.25 }), 'ghs-bold': Object.freeze({ body: 0.27, glow: 0.93, brightest: 0.90, least: 0.20 }) });
+export const FINISHED_GALAXY = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.21, glow: 0.82, brightest: 0.88, least: 0.25 }), 'ghs-middle': Object.freeze({ body: 0.25, glow: 0.90, brightest: 0.92, least: 0.25 }), 'ghs-bold': Object.freeze({ body: 0.31, glow: 0.93, brightest: 0.94, least: 0.20 }) });
 /** The one curve from raw light to the finished picture: height above the sky to a power. 1 = in proportion; below FULLEST a picture looks flat and grey, above PLAIN dark lanes tear open. */
 const FULLEST = 0.25, PLAIN = 1.1, NEARLY = 0.08;
 /** Height above the sky the weakest channel of glowing hydrogen may reach: more, and red turns to pink. The user never accepts blown-out pink. */

@@ -96,6 +96,19 @@ test('the scripts sent to PixInsight: working windows are closed, one channel go
   const seen = []; await measureBlocks({ pjsr: async c => { seen.push(c); return { status: 'ok', outputs: { consoleOutput: '[[1,2,3]]' } }; } }, 'V'); assert.match(seen[0], /getSamples/); await cleanLinear({ pjsr: async c => { seen.push(c); return { status: 'ok', outputs: {} }; } }, 'V', 0.6); assert.match(seen[1], /P\.denoise=0\.6;/);
 });
 
+// The core of M33, 20 to 40 times above the noise, came out as smooth blobs after 90 % noise reduction (2026-12-27).
+test('cleaning can spare what stands far above the noise: the bright parts keep their own texture', async () => {
+  const seen = [], ctx = { pjsr: async c => { seen.push(c); return { status: 'ok', outputs: { consoleOutput: 'ok' } }; } }; await cleanLinear(ctx, 'V', 0.9, { sky: 0.01, sigma: 0.0001 }); const all = seen.join('\n');
+  assert.match(all, /P\.denoise=0\.9;/); assert.match(all, /V__raw/); assert.ok(all.indexOf('V__raw') < all.indexOf('P.denoise'), 'the copy comes first'); const e = /P\.expression = '([^']+)'/.exec(all)[1].replace('LIGHT', '$T'); assert.ok(!/pow|\^/.test(e)); assert.match(seen.at(-1), /forceClose/);
+  const mix = (raw, clean) => new Function('min', 'max', '$T', 'V__raw', `let k; ${e.split(';').slice(0, -1).join(';')}; return ${e.split(';').at(-1)};`)(Math.min, Math.max, clean, raw); const at = n => mix(0.01 + n * 0.0001 + 5e-5, 0.01 + n * 0.0001) - (0.01 + n * 0.0001); assert.ok(Math.abs(at(3)) < 1e-9, 'faint: cleaned'); assert.ok(Math.abs(at(30) - 5e-5) < 1e-9, 'bright: as it was'); assert.ok(at(15) > 1e-5 && at(15) < 4e-5, 'even in between');
+  seen.length = 0; const bad = { pjsr: async c => { seen.push(c); return /denoise/.test(c) ? { status: 'error', error: { message: 'no licence' } } : { status: 'ok', outputs: { consoleOutput: 'ok' } }; } }; await assert.rejects(cleanLinear(bad, 'V', 0.9, { sky: 0.01, sigma: 0.0001 }), /no licence/); assert.match(seen.at(-1), /V__raw.*forceClose/s, 'closed after a failure too');
+});
+
+test('the planner cleans galaxies that way, for the trial and for the picture; others as before', async () => {
+  for (const spare of [true, false]) { const got = [], base = fakeOps(4.5e-5), ops = { ...base, clean: async (c, id, s, keep) => { got.push(keep); return base.clean(c, id, s); } }, p = createPlannedStretch({ ctx: {}, nebula: !spare, spare, log: () => {}, ops }); await p.measure('M'); base.views.A = 0; await p.stretcher('ghs-bold', { always: true })('A');
+    assert.ok(got.length >= 2); for (const k of got) { if (spare) assert.deepEqual(k, { sky: p.scene.sky, sigma: p.scene.sigma }); else assert.equal(k, null); } }
+});
+
 test('one line that says what a version is', () => {
   const s = plannedInfo({ clean: 0.6, passes: [{}, {}], levels: { sky: 0.071, bright: 0.54, brightest: 0.735 } }); assert.match(s, /2 passes/); assert.match(s, /60 %/); assert.match(s, /0\.071/); assert.match(s, /0\.54/); assert.match(s, /0\.73|0\.74/);
 });
