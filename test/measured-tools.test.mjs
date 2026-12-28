@@ -15,16 +15,16 @@ import { measureFinish, offGoal } from '../agents/ops/finish-measure.mjs';
 
 const RGB = { workflow: 'RGB', channels: {} }, HOO = { workflow: 'HOO', narrowband: true, starless: true, channels: {} }, SHO = { ...HOO, workflow: 'SHO' };
 const brief = (classification = 'emission_nebula', dataDescription = RGB, more = {}) => ({ target: { classification }, dataDescription, processingProfile: {}, ...more });
-const NAMES = ['calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'raise_core', 'check_finish', 'curve_stars'], WATCHED = ['even_sky', ...NAMES, 'settle_red_teal', 'color_stars'];
+const NAMES = ['calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'settle_field_colour', 'even_cluster_sky', 'raise_core', 'check_finish', 'curve_stars'], WATCHED = ['even_sky', ...NAMES, 'settle_red_teal', 'color_stars'];
 /** Raw facts of the Seestar M31: its core stands five times higher than its bright disc. */
 const FAR = brief('galaxy_spiral', RGB, { _tournament: { scenes: { rgb: { sky: 0.01, parts: [0.0103, 0.0108, 0.0119, 0.02] } } } });
 const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolSet(agent, [], { brief: b }).definitions.map(d => d.name)), not = withheldTools(agent, b); return WATCHED.filter(n => own.has(n) && !not.has(n)); };
 
 test('an agent has them for what they are made for: hydrogen or two gases, never both', () => {
-  assert.deepEqual(Object.keys(MEASURED_TOOLS), NAMES); const all = ['even_sky', ...NAMES].filter(n => n !== 'raise_core'), two = all.filter(n => n !== 'settle_colour');
+  assert.deepEqual(Object.keys(MEASURED_TOOLS), NAMES); const all = ['even_sky', ...NAMES].filter(n => !['raise_core', 'settle_field_colour', 'even_cluster_sky'].includes(n)), two = all.filter(n => n !== 'settle_colour');
   assert.deepEqual(has(brief()), all); assert.deepEqual(has(brief('supernova_remnant')), [...two, 'settle_red_teal', 'color_stars']); assert.deepEqual(has(brief('emission_nebula', HOO)), all.filter(n => n !== 'curve_stars')); assert.deepEqual(has(brief('supernova_remnant', HOO)), [...two.filter(n => n !== 'curve_stars'), 'settle_red_teal']);
   assert.deepEqual(has(brief('reflection_nebula')), all); for (const c of ['galaxy_spiral', 'galaxy_edge_on']) assert.deepEqual(has(brief(c)), ['settle_colour', 'curve_stars'], c); assert.deepEqual(has(FAR), ['settle_colour', 'raise_core', 'curve_stars'], 'a core far above the disc'); assert.ok(!withheldTools('giga_orchestrator', brief('galaxy_spiral')).has('masked_galaxy_finish'), 'the galaxy step stays');
-  for (const b of [brief('galaxy_spiral', HOO), brief('star_cluster_open'), brief('dark_nebula'), brief('emission_nebula', SHO)]) assert.deepEqual(has(b), [], b.target.classification);
+  for (const b of [brief('galaxy_spiral', HOO), brief('star_cluster_open', HOO), brief('dark_nebula'), brief('emission_nebula', SHO)]) assert.deepEqual(has(b), [], b.target.classification);
   const ha = { ...RGB, channels: { Ha: true } }, not = more => withheldTools('giga_orchestrator', brief('emission_nebula', ha, more)).has('ha_inject_red'); assert.deepEqual([not({}), not({ _haMixed: { used: true } }), not({ _haMixed: { used: false } })], [false, true, false], 'closed once the Ha master is in');
   for (const n of [...NAMES, 'settle_red_teal']) assert.ok(['generate_candidates', 'compose'].every(s => { const m = new StateMachine(300); m.state = s; return m.checkToolAccess(n).allowed; }), n);
 });
@@ -51,9 +51,9 @@ test('they take the goals of the kind of target and the look, and say what was m
 });
 
 test('what cannot be done is said: no goals, two gases, no object, a view that is gone', async () => {
-  const { h, calls } = bench({ colour: { before: null } }); for (const n of NAMES) assert.match((await h[n]({}, null, brief('star_cluster_open'), { view_id: 'V' })).text, /^REFUSED: /, n); assert.equal(calls.length, 0);
+  const { h, calls } = bench({ colour: { before: null } }); for (const n of NAMES) assert.match((await h[n]({}, null, brief('dark_nebula'), { view_id: 'V' })).text, /^REFUSED: /, n); assert.equal(calls.length, 0);
   assert.match((await h.settle_colour({}, null, brief('supernova_remnant'), { view_id: 'V' })).text, /^REFUSED: .*settle_red_teal/); assert.match((await h.settle_colour({}, null, brief(), { view_id: 'V' })).text, /^No object above the sky/);
-  const broken = measuredHandlers({ onPixels: async () => { throw new Error('no view V'); }, pixelsOf: async () => img }); for (const n of NAMES) assert.match((await broken[n]({}, null, n === 'raise_core' ? FAR : brief(), { view_id: 'V' })).text, /^ERROR: .*no view V/, n);
+  const broken = measuredHandlers({ onPixels: async () => { throw new Error('no view V'); }, pixelsOf: async () => img }); for (const n of NAMES.filter(n => !['settle_field_colour', 'even_cluster_sky'].includes(n))) assert.match((await broken[n]({}, null, n === 'raise_core' ? FAR : brief(), { view_id: 'V' })).text, /^ERROR: .*no view V/, n);
 });
 
 test('in HOO settle_colour mixes the two gases into the green and says how', async () => {
@@ -63,7 +63,7 @@ test('in HOO settle_colour mixes the two gases into the green and says how', asy
 test('not on a picture with its stars in it; grain and detail not a second time on picture B, the steps with a goal any time', async () => {
   const b = brief(); markStarsBlended(b, 'V', true); for (const n of NAMES.slice(0, 6)) assert.match((await T[n].handler({}, null, b, { view_id: 'V' }, 'giga_orchestrator')).text, /^REFUSED: "V" has the stars in it/, n);
   const c = brief('emission_nebula', RGB, { _tournament: { pictureB: { steps: ['even_sky', ...NAMES].map(tool => ({ tool, args: {} })) } } }); markPictureB(c, 'R', true);
-  assert.deepEqual(['even_sky', ...NAMES].filter(n => fixedStepRefusal(n, { view_id: 'R' }, c)), ['even_sky', 'calm_noise', 'raise_detail']);
+  assert.deepEqual(['even_sky', ...NAMES].filter(n => fixedStepRefusal(n, { view_id: 'R' }, c)), ['even_sky', 'calm_noise', 'raise_detail', 'even_cluster_sky']);
 });
 
 const scene = (bright) => ({ sky: 0.001, sigma: 1e-5, uneven: 2e-5, area: 0.4, parts: [0.0012, 0.0016, bright, bright * 1.6], at: [0.001, 0.0012, 0.0016, bright, bright * 1.6] });
@@ -141,6 +141,6 @@ test('the larger detail of a reflection nebula grows alike in all channels', asy
   const { calls, h } = bench(), neb = brief('reflection_nebula', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }); await h.raise_detail({}, null, neb, { view_id: 'V' }); assert.deepEqual(calls[1], ['detail', { gain: detailWanted(neb), grain: 0.002, alike: true }]);
 });
 
-test('the bright stars of a reflection nebula may shine larger, and stars beside galaxies are more colourful; those of other nebulae as before', async () => {
-  for (const [cls, more] of [['reflection_nebula', { grand: true }], ['galaxy_spiral', { colour: 1.5 }], ['emission_nebula', undefined]]) { const got = [], h = measuredHandlers({ onPixels: async (_c, _id, work) => work(img), pixelsOf: async () => img, starCurve: (_i, _p, o) => { got.push(o); return { ch: null, faint: 1e-4, bright: 0.1, held: 0, cover: 0.01, stars: 9 }; } }); await h.curve_stars({}, null, brief(cls, RGB), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(got, [more], cls); }
+test('the bright stars of a reflection nebula may shine larger, stars beside galaxies are more colourful, and those of the Milky Way leave room for its clouds; those of other nebulae as before', async () => {
+  for (const [cls, more] of [['reflection_nebula', { grand: true }], ['galaxy_spiral', { colour: 1.5 }], ['emission_nebula', undefined], ['milky_way', { colour: 1.5, part: 0.03, few: 0.0003, everywhere: 0.04 }]]) { const got = [], h = measuredHandlers({ onPixels: async (_c, _id, work) => work(img), pixelsOf: async () => img, starCurve: (_i, _p, o) => { got.push(o); return { ch: null, faint: 1e-4, bright: 0.1, held: 0, cover: 0.01, stars: 9 }; } }); await h.curve_stars({}, null, brief(cls, RGB, cls === 'milky_way' ? { _milkyWay: { file: '/maps' } } : {}), { view_id: 'S', picture_id: 'V' }).then(r => assert.match(JSON.stringify(r), cls === 'milky_way' ? /cover 1.0 % of the picture/ : /cover 1.0 % of the open sky/)); assert.deepEqual(got, [more], cls); }
 });

@@ -67,7 +67,7 @@ for (const [name, cls, data, result, extra] of CASES) test(`${name}: short, whol
   const schema = tool => Object.keys(TOOL_CATALOG[tool].definition.input_schema.properties || {});   // settings the tool really has
   for (const [, tool, args] of text.matchAll(/`([a-z_]+)` \{([^}]*)\}/g)) for (const [, key] of args.replace(/\[[^{]*?\](?=,|$)/g, '0').matchAll(/(?:^|, )([a-z_]+):/g)) assert.ok(schema(tool).includes(key), `${tool} has no ${key}`);
   // One value for the last noise reduction, and the star strength only from the steps.
-  assert.equal(new Set([...text.matchAll(/`?run_nxt`? \{denoise: ([\d.]+)/g)].map(m => m[1])).size, text.includes('`calm_noise`') ? 0 : 1, 'one noise reduction; calm_noise finds its own strength');
+  assert.equal(new Set([...text.matchAll(/`?run_nxt`? \{denoise: ([\d.]+)/g)].map(m => m[1])).size, text.includes('`calm_noise`') || text.includes('`even_cluster_sky`') ? 0 : 1, 'one noise reduction; calm_noise and even_cluster_sky find their own strength');
   assert.ok((text.match(/strength: [\d.]+/g) || []).filter(s => /star_protected_blend/.test(text.slice(Math.max(0, text.indexOf(s) - 60), text.indexOf(s)))).length <= 1);
 });
 

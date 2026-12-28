@@ -66,7 +66,7 @@ const RULES = [
   {
     id: 'no_goals',
     reason: 'steps that work towards a wanted result: they are made for hydrogen nebulae and supernova remnants, in colour or HOO, and for reflection nebulae in colour',
-    when: (b) => !goalsFor(b) || !!goalsFor(b).galaxy,
+    when: (b) => !goalsFor(b) || !!goalsFor(b).galaxy || !!goalsFor(b).cluster,
     tools: ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_red_teal', 'check_finish'],
   },
   {
@@ -92,6 +92,30 @@ const RULES = [
     reason: 'colours of a nebula that is no remnant; settle_red_teal does it there',
     when: (b) => !!goalsFor(b)?.red,
     tools: ['settle_colour'],
+  },
+  {
+    id: 'field_of_the_milky_way',
+    reason: 'a Milky Way field has no empty sky, and its colours come from the light of its stars: settle_field_colour',
+    when: (b) => !!goalsFor(b)?.field,
+    tools: ['even_sky', 'settle_colour'],
+  },
+  {
+    id: 'a_cluster',
+    reason: 'the stars of a cluster are the picture and bring their own colours: curve_stars',
+    when: (b) => !!goalsFor(b)?.cluster,
+    tools: ['settle_colour'],
+  },
+  {
+    id: 'no_cluster',
+    reason: 'it brings the whole sky to one level: for star clusters',
+    when: (b) => !goalsFor(b)?.cluster,
+    tools: ['even_cluster_sky'],
+  },
+  {
+    id: 'no_milky_way',
+    reason: 'the colours of the clouds of a Milky Way field, noted in its preparation',
+    when: (b) => !goalsFor(b)?.field,
+    tools: ['settle_field_colour'],
   },
   {
     id: 'ha_is_in',

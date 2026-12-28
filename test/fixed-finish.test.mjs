@@ -12,7 +12,7 @@ const brief = (classification, dataDescription = { workflow: 'RGB' }) => ({ targ
 test('each kind of target has its list and the stretch that comes first', () => {
   assert.deepEqual([finishFor(brief('galaxy_spiral')), finishFor(brief('galaxy_edge_on')), finishFor(brief('reflection_nebula')), finishFor(brief('emission_nebula')), finishFor(brief('emission_nebula', HOO)), finishFor(brief('supernova_remnant')), finishFor(brief('supernova_remnant', HOO))].map(f => [f.kind, f.first]),
     [['galaxy', 'ghs-bold'], ['galaxy', 'ghs-bold'], ['reflection nebula', 'ghs-middle'], ['emission', 'ghs-middle'], ['hoo', 'ghs-bold'], ['remnant', 'ghs-middle'], ['hoo remnant', 'ghs-middle']]);
-  for (const b of [brief('emission_nebula', { workflow: 'SHO', narrowband: true }), brief('reflection_nebula', HOO), brief('star_cluster'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true }), brief('galaxy_spiral', HOO)]) assert.equal(finishFor(b), null);
+  for (const b of [brief('emission_nebula', { workflow: 'SHO', narrowband: true }), brief('reflection_nebula', HOO), brief('planetary_nebula'), brief('star_cluster', HOO), brief('supernova_remnant', { workflow: 'SHO', narrowband: true }), brief('galaxy_spiral', HOO)]) assert.equal(finishFor(b), null);
 });
 
 /** Raw facts of real runs: how high the faint, middle, bright and brightest parts of a galaxy stand above the sky. */
@@ -20,7 +20,7 @@ const seen = (cls, bright) => ({ ...brief(cls), _tournament: { scenes: { rgb: { 
 test('a galaxy shows its boldest stretch first; one whose core far outshines its disc the middle one, or the disc drowns in the core', () => {
   assert.equal(firstStretch(seen('galaxy_spiral', 0.52)), 'ghs-bold', 'M33'); assert.equal(firstStretch(seen('galaxy_spiral', 0.37)), 'ghs-bold', 'M33 of the 10D'); assert.equal(firstStretch(seen('galaxy_spiral', 0.19)), 'ghs-middle', 'M31');
   assert.equal(firstStretch(brief('galaxy_spiral')), 'ghs-bold', 'nothing measured'); assert.equal(firstStretch(seen('emission_nebula', 0.19)), 'ghs-middle'); assert.equal(firstStretch(seen('emission_nebula', 0.8)), 'ghs-middle'); assert.equal(firstStretch({ ...seen('emission_nebula', 0.8), dataDescription: HOO }), 'ghs-bold');
-  assert.equal(firstStretch(brief('star_cluster'), 'mas'), 'mas', 'without a list: what was found before the preparation');
+  assert.equal(firstStretch(brief('planetary_nebula'), 'mas'), 'mas', 'without a list: what was found before the preparation');
 });
 
 test('the core rises again only where it stood far above the disc in the raw data (M31, not M33)', () => {
@@ -52,7 +52,7 @@ test('the stars of a reflection nebula go on in full, also over the bright gas t
 });
 
 test('fine sharpening comes once, last on the object; only the check of a nebula comes after it; the bolder copy has it already', () => {
-  for (const f of Object.values(FIXED_FINISHES)) for (const stretch of ['ghs-middle', 'seti']) {
+  for (const f of Object.values(FIXED_FINISHES).filter(f => f.kind !== 'star cluster')) for (const stretch of ['ghs-middle', 'seti']) {   // a cluster has no object to sharpen
     const steps = finishAfter(f, stretch).steps, i = steps.findIndex(s => s.tool === 'sharpen_fine'), stars = steps.findIndex(s => Object.values(s.args || {}).includes('STARS'));
     assert.equal(steps.filter(s => s.tool === 'sharpen_fine').length, 1, f.kind); assert.equal(i, (stars < 0 ? steps.length : stars) - (f.measured ? 2 : 1), f.kind); assert.deepEqual(steps[i].args, { view_id: 'IMG' }, 'no fixed strength');
     assert.ok(!bolderSteps(finishAfter(f, stretch)).steps.some(s => s.tool === 'sharpen_fine'));

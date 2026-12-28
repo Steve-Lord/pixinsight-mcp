@@ -85,3 +85,12 @@ test('star and picture together stay below the limit of the burn check, over dar
   const more = [[100, 100, 0.5, [0.75, 1, 1.35]], [300, 200, 0.5, [0.75, 1, 1.35]], [350, 330, 0.5, [1.3, 1, 0.7]]], layer = field(120, { more }), gas = { W, H, ch: [0.6, 0.3, 0.25].map(v => Float32Array.from({ length: N }, (_, k) => (k % W < 200 ? 0.07 : v))) }, top = ch => Math.max(...ch.map((a, c) => a.reduce((m, v, k) => Math.max(m, 1 - (1 - v) * (1 - gas.ch[c][k])), 0)));
   const r = starCurve(layer, gas), later = belowWhite({ W, H, ch: starCurve(layer, null).ch }, gas); for (const ch of [r.ch, later.ch]) assert.ok(top(ch) <= BURN_CLIP && top(ch) > 0.92, `${top(ch)}`);
 });
+
+test('a field of the Milky Way: no place is covered in stars, a cloud no more than the sky; where there are few of them they stay as they are', () => {
+  // streaked by the lens, the stars in a corner of Cygnus took 16 % of it, and the clouds disappeared behind them
+  const rnd = random(3), more = Array.from({ length: 2600 }, () => [250 + rnd() * 220, 10 + rnd() * (H - 20), 0.0002 * Math.pow(1 / (0.001 + rnd()), 0.9), [1, 1, 1]]), layer = field(60, { more }), gas = { W, H, ch: [0, 1, 2].map(() => Float32Array.from({ length: N }, (_, k) => (k % W < 230 ? 0.07 : 0.3))) };
+  const usual = starCurve(layer, gas), r = starCurve(layer, gas, { everywhere: 0.05 }), covered = (x, from, to) => { let n = 0, a = 0; for (let y = 0; y < H; y++) for (let i = from; i < to; i++) { a++; if (lum(x.ch, y * W + i) > 0.1) n++; } return n / a; };
+  assert.ok(covered(usual, 300, 460) > 0.09, `as it was ${covered(usual, 300, 460)}`); assert.ok(covered(r, 300, 460) < 0.06 && covered(r, 300, 460) > 0.03, `crowded ${covered(r, 300, 460)}`);
+  assert.ok(Math.abs(covered(r, 0, 180) / covered(usual, 0, 180) - 1) < 0.05, `few ${covered(r, 0, 180)} ${covered(usual, 0, 180)}`); let top = 0, was = 0; for (let k = 0; k < N; k++) { top = Math.max(top, lum(r.ch, k)); was = Math.max(was, lum(usual.ch, k)); } assert.ok(top > 0.95 * was, 'bright stars stay bright');
+  assert.ok(Math.abs(r.cover - covered(r, 0, W)) < 1e-6, `it says how much they cover in the end: ${r.cover} ${covered(r, 0, W)}`);
+});

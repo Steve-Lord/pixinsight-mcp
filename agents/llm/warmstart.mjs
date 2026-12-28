@@ -18,7 +18,7 @@ import { openXisfAs, CACHE_DIR } from './prep-cache-util.mjs';
 import { detectNarrowbandWorkflow, computeNbCacheKey, resolveNbOptions } from './narrowband-prep.mjs';
 
 const home = os.homedir();
-const GRADIENT_CACHE_DIR = path.join(home, '.pixinsight-mcp', 'gradient-cache');
+export const GRADIENT_CACHE_DIR = path.join(home, '.pixinsight-mcp', 'gradient-cache');
 
 // Close crop_mask windows + rename a loaded window's mainView (mirrors
 // ArtifactStore.loadVariant).

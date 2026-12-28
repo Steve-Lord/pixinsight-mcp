@@ -24,6 +24,8 @@ import { savePreview } from '../ops/preview.mjs';
 import { measureDetailBaseline, measureSignalInventory } from '../ops/subject-metrics.mjs';
 import { measureBaselineTexture, recordPsfField } from '../ops/quality-gates.mjs';
 import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs';
+import { readPicture } from '../ops/finish-field.mjs';
+import { mendStarColours, starColoursReport } from '../ops/star-colour.mjs';
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
 import { findCoverageMap, levelCoverage, neutralizeSky, stretchedSkyPass } from '../ops/sky-coverage.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
@@ -34,6 +36,7 @@ import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief,
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
 import { coreReport, mendFullCore } from '../ops/core-colour.mjs';
+import { fieldMapsReport, saveFieldMaps } from '../ops/field-colour.mjs';
 import { restoreSmoothLight, smoothLightReport, starOverlapFor } from '../ops/star-smooth.mjs';
 import { CLEAR_IN_GALAXIES, saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { followCrop } from '../ops/sky-names-draw.mjs';
@@ -41,10 +44,11 @@ import { noteObjects } from './run-names.mjs';
 import { HEADER_FACTORS, solveView } from '../ops/plate-solve.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
-import { cleaningFor, haComesFirst, steepestFor, stretchGoalsFor } from './finish-goals.mjs';
+import { cleaningFor, haComesFirst, kindOf, steepestFor, stretchGoalsFor } from './finish-goals.mjs';
 import { haBeforeStretch } from '../ops/ha-master.mjs';
 import { runRecipeStage, ghs3Params, saveView } from './recipe-stage.mjs';
 import { createPlannedStretch } from './planned-stretch.mjs';
+import { createFieldStretch } from './field-stretch.mjs';
 import { LOOKS } from './stretch-plan.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 
@@ -58,6 +62,20 @@ export function colourMasterPath(F) {
   const p = F?.RGB?.trim();
   return p || null;
 }
+
+/**
+ * Which steps on the sky the preparation takes. After the catalogue took the skyglow off a Milky Way field (run/gradient.mjs) none: its white and its ground are set, and there is no empty sky to measure
+ * anything on; each of them would take a part of the Milky Way for it.
+ */
+export function skyStepsFor(brief, config) {
+  const own = !brief?._milkyWay; return { neutralize: own, spcc: own, emptySky: own, afterStretch: own && !(config.prep?.coverageLevel === false && config.prep?.skyNeutral === false) };
+}
+
+const isCluster = brief => String(brief?.target?.classification || '').startsWith('star_cluster');
+/** Where the bright stars are the picture, those that filled the camera get their colour from the catalogue (agents/ops/star-colour.mjs). */
+export const mendsStars = brief => isCluster(brief) || !!brief?._milkyWay;
+/** Before the gradient step, which finds out about the Milky Way: may it be needed? */
+export const mayMendStars = brief => isCluster(brief) || ['milky_way', 'mixed_field', 'dark_nebula', 'emission_nebula'].includes(brief?.target?.classification);
 
 /** Master whose keywords / astrometric solution seed WCS copy and plate solving. */
 export function referenceMasterPath(F) {
@@ -238,19 +256,11 @@ const WCS_CLEAR = `
   try { if (w.hasAstrometricSolution) w.clearAstrometricSolution(); } catch(_e){}
 `;
 
-async function autoCropViews(ctx, { targetName, hasL, log }) {
-  const measureIds = [targetName].concat(hasL ? ['FILTER_L'] : []);
-  // Crop the narrowband channels with the SAME box, or they stay offset from RGB/L by the trim
-  // (Ha was 148x444 px off on IC5146, 2026-10-30; one agent compensated by hand, one did not).
-  const cropIds = measureIds.slice();
-  try {
-    const present = await ctx.pjsr(`['FILTER_Ha','FILTER_S','FILTER_O'].filter(function(id){ var w = ImageWindow.windowById(id); var t = ImageWindow.windowById('${targetName}'); return !w.isNull && !t.isNull && w.mainView.image.width === t.mainView.image.width && w.mainView.image.height === t.mainView.image.height; }).join(',')`);
-    for (const id of String(present.outputs?.consoleOutput || '').split(',').filter(Boolean)) cropIds.push(id);
-    if (cropIds.length > measureIds.length) log(`  autocrop also trims: ${cropIds.slice(measureIds.length).join(', ')}`);
-  } catch { /* */ }
-  const boxes = [];
-  for (const id of measureIds) {
-    const r = await ctx.pjsr(`
+/**
+ * Measures the box that autoCropViews keeps of a view: without the empty border and, with `weakEdges`, without the strips along the edges that are brighter or noisier than the middle. Along the edge of a Milky Way field such a strip is a
+ * star cloud: 478 px of the Aquila cloud were cut off (2026-12-28).
+ */
+export const cropBoxPjsr = (id, weakEdges = true) => `
       var w=ImageWindow.windowById('${id}'); var img=w.mainView.image;
       var W=img.width, Hh=img.height, isC=img.isColor, thr=1e-4;
       function L(x,y){ if(isC) return 0.3*img.sample(x,y,0)+0.59*img.sample(x,y,1)+0.11*img.sample(x,y,2); return img.sample(x,y); }
@@ -271,12 +281,28 @@ async function autoCropViews(ctx, { targetName, hasL, log }) {
       var madThr=1.8*bgMad, medThr=bgMed+4*bgMad;
       var bandV=Math.max(6,Math.floor(Hh*0.006)), bandH2=Math.max(6,Math.floor(W*0.006));
       var capV=Math.floor(Hh*0.18), capH=Math.floor(W*0.18);
+      if(${weakEdges}){
       while(top < capV){ var s=stats(left, top, right, top+bandV); if(s.mad<=madThr && s.med<=medThr) break; top+=bandV; }
       while((Hh-1-bottom) < capV){ var s=stats(left, bottom-bandV, right, bottom); if(s.mad<=madThr && s.med<=medThr) break; bottom-=bandV; }
       while(left < capH){ var s=stats(left, top, left+bandH2, bottom); if(s.mad<=madThr && s.med<=medThr) break; left+=bandH2; }
       while((W-1-right) < capH){ var s=stats(right-bandH2, top, right, bottom); if(s.mad<=madThr && s.med<=medThr) break; right-=bandH2; }
+      }
       JSON.stringify({W:W,H:Hh,left:left,top:top,right:right,bottom:bottom,intMad:bgMad,intMed:bgMed});
-    `);
+    `;
+
+async function autoCropViews(ctx, { targetName, hasL, weakEdges, log }) {
+  const measureIds = [targetName].concat(hasL ? ['FILTER_L'] : []);
+  // Crop the narrowband channels with the SAME box, or they stay offset from RGB/L by the trim
+  // (Ha was 148x444 px off on IC5146, 2026-10-30; one agent compensated by hand, one did not).
+  const cropIds = measureIds.slice();
+  try {
+    const present = await ctx.pjsr(`['FILTER_Ha','FILTER_S','FILTER_O'].filter(function(id){ var w = ImageWindow.windowById(id); var t = ImageWindow.windowById('${targetName}'); return !w.isNull && !t.isNull && w.mainView.image.width === t.mainView.image.width && w.mainView.image.height === t.mainView.image.height; }).join(',')`);
+    for (const id of String(present.outputs?.consoleOutput || '').split(',').filter(Boolean)) cropIds.push(id);
+    if (cropIds.length > measureIds.length) log(`  autocrop also trims: ${cropIds.slice(measureIds.length).join(', ')}`);
+  } catch { /* */ }
+  const boxes = [];
+  for (const id of measureIds) {
+    const r = await ctx.pjsr(cropBoxPjsr(id, weakEdges));
     const b = JSON.parse(r.outputs?.consoleOutput?.trim() || '{}');
     if (b.W) { boxes.push(b); log(`  ${id}: trim L${b.left} T${b.top} R${b.W-1-b.right} B${b.H-1-b.bottom} (intMAD=${(b.intMad||0).toFixed(4)})`); }
   }
@@ -463,6 +489,7 @@ async function centerCropViews(ctx, { targetName, hasL, crop, log }) {
     if (r.status === 'error') throw new Error(`centerCrop ${id}: ${r.error?.message}`);
     log(`  Center crop ${id}: ${W}x${H} -> ${String(r.outputs?.consoleOutput).trim()} (origin ${b.x0},${b.y0})`);
   }
+  return { x0: b.x0, y0: b.y0 };
 }
 
 /**
@@ -715,9 +742,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // IGNORED the profile and over-softened faint IFN before it could be stretched).
   // reflection_nebula -> 0.15/0.20: gentle linear pass preserves faint L dust; the
   // MANDATORY final NXT (creative agent, after lift_dust) cleans the amplified grain.
-  const profileNxt = brief?.processingProfile?.tools?.NXT || {};
-  const nxtLinear = (typeof profileNxt.denoise_linear === 'number') ? profileNxt.denoise_linear : 0.30;
-  const nxtPost = (typeof profileNxt.denoise_post_stretch === 'number') ? profileNxt.denoise_post_stretch : 0.25;
+  const nxtOfProfile = () => { const n = brief?.processingProfile?.tools?.NXT || {}; return [typeof n.denoise_linear === 'number' ? n.denoise_linear : 0.30, typeof n.denoise_post_stretch === 'number' ? n.denoise_post_stretch : 0.25]; };
+  let [nxtLinear, nxtPost] = nxtOfProfile();
   log(`[PREP] NXT from profile: linear=${nxtLinear}, post-stretch=${nxtPost}`);
   const bxt = resolveBxtOptions(brief, config.prep);
   const hdrOpts = resolveHdrOptions(brief);
@@ -1079,14 +1105,20 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Runs on the LINEAR combined RGB (+ L) BEFORE SPCC/stretch, where gradients
   // bias color calibration and get amplified by the stretch.
   // ========================================================================
+  // The picture as it came from stacking, for the stars that filled the camera; a file, deleted after star removal. Opt out with config.prep.clippedStars = false.
+  let untouched = null; const untouchedAt = { x0: 0, y0: 0 }, forget = () => { if (untouched) fs.rmSync(untouched, { force: true }); untouched = null; };
+  if (mayMendStars(brief) && config.prep?.clippedStars !== false && config.prep?.starNebulae !== false) try { const f = path.join(opts.runDir || outputDir, 'untouched.xisf'); await saveView(ctx, targetName, f); untouched = f; } catch (e) { log(`  The untouched picture could not be kept (${e.message}); clipped stars keep their colour`); }
   if (opts.onAfterCombine) {
     log('\n[PREP] === Gradient phase: handing linear views to agent ===');
     await opts.onAfterCombine({ ctx, targetName, hasL, hasHa, rgbTarget });
+    if (brief?._milkyWay) { [nxtLinear, nxtPost] = nxtOfProfile(); log(`[PREP] A Milky Way field from here on: NXT linear=${nxtLinear}, post-stretch=${nxtPost}`); }
   } else {
     log('\n[PREP] Default gradient correction (GC on RGB, GC on L)...');
     await runGC(ctx, targetName);
     if (hasL) await runGC(ctx, 'FILTER_L');
   }
+
+  if (!mendsStars(brief)) forget();
 
   // Fixed column pattern (undithered DSLR stacks, NGC2024 2046e669): measured per channel, removed only above the
   // threshold (agents/ops/column-pattern.mjs). Opt out with config.prep.columnPattern = false.
@@ -1109,16 +1141,19 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Done here, BEFORE solve/SPCC: cropping drops an astrometric solution, the gradient model has already
   // used the full field, and a sparse full frame with reducer distortion can fail the initial alignment
   // while its centre solves (M74, 2026-11-07: 9508x6291 failed at any seed, 4000x4000 and 6000x4500 solved).
-  if (F.centerCrop) await centerCropViews(ctx, { targetName, hasL, crop: F.centerCrop, log });
+  if (F.centerCrop) Object.assign(untouchedAt, await centerCropViews(ctx, { targetName, hasL, crop: F.centerCrop, log }));
 
   // Background neutralization — always once, after gradient correction, before
   // SPCC (SPCC wants a neutral background reference). Runs in both the agentic
   // and default gradient paths.
-  log('  Background neutralization...');
-  await ctx.pjsr(`
-    var P=new BackgroundNeutralization;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
-  `).catch(() => log('  BN skipped'));
+  const skySteps = skyStepsFor(brief, config);
+  if (skySteps.neutralize) {
+    log('  Background neutralization...');
+    await ctx.pjsr(`
+      var P=new BackgroundNeutralization;
+      P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    `).catch(() => log('  BN skipped'));
+  } else log('  Background neutralization, SPCC and the search for empty sky are left out: the catalogue has set the ground and the white of this Milky Way field');
 
   // WI-26 D: field-dependent PSF map on LINEAR data, before the BXT correct-only pass (advisory)
   await recordPsfField(ctx, targetName, brief, 'before_bxt_correct', log);
@@ -1186,11 +1221,12 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   const spccDataPath = opts.runDir ? spccCurvesFile(opts.runDir) : path.join(outputDir, 'spcc-curves.json');   // the run's own: run_spcc reads it there
   fs.mkdirSync(path.dirname(spccDataPath), { recursive: true });
   let spccOk;
-  if (spcc.precalibrated) {
+  if (spcc.precalibrated || !skySteps.spcc) {
+    const why = spcc.precalibrated ? 'spcc.precalibrated (master already colour-calibrated)' : 'the Gaia catalogue has set the white of this Milky Way field';
     // Marker for the agent's run_spcc tool (it reads this file), so it refuses instead of using stale curves.
     fs.writeFileSync(spccDataPath, JSON.stringify({ precalibrated: true }));
-    log('  SPCC skipped: spcc.precalibrated (master already colour-calibrated)');
-    noteApplied('SPCC', targetName, { ok: true, skipped: 'precalibrated' });
+    log(`  SPCC skipped: ${why}`);
+    noteApplied('SPCC', targetName, { ok: true, skipped: spcc.precalibrated ? 'precalibrated' : 'catalogue' });
     spccOk = true;
   } else {
   const spccProfile = spcc.profile;
@@ -1257,10 +1293,11 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
 
   // The Gaia stars of the field, for the nebulae in the star layer (agents/ops/star-catalogue.mjs): asked for while the picture has its
   // coordinates, which the crops below drop. Their origin is followed in x0, y0.
-  let catalogueStars = null;
+  let catalogueStars = null; const cutAt = { ...untouchedAt };   // where the picture lies in the one the gradient phase saw
   // The objects of the field, for the names on the finished pictures (run-names.mjs), follow the crops the same way.
   const sky = await noteObjects({ ctx, config, from: { view: targetName }, dir: opts.runDir || outputDir, log });
   const cropped = async (box) => {
+    if (box) { cutAt.x0 += box.x0; cutAt.y0 += box.y0; }
     if (box && catalogueStars?.file) { catalogueStars.x0 += box.x0; catalogueStars.y0 += box.y0; }
     if (box && sky.file) try { await followCrop(ctx, targetName, sky.file, box); } catch (e) { fs.rmSync(sky.file, { force: true }); log(`  Known objects: lost with the crop (${e.message})`); }
   };
@@ -1284,16 +1321,15 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Low-coverage levelling + empty-sky neutralisation (spec 2026-12-15-sky-colour-and-coverage-design), on the full
   // frame after SPCC (SPCC re-neutralises on the whole image, which took faint Hα for sky on IC1805: teal sky).
   // the map is kept for the pass after the stretch (2026-12-16): stretching turns tiny linear steps into visible bands
-  const coverageMap = await skyAndCoverage(ctx, { config, targetName, log, noteApplied });
-  const afterStretch = (v) => (config.prep?.coverageLevel === false && config.prep?.skyNeutral === false) ? null
-    : stretchedSkyPass(ctx, v, { cov: config.prep?.coverageLevel === false ? null : coverageMap, log });
+  const coverageMap = skySteps.emptySky ? await skyAndCoverage(ctx, { config, targetName, log, noteApplied }) : null;
+  const afterStretch = (v) => (skySteps.afterStretch ? stretchedSkyPass(ctx, v, { cov: config.prep?.coverageLevel === false ? null : coverageMap, log }) : null);
 
   // AUTOCROP (moved here, post-SPCC): SPCC needed a valid WCS on the full-frame
   // combined; cropping drops the solution. Now trim the black + low-coverage edges
   // off RGB + L (both still linear, pre-NXT/SXT/stretch — keeps them aligned).
   if (F.autoCropBorder || F.forceAlign) {   // forced registration leaves empty bands along the edges: always trim them
     log('\n[PREP] Auto-trimming black + low-coverage edges (post-SPCC)...');
-    await cropped(await autoCropViews(ctx, { targetName, hasL, log }));
+    await cropped(await autoCropViews(ctx, { targetName, hasL, weakEdges: !brief?._milkyWay, log }));
   }
   // Corner wedges (2026-12-15): always checked, trimmed only when a corner holds a low-coverage wedge
   if (config.prep?.cornerWedge !== false) {
@@ -1380,6 +1416,13 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       } catch (e) { log(`  Bright-star residual fill ${targetName}: skipped (${e.message})`); }
     }
   }
+  if (untouched && starView && catalogueStars?.file) try {
+    const r = await mendStarColours(ctx, starView.id, { raw: readPicture(untouched), stars: JSON.parse(fs.readFileSync(catalogueStars.file, 'utf8')).stars, origin: untouchedAt, at: catalogueStars }); log(starColoursReport(r));
+    if (r.count) noteApplied('Colour of clipped stars', starView.id, { count: r.count, ceiling: r.ceiling });
+  } catch (e) { log(`  Colour of clipped stars: skipped (${e.message})`); }
+  forget();
+  // A Milky Way field: how clear each place is, and the colour of its clouds (agents/ops/field-clear.mjs, field-colour.mjs), for the finishing steps.
+  if (brief?._milkyWay) try { log(fieldMapsReport(await saveFieldMaps(ctx, targetName, starView?.id, brief._milkyWay.file, { at: cutAt }))); } catch (e) { log(`  Maps of the Milky Way field: failed (${e.message}); it will only be stretched`); }
 
   // Emission fields with a blue reflection component (M8/M20 8e51e505: the Trifid's blue lobe was right in colour but
   // faint): lift the bluish nebula on the STARLESS linear image before the stretch (agents/ops/reflection-blue.mjs).
@@ -1475,7 +1518,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       let subRounds = {}, scenes = null;
       if (brief.tournament.ghsAdaptive !== false && brief.tournament.recipes.includes('ghs3')) {
         try {
-          const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), goals: stretchGoalsFor(brief), spare: isGalaxyBrief(brief), cleaning: cleaningFor(brief), log }); await planned.measure(targetName);
+          const planned = kindOf(brief) === 'milkyWay' ? createFieldStretch({ ctx, brief, log }) : createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), goals: stretchGoalsFor(brief), spare: isGalaxyBrief(brief), cleaning: cleaningFor(brief), log }); await planned.measure(targetName);
           for (const v of LOOKS) stretchers[v] = planned.stretcher(v);
           subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; scenes = { rgb: planned.scene };
         } catch (e) { log(`  No stretches from the data (${e.message}): plain ghs3 recipe`); }

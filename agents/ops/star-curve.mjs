@@ -3,6 +3,7 @@
 // field got the same four passes, and crowded ones were covered in stars.
 import { lum, median, ramp, soft } from './pixels.mjs';
 import { ownStarColour } from './two-colours.mjs';
+import { onGrid } from './field-clear.mjs';
 
 /**
  * The curve hangs on the pixels, not on the stars found: `part` of all pixels lie above twice the level `faint`, `few` above `bright`, and `power` keeps
@@ -44,6 +45,16 @@ export function holdBack(stars, starless, { cover = STAR.cover } = {}) {
   const f = L.map(l => (l > 0 ? Math.min(1, curve(l, hi) / l) : 1)); return { ch: ch.map(a => a.map((v, k) => v * f[k])), held: hi, cover: covered(hi) };
 }
 
+/** px of a place, and how far its faint stars are held back at the most. */
+const PLACE = 96, THIN = 3;
+/** Holds the faint stars of a stretched layer back, place by place, until those brighter than STAR.seen cover no more than `part` of any. For fields of the Milky Way, where the clouds are the picture and stars lie before them everywhere. */
+export function thinOut({ W, H, ch }, part) {
+  const L = ch[0].map((v, k) => lum(v, ch[1][k], ch[2][k])), w = Math.ceil(W / PLACE), h = Math.ceil(H / PLACE), held = new Float32Array(w * h), low = Math.log(STAR.seen / STAR.top);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = []; for (let y = j * PLACE; y < Math.min(H, (j + 1) * PLACE); y++) for (let x = i * PLACE; x < Math.min(W, (i + 1) * PLACE); x++) v.push(L[y * W + x]); const at = Float32Array.from(v).sort()[Math.floor((1 - part) * (v.length - 1))]; if (at > STAR.seen) held[j * w + i] = Math.min(THIN, low / Math.log(Math.min(at, 0.9 * STAR.top) / STAR.top) - 1); }
+  const of = onGrid(held, { B: PLACE, w, h }), out = ch.map(a => new Float32Array(a.length)); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x, l = L[k]; if (!(l > 0)) continue; const f = Math.min(1, (l / STAR.top) ** of(x, y)); for (let c = 0; c < 3; c++) out[c][k] = ch[c][k] * f; }
+  return { ch: out };
+}
+
 /** Keeps every star low enough that it and the light of the picture behind it (null = none), blended by screen, stay below STAR.full: it becomes paler first, and darker only where that is not enough. */
 export function belowWhite({ W, H, ch }, starless) {
   const out = ch.map(a => Float32Array.from(a)), N = W * H; for (let k = 0; k < N; k++) {
@@ -57,12 +68,15 @@ export function belowWhite({ W, H, ch }, starless) {
  * `bright`: the levels in the linear layer the curve is hung on; `held`: 0, or how far faint stars were held back so that they cover
  * no more than `cover` of the open sky; `cover`: what they cover now, null where hardly any open sky shows. Without `starless` (a layer still
  * to be aligned with its picture) none are dimmed or held back: outshine, holdBack and belowWhite do it afterwards.
+ * options: `colour`, `grand`, `cover`, `everywhere` (the part of any place that stars may cover, see thinOut; `cover` in the result is then their part of the whole picture), and for star clusters `part` and `few` in place of those of STAR.
  */
 export function starCurve(linear, starless, options) {
   const { W, H, ch } = linear, N = W * H; if (starless && (starless.W !== W || starless.H !== H)) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
   const L = ch[0].map((v, k) => Math.max(0, lum(v, ch[1][k], ch[2][k]))), peaks = peaksOf(L, W, H); if (peaks.length < 5) throw new Error('no stars in the star layer');
   const order = Float32Array.from(L).sort(), above = share => order[Math.max(0, Math.floor((N - 1) * (1 - share)))];
-  const share = above(STAR.part) / 2, few = above(STAR.few), faint = Math.max(Math.min(share, Math.sqrt(share * few / STAR.rich)), peaks[0]), bright = Math.max(options?.grand ? above(STAR.grand) : few, 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** STAR.power; return v * ramp(v, 0, 0.02); });
+  const share = above(options?.part ?? STAR.part) / 2, few = above(options?.few ?? STAR.few), faint = Math.max(Math.min(share, Math.sqrt(share * few / STAR.rich)), peaks[0]), bright = Math.max(options?.grand ? above(STAR.grand) : few, 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** STAR.power; return v * ramp(v, 0, 0.02); });
   const { ch: [flat], held, cover } = starless ? holdBack({ W, H, ...outshine({ W, H, ch: [all, all, all] }, starless, bright / faint) }, starless, options) : { ch: [all], held: 0, cover: null }, stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, options?.colour ?? STAR.colour);
-  return { ch: belowWhite({ W, H, ch: stars.ch }, starless).ch, faint, bright, held, cover, stars: peaks.length };
+  const thin = options?.everywhere ? thinOut({ W, H, ch: stars.ch }, options.everywhere) : null, end = belowWhite({ W, H, ch: (thin ?? stars).ch }, starless).ch;
+  let seen = 0; if (thin) for (let k = 0; k < N; k++) if (lum(end[0][k], end[1][k], end[2][k]) > STAR.seen) seen++;
+  return { ch: end, faint, bright, held, cover: thin ? seen / N : cover, stars: peaks.length };
 }

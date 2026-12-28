@@ -54,7 +54,7 @@ test('the stretch that suits the target wins its comparisons without anybody bei
   assert.deepEqual([await who('ghs-bold', 'ghs-middle'), await who('ghs-middle', 'ghs-calm'), await who('ghs-bold', 'ghs-calm'), await who('seti', 'ghs3'), await who('ghs3', 'mas'), await who('seti', 'mas')], ['ghs-middle', 'ghs-middle', 'tie', 'ghs3', 'ghs3', 'tie']);
   assert.equal((await withoutAiCompare('seti')({ id: 'seti' }, { id: 'ghs3' })).winner, 'seti');
   const b = (classification, method, dataDescription = {}) => ({ target: { classification }, dataDescription, processingProfile: { stretch: { method } } });
-  assert.deepEqual([firstStretch(b('emission_nebula', 'seti')), firstStretch(b('reflection_nebula', 'ghs2')), firstStretch(b('star_cluster', 'mas')), firstStretch(b('dark_nebula'))], ['ghs-middle', 'ghs-middle', 'mas', 'seti']);
+  assert.deepEqual([firstStretch(b('emission_nebula', 'seti')), firstStretch(b('reflection_nebula', 'ghs2')), firstStretch(b('planetary_nebula', 'mas')), firstStretch(b('dark_nebula'))], ['ghs-middle', 'ghs-middle', 'mas', 'seti']);
 });
 
 /** A run folder with the stretches of a contest. */
@@ -116,9 +116,9 @@ test('when none is good, the least bad one is shown with its fault, so nobody en
 });
 
 test('a kind without a list is only stretched, and its label says so', async () => {
-  const r = run('kind', { cls: 'star_cluster', stretches: ['seti', 'mas'] }), f = fakes(), out = await build(r, f, { first: 'seti' });
+  const r = run('kind', { cls: 'planetary_nebula', stretches: ['seti', 'mas'] }), f = fakes(), out = await build(r, f, { first: 'seti' });
   assert.deepEqual(out.finalists.map(x => x.how), ['stretched only (seti)', 'stretched only (mas)']); assert.equal(fs.readFileSync(out.finalists[0].xisf, 'utf8'), 'quick-seti'); assert.deepEqual(f.finished, []);
-  assert.equal((await build(run('kind2', { cls: 'star_cluster', stretches: ['seti'], starsBlended: false }), fakes(), { first: 'seti' })).finalists[0].how, 'stretched only (seti), no stars');
+  assert.equal((await build(run('kind2', { cls: 'planetary_nebula', stretches: ['seti'], starsBlended: false }), fakes(), { first: 'seti' })).finalists[0].how, 'stretched only (seti), no stars');
 });
 
 test('without any stretch from the contest the plain one is finished and shown alone', async () => {

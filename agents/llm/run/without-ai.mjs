@@ -59,7 +59,7 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
   };
   for (const job of jobs) await make(job);
   if (!made.length && rejected.length) { log('  [without AI] none of the pictures is good: the least bad one is shown'); await make(rejected.splice(rejected.indexOf(rejected.reduce((a, b) => (b.fault.by < a.fault.by ? b : a))), 1)[0].job, true); }
-  if (finish && made.length && !(finish.measured && made.some(m => m.stretch === 'ghs-bold'))) await make({ name: BOLDER, bolder: true, list: bolderSteps(finishAfter(finish, made[0].stretch)), file: starlessA, called: { as: BOLDER } });
+  if (finish && made.length && !(finish.measured && made.some(m => m.stretch === 'ghs-bold'))) await make({ name: BOLDER, bolder: true, list: bolderSteps(finish), file: starlessA, called: { as: BOLDER } });
   fs.rmSync(starlessA, { force: true });
   if (!made.length) throw new Error(`no picture could be made (${problems.join('; ')})`);
   const finalists = made.map(({ coreRect, levels, ...f }) => f), starsReg = addStars?.registration?.(), notOffered = rejected.map(x => `${x.job.name}: ${x.fault.text}`);

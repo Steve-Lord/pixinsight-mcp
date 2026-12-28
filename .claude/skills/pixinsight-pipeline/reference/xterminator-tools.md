@@ -16,6 +16,7 @@ All three are **native process modules** (.dylib), NOT scripts.
 - **Non-linear data**: `P.stars = true; P.unscreen = true`. Stars are screen-blend compatible.
 - `P.starmask` does NOT exist. `P.linear` does NOT exist.
 - Star image name: `<viewId>_stars` (detect by diffing image list before/after)
+- **Milky Way fields need `overlap` 0.5** (2026-12-28): with 0.20 so crowded a field comes out in square tiles of different brightness and colour. It also shifts the colour of what it leaves (Sagittarius 15 % too red).
 - **It takes smooth light of a galaxy's bulge for stars**, in patches with straight edges like its tiles (M31, Seestar and Canon: up to 12 % of the red, 5 % of the blue; left a lilac spot). With `overlap` 0.50 instead of 0.20 (used for
   galaxies, about two seconds more) the patch is gone on the Seestar and half as strong on the Canon; `agents/ops/star-smooth.mjs` gives the rest back while both layers are linear (2026-12-27).
 

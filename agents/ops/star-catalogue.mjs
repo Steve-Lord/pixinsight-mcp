@@ -298,7 +298,7 @@ export function skyAround(stars, x, y) {
 const PIXELS_PER_STAR = 25;
 
 /**
- * PJSR: write { stars: [[x, y, G, ra, dec], ...] } for the plate-solved view `viewId` to `file`; prints { stars: n, maxG } or { reason }. Asked for
+ * PJSR: write { stars: [[x, y, G, ra, dec, BP, RP], ...] } for the plate-solved view `viewId` to `file`; prints { stars: n, maxG } or { reason }. Asked for
  * magnitude by magnitude, until they run together: a wide field has 17 million stars to G 17, three minutes of work and more text than
  * fits into one string (the three-panel Milky Way mosaic: "Invalid string length").
  */
@@ -327,7 +327,7 @@ else {
     var s = [];
     for (var i = 0; i < S.length; i++) {
       var q = S[i], p = w.celestialToImage(new Point(q[0], q[1]));
-      if (p && p.x > -9 && p.y > -9 && p.x < W + 9 && p.y < H + 9) s.push([+(p.x - 0.5).toFixed(2), +(p.y - 0.5).toFixed(2), +(+q[5]).toFixed(2), +(+q[0]).toFixed(5), +(+q[1]).toFixed(5)]);   // from the pixel's edge to its centre
+      if (p && p.x > -9 && p.y > -9 && p.x < W + 9 && p.y < H + 9) s.push([+(p.x - 0.5).toFixed(2), +(p.y - 0.5).toFixed(2), +(+q[5]).toFixed(2), +(+q[0]).toFixed(5), +(+q[1]).toFixed(5), +(+q[6]).toFixed(2), +(+q[7]).toFixed(2)]);   // from the pixel's edge to its centre
     }
     File.writeTextFile(${JSON.stringify(file)}, JSON.stringify({ width: W, height: H, maxG: o.maxG, stars: s })); o.stars = s.length;
   }
