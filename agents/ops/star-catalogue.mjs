@@ -39,9 +39,16 @@ export const STAR_CATALOGUE_DEFAULTS = {
   minSingles: 100,  // single stars needed to compare with
   minFit: 0.8,      // share of the brighter catalogue stars that must stand on light
   margin: 6,        // px, soft edge around a find
+  clear: null,      // { area, light, contrast }: a smaller spot that no listed star explains is a find too from here on, points or not (CLEAR_IN_GALAXIES)
   exclude: [],      // boxes [x0, y0, x1, y1] in which nothing is looked for (a burnt-out core distorts its stars)
   known: null,      // what another channel found (findNebulaeTogether): { ground: 1 per pixel, stars: catalogue entries that are no stars }
 };
+
+/**
+ * For galaxies. Gaia lists nearly every star of one and a half times the light of its faintest here, so a spot as bright that it does not list, alone, is a star cloud or a cluster of the galaxy: 11 of them in M33,
+ * 6 in M31 (Seestar), one or none in the Canon M31 (2026-12-27; twice the light missed a third blue cloud of M33, which had 1.6). In the Milky Way stars that run together look the same.
+ */
+export const CLEAR_IN_GALAXIES = Object.freeze({ area: 25, light: 1.5, contrast: 5 });
 
 /** Faintest G asked for. The first Gaia file (gdr3 01) ends about here; with more files installed the finds stay the same this way. */
 export const CATALOGUE_MAX_G = 17;
@@ -187,7 +194,8 @@ export function findNebulaeByCatalogue(L, W, H, noise, stars, o, deeper) {
   P.forEach(function (p) {
     var whole = p.on.map(function (s) { return !!known && known.stars.indexOf(s[3]) >= 0; }), hit = whole.indexOf(true) >= 0;
     var seen = hit || (!!known && parts.px[p.id].some(function (i) { return known.ground[i]; }));
-    if ((p.edge || p.area < o.minArea) && !seen) return;
+    var least = o.clear && !p.on.length ? o.clear.area : o.minArea;
+    if ((p.edge || p.area < least) && !seen) return;
     var listed = 0, discs = p.on.map(function (s, k) { listed += starLight(s[2]); return [s[0], s[1], Math.pow(Math.sqrt(like(s[2], 'area') / Math.PI) + 1.5, 2), starLight(s[2]), whole[k], s[3]]; });
     var left = {}, n = 0;
     parts.px[p.id].forEach(function (i) {
@@ -195,20 +203,21 @@ export function findNebulaeByCatalogue(L, W, H, noise, stars, o, deeper) {
       for (var k = 0; k < discs.length; k++) if ((x - discs[k][0]) * (x - discs[k][0]) + (y - discs[k][1]) * (y - discs[k][1]) <= discs[k][2]) return;
       left[i] = true; n++;
     });
-    if (n < o.minArea && !seen) return;
+    if (n < least && !seen) return;
     for (var first in left) {   // the connected pieces of what is left
       if (!left[first]) continue;
       var q = [], todo = [+first]; left[first] = false;
       while (todo.length) { var i = todo.pop(); q.push(i); [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1].forEach(function (d) { if (left[i + d]) { left[i + d] = false; todo.push(i + d); } }); }
-      if (q.length < o.minArea && !seen) continue;
+      if (q.length < least && !seen) continue;
       var h = measurePart(L, W, H, q), X = Math.round(h.x), Y = Math.round(h.y);
       // a very bright star that Gaia does not list has its light all the same
       h.share = p.peak > o.maxPeak * out.level && h.top !== p.top ? h.light / Math.max(listed, p.light - h.light) : listed ? h.light / listed : null;
       if (h.peak > o.maxPeak * out.level || o.exclude.some(function (e) { return X >= e[0] && Y >= e[1] && X <= e[2] && Y <= e[3]; })) continue;
-      var find = !p.edge && !atRim(X, Y) && q.length >= o.minArea && h.light >= o.minLight * faint && !(h.share !== null && h.share < o.minShare);
+      var find = !p.edge && !atRim(X, Y) && q.length >= least && h.light >= o.minLight * faint && !(h.share !== null && h.share < o.minShare);
       if (find) {
         h.contrast = coveredShare(L, W, H, T, X, Y, 0, 10) / Math.max(coveredShare(L, W, H, T, X, Y, 20, 45), 1e-6);
-        find = h.contrast >= o.minContrast && !ownGlow(h, p, listed) && !onlyStars(h, q) && !isSpike(h, q) && !isCluster(h, q);
+        var clear = !!o.clear && !p.on.length && h.light >= o.clear.light * faint && h.contrast >= o.clear.contrast;
+        find = (clear || (q.length >= o.minArea && h.contrast >= o.minContrast && !onlyStars(h, q))) && !ownGlow(h, p, listed) && !isSpike(h, q) && !isCluster(h, q);
       }
       if (!find) {   // no find by itself: only its share of the known ground, so that no star's halo comes along
         if (seen) q = q.filter(function (i) { return known.ground[i]; });

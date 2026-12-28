@@ -55,3 +55,17 @@ test('two pale pinks that lie close together stay close together', () => {
   const pale = [0.566, 0.413, 0.428].map(v => v / 0.566), paler = [0.577, 0.473, 0.506].map(v => v / 0.577), done = other => { const img = nebula([1, 0.42, 0.44], { other, level: 0.57 }), r = settleHydrogen(img, { colour: 0.72, hue: 5 }); return mean(r.ch, PATCH); };
   const bluer = ([r, g, b]) => (b - g) / r, was = bluer(paler) - bluer(pale), now = bluer(done(paler)) - bluer(done(pale)); assert.ok(now < 3 * was, `${now} apart, before ${was}`); assert.ok(now > 0.5 * was);
 });
+
+const sky = c => c.map(v => v - 0.07), turned = (a, b) => Math.abs((hueOf(...sky(a)) - hueOf(...sky(b)) + 540) % 360 - 180);
+
+// The lens leaves violet around the bright stars of the Pleiades; dust reflects the light of its stars, and that differs only from yellow to blue (2026-12-27).
+test('in a reflection nebula violet and greenish places get the blue of the rest; red gas in it stays', () => {
+  const goal = { colour: 0.58, hue: null, green: 'own' }, off = c => Math.log(c[1] / c[0]) / Math.log(c[2] / c[0]), BOX = [430, 200, 470, 280], REST = [530, 200, 600, 280], at = other => { const img = nebula([0.42, 0.72, 1], { other, level: 0.5 }), r = settleHydrogen(img, goal, { teal: false }), [c, rest, w, was] = [[r.ch, BOX], [r.ch, REST], [img.ch, BOX], [img.ch, REST]].map(([ch, box]) => sky(mean(ch, box))); return { c, w, is: off(c) - off(rest), was: off(w) - off(was) }; };
+  for (const other of [[0.55, 0.6, 1], [0.42, 0.9, 1]]) { const p = at(other); assert.ok(Math.abs(p.was) > 0.15, `${other}: ${p.was}`); assert.ok(Math.abs(p.is) < 0.05, `${other}: ${p.was} to ${p.is}`); assert.ok(Math.abs(p.c[2] - p.w[2]) < 0.01, 'the blue stays'); }
+  const red = at([1, 0.45, 0.6]); assert.ok(Math.abs(turned(red.c.map(v => v + 0.07), red.w.map(v => v + 0.07))) < 6, 'red gas keeps its hue');
+});
+
+test('a reflection nebula keeps its green, whatever is taken for teal; without the wish all is as before', () => {
+  const blue = nebula([0.45, 0.8, 1]), own = settleHydrogen(blue, { colour: 0.6, hue: null, green: 'own' }, { teal: false }); assert.ok(turned(mean(own.ch, PATCH), mean(blue.ch, PATCH)) < 3); assert.ok(turned(mean(settleHydrogen(blue, { colour: 0.6, hue: null }, { teal: false }).ch, PATCH), mean(blue.ch, PATCH)) > 5);
+  const a = settleHydrogen(nebula([1, 0.7, 0.8]), GOAL), b = settleHydrogen(nebula([1, 0.7, 0.8]), { ...GOAL, green: undefined }); assert.deepEqual(a.ch[1].slice(0, 5000), b.ch[1].slice(0, 5000));
+});

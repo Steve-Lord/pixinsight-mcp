@@ -7,7 +7,7 @@
 // was unused (usage over 42 runs was the hint, the rule is the reason).
 // ============================================================================
 
-import { goalsFor } from './finish-goals.mjs';
+import { coreFar, goalsFor } from './finish-goals.mjs';
 
 // False-colour palette tools (2026-11-10): an LRGB run used sho_hue_saturation (magenta -0.6, blue +0.2) to twist M74's
 // hues — free-form hue editing through the back door. Hidden when the data has no SII/OIII; the Ha-specific ones are
@@ -65,9 +65,21 @@ const RULES = [
   },
   {
     id: 'no_goals',
-    reason: 'steps that work towards a wanted result: they are made for hydrogen nebulae and supernova remnants, in colour or HOO',
+    reason: 'steps that work towards a wanted result: they are made for hydrogen nebulae and supernova remnants, in colour or HOO, and for reflection nebulae in colour',
+    when: (b) => !goalsFor(b) || !!goalsFor(b).galaxy,
+    tools: ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_red_teal', 'check_finish'],
+  },
+  {
+    id: 'no_colour_goal',
+    reason: 'colours and stars towards a wanted result, and there is none for this kind of target and data',
     when: (b) => !goalsFor(b),
-    tools: ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'settle_red_teal', 'check_finish', 'curve_stars'],
+    tools: ['settle_colour', 'curve_stars'],
+  },
+  {
+    id: 'no_far_core',
+    reason: 'for galaxies whose core stands far above the disc in the raw data (M31)',
+    when: (b) => !goalsFor(b)?.galaxy || !coreFar(b),
+    tools: ['raise_core'],
   },
   {
     id: 'one_gas',

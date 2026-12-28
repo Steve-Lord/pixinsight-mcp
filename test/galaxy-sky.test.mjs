@@ -76,3 +76,28 @@ test('its safety check names the sky of a galaxy, with the same rule', async () 
   const ask = async (view_id, cls) => (await TOOL_CATALOG.measure_faint_signal.handler(ctx, null, brief(cls), { view_id, reference_view_id: 'raw' }, 'gradient_agent')).text;
   assert.match(await ask('good', 'galaxy_spiral'), /GALAXY SKY: BETTER.*patches/); assert.match(await ask('moat', 'galaxy_spiral'), /GALAXY SKY: NOT BETTER.*outer light/); assert.doesNotMatch(await ask('good', 'emission_nebula'), /GALAXY SKY/);
 });
+
+// Colour (M31, 2026-12-27): GraXpert kept its light and took the blue out of its outer disc, which the rule on brightness alone called better.
+const mono = f => f.m, colour = (f, gains = [1, 1, 1], blue = () => 1) => { const sky = 0.054; return { ...f, c: gains.map((g, k) => f.m.map((v, i) => sky + g * (v - sky) * (k === 2 ? blue(v - sky) : 1))) }; };
+const plain = () => colour(frame({ patches: 2.5e-5, body: 9 })), gx = (gains, blue) => colour(frame({ patches: 5e-6, keep: 0.95, body: 9 }), gains, blue), outer = by => light => (light < 0.0012 ? by : 1);
+
+test('blocks keep the channels apart as well', () => {
+  const get = (c, x0, y0, x1, y1) => Array.from({ length: (x1 - x0) * (y1 - y0) }, () => 0.01 * (c + 1)), b = skyBlocksFrom(get, 64, 32, 3, 32); assert.deepEqual(b.c.map(a => +a[0].toFixed(3)), [0.01, 0.02, 0.03]); assert.equal(skyBlocksFrom(get, 64, 32, 1, 32).c, null);
+});
+
+test('a model that takes the blue out of the outer disc is refused, however even the sky gets', () => {
+  const c = compareGalaxySky(plain(), gx([1, 1, 1], outer(0.8))); assert.equal(c.better, false, galaxySkyText(c)); assert.ok(c.colour > 0.15 && c.colour < 0.25, String(c.colour)); assert.match(c.reason, /colour/); assert.match(galaxySkyText(c), /colour/);
+});
+
+test('a small change of colour is no reason, and neither is one that all of the galaxy shares: calibration comes later', () => {
+  const small = compareGalaxySky(plain(), gx([1, 1, 1], outer(0.95))); assert.equal(small.better, true, galaxySkyText(small)); assert.ok(small.colour < 0.08);
+  const shared = compareGalaxySky(plain(), gx([1, 0.9, 0.7])); assert.equal(shared.better, true, galaxySkyText(shared)); assert.ok(shared.colour < 0.05, String(shared.colour));
+});
+
+test('where the light hardly stands above the patches, its colour does not count', () => {
+  const c = compareGalaxySky(plain(), gx([1, 1, 1], light => (light < 1e-4 ? 0.2 : 1))); assert.equal(c.better, true, galaxySkyText(c));
+});
+
+test('a luminance has no colour to judge: brightness decides as before', () => {
+  const a = frame({ patches: 2.5e-5 }), b = frame({ patches: 5e-6, keep: 0.9 }); const c = compareGalaxySky({ ...a, c: null }, { ...b, c: null }); assert.equal(c.colour, null); assert.equal(c.better, true); assert.equal(mono(a).length, w * h);
+});

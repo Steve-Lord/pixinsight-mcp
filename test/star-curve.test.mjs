@@ -25,6 +25,12 @@ test('a bright star ends just below white and keeps its colour; a faint one stay
   const top = Math.max(...r.ch.map(a => a.reduce((m, v) => Math.max(m, v), 0))); assert.ok(top >= 0.9 && top <= 0.98, `brightest ${top}`); assert.ok(red[0] > red[1] && red[1] > red[2], `red star ${red}`); assert.ok(blue[2] > blue[0], `blue star ${blue}`); assert.ok(r.faint < r.bright / 5);
 });
 
+// The Pleiades, 2026-12-27: a few giant stars fill the share of full pixels by themselves, and came out half as wide as before.
+test('the stars that light a nebula may shine larger, faint stars stay as small as they are', () => {
+  const giants = [[100, 100, 6, [1, 1, 1.1]], [200, 250, 4, [1, 1, 1.1]], [380, 120, 3, [1, 1, 1.1]]], f = field(120, { more: giants }), a = starCurve(f, sky), b = starCurve(f, sky, { grand: true }), wide = r => { let n = 0; for (let x = 100; x < 110; x++) if (lum(r.ch, 100 * W + x) > 0.6) n++; return n; };
+  assert.ok(wide(b) > wide(a), `${wide(a)} to ${wide(b)} px`); assert.equal(b.faint, a.faint); assert.ok(b.cover < a.cover + 0.01, `${a.cover} to ${b.cover}`); assert.ok(Math.max(...b.ch.map(c => c.reduce((m, v) => Math.max(m, v), 0))) < 0.95);
+});
+
 test('where stars would crowd the open sky the faint ones are held back, a sparse field is left alone', () => {
   const few = starCurve(field(60), sky), many = starCurve(field(2600), sky); assert.equal(few.held, 0); assert.ok(few.cover < 0.02); assert.ok(many.held > 0); assert.ok(many.cover <= 0.061 || many.held === 1.5, `cover ${many.cover}, held ${many.held}`);
   assert.ok(starCurve(field(2600), sky, { cover: 0.5 }).held === 0);
@@ -66,6 +72,12 @@ test('a star has to outshine the gas it stands in: leftovers in a glaring core s
 test('a star is no more colourful than it was measured', () => {
   const c = [0.8, 1, 1.25], r = starCurve(field(120, { more: [[100, 100, 0.05, c]] }), sky), at = r.ch.map(a => a[100 * W + 104]), share = v => (Math.max(...v) - Math.min(...v)) / Math.max(...v);
   assert.ok(Math.max(...at) < 0.9, `beside the white middle ${at}`); assert.ok(share(at) <= share(c) + 0.02, `colour strength ${share(at)}, measured ${share(c)}`); assert.ok(share(at) > 0.6 * share(c), `still blue: ${share(at)}`);
+});
+
+// M31 and M33, 2026-12-27: as measured, the user found the colours of their stars "still very muted".
+test('stars can be asked to be more colourful than measured: the hue and the brightness stay', () => {
+  const c = [1.25, 1, 0.75], f = field(120, { more: [[100, 100, 0.05, c]] }), at = o => starCurve(f, sky, o).ch.map(a => a[100 * W + 104]), a = at(), b = at({ colour: 1.5 }), share = v => (Math.max(...v) - Math.min(...v)) / Math.max(...v), y = v => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  assert.ok(share(b) > 1.25 * share(a), `${share(b)} against ${share(a)}`); assert.ok(Math.abs(y(b) - y(a)) < 0.01, 'brightness'); const hue = v => (v[1] - v[2]) / (v[0] - v[2]); assert.ok(Math.abs(hue(b) - hue(a)) < 0.06, `hue ${hue(b)} against ${hue(a)}`);
 });
 
 // Alnitak, 2026-12-27: its blue channel ended at 0.99 in the finished picture, and the check for burnt places (3 % of a 50 px block above 0.95) took the star for a burnt core.

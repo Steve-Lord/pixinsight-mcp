@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { steepestFor } from '../agents/llm/finish-goals.mjs';
-import { LOOKS, WANTED, goalOf, patchesBeside, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf, paler, steepness, STEEP } from '../agents/llm/stretch-plan.mjs';
+import { LOOKS, WANTED, goalOf, patchesBeside, GRAIN, sceneOf, tableOf, planStretch, chooseCleaning, needsCleaning, whyNot, curveOf, paler, steepness, STEEP, STEEP_DUST, STEEP_GALAXY } from '../agents/llm/stretch-plan.mjs';
 
 /** Blocks of a made-up picture: [r, g, b, spread, grain] per block. `bright` scales the raw data, `red` colours the object. */
 function field({ n = 3000, sky = 0.0005, bright = 1, noise = 0.06, share = 0.4, reach = 3, red = 0.5, mono = false, tint = [0, 0, 0] } = {}) {
@@ -168,11 +168,25 @@ test('a small bright nebula in a wide faint glow is not cut out: the curve never
 });
 
 // Cygnus_Field_2028_44, a Milky Way field, 2026-12-27: the limit was meant for nebulae with goals only, but every target was planned with it, and the field lost its bold version.
-test('the limit on steepness holds only where it is asked for: galaxies and star fields are planned as before', () => {
+test('the limit on steepness holds only where it is asked for: star fields are planned as before', () => {
   const rows = Array.from({ length: 3000 }, (_, i) => { const u = (i * 0.6180339887) % 1, w = ((i * 0.7548776662) % 1 - 0.5) * 0.05, o = i < 150 ? 0.00015 * (0.1 + 4 * u ** 6) : 0, L = 0.0005 * (1 + w) + o; return [L + 0.6 * o, L - 0.2 * o, L - 0.3 * o, 3e-5, 6e-5]; }), scene = sceneOf(rows), t = tableOf(rows, scene), g = goalOf(scene, 'ghs-middle', { nebula: true });
   const free = planStretch(scene, t, g, { nebula: true }), held = planStretch(scene, t, g, { nebula: true, steepest: STEEP }); assert.ok(free.steep > 1.25 * STEEP, `a little faint light in noise needs a steep curve: ${free.steep}`); assert.ok(held.steep <= 1.05 * STEEP, `${held.steep}`); assert.ok(free.cost < held.cost, 'free of the limit it comes nearer to its levels');
   assert.equal(whyNot(free, g, { nebula: true })?.kind === 'cut', false); assert.equal(whyNot(free, g, { nebula: true, steepest: STEEP }).kind, 'cut');
-  const of = (classification, dataDescription = {}) => steepestFor({ target: { classification }, dataDescription }); assert.deepEqual([of('emission_nebula'), of('supernova_remnant'), of('emission_nebula', { narrowband: true, workflow: 'HOO' })], [STEEP, STEEP, STEEP]); assert.deepEqual([of('galaxy_spiral'), of('mixed_field'), of('star_cluster'), of('reflection_nebula')], [null, null, null, null]);
+  const of = (classification, dataDescription = {}) => steepestFor({ target: { classification }, dataDescription }); assert.deepEqual([of('emission_nebula'), of('supernova_remnant'), of('emission_nebula', { narrowband: true, workflow: 'HOO' })], [STEEP, STEEP, STEEP]); assert.deepEqual([of('mixed_field'), of('star_cluster')], [null, null]);
+});
+
+// 2026-12-27, the Canon's M33: the bold stretch, the one a galaxy shows first, ended in a step, and the disc came out white with a torn, speckled edge. The same look of the Seestar's M33 is the user's favourite.
+test('the disc of a galaxy is not torn: its limit lies above every good stretch and below the torn one', () => {
+  const canon = { sky: 0.00406, parts: [0.00438, 0.004986, 0.009896, 0.015993] }, seestar = { sky: 0.0009605, parts: [0.0010383, 0.0011569, 0.0022218, 0.003389] }, limit = steepestFor({ target: { classification: 'galaxy_spiral' }, dataDescription: {} });
+  const torn = steepness({ blackPoint: 0, passes: [{ D: 7.4066, b: 2.4439, SP: 0.00406, HP: 1 }, { D: 2.3493, b: 14.8797, SP: 0.82562, HP: 0.92149 }] }, canon), good = steepness({ blackPoint: 0.0007651, passes: [{ D: 7.6325, b: 0.61504, SP: 0.00026896, HP: 0.97958 }, { D: 0.64641, b: 4.36656, SP: 0.7167, HP: 0.7667 }] }, seestar);
+  assert.ok(limit === STEEP_GALAXY && good < 0.9 * limit && torn > 1.25 * limit, `good ${good}, limit ${limit}, torn ${torn}`); assert.equal(steepestFor({ target: { classification: 'galaxy_edge_on' }, dataDescription: {} }), limit); assert.ok(limit < STEEP);
+});
+
+// 2026-12-27, M45 over three nights: the calm stretch pulled the sky down and the cloud up, and the grain of the cloud came out as ragged scraps. The middle one of the same data is smooth.
+test('the dust of a reflection nebula is not torn: its limit lies at the smooth stretch, well below the torn one, and the calm version keeps its levels under it', () => {
+  const m45 = { sky: 0.0020326, parts: [0.0021452, 0.0022944, 0.0029799, 0.0039061] }, limit = steepestFor({ target: { classification: 'reflection_nebula' }, dataDescription: {} });
+  const torn = steepness({ blackPoint: 0, passes: [{ D: 6.19088, b: 0.871936, SP: 0.00211787, HP: 1 }, { D: 1.22652, b: 2.18341, SP: 0.351402, HP: 0.55 }, { D: 1.91882, b: 1.84452, SP: 0.714542, HP: 0.926342 }] }, m45), smooth = steepness({ blackPoint: 0.00186854, passes: [{ D: 6.20243, b: 0.22313, SP: 0.000193124, HP: 1 }] }, m45);
+  assert.ok(limit === STEEP_DUST && smooth < 1.03 * limit && torn > 1.25 * limit, `smooth ${smooth}, limit ${limit}, torn ${torn}`); assert.ok(limit < STEEP_GALAXY);
 });
 
 test('steepness: 1 for a plain stretch, about the power for a held-back one, many times that for a step', () => {
@@ -192,4 +206,8 @@ test('a weak gas beside a strong one follows the curve of the strong one, as far
 test('the patches of a gas are measured where the other one shows nothing', () => {
   const guide = [], rows = []; for (let i = 0; i < 1000; i++) { const wave = ((i * 0.6180339887) % 1 - 0.5); guide.push([0.03 + (i < 500 ? 0.001 * (1 + i / 500) : 0.00001 * wave), 1e-4, 1e-4]); rows.push([0.02 + (i < 500 ? 0.0005 : 0.00004 * ((i * 0.7548776662) % 1 - 0.5)), 1e-4, 1e-4]); }
   const p = patchesBeside(rows, guide); assert.ok(p > 0.00001 && p < 0.00002, `${p}`); assert.equal(patchesBeside(rows.slice(1), guide), null, 'other blocks'); assert.ok(patchesBeside(rows.map((r, i) => [0.02 + 1e-6 * i, 1e-4, 1e-4]), guide.map((r, i) => [0.03 + 1e-5 * i, 1e-4, 1e-4])) > 4 * p, 'gas all over the frame counts as patches');
+});
+
+test('how far the strongest channel leads in the brightest parts is measured, for a coloured picture', () => {
+  assert.ok(Math.abs(sceneOf(field({ red: 0.2 })).lead - 0.2) < 0.03, String(sceneOf(field({ red: 0.2 })).lead)); assert.ok(Math.abs(sceneOf(field({ red: 0.2, tint: [0.0001, 0, -0.0001] })).lead - 0.2) < 0.03, 'without the colour of the sky'); assert.equal(sceneOf(field({ mono: true })).lead, undefined);
 });

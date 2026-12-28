@@ -2,7 +2,7 @@
 
 Direction from the user, 2026-12-26: "integrate the knowledge so we can generate better images from the image data and not from
 pre-recorded constants ... another adaptation of the curves work", for colour and for Ha/OIII data. Way chosen: "Step by step".
-**Status: approved by the user on 2026-12-26 ("Approve it"), built on branch `feat/measured-finish`, not merged.**
+**Status: approved by the user on 2026-12-26 ("Approve it"), built on branch `feat/measured-finish`, merged into main and pushed on 2026-12-27 (4a7ee19).**
 
 **Corrected the same day.** The first version read its goals from the pictures the user had approved. The user: "really this whole process is about
 making the images we produce better, not automatically reaching the same goal as a prior edit did." So goals now come from the raw data of each

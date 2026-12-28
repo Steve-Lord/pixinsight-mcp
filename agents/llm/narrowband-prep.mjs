@@ -37,12 +37,13 @@ import { levelSky } from '../ops/sky-surface.mjs';
 import { runNbTournament } from './nb-recipes.mjs';
 import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { restoreNebulaeTogether, restoreNebulaeTogetherReport } from '../ops/star-nebula.mjs';
+import { restoreSmoothLight, smoothLightReport } from '../ops/star-smooth.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SHO_PALETTE_PATH = path.join(path.dirname(__filename), '..', 'ops', 'sho-palette.mjs');
 
 /** Channel-affecting nb options: ONLY these enter the cache key (palette/hGain/hueShift/scnr only drive the cheap composite). */
-export const NB_CHANNEL_OPTION_KEYS = ['nxtLinear', 'nxtPost', 'bxtNonstellar', 'gradientEdgeSigma', 'skySurface', 'repairStarResiduals', 'forceAlign', 'stretchTarget', 'bxtEnlarged', 'starNebulae', 'starNebulaeOptions'];
+export const NB_CHANNEL_OPTION_KEYS = ['nxtLinear', 'nxtPost', 'bxtNonstellar', 'gradientEdgeSigma', 'skySurface', 'repairStarResiduals', 'forceAlign', 'stretchTarget', 'bxtEnlarged', 'starNebulae', 'starNebulaeOptions', 'smoothLight'];
 
 /**
  * Cache key of the narrowband channel chain (pure; no PixInsight).
@@ -53,7 +54,7 @@ export function computeNbCacheKey(F, nb, target, headroom) {
   const hash = crypto.createHash('sha256');
   hash.update(fs.readFileSync(__filename, 'utf-8'));
   try { hash.update(fs.readFileSync(SHO_PALETTE_PATH, 'utf-8')); } catch { hash.update('no-sho-palette'); }
-  for (const f of ['star-nebula', 'star-catalogue', 'star-layer-parts', 'star-leftovers', 'sky-surface']) hash.update(fs.readFileSync(new URL(`../ops/${f}.mjs`, import.meta.url), 'utf-8'));
+  for (const f of ['star-smooth', 'star-nebula', 'star-catalogue', 'star-layer-parts', 'star-leftovers', 'sky-surface']) hash.update(fs.readFileSync(new URL(`../ops/${f}.mjs`, import.meta.url), 'utf-8'));
   hash.update(`S:${fileFingerprint(F.S)}|Ha:${fileFingerprint(F.Ha || F.H)}|O:${fileFingerprint(F.O)}|`);
   hash.update(`starless:${F.starless !== false}|target:${target}|headroom:${headroom}|`);
   const opt = {};
@@ -128,6 +129,7 @@ export function resolveNbOptions(F, brief, workflow, prep = {}) {
     bxtEnlarged: prep?.bxtEnlarged === true,   // config.prep.bxtEnlarged: every BXT pass on a 2x enlarged copy
     starNebulae: prep?.starNebulae !== false,   // nebulae StarXTerminator took for stars go back; config.prep.starNebulae / starNebulaeOptions as for colour
     starNebulaeOptions: prep?.starNebulaeOptions || null,
+    smoothLight: prep?.smoothLight !== false,   // wide smooth light StarXTerminator took goes back; config.prep.smoothLight as for colour
   }, F.narrowband || {});
 
   const pStretch = brief?.processingProfile?.stretch || {};
@@ -348,6 +350,9 @@ export async function runNarrowbandPrep(ctx, config, opts = {}) {
   // SXT takes compact nebulae and small galaxies for stars; without stars in the picture they would be gone. What one channel finds goes
   // back in all of them, while every layer is linear (agents/ops/star-nebula.mjs).
   const withStars = masters.filter(m => starViews[m.key]);
+  if (nb.smoothLight) for (const m of withStars) {   // wide smooth light first (agents/ops/star-smooth.mjs), then the compact things
+    try { log(smoothLightReport(m.id, await restoreSmoothLight(ctx, m.id, starViews[m.key]))); } catch (e) { log(`  Smooth light in the star layer ${m.id}: skipped (${e.message})`); }
+  }
   if (nb.starNebulae && withStars.length) {
     try {
       const r = await restoreNebulaeTogether(ctx, withStars.map(m => [m.id, starViews[m.key]]), nb.starNebulaeOptions || {}, catalogueStars);

@@ -28,6 +28,8 @@ function skyOf(img) {
   return { ...fit, even: true };
 }
 
+/** The darkest a pixel of the picture gets: 0 in every channel means the black border (rowsOf and others leave such blocks out). */
+const DARKEST = 1e-4;
 /**
  * One grey sky of the level `wanted`. A slope is taken out only where sky is seen all over the picture. From the brightness SAME on the
  * picture keeps its own. Colour in the empty sky is calmed to QUIET; what is brighter than the sky or clearly more coloured than its
@@ -36,8 +38,8 @@ function skyOf(img) {
 export function evenSky(img, wanted) {
   const { W, H } = img, fit = skyOf(img), ch = subtractSky(img, fit), d = clamp(fit.T - wanted, -0.06, 0.06), L = brightness({ ch }), near = soft(L, W, H, 4), tint = [0, 2].map(c => soft(ch[c].map((v, k) => v - ch[1][k]), W, H, 8)), colour = tint[0].map((v, k) => Math.hypot(v, tint[1][k])), some = colour.filter((_, k) => k % 7 === 0 && near[k] < 1.05 * fit.T), usual = some.length ? median(some) : 0;
   for (let k = 0; k < L.length; k++) {
-    if (!(img.ch[0][k] > 0 || img.ch[1][k] > 0 || img.ch[2][k] > 0)) { for (const a of ch) a[k] = 0; continue; }   // a black border stays
-    const l = L[k], to = l - d * (1 - ramp(l, 1.05 * fit.T, SAME)), keep = Math.max(ramp(near[k], 1.12 * fit.T, 1.9 * fit.T), ramp(colour[k], 3 * usual, 6 * usual + 1e-6)), c = (l > fit.T ? 1 : to / Math.max(l, 1e-4)) * (QUIET + (1 - QUIET) * keep); for (const a of ch) a[k] = clamp(to + (a[k] - l) * c);
+    if (!(img.ch[0][k] > 0 || img.ch[1][k] > 0 || img.ch[2][k] > 0)) { const v = near[k] > 0.75 * fit.T ? DARKEST : 0; for (const a of ch) a[k] = v; continue; }   // a black border stays; an empty pixel in the midst of sky is grain
+    const l = L[k], to = l - d * (1 - ramp(l, 1.05 * fit.T, SAME)), keep = Math.max(ramp(near[k], 1.12 * fit.T, 1.9 * fit.T), ramp(colour[k], 3 * usual, 6 * usual + 1e-6)), c = (l > fit.T ? 1 : to / Math.max(l, 1e-4)) * (QUIET + (1 - QUIET) * keep); for (const a of ch) a[k] = clamp(to + (a[k] - l) * c, DARKEST);
   }
   return { ch, even: fit.even, before: fit.T };
 }
@@ -102,23 +104,40 @@ export function mixGases(img, share) {
 }
 
 // ---------- stars ----------
+/** `warm`: from this (red - blue) / (red + blue) on a star is warm; `step`: how finely the field is sampled; `enough` stars tell; `own`: the most a star may differ in green from others as red as it: more is noise. `calibrated`: a layer whose average star is no further from white than this went through SPCC.
+ * `white`: a star no redder or bluer than the first gets no green of its own, from the second on all of it: a white star with 4 % too much looks green, which no star is. */
+const GREEN = { warm: 0.1, step: 0.1, enough: 12, own: 0.05, calibrated: 0.1, white: [0.05, 0.2] };
+/** Do these stars, balanced, show that the camera lets no infrared through? */
+const trusted = stars => { const warm = stars.filter(([t]) => t > GREEN.warm).map(s => s[1]); return warm.length >= GREEN.enough && median(warm) >= 1; };
+/**
+ * How green the stars of this field are, against midway between their red and blue, by how red they are. Real yellow and orange stars have a little more than midway (M31, M33: 2 to 5 %); always midway, they all
+ * got one hue and looked brown (2026-12-27). Cameras that let infrared through, and dual-band filters, show warm stars with less, which would turn them magenta (`trusted`): stay midway.
+ */
+function greenOf(stars) {
+  const bins = new Map(); for (const [t, q] of stars) { const i = Math.round(t / GREEN.step); if (!bins.has(i)) bins.set(i, []); bins.get(i).push(q); }
+  const known = [...bins].filter(([, q]) => q.length >= GREEN.enough).map(([i, q]) => { const usual = median(q); return { t: i * GREEN.step, usual, own: Math.min(GREEN.own, 1.4826 * median(q.map(v => Math.abs(v - usual)))) }; }).sort((a, b) => a.t - b.t); if (!known.length) return null;
+  return (t, q) => { let i = 0; while (i < known.length - 1 && known[i + 1].t < t) i++; const a = known[i], b = known[Math.min(i + 1, known.length - 1)], f = b.t > a.t ? clamp((t - a.t) / (b.t - a.t)) : 0, usual = a.usual + f * (b.usual - a.usual), own = a.own + f * (b.own - a.own); return 1 + ramp(Math.abs(t), ...GREEN.white) * (clamp(q, usual - own, usual + own) - 1); };
+}
+
 /**
  * Gives the stretched star layer the colours of the linear one from the same run (on the Eastern Veil they agree with those of the
- * master, correlation 0.94). `strength`: 1 = as measured. The average of the bright stars is white; green lies midway between red and
- * blue, as in finish-field.mjs starColour; a clipped core, which has no colour of its own, takes that of the light
- * around it. The brightness of every pixel stays.
+ * master, correlation 0.94). `strength`: 1 = as measured. Where the camera can be trusted, the white point of SPCC stays, and a star keeps its own green (greenOf);
+ * elsewhere the average of the bright stars is white and green lies midway between red and blue. A clipped core,
+ * which has no colour of its own, takes that of the light around it. The brightness of every pixel stays.
  */
 export function ownStarColour(linear, stars, strength) {
   const { W, H } = stars, N = W * H; if (linear.W !== W || linear.H !== H) throw new Error(`the linear star layer (${linear.W}x${linear.H}) and the stretched one (${W}x${H}) differ in size`);
   const top = linear.ch.map(a => a.reduce((m, v) => Math.max(m, v), 0)), full = soft(linear.ch[0].map((v, k) => (Math.max(v / top[0], linear.ch[1][k] / top[1], linear.ch[2][k] / top[2]) > 0.7 ? 1 : 0)), W, H, 1.5), blurred = linear.ch.map(a => soft(a, W, H, 1.2)), g = linear.ch[1], peaks = [];
   for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) { const k = y * W + x, v = g[k]; if (v > 0 && full[k] < 0.01 && v > g[k - 1] && v >= g[k + 1] && v > g[k - W] && v >= g[k + W]) peaks.push(k); }
   if (!peaks.length) throw new Error('no star with a colour in the linear star layer'); peaks.sort((a, b) => g[b] - g[a]); peaks.length = Math.min(2000, peaks.length);
-  const balance = [0, 2].map(c => 1 / median(peaks.map(k => blurred[c][k] / Math.max(blurred[1][k], 1e-9)))), lim = z => clamp(z, 0.35, 2.2), ch = [0, 1, 2].map(() => new Float32Array(N));
-  const beside = [0, 2].map(c => soft(linear.ch[c].map((v, k) => (full[k] < 0.02 ? v : 0)), W, H, 2.5));
+  const white = [0, 2].map(c => 1 / median(peaks.map(k => blurred[c][k] / Math.max(blurred[1][k], 1e-9)))), lim = z => clamp(z, 0.35, 2.2), ch = [0, 1, 2].map(() => new Float32Array(N));
+  const beside = [0, 2, 1].map(c => soft(linear.ch[c].map((v, k) => (full[k] < 0.02 ? v : 0)), W, H, 2.5));
+  const seen = by => peaks.map(k => { const r = blurred[0][k] * by[0], b = blurred[2][k] * by[1]; return [(r - b) / (r + b), 2 * blurred[1][k] / (r + b)]; }).filter(s => s.every(Number.isFinite));
+  const own = trusted(seen(white)), balance = own && white.every(v => Math.abs(v - 1) <= GREEN.calibrated) ? [1, 1] : white, green = own ? greenOf(seen(balance)) : null;
   for (let k = 0; k < N; k++) {
-    const l = lum(stars.ch[0][k], stars.ch[1][k], stars.ch[2][k]); if (!(l > 0)) continue; const clipped = Math.min(1, 4 * full[k]), of = (own, around) => own + (around * (blurred[0][k] + blurred[2][k]) / Math.max(beside[0][k] + beside[1][k], 1e-9) - own) * clipped;
+    const l = lum(stars.ch[0][k], stars.ch[1][k], stars.ch[2][k]); if (!(l > 0)) continue; const clipped = Math.min(1, 4 * full[k]), of = (here, around) => here + (around * (blurred[0][k] + blurred[2][k]) / Math.max(beside[0][k] + beside[1][k], 1e-9) - here) * clipped;
     const r = Math.max(0, of(blurred[0][k], beside[0][k]) * balance[0]), b = Math.max(0, of(blurred[2][k], beside[1][k]) * balance[1]), m = (r + b) / 2, on = strength * Math.min(1, l / 0.1);
-    const f = m > 0 ? [1 + on * (lim(r / m) - 1), 1, 1 + on * (lim(b / m) - 1)] : [1, 1, 1], y = lum(...f), c = f.map(v => l * v / Math.max(y, 0.2) - l), fit = Math.min(1, Math.max(0, 1 - l) / Math.max(...c, 1e-6), l / Math.max(-Math.min(...c), 1e-6)); c.forEach((v, i) => { ch[i][k] = clamp(l + v * fit); });
+    const q = green && m > 0 ? green((r - b) / (r + b), Math.max(0, of(blurred[1][k], beside[2][k])) / m) : 1, f = m > 0 ? [1 + on * (lim(r / m) - 1), 1 + on * (q - 1), 1 + on * (lim(b / m) - 1)] : [1, 1, 1], y = lum(...f), c = f.map(v => l * v / Math.max(y, 0.2) - l), fit = Math.min(1, Math.max(0, 1 - l) / Math.max(...c, 1e-6), l / Math.max(-Math.min(...c), 1e-6)); c.forEach((v, i) => { ch[i][k] = clamp(l + v * fit); });
   }
   return { ch, stars: peaks.length };
 }

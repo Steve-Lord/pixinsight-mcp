@@ -33,13 +33,15 @@ import { resolveSpccProfile, loadSpccCurves, spccCurvesFile } from '../ops/spcc-
 import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief, applyHdrCoreToBrief, clippedCoreReport } from '../ops/clipped-core.mjs';
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
-import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
+import { coreReport, mendFullCore } from '../ops/core-colour.mjs';
+import { restoreSmoothLight, smoothLightReport, starOverlapFor } from '../ops/star-smooth.mjs';
+import { CLEAR_IN_GALAXIES, saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { followCrop } from '../ops/sky-names-draw.mjs';
 import { noteObjects } from './run-names.mjs';
 import { HEADER_FACTORS, solveView } from '../ops/plate-solve.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
-import { haComesFirst, steepestFor } from './finish-goals.mjs';
+import { cleaningFor, haComesFirst, steepestFor, stretchGoalsFor } from './finish-goals.mjs';
 import { haBeforeStretch } from '../ops/ha-master.mjs';
 import { runRecipeStage, ghs3Params, saveView } from './recipe-stage.mjs';
 import { createPlannedStretch } from './planned-stretch.mjs';
@@ -106,6 +108,10 @@ export function computeCacheKey(config, brief) {
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/column-pattern.mjs'), 'utf-8'));
   hash.update(`colpat:${config.prep?.columnPattern !== false}|`);
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/reflection-blue.mjs'), 'utf-8'));
+  for (const f of ['star-smooth', 'star-nebula', 'star-catalogue', 'star-layer-parts']) hash.update(fs.readFileSync(path.join(path.dirname(__filename), `../ops/${f}.mjs`), 'utf-8'));
+  hash.update(`smooth:${config.prep?.smoothLight !== false}|`);
+  hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/core-colour.mjs'), 'utf-8'));
+  hash.update(`corecolour:${config.prep?.coreColour !== false}|`);
   hash.update(`reflblue:${config.prep?.reflectionBlue !== false}|`);
   hash.update(`refllift:${config.prep?.reflectionLift !== false}|`);
   hash.update(`cornerwedge:${config.prep?.cornerWedge !== false}|`);
@@ -1321,27 +1327,45 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   const restoreNebulae = async (viewId, starsId) => {
     if (config.prep?.starNebulae === false) return;
     try {
-      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, { exclude: coreBox, ...config.prep?.starNebulaeOptions }, catalogueStars);
+      const own = config.prep?.starNebulaeOptions, clear = galaxy && own?.catalogue !== false ? { catalogue: { clear: CLEAR_IN_GALAXIES, ...own?.catalogue } } : {};
+      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, { exclude: coreBox, ...own, ...clear }, catalogueStars);
       log(restoreNebulaeReport(viewId, r));
       if (r.applied) noteApplied('Nebulae back from the star layer', viewId, { count: r.parts.length, at: r.parts.slice(0, 5).map(p => [p.x, p.y]) });
     } catch (e) { log(`  Nebulae in the star layer ${viewId}: skipped (${e.message})`); }
+  };
+
+  // Before that: wide smooth light, which SXT takes beside the core of a large galaxy (M31, agents/ops/star-smooth.mjs). Tiles that overlap more leave
+  // most of it alone. Opt out with config.prep.smoothLight = false.
+  const starOverlap = starOverlapFor(brief), galaxy = isGalaxyBrief(brief);
+  const restoreSmooth = async (viewId, starsId) => {
+    if (config.prep?.smoothLight === false) return;
+    try {
+      const r = await restoreSmoothLight(ctx, viewId, starsId, { galaxy });
+      log(smoothLightReport(viewId, r));
+      if (r.applied) noteApplied('Smooth light back from the star layer', viewId, { count: r.patches.length, at: r.patches.slice(0, 5).map(p => [p.x, p.y]), nucleus: !!r.nucleus });
+    } catch (e) { log(`  Smooth light in the star layer ${viewId}: skipped (${e.message})`); }
   };
 
   // SXT — extract stars from linear RGB
   log('  SXT (linear)...');
   await pjsrOrDie(`
     var P=new StarXTerminator;
-    P.stars=true;P.unscreen=false;P.overlap=0.20;
+    P.stars=true;P.unscreen=false;P.overlap=${starOverlap};
     P.AI_file='';P.device=0;
     ${rcExec(`ImageWindow.windowById('${targetName}').mainView`, `SXT on ${targetName}`)}
   `, 'SXT on RGB');
-  noteApplied('SXT linear', targetName, { stars: true, unscreen: false, overlap: 0.20 });
+  noteApplied('SXT linear', targetName, { stars: true, unscreen: false, overlap: starOverlap });
   // Find star image
   const postSxt = await ctx.listImages();
   const starView = postSxt.find(i => i.id.includes('stars'));
   if (starView) {
     result.views.stars = starView.id;
     log(`  Stars extracted: ${starView.id}`);
+    await restoreSmooth(targetName, starView.id);
+    // The core of a galaxy that filled the camera is pink in the balanced picture; it takes the colour of what lies around it (agents/ops/core-colour.mjs). Opt out with config.prep.coreColour = false.
+    if (galaxy && config.prep?.coreColour !== false) {
+      try { const r = await mendFullCore(ctx, targetName); log(coreReport(targetName, r)); if (r.applied) noteApplied('Colour of a full core', targetName, { radius: r.radius, at: [r.x, r.y] }); } catch (e) { log(`  Core of the galaxy in ${targetName}: skipped (${e.message})`); }
+    }
     await restoreNebulae(targetName, starView.id);
     // SXT leaves a ring in the starless layer around a star with an extended halo (NGC2024 Alnitak: bright annulus
     // r 45-60 that later lifts turned into a flat grey disc). Fill those footprints from their surroundings while
@@ -1404,13 +1428,14 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log('  SXT on Ha (linear)...');
     await pjsrOrDie(`
       var P=new StarXTerminator;
-      P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;
+      P.stars=true;P.unscreen=false;P.overlap=${starOverlap};P.AI_file='';P.device=0;
       ${rcExec(`ImageWindow.windowById('FILTER_Ha').mainView`, 'SXT on FILTER_Ha')}
     `, 'SXT on Ha');
-    noteApplied('SXT linear', 'FILTER_Ha', { stars: true, unscreen: false, overlap: 0.20 });
+    noteApplied('SXT linear', 'FILTER_Ha', { stars: true, unscreen: false, overlap: starOverlap });
     const postHaSxt = await ctx.listImages();
     const haStars = postHaSxt.find(i => i.id.includes('FILTER_Ha') && i.id.includes('stars'));
     if (haStars) {
+      await restoreSmooth('FILTER_Ha', haStars.id);
       await restoreNebulae('FILTER_Ha', haStars.id);
       await ctx.pjsr(`var w=ImageWindow.windowById('${haStars.id}');if(!w.isNull)w.forceClose();`);
     }
@@ -1450,7 +1475,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       let subRounds = {}, scenes = null;
       if (brief.tournament.ghsAdaptive !== false && brief.tournament.recipes.includes('ghs3')) {
         try {
-          const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), log }); await planned.measure(targetName);
+          const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), goals: stretchGoalsFor(brief), spare: isGalaxyBrief(brief), cleaning: cleaningFor(brief), log }); await planned.measure(targetName);
           for (const v of LOOKS) stretchers[v] = planned.stretcher(v);
           subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; scenes = { rgb: planned.scene };
         } catch (e) { log(`  No stretches from the data (${e.message}): plain ghs3 recipe`); }
@@ -1564,14 +1589,15 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     log('  SXT on L (linear, starless)...');
     await pjsrOrDie(`
       var P=new StarXTerminator;
-      P.stars=true;P.unscreen=false;P.overlap=0.20;P.AI_file='';P.device=0;
+      P.stars=true;P.unscreen=false;P.overlap=${starOverlap};P.AI_file='';P.device=0;
       ${rcExec(`ImageWindow.windowById('FILTER_L').mainView`, 'SXT on FILTER_L')}
     `, 'SXT on L');
-    noteApplied('SXT linear', 'FILTER_L', { stars: true, unscreen: false, overlap: 0.20 });
+    noteApplied('SXT linear', 'FILTER_L', { stars: true, unscreen: false, overlap: starOverlap });
     // Close L stars (we only use RGB stars)
     const postLSxt = await ctx.listImages();
     const lStars = postLSxt.find(i => i.id.includes('FILTER_L') && i.id.includes('stars'));
     if (lStars) {
+      await restoreSmooth('FILTER_L', lStars.id);
       await restoreNebulae('FILTER_L', lStars.id);
       await ctx.pjsr(`var w=ImageWindow.windowById('${lStars.id}');if(!w.isNull)w.forceClose();`);
     }
@@ -1583,7 +1609,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     let lDone = false;
     if (tWin === 'ghs3' && ghsVariant) {   // the winning version, worked out on L's own levels
       try {
-        const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), looks: [ghsVariant], log }); await planned.measure('FILTER_L');
+        const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), goals: stretchGoalsFor(brief), spare: isGalaxyBrief(brief), cleaning: cleaningFor(brief), looks: [ghsVariant], log }); await planned.measure('FILTER_L');
         noteApplied(`GHS ${ghsVariant} (tournament)`, 'FILTER_L', await planned.stretcher(ghsVariant, { always: true })('FILTER_L')); lDone = true;
       } catch (e) { log(`  L: no stretch from the data (${e.message}): plain ghs3 recipe`); }
     }

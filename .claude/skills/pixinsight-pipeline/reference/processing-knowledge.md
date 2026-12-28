@@ -1532,7 +1532,7 @@ these layers was better every time. Supernova remnants are the exception: there 
   instead (as `followCrop` does) and take the field from `fieldOf`.
 
 ## Nebula finish measured from the data (2026-12-26, 15 nebula sets, free runs; `agents/llm/finish-goals.mjs`)
-Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What was learned on the way:
+Which steps and numbers: SKILL.md, "Steps that set themselves". What was learned on the way:
 - **Earlier edits are no goal.** The first version took levels, grain and colour from the approved pictures. The sky grain of those (0.001) made gas look like wax and thinned the Rosette's
   dust lanes; one colour strength for all made M42 brown. Now the raw data of the target decide; old pictures only help to find faults (user rule).
 - **Measure colour above the sky.** (strongest - weakest) / strongest falls with the sky under it, so faint places look paler than they are. Against the height above the sky, raw data and
@@ -1540,7 +1540,7 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
   own colour more vivid. One gain that brings the average to a goal exaggerates pale places most: the star clouds round the Crescent (0.06-0.28) became
   purple, green and blue stains (0.4-1.1). An uneven sky fakes colour in faint raw data (Crescent 0.49 instead of about 0.3). Pure hydrogen is then 0.72-0.83 on almost every target; the average body 0.3 (M42) to 0.7 (IC 1805).
 - **Colours shown one to one look dusty** (IC 1396 worst), hence `vivid`: weak ones gain most.
-- **Too steep a stretch cuts the object out.** Crescent 9.1, hard-edged Veils 2-3, good pictures 1.0-1.7. `stretch-plan.mjs` keeps it at 2 or below (`STEEP`), for nebulae with goals only (`steepestFor`: galaxies, star fields and clusters keep their stretches); no later step can repair it.
+- **Too steep a stretch cuts the object out.** Crescent 9.1, hard-edged Veils 2-3, good pictures 1.0-1.7. `stretch-plan.mjs` keeps it at 2 or below (`STEEP`) for nebulae with goals, at 1.5 for galaxies (`STEEP_GALAXY`; `steepestFor`: star fields and clusters keep their stretches); no later step can repair it. Galaxies: good ones 0.5-1.45, the Canon's M33 speckled at 1.52 and white with a torn edge at 2.25.
 - **Do not end a tone curve at the 99.5 % level.** What lies above it is pressed into one flat patch (bright bar of IC 1396, 2026-12-27: contrast inside it 0.24 -> 0.15; with one more point at the brightest 0.2 %, below 0.89: 0.20).
 - **Order:** colour before tone, since colour moves the strongest channel by up to 10 %, while tone scales the three alike.
 - **Bright gas can be structure everywhere** (M42): its calmest third is no noise. The very finest differences between neighbours, scaled to the sky, set the limit.
@@ -1588,3 +1588,40 @@ Which steps and numbers: SKILL.md, "Nebulae: steps that set themselves". What wa
   - *Stars:* a curve that puts 1 % of the pixels above a level gives **every field the same share of stars**. NGC 7000, IC 1396, M17 and the Bubble had 1.8-2.0 % of the open sky in stars instead of 6-7 %; the 2 % limit was not the cause.
     Bright / faint of the star layer says how crowded a field is (45-70 in the Milky Way, 350 and more in a sparse one); below 600 the faint level goes down by the root of the rest. Bright stars stay small.
 - **Controls:** M33 and a Milky Way field in Cygnus come out identical pixel by pixel in all versions. Repeat both after any change to `stretch-plan.mjs`: a limit meant for nebulae had changed the field.
+
+## Galaxies and reflection nebulae: what the measured finish taught (2026-12-27, M31, M33 and M45, seven sets from Seestar and Canon, free runs)
+Which steps: SKILL.md, "Galaxies" and "Reflection nebulae". Reasons and numbers: `docs/superpowers/specs/2026-12-27-measured-galaxies-design.md`.
+- **A full disc is not a lifted disc.** Goals for every level (middle 0.28, bright 0.77) made the outer disc of M33 a flat grey plateau with hard edges; the user found nothing of it as good as the picture they
+  had. What they like as full: bright inner disc, outer arms falling off softly, and a dark sky under them. The older tested stretch and list do that; the measuring went into sky, colours and stars.
+- **Lay every new picture beside the best one the user has kept, at full size, before showing it.** Beside today's automatic picture alone the new ones looked like progress for hours.
+- **A core has to rise to its centre.** M31's core came out of the stretch as a flat tan disc (0.70 to 0.79; in the kept picture 0.71 to 0.90) and the whole bulge looked dull. Measure the profile from the centre outwards, not
+  the brightest value: that belonged to M32. And lift it by the light around each place: a curve that is steep where the light is nearly level multiplies the grain there (bright crumbs in the
+  Canon's M31, seen only at 1:1).
+- **Fullness is height above the sky.** M33's outer arms were as bright as in the kept picture (0.13 against 0.12) and still looked thin, because the sky was at 0.075 instead of 0.054.
+- **What makes a galaxy look wrong is a broad cast.** Star light lies on a line: a cooler star or dust changes ln(G/R) by 0.49 of ln(B/R). The two kept pictures lie on it within 0.02; the olive M31 was 0.06 to 0.08 off.
+- **Strength of colour: 0.30 (M33) and 0.33 (M31) at the 90th percentile in the kept pictures.** One gain for the whole galaxy is enough. Colour made vivid around the galaxy's own middle colour gave brown and blue patches.
+- **Follow a galaxy's colour in rings through every step** (blue against red, core = 1). M31's blue disc was lost in star removal (up to 12 % of the bulge's red), in GraXpert (up to 27 % of the blue outside)
+  and in the old finish (a fifth). Brightness alone shows none of it.
+- **Stars and companions belong to the picture.** The four MTF passes plus reduction 2.5 made every star white; `curve_stars` gives M31 the orange and blue stars of the kept picture. `satellite_saturation` 0.3, tuned on one M31, greyed M32; at 1 it came out yellower than the core (0.34 against 0.26), though it is
+  paler in the raw data (red/green 1.06 against 1.10). A companion gets what the core gets.
+- **Green midway between red and blue makes every warm star the same orange, hue 30°, which looks brown when it is small and dim.** The raw M31 has 28 to 43°. It was meant for cameras that let infrared through (warm stars turn
+  magenta there). The field itself tells which it is: warm stars with an IR-cut filter have 1.02 to 1.05 of midway, full-spectrum Canon and dual-band fields 0.74 to 0.96.
+- **SPCC runs on the linear picture before the stars are taken out, so the star layer is calibrated: do not balance it again.** Making the average star white moved the warm stars of M31 towards red; with the white point
+  of SPCC and their own green their hue is off by 0° instead of 5°, that of the blue ones by less than 1°. Only a layer whose average star is more than 10 % from white was not calibrated and is balanced.
+- **As measured, stars look muted beside a galaxy** (user, 2026-12-27): there they are 1.5 times as colourful (M31 finished: 0.41 instead of 0.35; export2 has 0.40). Beside nebulae 1.5 made blue lamps of the brightest: Alnitak, and the glow around M45's stars (0.48; as measured 0.41, export2 0.40).
+- **A stretch of faint dust may climb no more than in proportion** (`STEEP_DUST`, 1.0): M45's calm version at 1.33 had ragged, grainy scraps in its brightest cloud, at 1.14 still, at 1.0 it was smooth with the same levels. Neither stronger noise reduction nor the galaxies' limit of 1.5 helped.
+- **The brightest cloud of a nebula reaches higher than block levels say** (`open` in `settleTone`, dust only): below Merope the brightest 0.2 % of the blocks lay at 0.88, but the blue of the cloud went on to 0.97 in streaks finer than a block. The tone curve pressed all of that into 0.86 to 0.93, and the user saw a completely flat patch: 0.25 and 0.11 of the raw contrast were left in the two brightest steps (12 to 50 px). Now the top is taken from the pixels (all but the brightest 0.01 %), and above the brightest parts the curve stays at least 0.85 steep, ending at 0.9: 0.49 and 0.41 left (the export2 picture has 0.34 and 0.40). One even slope from the bright parts to the top kept more (0.59 and 0.49), but in M45_2013, whose top lies at Maia, it dimmed the cloud below Merope. More larger detail on top of it brought little there and roughened the dark dust, so it stays at once. To judge such a place, put the raw data, stretched for that place alone, beside the picture.
+- **Is a dark patch in the sky or on the sensor?** Take the single frames before alignment and follow the patch and the stars beside it from frame to frame: what goes with the stars is real, what stays is dust. The patch at the bottom right of M45_2013 follows the stars by -0.21 +- 0.21 while they drift 13 px; the untouched camera files show the full shadow, and calibration left a bright and a dark edge because the shadow in the flats lies slightly beside it. A star on the edge of the patch spoils the measurement; follow the dark edge alone.
+- **Noise reduction at 90 % makes a map out of a bright core** (M33, 20 to 40 times above the noise). Best was: brightness as it was, colour cleaned gently; NXT works on a copy, the two are mixed by brightness.
+- **Threads near the noise want light cleaning.** M45's lie 4 to 10 times above it: at 30 % before the stretch they stay threads, at 60 % and more they become broad patches. The grain that is left goes in `calm_noise`,
+  which tells threads from noise; with 30 % of so much grain kept the sky was mottled, hence at most 0.003. Clusters of grain that vary by chance like structure stayed as dark specks, seen only at 1:1.
+  Smoothing them away took the faint threads along; cutting what stands out far above the usual around it did not.
+- **Never smooth a sky to no grain at all.** `raise_detail` measures the grain of the sky; at 0 nothing stood clear of it, it changed nothing and still reported "40 % more contrast" (M45). A step's report
+  is no proof: compare the pictures before and after.
+- **Two cameras blended: look at the nucleus.** In the M31 made of the Seestar's and the Canon's master it was green out to 10 px, turquoise in the finished picture. `mendCore` (core-colour.mjs) mends any
+  colour no star light has, pink or green, when it fills the middle 6 px.
+- **M45:** the strength of the raw colour is right; `vivid` made it cobalt. Its full levels gave plateaus with hard edges, the usual stretch a thin nebula: half way between is right. Raise detail in all channels alike,
+  or blue meets its limit first and bright places turn yellow. Blend its stars as a plain screen.
+- **One pixel must not steer a curve,** and a step that pushes grain down to exactly 0 makes the next ones take it for the border (`rowsOf`): keep pixels at 1e-4 or more.
+- **Small galaxies:** no data.
+- **Script for PixInsight:** `UndoFlag_NoSwapFile` does not exist there; copy a view with `cloneImage` (`agents/ops/image-mgmt.mjs`).

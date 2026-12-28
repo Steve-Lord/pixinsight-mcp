@@ -251,7 +251,7 @@ async function main() {
   if (prepResult.narrowband) brief._nbPrep = { linearStarless: prepResult.narrowband.linearStarless || {}, prepParams: prepResult.narrowband.prepParams || {}, prepDir: prepResult.narrowbandPrepDir || path.join(store.baseDir, 'prep') };
   if (opts.noAi && !opts.prepOnly) {
     const targetName = config.files?.targetName || 'Target';
-    await finishWithoutAi({ ctx, config, store, brief, prepResult, outputDir: outputFolder({ config, store, home }), targetName, prefsDir: preferencesDir(), opts, configPath, first, starsPlan, startWindowIds, startedAt });
+    await finishWithoutAi({ ctx, config, store, brief, prepResult, outputDir: outputFolder({ config, store, home }), targetName, prefsDir: preferencesDir(), opts, configPath, first: firstStretch(brief, first), starsPlan, startWindowIds, startedAt });
     return;
   }
   if (prepResult.tournament && !opts.prepOnly) {

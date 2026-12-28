@@ -177,7 +177,7 @@ Example config: `NGC6888_HOO_agentic.json` (`files.Ha`, `files.O`, no `files.S`;
 - `maxChannelImbalance` is `null` for SHO/HOO briefs, so the `channel_balanced` hard constraint returns pass ("false-color palette — skipped").
 
 ## Finish of dual-band (HOO) nebulae without an agent (2026-12-26)
-No amounts are fixed: the steps measure the starless picture (SKILL.md, "Nebulae: steps that set themselves"). What is special here:
+No amounts are fixed: the steps measure the starless picture (SKILL.md, "Steps that set themselves"). What is special here:
 - Levels come from Ha and OIII apart, and the fuller channel counts, part by part. Without a bright core both end at the glow level (0.70 in the middle look):
   where Ha and OIII are both bright the picture is nearly white, and the ring of the Rosette glared.
 - Colour is a choice, not in the data: `GOALS.hoo` and `GOALS.hooRemnant` hold strength and hue of red and teal, marked `provisional` (one object each).

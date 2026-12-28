@@ -168,8 +168,8 @@ function newThumbnail(fd, head, { W, H, ch }) {
  */
 export function writePicture(out, { W, H, ch }, { like = null, png = true } = {}) {
   const base = out.replace(/\.xisf$/i, ''), file = `${base}.xisf`, part = `${base}.part.xisf`; if (like && path.resolve(like) === path.resolve(file)) throw new Error(`${file} would replace its own input`); fs.mkdirSync(path.dirname(file), { recursive: true });
-  const head = like && readXisfHeader(like), g = head && parseXisfImage(head, like);
-  if (g && g.W === W && g.H === H && g.C === 3 && !/checksum=/.test(head)) {
+  const head = like && readXisfHeader(like), g = head && parseXisfImage(head, like, { any: true });
+  if (g && g.fmt === 'Float32' && g.W === W && g.H === H && g.C === 3 && !/checksum=/.test(head)) {
     fs.copyFileSync(like, part, fs.constants.COPYFILE_FICLONE); fs.chmodSync(part, 0o644); const fd = fs.openSync(part, 'r+');
     try { ch.forEach((a, c) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength); for (let n = 0; n < b.length;) n += fs.writeSync(fd, b, n, b.length - n, g.offset + c * W * H * 4 + n); }); newThumbnail(fd, head, { W, H, ch }); } finally { fs.closeSync(fd); }
   } else writeXisf(part, W, H, 3, ch);

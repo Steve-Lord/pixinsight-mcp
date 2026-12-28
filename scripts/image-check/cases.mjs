@@ -53,6 +53,8 @@ const t = (tool, args, views, more = {}) => ({ id: `tools:${more.name || tool}`,
 const HOO = { brief: 'rosette-hoo' };
 /** What the preparation measures in the raw data of the Rosette (run 20a4cd06, rounded): without it the measured steps have no goals of the target's own. */
 const SCENES = { rgb: { mono: false, sky: 4.501e-4, sigma: 3.24e-5, area: 0.563, shift: [-3.17e-6, 9.6e-7, -2.3e-7], uneven: 8.34e-6, parts: [5.526e-4, 8.105e-4, 1.3192e-3, 1.6696e-3], colour: { all: { strength: 0.607, hue: 11.3, share: 1 }, red: { strength: 0.607, hue: 11.3, share: 1 }, teal: null }, at: [4.501e-4, 4.863e-4, 5.129e-4, 5.526e-4, 6.37e-4, 8.105e-4, 9.563e-4, 1.0874e-3, 1.2366e-3, 1.401e-3] } };
+/** A galaxy whose core stands far above its disc (the Seestar M31, rounded). */
+const FAR = { rgb: { sky: 0.01, parts: [0.0103, 0.0108, 0.0119, 0.02] } };
 export const TOOL_CASES = [
   // linear data
   t('run_gradient_correction', W, { W: 'FULL_LIN' }), t('subtract_sky_plane', W, { W: 'LLO' }), t('run_abe', { ...W, poly_degree: 1 }, lin), t('run_per_channel_abe', { ...W, poly_degree: 1 }, lin),
@@ -63,7 +65,7 @@ export const TOOL_CASES = [
   t('seti_stretch', { ...W, target_median: 0.12 }, { W: 'LSL' }), t('auto_stretch', { ...W, target_bg: 0.12 }, { W: 'LSL' }),
   // detail and tone
   t('sharpen_fine', W, neb), t('even_sky', { ...W, level: 0.058 }, { W: 'FULL_NEB' }), t('settle_red_teal', { ...W, red: 0.5, teal: 0.4 }, neb), t('color_stars', W, { W: 'STR' }, { starsLinear: 'LIN' }),
-  t('calm_noise', W, neb), t('raise_detail', W, neb), t('settle_tone', { ...W, look: 'ghs-bold' }, neb), t('settle_tone', W, neb, { name: 'settle_tone-raw', scenes: SCENES }), t('settle_colour', W, neb, { scenes: SCENES }), t('check_finish', W, { W: 'FULL_NEB' }), t('curve_stars', { ...W, picture_id: 'X' }, { W: 'LIN', X: 'NEB' }),
+  t('calm_noise', W, neb), t('raise_detail', W, neb), t('settle_tone', { ...W, look: 'ghs-bold' }, neb), t('settle_tone', W, neb, { name: 'settle_tone-raw', scenes: SCENES }), t('settle_colour', W, neb, { scenes: SCENES }), t('raise_core', W, neb, { brief: 'm33', scenes: FAR }), t('check_finish', W, { W: 'FULL_NEB' }), t('curve_stars', { ...W, picture_id: 'X' }, { W: 'LIN', X: 'NEB' }),
   t('run_lhe', { ...W, radius: 64, amount: 0.3 }, neb, { mayFail: true, unchanged: true }), t('run_hdrmt', { ...W, layers: 6 }, neb), t('multi_scale_enhance', W, neb, { brief: 'm33' }),
   t('continuous_clamp', { ...W, max_clamp: 0.6 }, neb), t('lift_outer_disc', W, neb), t('lift_dust', W, neb),
   t('inject_l_ifn', W, { W: 'NEB', FILTER_L: 'LUM' }), t('trim_disc_hue', W, neb, { brief: 'm33' }), t('restrain_red_hue', W, neb, { data: { workflow: 'HaRGB', channels: { Ha: true } } }),

@@ -116,9 +116,9 @@ test('when none is good, the least bad one is shown with its fault, so nobody en
 });
 
 test('a kind without a list is only stretched, and its label says so', async () => {
-  const r = run('kind', { cls: 'reflection_nebula', stretches: ['seti', 'mas'] }), f = fakes(), out = await build(r, f, { first: 'seti' });
+  const r = run('kind', { cls: 'star_cluster', stretches: ['seti', 'mas'] }), f = fakes(), out = await build(r, f, { first: 'seti' });
   assert.deepEqual(out.finalists.map(x => x.how), ['stretched only (seti)', 'stretched only (mas)']); assert.equal(fs.readFileSync(out.finalists[0].xisf, 'utf8'), 'quick-seti'); assert.deepEqual(f.finished, []);
-  assert.equal((await build(run('kind2', { cls: 'reflection_nebula', stretches: ['seti'], starsBlended: false }), fakes(), { first: 'seti' })).finalists[0].how, 'stretched only (seti), no stars');
+  assert.equal((await build(run('kind2', { cls: 'star_cluster', stretches: ['seti'], starsBlended: false }), fakes(), { first: 'seti' })).finalists[0].how, 'stretched only (seti), no stars');
 });
 
 test('without any stretch from the contest the plain one is finished and shown alone', async () => {

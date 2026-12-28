@@ -10,10 +10,11 @@ import { ownStarColour } from './two-colours.mjs';
  * `rich`: by `part` alone every field got the same share of its sky in stars, and those in the Milky Way looked empty (NGC7000, IC 1396: 2 % where today's pictures had 6 to 7).
  * How crowded a field is shows in bright / faint: 45 to 70 there, 350 and more in a sparse one. Below `rich` the level `faint` goes down half of the way (the root), so rich fields get 3 to 4 %.
  * `cover`: most of the open sky that stars brighter than `seen` may take. `open`: the sky of the finished picture is below this (its goal is 0.07). `most`: how far faint stars are held back at the most.
- * `colour`: 1 = as measured; at 1.5 bright blue stars looked like lamps (Alnitak, the stars around M42).
+ * `colour`: 1 = as measured; at 1.5 bright blue stars looked like lamps (Alnitak, the stars around M42). `vivid` (`colour` of starCurve): for galaxies, whose stars looked muted as measured (M31, M33). Not for dust: M45's bright blue stars got a neon glow.
  * `top`: how bright the brightest stars become; `full`: the most star and picture may come to together, below the 0.95 from which the burn check counts a place as burnt.
+ * `grand`: the same as `few`, where the brightest stars light the nebula and are half of the picture (`grand` of starCurve). In the Pleiades five giants take up `few` by themselves and came out half as wide as before.
  * `beside`: a star with this part of the light of the gas around it is dimmed to a half. */
-export const STAR = { top: 0.92, full: 0.945, part: 0.01, few: 0.00005, power: 1.3, rich: 600, clear: 5, cover: 0.06, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1, beside: 0.3 };
+export const STAR = { top: 0.92, full: 0.945, part: 0.01, few: 0.00005, grand: 0.0007, power: 1.3, rich: 600, clear: 5, cover: 0.06, seen: 0.1, open: 0.105, least: 0.05, most: 1.5, colour: 1, vivid: 1.5, beside: 0.3 };
 
 /** Brightness of every star: the local peaks that stand clear of the grain between them, sorted. */
 function peaksOf(L, W, H) {
@@ -61,7 +62,7 @@ export function starCurve(linear, starless, options) {
   const { W, H, ch } = linear, N = W * H; if (starless && (starless.W !== W || starless.H !== H)) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
   const L = ch[0].map((v, k) => Math.max(0, lum(v, ch[1][k], ch[2][k]))), peaks = peaksOf(L, W, H); if (peaks.length < 5) throw new Error('no stars in the star layer');
   const order = Float32Array.from(L).sort(), above = share => order[Math.max(0, Math.floor((N - 1) * (1 - share)))];
-  const share = above(STAR.part) / 2, few = above(STAR.few), faint = Math.max(Math.min(share, Math.sqrt(share * few / STAR.rich)), peaks[0]), bright = Math.max(few, 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** STAR.power; return v * ramp(v, 0, 0.02); });
-  const { ch: [flat], held, cover } = starless ? holdBack({ W, H, ...outshine({ W, H, ch: [all, all, all] }, starless, bright / faint) }, starless, options) : { ch: [all], held: 0, cover: null }, stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, STAR.colour);
+  const share = above(STAR.part) / 2, few = above(STAR.few), faint = Math.max(Math.min(share, Math.sqrt(share * few / STAR.rich)), peaks[0]), bright = Math.max(options?.grand ? above(STAR.grand) : few, 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** STAR.power; return v * ramp(v, 0, 0.02); });
+  const { ch: [flat], held, cover } = starless ? holdBack({ W, H, ...outshine({ W, H, ch: [all, all, all] }, starless, bright / faint) }, starless, options) : { ch: [all], held: 0, cover: null }, stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, options?.colour ?? STAR.colour);
   return { ch: belowWhite({ W, H, ch: stars.ch }, starless).ch, faint, bright, held, cover, stars: peaks.length };
 }

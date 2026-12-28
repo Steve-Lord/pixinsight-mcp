@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { findNebulaeByCatalogue, catalogueStarsPjsr, saveCatalogueStars, skyAround, STAR_CATALOGUE_DEFAULTS as D } from '../agents/ops/star-catalogue.mjs';
+import { CLEAR_IN_GALAXIES, findNebulaeByCatalogue, catalogueStarsPjsr, saveCatalogueStars, skyAround, STAR_CATALOGUE_DEFAULTS as D } from '../agents/ops/star-catalogue.mjs';
 import { restoreNebulaePjsr, restoreNebulaeReport, moveNebulae } from '../agents/ops/star-nebula.mjs';
 
 const W = 600, H = 500, NOISE = 5e-5;
@@ -177,6 +177,15 @@ test('single stars and pairs that the catalogue lacks stay stars (M31)', () => {
   assert.equal(find(a, cat).parts.length, 0);
 });
 
+// M33, 2026-12-27: of two blue star clouds StarXTerminator took only the bright points (38 and 44 px); too small and too pointed for a find, they went dark in the picture.
+test('in a galaxy a small spot that Gaia does not list is no star when it is clearly brighter than what Gaia still lists and stands well apart', () => {
+  const at = (spots, o = { clear: CLEAR_IN_GALAXIES }) => { const { a, cat, star } = field(); for (const s of spots) star(...s); return find(a, cat, o); };
+  const r = at([[300, 250, 0.012, false]]); assert.equal(r.parts.length, 1); assert.ok(Math.hypot(r.parts[0].x - 300, r.parts[0].y - 250) < 2); assert.equal(r.weight[250 * W + 300], 1); assert.equal(at([[300, 250, 0.012, false]], {}).parts.length, 0, 'elsewhere it stays a star'); assert.equal(at([[300, 250, 0.008, false]]).parts.length, 1, 'one and a half times is enough, a third blue cloud had 1.6');
+  assert.equal(at([[300, 250, 0.012, true]]).parts.length, 0, 'a listed star'); assert.equal(at([[300, 250, 0.005, false]]).parts.length, 0, 'as faint as what Gaia may miss');
+  const crowd = []; for (let i = -40; i <= 40; i += 9) for (let j = -40; j <= 40; j += 9) crowd.push([300 + i, 250 + j, 0.012, false]); assert.equal(at(crowd).parts.length, 0, 'a crowd of them');
+  assert.equal(at([[300, 250, 0.9, false]]).parts.length, 0, 'a very bright star that Gaia lacks');
+});
+
 test('a group of faint stars is no find where such groups arise by chance, and one where they do not (IC 1396; NGC 592 in M33)', () => {
   const group = (star) => { for (const [x, y] of [[298, 247], [302, 249], [299, 252], [303, 254], [300, 257]]) star(x, y, 0.003, false); };
   const empty = field(); group(empty.star); assert.equal(find(empty.a, empty.cat).parts.length, 1);
@@ -288,5 +297,5 @@ test('prep fetches the stars while the picture still has its coordinates and fol
   const at = s => { const i = src.indexOf(s); assert.ok(i >= 0, s); return i; };
   const fetch = at('await saveCatalogueStars('), auto = at('cropped(await autoCropViews('), wedge = at('cropped(await cornerWedgeCrop('), use = at('restoreNebulaeFromStars(ctx, viewId, starsId,');
   assert.ok(at('SPCC (${spccProfile.red}') < fetch && fetch < auto && auto < wedge && wedge < use);
-  assert.match(src, /return \{ x0: left, y0: top \}/);
+  assert.match(src, /return \{ x0: left, y0: top \}/); assert.match(src, /galaxy && .*clear: CLEAR_IN_GALAXIES/);
 });

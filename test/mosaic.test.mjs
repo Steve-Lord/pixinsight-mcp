@@ -108,3 +108,14 @@ test('PixInsight phase code parses', () => {
   assert.ok(parses(solveGridCode({ file: '/w/a_d.xisf', out: '/w/grids/a_d.json', ra: 38.5, dec: 61.4, scale: 2.247 })));
   assert.ok(parses(solveMosaicCode({ file: '/m/x_nowcs.xisf', out: '/m/x.xisf', ra: '38.5', dec: '61.4', scale: 2.5, keywords: [['OBJECT', "'IC 1805'", ''], ['HISTORY', '', 'x']] })));
 });
+
+test('a file with 64-bit samples (a WBPP option) reads as 32-bit, and a picture written "like" it is a new 32-bit file', async () => {
+  const { readPicture, writePicture } = await import('../agents/ops/finish-field.mjs'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f64-')), f = path.join(dir, 'a.xisf');
+  try {
+    const px = Float64Array.from({ length: 4 * 2 * 3 }, (_, i) => i / 24), xml = off => `<?xml version="1.0"?><xisf version="1.0"><Image geometry="4:2:3" sampleFormat="Float64" bounds="0:1" colorSpace="RGB" location="attachment:${off}:${px.byteLength}"></Image></xisf>`;
+    const head = Buffer.alloc(4096); head.write('XISF0100', 0, 'latin1'); head.writeUInt32LE(xml(4096).length, 8); head.write(xml(4096), 16, 'latin1'); fs.writeFileSync(f, Buffer.concat([head, Buffer.from(px.buffer)]));
+    const r = readXisf(f); assert.equal(r.data.constructor, Float32Array); assert.equal(r.data.length, 24); assert.ok(Math.abs(r.data[17] - 17 / 24) < 1e-7);
+    const p = readPicture(f), out = writePicture(path.join(dir, 'b.xisf'), { ...p, ch: p.ch.map(c => c.map(v => v / 2)) }, { like: f, png: false }), q = readXisf(out); assert.ok(Math.abs(q.data[17] - 17 / 48) < 1e-7);
+    assert.throws(() => parseXisfImage(readXisfHeader(f)), /Float64/, 'who reads the bytes himself is still warned');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
