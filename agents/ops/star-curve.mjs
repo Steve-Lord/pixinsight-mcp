@@ -57,12 +57,13 @@ export function belowWhite({ W, H, ch }, starless) {
  * `bright`: the levels in the linear layer the curve is hung on; `held`: 0, or how far faint stars were held back so that they cover
  * no more than `cover` of the open sky; `cover`: what they cover now, null where hardly any open sky shows. Without `starless` (a layer still
  * to be aligned with its picture) none are dimmed or held back: outshine, holdBack and belowWhite do it afterwards.
+ * options: `colour`, `grand`, `cover`, and for star clusters `part` and `few` in place of those of STAR.
  */
 export function starCurve(linear, starless, options) {
   const { W, H, ch } = linear, N = W * H; if (starless && (starless.W !== W || starless.H !== H)) throw new Error(`the star layer (${W}x${H}) and the picture (${starless.W}x${starless.H}) differ in size`);
   const L = ch[0].map((v, k) => Math.max(0, lum(v, ch[1][k], ch[2][k]))), peaks = peaksOf(L, W, H); if (peaks.length < 5) throw new Error('no stars in the star layer');
   const order = Float32Array.from(L).sort(), above = share => order[Math.max(0, Math.floor((N - 1) * (1 - share)))];
-  const share = above(STAR.part) / 2, few = above(STAR.few), faint = Math.max(Math.min(share, Math.sqrt(share * few / STAR.rich)), peaks[0]), bright = Math.max(options?.grand ? above(STAR.grand) : few, 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** STAR.power; return v * ramp(v, 0, 0.02); });
+  const share = above(options?.part ?? STAR.part) / 2, few = above(options?.few ?? STAR.few), faint = Math.max(Math.min(share, Math.sqrt(share * few / STAR.rich)), peaks[0]), bright = Math.max(options?.grand ? above(STAR.grand) : few, 3 * faint), full = Math.asinh(bright / faint), all = L.map(l => { const v = STAR.top * Math.min(1, Math.asinh(l / faint) / full) ** STAR.power; return v * ramp(v, 0, 0.02); });
   const { ch: [flat], held, cover } = starless ? holdBack({ W, H, ...outshine({ W, H, ch: [all, all, all] }, starless, bright / faint) }, starless, options) : { ch: [all], held: 0, cover: null }, stars = ownStarColour(linear, { W, H, ch: [flat, flat, flat] }, options?.colour ?? STAR.colour);
   return { ch: belowWhite({ W, H, ch: stars.ch }, starless).ch, faint, bright, held, cover, stars: peaks.length };
 }

@@ -1223,7 +1223,7 @@ export const COMPOSITION_TOOLS = new Set([
 
 const MODIFYING_TOOLS = new Set([
   ...COMPOSITION_TOOLS,
-  'run_curves', 'run_pixelmath', 'multi_scale_enhance', 'masked_galaxy_finish', 'run_hdrmt', 'shell_detail_enhance', 'sharpen_fine', 'even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'settle_field_colour', 'raise_core', 'settle_red_teal', 'check_finish', 'curve_stars', 'color_stars', 'continuous_clamp',
+  'run_curves', 'run_pixelmath', 'multi_scale_enhance', 'masked_galaxy_finish', 'run_hdrmt', 'shell_detail_enhance', 'sharpen_fine', 'even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'settle_field_colour', 'even_cluster_sky', 'raise_core', 'settle_red_teal', 'check_finish', 'curve_stars', 'color_stars', 'continuous_clamp',
   'lift_dust', 'inject_l_ifn', 'inject_luminance', 'stretch_stars', 'run_nxt', 'run_bxt', 'run_scnr', 'mask_ops',
 ]);
 

@@ -126,7 +126,7 @@ function order(f) {
 const TWO_VERSIONS = 'Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.';
 
 /** The steps that work towards goals (tools/measured.mjs), for the agent. */
-const towards = f => `${['settle_tone', 'settle_colour', 'settle_field_colour', 'settle_red_teal', 'check_finish'].filter(f.has).map(t => `\`${t}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')} measure the picture and bring brightness and colour to what the raw data of this target call for. They may run again: \`check_finish\` last, after anything that moved tone or colour. A brightness or colour you chose on purpose they take back.`;
+const towards = f => !f.has('settle_tone') ? 'Of a star cluster only the sky and the stars have steps of their own: `even_cluster_sky` makes the sky one level, once, and `curve_stars` finds from the star layer how bright its stars become and holds the faint ones back.' : `${['settle_tone', 'settle_colour', 'settle_field_colour', 'settle_red_teal', 'check_finish'].filter(f.has).map(t => `\`${t}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')} measure the picture and bring brightness and colour to what the raw data of this target call for. They may run again: \`check_finish\` last, after anything that moved tone or colour. A brightness or colour you chose on purpose they take back.`;
 
 /** The same for a galaxy: its colours have a goal, and a core far above its disc. */
 const COLOURS = f => '`settle_colour` measures the picture, takes out a broad green or pink cast and brings the colours of the galaxy to a strength that looks real. It may run again, after anything that moved colour. Colours you made stronger on purpose it takes back.' + (f.has('raise_core') ? ' `raise_core` lifts a core that the stretch pressed flat up to a bright centre, and leaves one that is bright enough alone.' : '');
@@ -141,7 +141,7 @@ function stepsAfterB(brief, config, f) {
     measured && `${towards(f)}${off.length ? ` In B still off its goal: ${off.map(o => `${o.what} at ${round(o.is, 3)}, wanted ${round(o.wanted, 3)}`).join('; ')}.` : ''}`,
     !measured && tools.includes('settle_colour') && COLOURS(f),
     ...(stars.length ? ['The stars are left. They come last; in B they were done like this:', stars.map((l, i) => `${i + 1}. ${l}`).join('\n')] : []),
-    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. ${setsSky ? skyText(SKY) : ground ? 'The stretch set the brightness.' : `The stretch ${measured ? 'and `settle_tone` set' : 'set'} the brightness, the sky included: leave the sky where it is.`}${ground ? ` ${groundText(ground)}` : ''} ${TWO_VERSIONS}`,
+    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. ${setsSky ? skyText(SKY) : ground ? 'The stretch set the brightness.' : `The stretch ${measured && f.has('settle_tone') ? 'and `settle_tone` set' : 'set'} the brightness, the sky included: leave the sky where it is.`}${ground ? ` ${groundText(ground)}` : ''} ${TWO_VERSIONS}`,
   ].filter(Boolean).join('\n\n');
 }
 
@@ -149,7 +149,7 @@ function steps(brief, config, f) {
   if (f.B) return stepsAfterB(brief, config, f);
   const own = describeSteps(brief, config), lines = (own || order(f)).map((l, i) => `${i + 1}. ${l}`).join('\n');
   return `${own ? (finishFor(brief).measured ? 'The goals of these steps were worked out from the raw data of this target:' : 'These steps come from the pictures of this kind that the user picked:') : 'There is no tested list for this kind of target and data. This order works, with settings from single targets:'}\n\n${lines}\n\n`
-    + `They are your starting point, not your task: follow them, look, and change what this picture needs. ${!own ? '' : finishFor(brief).measured ? `${towards(f)} ` : f.has('settle_colour') ? `${COLOURS(f)} ` : ''}${TWO_VERSIONS} The noise reduction comes once${own && finishFor(brief).measured ? '' : ', with that strength'}${f.starless ? '' : ', before the stars'}.`;
+    + `They are your starting point, not your task: follow them, look, and change what this picture needs. ${!own ? '' : finishFor(brief).measured ? `${towards(f)} ` : f.has('settle_colour') ? `${COLOURS(f)} ` : ''}${TWO_VERSIONS} ${f.has('even_cluster_sky') ? 'There is no other noise reduction.' : `The noise reduction comes once${own && finishFor(brief).measured ? '' : ', with that strength'}${f.starless ? '' : ', before the stars'}.`}`;
 }
 
 // ---- 4. Limits ----

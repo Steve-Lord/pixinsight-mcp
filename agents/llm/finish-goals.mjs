@@ -23,6 +23,8 @@ const TURN = 12;
  * levels 'reflection': dust that shines with the light of stars; every place keeps the hue of the raw data, and the wishes for brightness are its own (finishLevels).
  * A Milky Way field (`field`) has the levels of dust. top: how bright its brightest clouds end, smoothed over some 45 px; at 0.79 they were a flat pale patch. strength: how many times stronger than measured the colours of its clouds
  * show (at 1.2 Aquila looked grey), stars: the same for its stars. How strongly a step may work at a place is in the maps of its run (field-clear.mjs), and its colours come from there (field-colour.mjs).
+ * A star cluster has an even sky with a little of its own fine grain (`grain`), and stars with more room than over a nebula: `part` and `few` as in star-curve.mjs, chosen by eye on the Double Cluster (with those of the nebulae its stars were few and
+ * small, with a higher `part` alone soft and grey in the middle). That stars take no more than their usual share of the sky, the faint ones held back everywhere alike, lets the cluster stand out; held back only outside the cluster they left a cut-out shape.
  * A galaxy has a wish for its colours only. Its brightness comes from its stretch and the tested steps (fixed-finish.mjs): levels worked out like those of a nebula made fog of M33's outer disc (2026-12-27).
  */
 export const GOALS = Object.freeze({
@@ -33,12 +35,14 @@ export const GOALS = Object.freeze({
   galaxy: { galaxy: true, strength: GALAXY_COLOUR.strength },
   reflection: { sky: 0.07, grain: GRAIN, levels: 'reflection' },
   milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, top: 0.74, strength: 1.9, stars: 1.5 },
+  cluster: { cluster: true, sky: 0.075, grain: 0.004, stars: 1.5, part: 0.05, few: 0.003 },
 });
 
 /** Which kind of finish a target gets: a key of GOALS, or null for kinds these steps are not made for. */
 export function kindOf(brief) {
   const cls = String(brief?.target?.classification || ''), { narrowband, workflow } = brief?.dataDescription || {}, nebula = { emission_nebula: 'emission', supernova_remnant: 'remnant' }[cls], light = cls.startsWith('galaxy') ? 'galaxy' : cls === 'reflection_nebula' ? 'reflection' : null;
   if (cls === 'milky_way') return brief._milkyWay && !narrowband ? 'milkyWay' : null;   // the catalogue took its skyglow off (run/gradient.mjs)
+  if (cls.startsWith('star_cluster')) return narrowband ? null : 'cluster';
   if (narrowband) return workflow === 'HOO' && nebula ? { emission: 'hoo', remnant: 'hooRemnant' }[nebula] : null;
   return light ?? nebula ?? null;
 }
@@ -54,7 +58,7 @@ function twoGases(g, scene) {
 }
 /** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; that of a reflection nebula stays as it is, the light of its stars (made vivid, the Pleiades went from blue to electric blue, 2026-12-27); green: how much of it may stand above red and blue (hydrogen-colour.mjs); hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
 export function goalsFor(brief) {
-  const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.mix || g.galaxy || g.field) return { ...g }; if (g.red) return own ? twoGases(g, scene) : { ...g };
+  const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.mix || g.galaxy || g.field || g.cluster) return { ...g }; if (g.red) return own ? twoGases(g, scene) : { ...g };
   const green = g.levels ? { green: 'own' } : {};
   return { ...g, ...green, hue: g.levels ? null : !own ? g.hue : own.red?.share >= HYDROGEN ? Math.min(g.hue, (own.red.hue ?? g.hue) + TURN) : null, colour: !own ? null : g.levels ? own.all.strength : vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)), raw: own?.all.strength ?? null };
 }
@@ -64,7 +68,7 @@ export function goalsFor(brief) {
  * has its own, and the fuller one counts, part by part. `open`: wide bright dust, whose curve has to reach its real top (tone.mjs). Without them only the sky moves and what is too bright: { sky, brightest, noLift }.
  */
 export function wantedLevels(brief, look = 'ghs-middle') {
-  const g = goalsFor(brief), scenes = scenesOf(brief); if (!g || g.galaxy) return null;
+  const g = goalsFor(brief), scenes = scenesOf(brief); if (!g || g.galaxy || g.cluster) return null;
   if (!scenes.length) return { sky: g.sky, brightest: (FINISHED[look] || FINISHED['ghs-middle']).brightest, noLift: true };
   const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return { ...Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'body', 'clear', 'clearMiddle'].map(k => [k, Math.max(...all.map(l => l[k]))])), ...(g.levels === 'reflection' && { open: true }) };
 }
@@ -72,7 +76,7 @@ export function wantedLevels(brief, look = 'ghs-middle') {
 /** The most the larger detail may gain. More than this lights the core of M42 up; at 0.8 its threads ran together. */
 export const MOST_DETAIL = 1.2;
 /** How much more contrast the larger detail needs: what the curve from raw light to picture took from it (finishLevels power), 40 % to MOST_DETAIL. */
-export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(brief), powers = g && !g.galaxy ? scenesOf(brief).map(s => finishLevels(s, look, g).power) : []; return powers.length ? Math.min(MOST_DETAIL, Math.max(0.4, 1 / Math.min(...powers) - 1)) : 0.4; }
+export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(brief), powers = g && !g.galaxy && !g.cluster ? scenesOf(brief).map(s => finishLevels(s, look, g).power) : []; return powers.length ? Math.min(MOST_DETAIL, Math.max(0.4, 1 / Math.min(...powers) - 1)) : 0.4; }
 
 /** Does a separate Ha master go into the linear picture, before the stretch? For hydrogen nebulae and remnants in colour; a galaxy gets its Ha laid over the finished picture. */
 export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(brief));
@@ -81,4 +85,4 @@ export const stretchGoalsFor = brief => { const g = goalsFor(brief); return !g?.
 /** The noise reduction before the stretch (LIGHT_CLEANING); undefined = the usual one. */
 export const cleaningFor = brief => (goalsFor(brief)?.levels === 'reflection' ? LIGHT_CLEANING : undefined);
 /** How steeply the stretch may climb: a limit each for hydrogen nebulae and remnants, for galaxies and for reflection nebulae. Star fields and the rest are planned as before. */
-export const steepestFor = brief => { const g = goalsFor(brief); return !g ? null : g.levels === 'reflection' ? STEEP_DUST : g.levels ? null : g.galaxy ? STEEP_GALAXY : STEEP; };
+export const steepestFor = brief => { const g = goalsFor(brief); return !g || g.cluster ? null : g.levels === 'reflection' ? STEEP_DUST : g.levels ? null : g.galaxy ? STEEP_GALAXY : STEEP; };

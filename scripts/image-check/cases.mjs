@@ -128,7 +128,7 @@ const records = 'keeps records, changes no image', asks = 'asks a model';
 export const NOT_REPLAYED = {
   vision_aesthetic_critic: asks, submit_scores: records, save_variant: 'each save is a comparison point of the replays', load_variant: 'reloads a saved file', load_prior_winner: 'reloads a saved file',
   list_variants: records, list_open_images: records, recall_memory: records, save_memory: records, recall_champion: records, compare_to_champions: 'compares with the user\'s own ledger',
-  settle_field_colour: 'needs the maps that the preparation of a Milky Way field makes, and no PixInsight process: test/field-colour.test.mjs',
+  even_cluster_sky: 'no PixInsight process: test/cluster-finish.test.mjs', settle_field_colour: 'needs the maps that the preparation of a Milky Way field makes, and no PixInsight process: test/field-colour.test.mjs',
   begin_composition: records, finish: records, save_and_show_preview: 'a preview for the agent',
 };
 

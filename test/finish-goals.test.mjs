@@ -8,14 +8,14 @@ const brief = (classification, data = {}) => ({ target: { classification }, data
 
 test('the kind of a target decides which goals it has; kinds the steps are not made for have none', () => {
   assert.deepEqual([brief('emission_nebula'), brief('emission_nebula', { workflow: 'HaRGB', channels: { Ha: true } }), brief('supernova_remnant'), brief('emission_nebula', HOO), brief('supernova_remnant', HOO), brief('galaxy_spiral'), brief('galaxy_cluster')].map(kindOf), ['emission', 'emission', 'remnant', 'hoo', 'hooRemnant', 'galaxy', 'galaxy']);
-  for (const b of [brief('emission_nebula', SHO), brief('supernova_remnant', SHO), brief('reflection_nebula', HOO), brief('star_cluster'), brief('planetary_nebula'), brief('galaxy_spiral', HOO), {}]) assert.equal(kindOf(b), null);
-  assert.deepEqual(goalsFor(brief('emission_nebula', HOO)), { ...GOALS.hoo }, 'one mix of the two gases, nothing measured'); assert.equal(kindOf(brief('reflection_nebula')), 'reflection'); assert.equal(goalsFor(brief('star_cluster')), null);
+  for (const b of [brief('emission_nebula', SHO), brief('supernova_remnant', SHO), brief('reflection_nebula', HOO), brief('star_cluster', HOO), brief('planetary_nebula'), brief('galaxy_spiral', HOO), {}]) assert.equal(kindOf(b), null);
+  assert.deepEqual(goalsFor(brief('emission_nebula', HOO)), { ...GOALS.hoo }, 'one mix of the two gases, nothing measured'); assert.equal(kindOf(brief('reflection_nebula')), 'reflection'); assert.equal(goalsFor(brief('planetary_nebula')), null); assert.equal(kindOf(brief('star_cluster')), 'cluster');
 });
 
 const seen = (red, all, share = 0.9) => ({ _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-5, area: 0.5, parts: [0.0015, 0.003, 0.007, 0.01], colour: { all: { strength: all }, red: red == null ? null : { strength: red, share }, teal: null } } } } });
 
 test('sky, grain and hue are wishes; brightness is in no list, it comes from the raw data', () => {
-  for (const [kind, g] of Object.entries(GOALS).filter(([k]) => k !== 'galaxy')) { assert.ok(g.sky > 0.04 && g.sky < 0.09, kind); assert.equal(g.grain, GRAIN); for (const k of ['bright', 'brightest', 'looks', 'colour']) assert.equal(g[k], undefined, `${kind} ${k}`); assert.equal(kind.endsWith('emnant'), !!(g.red && g.teal), kind); assert.equal(kind === 'hoo', !!g.mix, kind); }
+  for (const [kind, g] of Object.entries(GOALS).filter(([k]) => k !== 'galaxy')) { assert.ok(g.sky > 0.04 && g.sky < 0.09, kind); assert.equal(g.grain, kind === 'cluster' ? 0.004 : GRAIN, 'the grain of a cluster is what is left of its own'); for (const k of ['bright', 'brightest', 'looks', 'colour']) assert.equal(g[k], undefined, `${kind} ${k}`); assert.equal(kind.endsWith('emnant'), !!(g.red && g.teal), kind); assert.equal(kind === 'hoo', !!g.mix, kind); }
   assert.deepEqual(Object.entries(GOALS).filter(([, g]) => g.provisional).map(([k]) => k), ['hoo', 'hooRemnant'], 'dual-band colours rest on one object each');
 });
 
