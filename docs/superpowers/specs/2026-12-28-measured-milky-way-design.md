@@ -2,7 +2,7 @@
 
 Part 1 (nebulae): `2026-12-26-measured-finish-design.md`. Part 2 (galaxies, reflection nebulae): `2026-12-27-measured-galaxies-design.md`. Their rules hold
 here too: goals come from the raw data of the target, earlier pictures only help to find faults, and the eye decides whether a picture is better.
-**Status: written on 2026-12-28, waiting for the user's approval. Nothing is built.** Branch `feat/measured-milky-way`.
+**Status: approved by the user on 2026-12-28. Plan: `docs/superpowers/plans/2026-12-28-measured-milky-way.md`.** Branch `feat/measured-milky-way`.
 
 Said by the user on 2026-12-28:
 - "Going forwards the seestar will be the main image source. I may take some wide fields with the OM-1 at some point."
