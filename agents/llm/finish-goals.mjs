@@ -22,7 +22,7 @@ const TURN = 12;
  * for one whose raw data were not measured, otherwise see twoGases; in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. mix: share of Ha in the green, see mixGases.
  * levels 'reflection': dust that shines with the light of stars; every place keeps the hue of the raw data, and the wishes for brightness are its own (finishLevels).
  * A Milky Way field (`field`) has the levels of dust. haze: part of the wide haze between its clouds that is taken back (lessHaze), by eye on Aquila: without it the field was brown and dim beside the kept picture, or its brightest cloud a flat
- * pale patch. strength: how many times stronger than measured the colours of its clouds show (at 1.2 Aquila looked grey, at 1.9 brown), stars: the same for its stars. How strongly a step may work at a place is in the maps of its run (field-clear.mjs), and its colours come from there (field-colour.mjs).
+ * pale patch. strength: how many times stronger than measured the yellow shows that all its clouds share (at 1.2 Aquila looked grey, at 1.9 brown), apart: the same for what sets one cloud apart from another (at 3.4 Aquila was orange), stars: the same for its stars. How strongly a step may work at a place is in the maps of its run (field-clear.mjs), and its colours come from there (field-colour.mjs).
  * A star cluster has an even sky with a little of its own fine grain (`grain`), and stars with more room than over a nebula: `part` and `few` as in star-curve.mjs, chosen by eye on the Double Cluster (with those of the nebulae its stars were few and
  * small, with a higher `part` alone soft and grey in the middle). That stars take no more than their usual share of the sky, the faint ones held back everywhere alike, lets the cluster stand out; held back only outside the cluster they left a cut-out shape.
  * A galaxy has a wish for its colours only. Its brightness comes from its stretch and the tested steps (fixed-finish.mjs): levels worked out like those of a nebula made fog of M33's outer disc (2026-12-27).
@@ -34,7 +34,7 @@ export const GOALS = Object.freeze({
   hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true },
   galaxy: { galaxy: true, strength: GALAXY_COLOUR.strength },
   reflection: { sky: 0.07, grain: GRAIN, levels: 'reflection' },
-  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, haze: 0.5, strength: 1.6, stars: 1.5, part: 0.03, few: 0.0003 },
+  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, haze: 0.5, strength: 1.5, apart: 2.6, stars: 1.5, part: 0.03, few: 0.0003 },
   cluster: { cluster: true, sky: 0.075, grain: 0.004, stars: 1.5, part: 0.05, few: 0.003 },
 });
 
@@ -51,6 +51,8 @@ const scenesOf = brief => Object.values(brief?._tournament?.scenes || {});
 /** From here on the core of a galaxy stands so many times higher above the sky than its bright disc that the bold stretch drowns the disc in it, and the others press the core flat (M31 5.2 to 5.8, M33 1.9 to 2.7). */
 const CORE_FAR = 3;
 export const coreFar = brief => { const s = scenesOf(brief).find(x => x.parts); return !!s && s.parts[3] - s.sky > CORE_FAR * (s.parts[2] - s.sky); };
+/** Glowing hydrogen in a Milky Way field looks as in a picture of a nebula: as vivid as its raw data say, and orange-red. */
+export const HYDROGEN_IN_FIELD = Object.freeze({ hue: GOALS.emission.hue, as: s => Math.min(MOST_COLOUR, vivid(s)) });
 /** Red and teal of a remnant in true colour, each as strong as the raw data show it, made vivid. Raw strengths are taken above the sky; settleTwoColours measures with the sky in it, so they are put at the level of the glowing parts. */
 function twoGases(g, scene) {
   const l = finishLevels(scene, 'ghs-middle', g, { proportional: true }), seen = 1 - g.sky / ((l.middle + l.bright) / 2), as = c => Math.min(MOST_COLOUR, vivid(c.strength)) * seen, { red, teal } = scene.colour;

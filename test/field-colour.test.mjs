@@ -72,3 +72,39 @@ test('in the preparation: both maps go into the file of the run, beside what the
   // one star layer missing: the colour comes from the picture without them, said so
   const alone = await saveFieldMaps({}, 'A', null, file, { read }); assert.equal(alone.stars, false); assert.ok(fieldMaps({ _milkyWay: { file } }).colour);
 });
+
+// ---- glowing hydrogen among the star clouds ----
+const RESPONSE = [[0.206, -0.145], [-0.110, -0.128], [-0.399, -0.132]];   // of the 30D
+const lawAt = q => { const s = c => Math.exp(RESPONSE[c][0] * q + RESPONSE[c][1] * q * q), sun = c => Math.exp(RESPONSE[c][0] * 0.82 + RESPONSE[c][1] * 0.82 ** 2); return [0, 1, 2].map(c => s(c) / sun(c)); };
+/** A map of 40 x 10 cells of 8 px in four parts: starlight of a blue and of a reddened cloud, hydrogen before a blue and before a reddened one. */
+const QUARTERS = [lawAt(0.5), lawAt(1.9), lawAt(0.8).map((v, c) => v * [1.5, 1, 1][c]), lawAt(1.3).map((v, c) => v * [1.45, 1, 1][c])];
+function gasMap() { const w = 40, h = 10, rgb = new Float32Array(w * h * 3); for (let o = 0; o < w * h; o++) { const v = QUARTERS[Math.floor((o % w) / 10)], l = lum(...v); for (let c = 0; c < 3; c++) rgb[o * 3 + c] = v[c] / l; } return { B: 8, w, h, rgb }; }
+const grey = v => ({ W: 320, H: 80, ch: [0, 1, 2].map(() => new Float32Array(320 * 80).fill(v)) }), pixel = (r, quarter) => r.ch.map(a => a[40 * 320 + 40 + 80 * quarter]), strongAs = s => 0.9 * (1 - Math.exp(-2.3 * s / 0.9));
+
+test('hydrogen is told from reddened starlight and shown as vivid as in a picture of a nebula, orange-red and never crimson', () => {
+  const o = { strength: 1.6, sky: 0.07 }, gas = { response: RESPONSE, hue: 5, as: strongAs }, plain = settleFieldColour(grey(0.4), gasMap(), o), r = settleFieldColour(grey(0.4), gasMap(), { ...o, gas });
+  for (const quarter of [0, 1]) pixel(r, quarter).forEach((v, c) => assert.ok(Math.abs(v - pixel(plain, quarter)[c]) < 0.004, `starlight ${quarter} ${v} ${pixel(plain, quarter)[c]}`));
+  for (const quarter of [2, 3]) {
+    const [R, G, B] = pixel(r, quarter), raw = QUARTERS[quarter], want = strongAs(1 - Math.min(...raw) / Math.max(...raw)) * (1 - 0.07 / 0.4), hue = 60 * (G - B) / (R - B); assert.ok(Math.abs(1 - Math.min(G, B) / R - want) < 0.05, `${quarter}: ${1 - Math.min(G, B) / R} ${want}`);
+    assert.ok(hue > 4 && hue < 20, `hue ${hue}`); assert.ok(R / G > 1.15 * pixel(plain, quarter)[0] / pixel(plain, quarter)[1]); assert.ok(Math.abs(lum(R, G, B) - 0.4) < 1e-4, 'brightness stays');
+  }
+});
+
+test('what sets the clouds apart is shown stronger than the yellow they share, and no cloud is greener than starlight can be', () => {
+  const w = 40, h = 10, wanted = lawAt(1.3).map((v, c, a) => v / lum(...a)), four = [lawAt(1.3), lawAt(1.5), lawAt(0.9), lawAt(1.3).map((v, c) => v * [1, 1.06, 1][c])], rgb = new Float32Array(w * h * 3); for (let o = 0; o < w * h; o++) { const v = four[Math.floor((o % w) / 10)], l = lum(...v); for (let c = 0; c < 3; c++) rgb[o * 3 + c] = v[c] / l; }
+  const r = settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, { strength: 1.5, apart: 2.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } }), ratio = q => { const [R, G, B] = pixel(r, q); return [Math.log(R / G) * 2.2, Math.log(B / G) * 2.2]; }, own = v => [Math.log(v[0] / v[1]), Math.log(v[2] / v[1])], mean = own(wanted);
+  for (const q of [0, 1, 2]) ratio(q).forEach((v, i) => { const want = 1.5 * mean[i] + 2.6 * (own(four[q])[i] - mean[i]); assert.ok(Math.abs(v - want) < 0.05, `${q} ${i}: ${v} ${want}`); });
+  ratio(3).forEach((v, i) => assert.ok(Math.abs(v - ratio(0)[i]) < 0.1, `green stays: ${v} ${ratio(0)[i]}`));
+  assert.deepEqual(settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, { strength: 1.5, sky: 0.07 }).ch[0].length, 320 * 80, 'an older run without the average is shown as before');
+});
+
+test('starlight behind much dust stays golden: its colour goes on growing ever more slowly and never beyond half', () => {
+  const w = 40, h = 10, rgb = new Float32Array(w * h * 3), dust = [1.0, 1.6, 2.4, 3.0].map(lawAt); for (let o = 0; o < w * h; o++) { const v = dust[Math.floor((o % w) / 10)], l = lum(...v); for (let c = 0; c < 3; c++) rgb[o * 3 + c] = v[c] / l; }
+  const wanted = lawAt(1.6).map((v, c, a) => v / lum(...a)), r = settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, { strength: 1.5, apart: 2.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } }), strong = [0, 1, 2, 3].map(q => { const v = pixel(r, q); return 1 - Math.min(...v) / Math.max(...v); });
+  for (let q = 1; q < 4; q++) assert.ok(strong[q] > strong[q - 1], strong.join(' ')); assert.ok(strong[3] < 0.5 && strong[2] > 0.4 && strong[1] > 0.2, strong.join(' '));
+});
+
+test('where the red of the clouds fell short, as in the great cloud of Sagittarius, they come out in the colour of its stars in the catalogue', () => {
+  const w = 40, h = 10, star = lawAt(1.67), seen = star.map((v, c) => v * [0.91, 1, 0.975][c]), l = lum(...seen), rgb = Float32Array.from({ length: w * h * 3 }, (_, i) => seen[i % 3] / l), wanted = star.map((v, c, a) => v / lum(...a)), o = { strength: 1.5, apart: 2.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } };
+  const got = pixel(settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, o), 0), want = pixel(settleFieldColour(grey(0.4), { B: 8, w, h, rgb: Float32Array.from(rgb, (_, i) => wanted[i % 3]) }, o), 0); got.forEach((v, c) => assert.ok(Math.abs(v / want[c] - 1) < 0.015, `${got} ${want}`));
+});

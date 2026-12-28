@@ -106,7 +106,9 @@ Finer colour comes from the starless picture only where red gas stands clearly o
 | Ground | 0.07 | as for nebulae |
 | Brightest cloud | where the stretch puts it (Aquila 0.8) | at first held back to 0.74 over some 45 px: that pressed the upper half of the light together and left a flat patch; removed |
 | Wide haze between the clouds | half of it taken back (added after the first full pictures) | no single curve sets the clouds off: what darkens the haze darkens them too |
-| Strength of cloud colour | 1.6 times the measured (1.9 at first; brown once the response of the camera was measured properly) | at 1.2 Aquila looked grey |
+| Strength of cloud colour | 1.5 times the measured for the yellow all clouds share, 2.6 times for what sets them apart, below 0.5 | one strength for both: Vulpecula and Cygnus grey at 1.6, Aquila one brown at more; Gaia's stars show the same differences |
+| Glowing hydrogen | as vivid as in a picture of a nebula, told from starlight by its red above starlight of the same blue / green | the user missed the red of the North America Nebula and around Sadr |
+| Places with much grain | smoothed until 0.05 of the height of the clouds is left (0.03 at first) | Sagittarius was softer than its grain asks for |
 | Star colour | 1.5 times the measured | as beside galaxies; blue stars were too weak |
 
 These are starting values, to be judged by eye.

@@ -9,8 +9,8 @@
 import { clamp, lum, ramp, soft } from './pixels.mjs';
 import { levelsOf } from './tone.mjs';
 
-/** Fully clear up to `full`, not at all from `none` on: grain as a part of the height of the clouds. eye: so much of it is left at most when an unclear place is smoothed. */
-export const CLEAR = Object.freeze({ block: 24, full: 0.1, none: 0.35, eye: 0.03 });
+/** Fully clear up to `full`, not at all from `none` on: grain as a part of the height of the clouds. eye: so much of it is left at most when an unclear place is smoothed; at 0.03 the clouds of Sagittarius were softer than their grain asks for. */
+export const CLEAR = Object.freeze({ block: 24, full: 0.1, none: 0.35, eye: 0.05 });
 const APART = 3, SMOOTH = 1.5, WIDEST = 6;
 
 const middle = a => Float32Array.from(a).sort()[a.length >> 1];

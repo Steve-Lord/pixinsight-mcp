@@ -1,6 +1,6 @@
 // The finishing steps of a nebula that work towards a wanted result (agents/llm/finish-goals.mjs) and find out from the picture how strongly
 // they have to act. Used by the fixed finish and by the agent alike; they take a goal, never an amount.
-import { coreFar, detailWanted, goalsFor, MOST_DETAIL, wantedLevels } from '../finish-goals.mjs';
+import { coreFar, detailWanted, goalsFor, HYDROGEN_IN_FIELD, MOST_DETAIL, wantedLevels } from '../finish-goals.mjs';
 import { LOOKS } from '../stretch-plan.mjs';
 import { calmNoise } from '../../ops/calm-noise.mjs';
 import { CORE, raiseCore } from '../../ops/core-rise.mjs';
@@ -27,7 +27,7 @@ const mapsFor = (brief, { W, H }) => { const m = fieldMaps(brief); if (m.W !== W
 
 /** The handlers; `parts` replaces the pixel work in tests. */
 export function measuredHandlers(parts = {}) {
-  const p = { onPixels, pixelsOf, calmNoise, raiseDetail, lessHaze, settleTone, settleGases, raiseCore, checkFinish, starCurve, evenClusterSky, ...parts };
+  const p = { onPixels, pixelsOf, calmNoise, raiseDetail, lessHaze, settleFieldColour, settleTone, settleGases, raiseCore, checkFinish, starCurve, evenClusterSky, ...parts };
   return {
     calm_noise: guarded('calm_noise', async (ctx, { view_id }, brief, { grain, levels, field }) => {
       const calm = img => p.calmNoise(img, { grain, ...(levels === 'reflection' && { dust: true }) }), r = await p.onPixels(ctx, view_id, img => { const c = calm(img); return field ? { ...c, ch: softenUnclear({ ...img, ch: c.ch }, mapsFor(brief, img).clear) } : c; }); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}${field ? ' Unclear places smoothed further, each as far as its grain needs.' : ''}`;
@@ -48,7 +48,7 @@ export function measuredHandlers(parts = {}) {
     }),
     settle_field_colour: guarded('settle_field_colour', async (ctx, { view_id }, brief, goals) => {
       if (!goals.field) return 'REFUSED: settle_field_colour: for Milky Way fields whose skyglow the Gaia catalogue took off.';
-      const { before, after } = await p.onPixels(ctx, view_id, img => settleFieldColour(img, mapsFor(brief, img).colour, goals)); return `Colour of the clouds in ${view_id}, from the linear light with its stars, ${goals.strength} times as strong as measured: red / green ${n(before.rg)} (blue / green ${n(before.bg)}) to ${n(after.rg)} (${n(after.bg)}) in the bright clouds; the darkest dust is one grey. Brightness left as it is.`;
+      const { before, after } = await p.onPixels(ctx, view_id, img => { const m = mapsFor(brief, img); return p.settleFieldColour(img, m.colour, { ...goals, wanted: m.wanted, gas: { response: m.response, ...HYDROGEN_IN_FIELD } }); }); return `Colour of the clouds in ${view_id}, from the linear light with its stars, what they share ${goals.strength} times and what sets them apart ${goals.apart} times as strong as measured: red / green ${n(before.rg)} (blue / green ${n(before.bg)}) to ${n(after.rg)} (${n(after.bg)}) in the bright clouds; the darkest dust is one grey, and glowing hydrogen is as vivid as in a picture of a nebula. Brightness left as it is.`;
     }),
     even_cluster_sky: guarded('even_cluster_sky', async (ctx, { view_id }, _brief, { sky, grain }) => {
       const r = await p.onPixels(ctx, view_id, img => p.evenClusterSky(img, { sky, grain })); return `Sky of ${view_id}: blotches of ${n(r.blotches, 4)} taken out, one neutral level at ${sky} with ${n(Math.min(grain, r.grain), 4)} of its own fine grain (it had ${n(r.grain, 4)}).${r.nebula > 0.001 ? ` Nebulosity clear of the blotches stays, on ${n(100 * r.nebula, 1)} % of the picture.` : ''}`;

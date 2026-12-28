@@ -2,6 +2,7 @@
 process.env.PIXINSIGHT_MCP_NATIVE = '0';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { finishLevels } from '../agents/llm/stretch-plan.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { GOALS, goalsFor, kindOf, stretchGoalsFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
 import { FIXED_FINISHES, bolderSteps, finishAfter, finishFor } from '../agents/llm/fixed-finish.mjs';
@@ -11,18 +12,18 @@ import { withheldTools } from '../agents/llm/tool-scope.mjs';
 import { describeSteps } from '../agents/llm/prompts/tournament-agent.mjs';
 import { packMap } from '../agents/ops/field-clear.mjs';
 
-const RGB = { workflow: 'RGB', channels: {} }, W = 96, H = 72;
+const RGB = { workflow: 'RGB', channels: {} }, W = 96, H = 72, RESPONSE = [[0.206, -0.145], [-0.110, -0.128], [-0.399, -0.132]];
 /** The maps of a field of W x H: the left half clear, the right half not; clouds redder than grey. */
 function mapsFile() {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mw-')), 'milky-way.json'), half = (a, b) => Float32Array.from({ length: 12 }, (_, i) => (i % 4 < 2 ? a : b)), rgb = Float32Array.from({ length: 3 * 12 * 9 }, (_, i) => [1.3, 1, 0.8][i % 3] / (0.2126 * 1.3 + 0.7152 + 0.0722 * 0.8));
-  fs.writeFileSync(file, JSON.stringify({ W, H, pedestal: 1e-3, wanted: [1, 1, 1], clear: packMap({ B: 24, w: 4, h: 3, grain: half(0.05, 0.5), clear: half(1, 0), height: 1e-3 }), colour: packMap({ B: 8, w: 12, h: 9, rgb }) })); return file;
+  fs.writeFileSync(file, JSON.stringify({ W, H, pedestal: 1e-3, wanted: [1, 1, 1], response: RESPONSE, clear: packMap({ B: 24, w: 4, h: 3, grain: half(0.05, 0.5), clear: half(1, 0), height: 1e-3 }), colour: packMap({ B: 8, w: 12, h: 9, rgb }) })); return file;
 }
 const field = (more = {}) => ({ target: { classification: 'milky_way' }, dataDescription: RGB, processingProfile: {}, _milkyWay: { file: mapsFile() }, ...more });
 const SCENE = { sky: 0.001, sigma: 1e-5, uneven: 2e-5, area: 0.9, parts: [0.0012, 0.0016, 0.0026, 0.0034], at: [0.001, 0.0012, 0.0016, 0.0026, 0.0034], colour: { all: { strength: 0.3 }, red: { strength: 0.3, share: 0.6, hue: 20 }, teal: null } };
 
 test('a Milky Way field has goals of its own once the catalogue took its skyglow off; without that it is only stretched, as before', () => {
   assert.equal(kindOf(field()), 'milkyWay'); assert.equal(kindOf(field({ _milkyWay: undefined })), null); assert.equal(kindOf(field({ dataDescription: { workflow: 'HOO', narrowband: true } })), null);
-  const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.strength, g.stars, g.haze], [0.07, true, 1.6, 1.5, 0.5]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
+  const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.strength, g.apart, g.stars, g.haze], [0.07, true, 1.5, 2.6, 1.5, 0.5]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
   const w = wantedLevels(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.equal(w.open, true); assert.ok(w.faint < w.middle && w.middle < w.bright && w.bright < w.brightest); assert.equal(typeof stretchGoalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })), 'function'); assert.equal(GOALS.milkyWay.levels, 'reflection');
 });
 
@@ -55,6 +56,11 @@ test('the colour of the clouds: from the map, brightness kept, said in words; th
   const dark = bench(flat(0.066, 0.07, 0.068)); await dark.h.settle_field_colour({}, null, field(), { view_id: 'V' }); const d = dark.box.img.ch.map(a => a[left]); assert.ok(Math.max(...d) - Math.min(...d) < 1e-4);
 });
 
+test('hydrogen in the field gets the wishes of the nebulae: their strength and their hue', async () => {
+  const seen = [], b = bench(flat(0.4, 0.42, 0.38), { settleFieldColour: (i, c, o) => { seen.push(o); return { ch: i.ch, before: { rg: 1, bg: 1 }, after: { rg: 1, bg: 1 } }; } }), t = (await b.h.settle_field_colour({}, null, field(), { view_id: 'V' })).text, { gas } = seen[0];
+  assert.deepEqual(gas.response, RESPONSE); assert.deepEqual([seen[0].wanted, seen[0].apart], [[1, 1, 1], 2.6]); assert.equal(gas.hue, GOALS.emission.hue); assert.ok(Math.abs(gas.as(0.34) - 0.52) < 0.02 && gas.as(1) <= 0.75); assert.match(t, /hydrogen/i);
+});
+
 test('without the maps, for another kind, or for a picture of another size nothing is done, and why is said', async () => {
   const { h, box } = bench(flat(0.4, 0.42, 0.38)), one = box.img, gone = field({ _milkyWay: { file: '/not/there.json' } }); for (const n of ['calm_noise', 'raise_detail', 'settle_field_colour']) assert.match((await h[n]({}, null, gone, { view_id: 'V' })).text, /^REFUSED: .*maps/, n);
   assert.match((await h.settle_field_colour({}, null, { target: { classification: 'emission_nebula' }, dataDescription: RGB }, { view_id: 'V' })).text, /^REFUSED/); assert.match((await h.settle_colour({}, null, field(), { view_id: 'V' })).text, /^REFUSED: .*settle_field_colour/); assert.equal(box.img, one);
@@ -69,4 +75,9 @@ test('tone and last check leave the brightest cloud where the stretch of its loo
 test('the larger detail of a field: half of the wide haze goes once, and is said; a nebula keeps its glow', async () => {
   const same = { raiseDetail: i => ({ ch: i.ch, gain: 0.4, held: false }), lessHaze: (i, o) => { assert.deepEqual(o, { part: 0.5 }); return { ...i, ch: i.ch.map(a => a.map(v => v / 2)) }; } }, b = bench(flat(0.3, 0.3, 0.3), same), t = (await b.h.raise_detail({}, null, field(), { view_id: 'V' })).text;
   assert.ok(Math.abs(b.box.img.ch[1][left] - 0.15) < 1e-6); assert.match(t, /haze/); const n = bench(flat(0.3, 0.3, 0.3), same), nt = (await n.h.raise_detail({}, null, { target: { classification: 'emission_nebula' }, dataDescription: RGB }, { view_id: 'V' })).text; assert.ok(Math.abs(n.box.img.ch[1][left] - 0.3) < 1e-6); assert.doesNotMatch(nt, /haze/);
+});
+
+test('the yellow light of star clouds is no red nebula: it does not hold the brightest cloud down', () => {
+  const scene = { sky: 1e-3, sigma: 4e-5, uneven: 2e-5, area: 0.6, parts: [0.22, 0.31, 0.7, 1].map(h => 1e-3 + 4e-3 * h), colour: { red: { strength: 0.42, hue: 27, share: 0.73 } } }, plain = { ...scene, colour: { red: null } }, { field: _, ...dust } = GOALS.milkyWay;
+  for (const look of ['ghs-calm', 'ghs-middle']) assert.deepEqual(finishLevels(scene, look, GOALS.milkyWay), finishLevels(plain, look, GOALS.milkyWay)); assert.ok(finishLevels(scene, 'ghs-middle', dust).brightest < finishLevels(scene, 'ghs-middle', GOALS.milkyWay).brightest - 0.1, 'for other targets the limit stays');
 });
