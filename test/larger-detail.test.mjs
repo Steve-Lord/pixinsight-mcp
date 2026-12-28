@@ -32,6 +32,12 @@ test('the brightest knot in bright gas stays the brightest', () => {
   const mean = (r, c, a, b) => { let s = 0, n = 0; for (let k = 0; k < N; k++) { const d = Math.hypot(k % W - X, ((k / W) | 0) - Y); if (d >= a && d < b) { s += r.ch[c][k]; n++; } } return s / n; }, r = raiseDetail(img, { gain: 1, grain: 0.02, room: true });
   for (const c of [0, 1, 2]) { const [was, is] = [img, r].map(a => [mean(a, c, 0, 5), mean(a, c, 16, 26)]); assert.ok(was[0] > 0.93 && was[0] > was[1] + 0.05, `the case: ${was}`); assert.ok(is[0] > is[1], `${['red', 'green', 'blue'][c]}: knot ${is[0]}, around it ${is[1]}`); }
 });
+// The core of M42, 2026-12-28: light blue, the colours close together. Given back a part of what each had lost, the weaker ones caught up with blue in places, and grey blotches were left.
+test('a pale core keeps its colour all over: no place in it turns grey', () => {
+  const img = cloud(700, 0.1, 0.3), X = W / 2 + 60, Y = H / 2, inside = []; for (let k = 0; k < N; k++) { const x = k % W, y = (k / W) | 0, d = Math.hypot(x - X, y - Y), core = Math.exp(-((d / 45) ** 4)); if (d < 30) inside.push(k); [0.35, 0.44, 0.56].forEach((c, i) => { img.ch[i][k] += core * c * (1 + (i < 2 ? 0.14 : 0.05) * Math.sin(x / 5) * Math.sin(y / 5)); }); }
+  const pale = r => inside.map(k => (r.ch[2][k] - Math.min(r.ch[0][k], r.ch[1][k])) / r.ch[2][k]).sort((a, b) => a - b), r = raiseDetail(img, { gain: 1, grain: 0.02, room: true }), low = a => a[Math.floor(a.length * 0.02)], mid = a => a[a.length >> 1];
+  assert.ok(low(pale(r)) > 0.65 * low(pale(img)), `the palest places: ${low(pale(img))} to ${low(pale(r))}`); assert.ok(mid(pale(r)) > 0.8 * mid(pale(img)), `the core: ${mid(pale(img))} to ${mid(pale(r))}`);
+});
 test('a nebula with room above it is not taken down', () => {
   const img = cloud(700, 0.1, 0.35), a = raiseDetail(img, { gain: 0.8, grain: 0.02 }), b = raiseDetail(img, { gain: 0.8, grain: 0.02, room: true }); assert.deepEqual(b.ch, a.ch); assert.ok(b.gain > 0.5);
 });

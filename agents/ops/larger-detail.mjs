@@ -5,13 +5,14 @@ import { brightness, clamp, ramp, soft } from './pixels.mjs';
 
 /** BARE: a sky with less grain than this part of the object's was smoothed and tells nothing; then SPECKLE of the grain of the object counts, what is left of plain grain at the two larger sizes. */
 /** LOSE: no place gets darker by more than this part of its height above the sky, or dark rims appear beside bright edges. */
-const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1, ROOF = 0.97, BARE = 0.1, SPECKLE = [0.28, 0.028], FULL = 0.95, AROUND = 8, TWICE = 2, BACK = 0.5;
+const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1, ROOF = 0.97, BARE = 0.1, SPECKLE = [0.28, 0.028], FULL = 0.95, AROUND = 8, TWICE = 2;
 
 /**
  * `alike`: light of one colour (reflection nebulae). All channels grow by the same factor, or blue, the strongest, comes to its limit first and bright threads turn yellow (M45, 2026-12-27).
- * `room`: where the detail goes over the top (FULL), that place comes down, all colours alike, by TWICE the mean of what is too much within AROUND px; the weaker colours then get BACK half of what they lost, never more
- * than the strongest has. For nebulae whose levels settle_tone sets afterwards. Cut off at white, the threads in the rim of the Crescent were gone; with the whole picture taken down, or without the light given back, the
- * bar of M17 no longer glowed; each colour by itself turned the rim green. The brightest places gain like the rest here (no TOP), or they come down with their surroundings and the hot spot of the Bubble is a grey hole (2026-12-28).
+ * `room`: where the detail goes over the top (FULL), that place comes down, all colours alike, by TWICE the mean of what is too much within AROUND px, and by the part it comes down it also gets paler: the colours move
+ * towards the strongest, all in proportion. For nebulae whose levels settle_tone sets afterwards. Cut off at white, the threads in the rim of the Crescent were gone. Without getting paler, or with the whole picture taken
+ * down, the bar of M17 no longer glowed; with half of the lost light given back to each colour, some caught up with the strongest and M42's core had grey blotches; each colour by itself turned the Crescent's rim green.
+ * The brightest places gain like the rest here (no TOP), or they come down with their surroundings and the hot spot of the Bubble is a grey hole (2026-12-28).
  * Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had.
  */
 export function raiseDetail(img, { gain = 0.4, grain = 0, alike = false, room = false } = {}) {
@@ -34,6 +35,6 @@ export function raiseDetail(img, { gain = 0.4, grain = 0, alike = false, room = 
     out = g => { const part = L.map((v, k) => (v > 0 ? share(k, g) : 0)); return { W, H, ch: ch.map((x, c) => x.map((v, k) => (L[k] > 0 ? clamp(level(v, g * part[k] * adds[c][k]), 0, room ? 9 : 1) : v))) }; };
   let now = gain, r = out(now); for (let i = 0; i < 5 && grainOf(r, m.from) > most; i++) { now *= 0.6; r = out(now); }
   if (!room) return { ch: r.ch, gain: now, held: now < gain };
-  const strongest = r.ch[0].map((v, k) => Math.max(v, r.ch[1][k], r.ch[2][k])), over = soft(strongest.map(v => Math.max(0, v - FULL)), W, H, AROUND), high = FULL - m.sky, down = (v, k) => (over[k] > 0 && v > m.sky ? m.sky + (v - m.sky) * high / (high + TWICE * over[k]) : v);
-  return { ch: r.ch.map(x => x.map((v, k) => { const low = down(v, k); return clamp(low + BACK * Math.max(0, Math.min(v, down(strongest[k], k)) - low)); })), gain: now, held: now < gain };
+  const strongest = r.ch[0].map((v, k) => Math.max(v, r.ch[1][k], r.ch[2][k])), over = soft(strongest.map(v => Math.max(0, v - FULL)), W, H, AROUND), high = FULL - m.sky, stays = over.map(v => high / (high + TWICE * v)), down = (v, k) => (v > m.sky ? m.sky + (v - m.sky) * stays[k] : v);
+  return { ch: r.ch.map(x => x.map((v, k) => { if (!(over[k] > 0)) return clamp(v); const low = down(v, k); return clamp(low + (1 - stays[k]) * (down(strongest[k], k) - low)); })), gain: now, held: now < gain };
 }
