@@ -247,19 +247,11 @@ const WCS_CLEAR = `
   try { if (w.hasAstrometricSolution) w.clearAstrometricSolution(); } catch(_e){}
 `;
 
-async function autoCropViews(ctx, { targetName, hasL, log }) {
-  const measureIds = [targetName].concat(hasL ? ['FILTER_L'] : []);
-  // Crop the narrowband channels with the SAME box, or they stay offset from RGB/L by the trim
-  // (Ha was 148x444 px off on IC5146, 2026-10-30; one agent compensated by hand, one did not).
-  const cropIds = measureIds.slice();
-  try {
-    const present = await ctx.pjsr(`['FILTER_Ha','FILTER_S','FILTER_O'].filter(function(id){ var w = ImageWindow.windowById(id); var t = ImageWindow.windowById('${targetName}'); return !w.isNull && !t.isNull && w.mainView.image.width === t.mainView.image.width && w.mainView.image.height === t.mainView.image.height; }).join(',')`);
-    for (const id of String(present.outputs?.consoleOutput || '').split(',').filter(Boolean)) cropIds.push(id);
-    if (cropIds.length > measureIds.length) log(`  autocrop also trims: ${cropIds.slice(measureIds.length).join(', ')}`);
-  } catch { /* */ }
-  const boxes = [];
-  for (const id of measureIds) {
-    const r = await ctx.pjsr(`
+/**
+ * Measures the box that autoCropViews keeps of a view: without the empty border and, with `weakEdges`, without the strips along the edges that are brighter or noisier than the middle. Along the edge of a Milky Way field such a strip is a
+ * star cloud: 478 px of the Aquila cloud were cut off (2026-12-28).
+ */
+export const cropBoxPjsr = (id, weakEdges = true) => `
       var w=ImageWindow.windowById('${id}'); var img=w.mainView.image;
       var W=img.width, Hh=img.height, isC=img.isColor, thr=1e-4;
       function L(x,y){ if(isC) return 0.3*img.sample(x,y,0)+0.59*img.sample(x,y,1)+0.11*img.sample(x,y,2); return img.sample(x,y); }
@@ -280,12 +272,28 @@ async function autoCropViews(ctx, { targetName, hasL, log }) {
       var madThr=1.8*bgMad, medThr=bgMed+4*bgMad;
       var bandV=Math.max(6,Math.floor(Hh*0.006)), bandH2=Math.max(6,Math.floor(W*0.006));
       var capV=Math.floor(Hh*0.18), capH=Math.floor(W*0.18);
+      if(${weakEdges}){
       while(top < capV){ var s=stats(left, top, right, top+bandV); if(s.mad<=madThr && s.med<=medThr) break; top+=bandV; }
       while((Hh-1-bottom) < capV){ var s=stats(left, bottom-bandV, right, bottom); if(s.mad<=madThr && s.med<=medThr) break; bottom-=bandV; }
       while(left < capH){ var s=stats(left, top, left+bandH2, bottom); if(s.mad<=madThr && s.med<=medThr) break; left+=bandH2; }
       while((W-1-right) < capH){ var s=stats(right-bandH2, top, right, bottom); if(s.mad<=madThr && s.med<=medThr) break; right-=bandH2; }
+      }
       JSON.stringify({W:W,H:Hh,left:left,top:top,right:right,bottom:bottom,intMad:bgMad,intMed:bgMed});
-    `);
+    `;
+
+async function autoCropViews(ctx, { targetName, hasL, weakEdges, log }) {
+  const measureIds = [targetName].concat(hasL ? ['FILTER_L'] : []);
+  // Crop the narrowband channels with the SAME box, or they stay offset from RGB/L by the trim
+  // (Ha was 148x444 px off on IC5146, 2026-10-30; one agent compensated by hand, one did not).
+  const cropIds = measureIds.slice();
+  try {
+    const present = await ctx.pjsr(`['FILTER_Ha','FILTER_S','FILTER_O'].filter(function(id){ var w = ImageWindow.windowById(id); var t = ImageWindow.windowById('${targetName}'); return !w.isNull && !t.isNull && w.mainView.image.width === t.mainView.image.width && w.mainView.image.height === t.mainView.image.height; }).join(',')`);
+    for (const id of String(present.outputs?.consoleOutput || '').split(',').filter(Boolean)) cropIds.push(id);
+    if (cropIds.length > measureIds.length) log(`  autocrop also trims: ${cropIds.slice(measureIds.length).join(', ')}`);
+  } catch { /* */ }
+  const boxes = [];
+  for (const id of measureIds) {
+    const r = await ctx.pjsr(cropBoxPjsr(id, weakEdges));
     const b = JSON.parse(r.outputs?.consoleOutput?.trim() || '{}');
     if (b.W) { boxes.push(b); log(`  ${id}: trim L${b.left} T${b.top} R${b.W-1-b.right} B${b.H-1-b.bottom} (intMAD=${(b.intMad||0).toFixed(4)})`); }
   }
@@ -1305,7 +1313,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // off RGB + L (both still linear, pre-NXT/SXT/stretch — keeps them aligned).
   if (F.autoCropBorder || F.forceAlign) {   // forced registration leaves empty bands along the edges: always trim them
     log('\n[PREP] Auto-trimming black + low-coverage edges (post-SPCC)...');
-    await cropped(await autoCropViews(ctx, { targetName, hasL, log }));
+    await cropped(await autoCropViews(ctx, { targetName, hasL, weakEdges: !brief?._milkyWay, log }));
   }
   // Corner wedges (2026-12-15): always checked, trimmed only when a corner holds a low-coverage wedge
   if (config.prep?.cornerWedge !== false) {

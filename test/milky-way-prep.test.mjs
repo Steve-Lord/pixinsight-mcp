@@ -9,7 +9,7 @@ import { clearSkyglow, starlightSumsPjsr } from '../agents/ops/starlight.mjs';
 import { correctGradient } from '../agents/llm/run/gradient.mjs';
 import { generateBrief, profileFor } from '../agents/classifier.mjs';
 import { starOverlapFor } from '../agents/ops/star-smooth.mjs';
-import { skyStepsFor } from '../agents/llm/deterministic-prep.mjs';
+import { cropBoxPjsr, skyStepsFor } from '../agents/llm/deterministic-prep.mjs';
 
 const folder = name => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -82,4 +82,11 @@ test('a Milky Way field: tiles overlap by half, and nothing looks for empty sky'
   assert.equal(skyStepsFor(undefined, { prep: { coverageLevel: false, skyNeutral: false } }).afterStretch, false); assert.equal(skyStepsFor(undefined, { prep: { coverageLevel: false } }).afterStretch, true);
   const prep = fs.readFileSync(new URL('../agents/llm/deterministic-prep.mjs', import.meta.url), 'utf8');   // the long function itself cannot run here: that it asks, and only through this one
   for (const s of ['if (skySteps.neutralize)', '!skySteps.spcc', 'skySteps.emptySky ?', 'skySteps.afterStretch ?']) assert.ok(prep.includes(s), s); assert.equal(prep.match(/new BackgroundNeutralization/g).length, 1);
+});
+
+test('a star cloud at the edge of a Milky Way field is not cut off; its empty border is, and the weak edge of any other picture', () => {
+  const W = 400, H = 300, at = (x, y) => (x < 8 ? 0 : 0.01 + (x < 60 ? 0.002 : 0) + 2e-5 * ((x * 7 + y * 13) % 5)); let rect = null;   // 8 px empty, then a bright cloud up to x = 60
+  const ImageWindow = { windowById: () => ({ mainView: { image: { width: W, height: H, isColor: false, sample: at, set selectedRect(r) { rect = r; }, resetRectSelection() {}, maximum() { let m = 0; for (let y = rect[1]; y < rect[3]; y++) for (let x = rect[0]; x < rect[2]; x++) m = Math.max(m, at(x, y)); return m; } } } }) };
+  const left = weak => JSON.parse(new Function('ImageWindow', 'Rect', `return eval(${JSON.stringify(cropBoxPjsr('V', weak))});`)(ImageWindow, function (...r) { return r; })).left;
+  assert.equal(left(false), 8); assert.ok(left(true) >= 60); assert.equal(left(undefined), left(true));
 });
