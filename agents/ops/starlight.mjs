@@ -10,6 +10,11 @@
 // alone leaves on three fields; 0.99 for the faint Milky Way of a night under town light, 0.94 for a mosaic whose panels had been flattened before.
 // An image is { W, H, ch: [R, G, B] }, linear.
 // ============================================================================
+import fs from 'node:fs';
+import { onViews } from './pixels.mjs';
+import { HEADER_FACTORS, solveView } from './plate-solve.mjs';
+import { CATALOGUE_MAX_G } from './star-catalogue.mjs';
+import { run } from './stretch-sequence.mjs';
 
 /**
  * wide: degrees on the longer side. unexplained: at the most, against a surface alone. lens, sky: degrees of the surfaces; a skyglow of degree 7 began to eat the dark lane of Vulpecula.
@@ -107,3 +112,64 @@ export function takeOff({ W, H, ch }, found) {
   if (most > 1) for (const a of out) for (let k = 0; k < a.length; k++) a[k] /= most;   // the corners gain most: a bright star there would otherwise lose its colour
   return { ch: out, pedestal: pedestal / most };
 }
+
+const CELL = 32, TILE = 256, BRIGHT = 9.5, EDGES = [-2, 8, 9, 10, 11, 12, 13, 14, 15, 16, CATALOGUE_MAX_G];
+/**
+ * PJSR: adds up the light of the Gaia stars of the plate-solved view `viewId` in cells of CELL px and steps of magnitude, and writes them to `file` (see fitStarlight); prints { stars, failed }. Asked tile by tile, so that
+ * never more than a few hundred thousand stars are held: a wide field has 17 million, two minutes of work. A star without BP or RP gets those of a usual one.
+ */
+export const starlightSumsPjsr = (viewId, file) => `
+(function () {
+  var w = ImageWindow.windowById('${viewId}'), W = w.mainView.image.width, H = w.mainView.image.height, B = ${CELL}, CW = Math.ceil(W / B), CH = Math.ceil(H / B), E = ${JSON.stringify(EDGES)}, N = E.length - 1, M = new Float64Array(CW * CH * N * 3), bright = [], n = 0, T = ${TILE}, rd = Math.PI / 180, failed = 0;
+  function far(a, b) { return Math.acos(Math.min(1, Math.sin(a.y * rd) * Math.sin(b.y * rd) + Math.cos(a.y * rd) * Math.cos(b.y * rd) * Math.cos((a.x - b.x) * rd))) / rd; }
+  function light(m) { return Math.pow(10, -0.4 * (m - 10)); }
+  for (var ty = 0; ty < H; ty += T) for (var tx = 0; tx < W; tx += T) {
+    var x1 = Math.min(W, tx + T), y1 = Math.min(H, ty + T), c = w.imageToCelestial(new Point((tx + x1) / 2, (ty + y1) / 2)), R = 0; if (!c) { failed++; continue; }
+    [[tx, ty], [x1, ty], [tx, y1], [x1, y1]].forEach(function (p) { var e = w.imageToCelestial(new Point(p[0], p[1])); if (e) R = Math.max(R, far(c, e)); });
+    var g = new Gaia; g.command = 'search'; g.dataRelease = Gaia.DataRelease_3; g.centerRA = c.x; g.centerDec = c.y; g.radius = R * 1.02; g.magnitudeLow = E[0]; g.magnitudeHigh = E[N]; g.sourceLimit = 0xffffffff; g.verbosity = 0;
+    if (!g.executeGlobal()) { failed++; continue; } var S = g.sources;   // read once: every access copies the whole list
+    for (var i = 0; i < S.length; i++) {
+      var q = S[i], p = w.celestialToImage(new Point(q[0], q[1])); if (!p || !(p.x >= tx && p.x < x1 && p.y >= ty && p.y < y1)) continue;
+      var G = +q[5], b = 0, bp = +q[6], rp = +q[7]; while (b < N - 1 && G >= E[b + 1]) b++; if (!(bp > 0 && rp > 0 && bp < 30 && rp < 30)) { bp = G + 0.35; rp = G - 0.6; }
+      var o = ((Math.floor(p.y / B) * CW + Math.floor(p.x / B)) * N + b) * 3; M[o] += light(G); M[o + 1] += light(bp); M[o + 2] += light(rp); n++;
+      if (G < ${BRIGHT}) bright.push([+(p.x - 0.5).toFixed(2), +(p.y - 0.5).toFixed(2), G, +bp.toFixed(3), +rp.toFixed(3)]);
+    }
+    S = null; processEvents();
+  }
+  var L = []; for (var i = 0; i < M.length; i++) L.push(+M[i].toPrecision(5));
+  if (n) File.writeTextFile(${JSON.stringify(file)}, JSON.stringify({ W: W, H: H, B: B, CW: CW, CH: CH, edges: E, cells: L, bright: bright }));
+  return JSON.stringify({ stars: n, failed: failed });
+})()`;
+
+const probePjsr = viewId => `(function () {
+  var w = ImageWindow.windowById('${viewId}'); if (w.isNull) throw new Error('no view ${viewId}'); var im = w.mainView.image, W = im.width, H = im.height, o = { W: W, H: H, color: im.numberOfChannels >= 3, solved: w.hasAstrometricSolution, degrees: null }, rd = Math.PI / 180;
+  if (o.solved) { var p = W >= H ? [[0, H / 2], [W / 2, H / 2], [W, H / 2]] : [[W / 2, 0], [W / 2, H / 2], [W / 2, H]], e = p.map(function (q) { return w.imageToCelestial(new Point(q[0], q[1])); }), d = 0; for (var i = 0; i < 2; i++) if (e[i] && e[i + 1]) d += Math.acos(Math.min(1, Math.sin(e[i].y * rd) * Math.sin(e[i + 1].y * rd) + Math.cos(e[i].y * rd) * Math.cos(e[i + 1].y * rd) * Math.cos((e[i].x - e[i + 1].x) * rd))) / rd; o.degrees = d; }
+  return JSON.stringify(o);
+})()`;
+const DEFAULT_PARTS = {
+  probe: async (ctx, id) => JSON.parse(await run(ctx, probePjsr(id), `size of ${id} on the sky`)),
+  solve: (ctx, view, { scale, hintFile }) => solveView(ctx, { view, scale, hintFile, factors: HEADER_FACTORS }),
+  sums: async (ctx, id, file) => { if ((await run(ctx, `typeof Gaia === 'undefined' ? 'no' : 'yes'`, 'Gaia')) !== 'yes') return { reason: 'no Gaia process' }; const r = JSON.parse(await run(ctx, starlightSumsPjsr(id, file), `starlight of ${id}`)); return r.failed || !r.stars ? { reason: 'the Gaia search failed (is a DR3 file set up in the Gaia process?)' } : r; },
+  read: onViews.read, write: onViews.write, fit: fitStarlight, takeOff,
+};
+
+/**
+ * Takes the skyglow off an open linear colour view of a wide field of the Milky Way. `cacheFile` keeps what Gaia said; the fit takes seconds and is done anew. `forced`: the kind was set in the config.
+ * `pixelScale` (arcsec per px) and `hintFile` (a master) help where the view has no plate solution yet; it is solved ahead of its time only when it is known to be wide. Returns { applied: true, found, pedestal } or { applied: false, reason, narrow }.
+ */
+export async function clearSkyglow(ctx, viewId, { forced = false, pixelScale = null, hintFile = null, cacheFile, log = () => {} }, parts = DEFAULT_PARTS) {
+  const no = (reason, more = {}) => ({ applied: false, reason, ...more }); let v = await parts.probe(ctx, viewId); if (!v.color) return no('no colour picture');
+  if (!v.solved) {
+    const scale = Number(pixelScale) > 0 ? Number(pixelScale) : null; if (!forced && !scale) return no('no plate solution and no pixel scale, so its size on the sky is unknown'); if (!forced && !isWide(v.W, v.H, scale)) return no('narrower than 10 degrees', { narrow: true });
+    log('  Plate solving first: the catalogue has to know where the picture points...'); const s = await parts.solve(ctx, viewId, { scale, hintFile }); if (!s.solved) return no(`no plate solution (${s.error})`); v = await parts.probe(ctx, viewId);
+  }
+  if (!forced && !(v.degrees > STARLIGHT.wide)) return no('narrower than 10 degrees', { narrow: true });
+  const usable = () => { try { const s = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); return s.W === v.W && s.H === v.H ? s : null; } catch { return null; } }; let sums = usable();
+  if (sums) log('  Starlight of the field: from an earlier run'); else { log('  Asking Gaia for the light of every star of the field, about two minutes...'); const r = await parts.sums(ctx, viewId, cacheFile); if (r.reason) return no(r.reason); log(`  ${r.stars} stars added up`); sums = usable(); if (!sums) return no('the sums of the starlight could not be read'); }
+  const img = await parts.read(ctx, viewId), found = parts.fit(img, sums, { forced }); if (!found.ok) return no(found.reason, { ratio: found.ratio });
+  const { ch, pedestal } = parts.takeOff(img, found); await parts.write(ctx, viewId, { ...img, ch }); return { applied: true, found, pedestal };
+}
+
+/** What the later steps and the log need of it, as plain data. */
+export const skyglowRecord = ({ found: { ratio, likeness, stars, from, share, shares, response, white, corners, forced }, pedestal }) => ({ ratio, likeness, stars, from, share, shares, response, white, corners, forced, pedestal });
+export const skyglowReport = r => `  Skyglow told from starlight by Gaia and taken off: ${(100 * (1 - r.ratio)).toFixed(0)} % of what a smooth surface leaves is explained by the stars (${r.stars} single stars measured, light in the corners ${r.corners.map(c => c.toFixed(2)).join(' / ')} of the middle)${r.forced ? '; that is little, but the kind of target was set in the config' : ''}. A star like the Sun is white.`;

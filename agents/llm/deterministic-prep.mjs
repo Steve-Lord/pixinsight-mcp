@@ -715,9 +715,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // IGNORED the profile and over-softened faint IFN before it could be stretched).
   // reflection_nebula -> 0.15/0.20: gentle linear pass preserves faint L dust; the
   // MANDATORY final NXT (creative agent, after lift_dust) cleans the amplified grain.
-  const profileNxt = brief?.processingProfile?.tools?.NXT || {};
-  const nxtLinear = (typeof profileNxt.denoise_linear === 'number') ? profileNxt.denoise_linear : 0.30;
-  const nxtPost = (typeof profileNxt.denoise_post_stretch === 'number') ? profileNxt.denoise_post_stretch : 0.25;
+  const nxtOfProfile = () => { const n = brief?.processingProfile?.tools?.NXT || {}; return [typeof n.denoise_linear === 'number' ? n.denoise_linear : 0.30, typeof n.denoise_post_stretch === 'number' ? n.denoise_post_stretch : 0.25]; };
+  let [nxtLinear, nxtPost] = nxtOfProfile();
   log(`[PREP] NXT from profile: linear=${nxtLinear}, post-stretch=${nxtPost}`);
   const bxt = resolveBxtOptions(brief, config.prep);
   const hdrOpts = resolveHdrOptions(brief);
@@ -1082,6 +1081,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   if (opts.onAfterCombine) {
     log('\n[PREP] === Gradient phase: handing linear views to agent ===');
     await opts.onAfterCombine({ ctx, targetName, hasL, hasHa, rgbTarget });
+    if (brief?._milkyWay) { [nxtLinear, nxtPost] = nxtOfProfile(); log(`[PREP] A Milky Way field from here on: NXT linear=${nxtLinear}, post-stretch=${nxtPost}`); }
   } else {
     log('\n[PREP] Default gradient correction (GC on RGB, GC on L)...');
     await runGC(ctx, targetName);

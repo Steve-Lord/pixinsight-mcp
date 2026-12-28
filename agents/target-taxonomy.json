@@ -176,6 +176,21 @@
       },
       "processingNotes": "Stars ARE the subject. SXT absolutely NOT recommended. Star color diversity is the primary aesthetic. Minimal processing — stretch, calibrate, gentle curves."
     },
+    "milky_way": {
+      "label": "Milky Way Field",
+      "examples": ["Aquila Rift", "Scutum star cloud", "Sagittarius to Cygnus at 17 to 50 mm"],
+      "traits": {
+        "signalType": "broadband",
+        "structuralZones": "multi_zone",
+        "colorZonation": "diverse",
+        "starRelationship": "stars_are_context",
+        "faintStructureGoal": "none",
+        "subjectScale": "field_filling",
+        "dynamicRange": "low",
+        "hasDust": true, "hasIFN": false, "hasDustLanes": true, "hasBrightCore": false, "hasHIIRegions": true
+      },
+      "processingNotes": "A field of ten degrees and more: the star clouds and the dark lanes before them are the subject, and there is no empty sky. The skyglow is told from the starlight by the Gaia catalogue, which also sets the white; no background step may follow. Dark lanes stay dark but not black."
+    },
     "mixed_field": {
       "label": "Mixed / Wide Field",
       "examples": ["Rho Ophiuchi", "Cygnus Wall", "Orion complex"],

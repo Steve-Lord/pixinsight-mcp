@@ -1,5 +1,6 @@
 // Phase 1.5: the background gradient of the linear images, before colour calibration: from the cache, else edge bands by
 // GraXpert and the gradient agent (without AI: a plain correction; for a galaxy GraXpert when it levels the sky better).
+// A wide field of the Milky Way has no empty sky to look for; there the Gaia catalogue tells the skyglow (agents/ops/starlight.mjs).
 import fs from 'fs';
 import path from 'path';
 import { getStats, measureLumTilt } from '../../ops/stats.mjs';
@@ -8,14 +9,33 @@ import { autoEdgeGraxpert, EDGE_BAND_PCT } from '../../ops/edge-bands.mjs';
 import { cloneImage, restoreFromClone, closeImage } from '../../ops/image-mgmt.mjs';
 import { runGC } from '../../ops/gradient.mjs';
 import { levelGalaxySky } from '../../ops/galaxy-sky.mjs';
+import { clearSkyglow, skyglowRecord, skyglowReport } from '../../ops/starlight.mjs';
+import { profileFor } from '../../classifier.mjs';
 import { MaxAgent } from '../engine-max.mjs';
 import { aiIsOff } from '../no-ai.mjs';
 import { buildGradientAgentPrompt } from '../prompts/gradient-agent.mjs';
-import { gradientHash, hasGradientSolution, saveGradientSolution, replayGradientSolution } from '../warmstart.mjs';
+import { GRADIENT_CACHE_DIR, gradientHash, hasGradientSolution, saveGradientSolution, replayGradientSolution } from '../warmstart.mjs';
+import { referenceMasterPath } from '../deterministic-prep.mjs';
 
-const PARTS = { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC, levelGalaxySky };
+const PARTS = { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC, levelGalaxySky, clearSkyglow };
 
-export async function correctGradient({ ctx, config, brief, store, models, recordAgent }, { targetName, hasL }, parts = PARTS) {
+/** These kinds may turn out to be a field of the Milky Way when the picture is wide; a kind set in the config stays. */
+const MAY_BE_MILKY_WAY = ['mixed_field', 'dark_nebula', 'emission_nebula'];
+/** Tries the catalogue. True when the skyglow is off: the target is a Milky Way field from then on, and what was measured is in <run>/milky-way.json. */
+async function milkyWay({ ctx, config, brief, store }, { targetName, hasL, hasHa }, { getStats, gradientHash, clearSkyglow }) {
+  const cls = brief.target?.classification, forced = cls === 'milky_way'; if (config.prep?.starlight === false || !(forced || (!config.classification && MAY_BE_MILKY_WAY.includes(cls)))) return false;
+  if (hasL || hasHa) { if (forced) console.log('  Milky Way field: only pictures in colour alone are handled by the catalogue; this one has a luminance or Ha beside it'); return false; }
+  try {
+    const key = gradientHash(config.files, await getStats(ctx, targetName), { starlight: 1 }), files = config.files || {}, r = await clearSkyglow(ctx, targetName, { forced, pixelScale: files.pixelScale, hintFile: referenceMasterPath(files), cacheFile: path.join(GRADIENT_CACHE_DIR, `${key}_starlight.json`), log: console.log });
+    if (!r.applied) { if (!r.narrow) console.log(`  Not handled as a Milky Way field: ${r.reason}`); return false; }
+    const record = skyglowRecord(r), file = path.join(store.baseDir, 'milky-way.json'); fs.writeFileSync(file, JSON.stringify(record)); console.log('\n--- Phase 1.5: a wide field of the Milky Way ---'); console.log(skyglowReport(record));
+    fs.appendFileSync(path.join(store.baseDir, 'trace.jsonl'), JSON.stringify({ type: 'run_meta', ts: Date.now(), event: 'milky_way', ...record }) + '\n');
+    if (!forced) { brief.target.classification = 'milky_way'; brief.processingProfile = profileFor('milky_way'); } brief._milkyWay = { file }; return true;
+  } catch (e) { console.log(`  Not handled as a Milky Way field: ${e.message}`); return false; }
+}
+
+export async function correctGradient({ ctx, config, brief, store, models, recordAgent }, { targetName, hasL, hasHa = false }, parts = PARTS) {
+  if (parts.clearSkyglow && await milkyWay({ ctx, config, brief, store }, { targetName, hasL, hasHa }, parts)) return { milkyWay: true };
   const { getStats, gradientHash, hasGradientSolution, replayGradientSolution, saveGradientSolution, graxpertAvailable, autoEdgeGraxpert, runGC, levelGalaxySky } = parts;
   const levelled = graxpertAvailable() && !!brief.target?.classification?.startsWith('galaxy');   // patchy sky, see galaxy-sky.mjs
   let gHash = null;

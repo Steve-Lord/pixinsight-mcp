@@ -1286,6 +1286,89 @@
     },
     "notes": "Star colors and arrangement are the subject. Background nebulosity may be present — preserve it. Gentle processing."
   },
+  "milky_way": {
+    "gradient": {
+      "_calibration": "ADVISORY (WI-26 A): warn/block provisional; set blocking:true only after backtest-gates on ngc7023_best_of_both (green band at left) and ngc7023_iter03",
+      "warn": 0.012,
+      "block": 0.02,
+      "band_block": null,
+      "min_bg_cells": 12,
+      "blocking": false
+    },
+    "noise": {
+      "_calibration": "ADVISORY (WI-26 B): ceilings null until calibrated on pacman_lift5 / ngc7023_best_of_both + an over-lifted variant",
+      "max_chroma_to_lum": null,
+      "max_mottle48": null
+    },
+    "description": "A wide field of the Milky Way (more than 10 degrees). Star clouds and dark lanes; no empty sky.",
+    "characteristics": {
+      "dynamic_range": "low",
+      "has_bright_core": false
+    },
+    "stretch": {
+      "target_median": 0.12,
+      "headroom": 0.05,
+      "hdr_amount": 0.25,
+      "hdr_knee": 0.35
+    },
+    "tools": {
+      "GC": {
+        "use": false,
+        "reason": "The skyglow comes off by the Gaia catalogue (agents/ops/starlight.mjs); there is no empty sky to fit"
+      },
+      "ABE": {
+        "use": false
+      },
+      "BXT": {
+        "use": true,
+        "correct_only": false,
+        "sharpen_nonstellar": 0.7,
+        "_bxt_calibration": "0.70 = baseline all approved images were produced with; PSF study 2026-10-28 found correct-only most faithful - candidate for per-class reduction after harness"
+      },
+      "SPCC": {
+        "use": false,
+        "reason": "White comes from the same catalogue"
+      },
+      "SCNR": {
+        "use": "try"
+      },
+      "NXT": {
+        "use": true,
+        "denoise_linear": 0.15,
+        "denoise_post_stretch": 0.2
+      },
+      "SXT": {
+        "use": true
+      },
+      "LHE": {
+        "use": "try"
+      },
+      "HDRMT": {
+        "use": "try",
+        "inverted": true,
+        "layers": 5
+      },
+      "LRGB": {
+        "use": true,
+        "lightness": 0.5,
+        "saturation": 0.8
+      },
+      "Ha_injection": {
+        "use": false
+      }
+    },
+    "saturation": {
+      "max_p90": 0.6
+    },
+    "burn": {
+      "max_bright_block_pct": 3.0
+    },
+    "stars": {
+      "screen_blend_strength": 0.9,
+      "prominence": "balanced"
+    },
+    "notes": "Star clouds and dark lanes are the subject. The clearness of each place (grain against the height of the clouds) decides how strongly a step may work there."
+  },
   "mixed_field": {
     "gradient": {
       "_calibration": "ADVISORY (WI-26 A): warn/block provisional; set blocking:true only after backtest-gates on ngc7023_best_of_both (green band at left) and ngc7023_iter03",

@@ -73,6 +73,16 @@ export const WEIGHT_PROFILES = {
     artifact_penalty: 0.20,
     aesthetic_coherence: 0.75
   },
+  milky_way: {
+    detail_credibility: 0.75,
+    background_quality: 0.70,
+    color_naturalness: 0.95,
+    star_integrity: 0.70,
+    tonal_balance: 0.85,
+    subject_separation: 0.75,
+    artifact_penalty: 0.25,
+    aesthetic_coherence: 0.90
+  },
   mixed_field: {
     detail_credibility: 0.80,
     background_quality: 0.75,

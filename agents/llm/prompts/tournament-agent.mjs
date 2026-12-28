@@ -205,6 +205,7 @@ export const KIND = {
   reflection_nebula: 'Subtle blue light on dust. Keep the blue, keep the soft transitions; strong sharpening or noise reduction destroys them.',
   dark_nebula: 'The dark shape is the object. The sky around it must be bright enough to show it: do not press the lowest tones.',
   supernova_remnant: 'Faint filaments are the object, blue-green OIII against red Ha. Stars sit back behind them. Do not lift the haze between the filaments: it reads as fog.',
+  milky_way: 'Star clouds and the dark lanes before them, over the whole frame; there is no empty sky and nothing to flatten. Lanes dark but not black, clouds in the calm warm white of starlight, no blotches where the clouds are faint.',
   mixed_field: 'No single object: let the brightest structure lead and keep the rest natural.',
 };
 const CLUSTER = 'The stars are the object: small, round, each with its own colour. The work is in the star layer; the starless picture is only the background.';

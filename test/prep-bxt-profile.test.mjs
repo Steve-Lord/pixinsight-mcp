@@ -36,7 +36,7 @@ test('shipped profiles produce PJSR identical to the legacy hardcoded sharpen', 
     assert.equal(p.stretch.hdr_knee, 0.35, k);
     assert.deepEqual(resolveHdrOptions({ processingProfile: p }), { hdrAmount: 0.25, hdrKnee: 0.35 });
   }
-  assert.equal(n, 13);
+  assert.equal(n, 14);
 });
 
 test('sharpen strength is interpolated; HDR falls back to 0.25/0.35', () => {
