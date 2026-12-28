@@ -4,7 +4,7 @@
 import { grainOf } from './finish-measure.mjs';
 import { box, brightness, clamp, ramp } from './pixels.mjs';
 
-const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, BROAD = 16, SOFT = 3, REGION = 48, DOUBLE = [1.5, 2.5], RARE = 0.01, LEAVE = 0.3, COARSE = [12, 6], CLEAR = [2, 3.5], STEP = 1.5, WORTH = 0.01;
+const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, BROAD = 16, SOFT = 3, REGION = 48, DOUBLE = [1.5, 2.5], RARE = 0.01, LEAVE = 0.3, MOST = 0.003, COARSE = [12, 6], CLEAR = [2, 3.5], STEP = 1.5, WORTH = 0.01;
 
 /**
  * How many times more grain (in variance) a region has than the picture usually has at its brightness, for every pixel; 1 where it is no more than DOUBLE. Fewer exposures overlap
@@ -38,7 +38,7 @@ function round(L, W, H, r, by = L, rough = null, high = false) {
   return L.map((l, k) => { if (!(v[k] > 0)) return l; const n = noise[level(k)] * (rough ? rough[k] : 1), part = Math.max(0, v[k] - n) / v[k], d = l - m[k]; return m[k] + (high ? Math.max(part, ramp(Math.abs(d) / Math.sqrt(n), ...CLEAR)) : part) * d; });
 }
 
-/** Returns { ch, before, after, share }: grain of the sky before and after, share = how much of the smoothed picture went in; 0 = the grain was no more than `grain`. LEAVE of the grain always stays: without any, gas looks like wax. */
+/** Returns { ch, before, after, share }: grain of the sky before and after, share = how much of the smoothed picture went in; 0 = the grain was no more than `grain`. LEAVE of the grain always stays: without any, gas looks like wax. But no more than MOST: 30 % of M45's grain, 0.020 after a light cleaning, was a mottled sky. */
 export function calmNoise(img, { grain }) {
   const { W, H, ch } = img, before = grainOf(img); if (!(before > grain)) return { ch, before, after: before, share: 0 };
   // Colour is treated like brightness: what differs from its surroundings by more than noise does is structure (the red threads of M42 are no brighter than the blue gas beside them)
@@ -52,6 +52,6 @@ export function calmNoise(img, { grain }) {
   // Only what is broad: in so large a square a thin thread counts for nothing and would go with it (M42).
   const even = ch.map(a => { const own = evened(a.map((v, k) => v - seen[k])), broad = box(box(own, W, H, SOFT), W, H, SOFT), flat = round(broad, W, H, BROAD, L, rough); return own.map((v, k) => v + flat[k] - broad[k]); }), full = even.map(quiet);
   const mixed = share => ({ W, H, ch: ch.map((a, c) => a.map((v, k) => (ch[0][k] > 0 || ch[1][k] > 0 || ch[2][k] > 0 ? clamp(L[k] + even[c][k] + (1 - (1 - share) / Math.sqrt(rough[k])) * (calm[k] - L[k] + full[c][k] - even[c][k])) : v))) });
-  const goal = Math.max(grain, LEAVE * before); let lo = 0, hi = 1, best = mixed(1), after = grainOf(best), share = 1; for (let i = 0; i < 6 && Math.abs(after - goal) > 0.05 * goal && (after < goal || share < 1); i++) { if (after < goal) hi = share; else lo = share; share = (lo + hi) / 2; best = mixed(share); after = grainOf(best); }
+  const goal = Math.max(grain, Math.min(LEAVE * before, MOST)); let lo = 0, hi = 1, best = mixed(1), after = grainOf(best), share = 1; for (let i = 0; i < 6 && Math.abs(after - goal) > 0.05 * goal && (after < goal || share < 1); i++) { if (after < goal) hi = share; else lo = share; share = (lo + hi) / 2; best = mixed(share); after = grainOf(best); }
   return { ch: best.ch, before, after, share };
 }

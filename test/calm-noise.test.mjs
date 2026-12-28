@@ -48,8 +48,12 @@ test('gas that is full of fine structure everywhere keeps it: how noisy a bright
   assert.ok(kept() > 0.8, `${(100 * kept()).toFixed(0)} % of the threads are left`); assert.ok(r.after < 0.0025, `and the sky is calm: ${r.after}`);
 });
 
-test('some grain always stays, however much there was', () => {
-  const W = 320, H = 240; let s = 5; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }, a = Float32Array.from({ length: W * H }, () => { let v = 0; for (let i = 0; i < 12; i++) v += rnd(); return 0.07 + 0.02 * (v - 6) / 1; });
+test('of very much grain no more stays than a finished sky may show (M45, 2026-12-27)', () => {
+  const r = calmNoise(picture(nebula, 0.02), { grain: 0.002 }); assert.ok(r.before > 0.012, String(r.before)); near(r.after, 0.003, 0.0004, 'after'); assert.ok(r.share < 1);
+});
+
+test('some grain always stays', () => {
+  const W = 320, H = 240; let s = 5; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }, a = Float32Array.from({ length: W * H }, () => { let v = 0; for (let i = 0; i < 12; i++) v += rnd(); return 0.07 + 0.008 * (v - 6); });
   const r = calmNoise({ W, H, ch: [a, a, a].map(x => Float32Array.from(x)) }, { grain: 0.002 }); assert.ok(r.after > 0.25 * r.before && r.after < 0.36 * r.before, `${r.after} of ${r.before}`);
 });
 
