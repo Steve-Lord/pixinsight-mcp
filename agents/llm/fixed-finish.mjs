@@ -53,7 +53,7 @@ export const FIXED_FINISHES = {
     ...SMALL_STARS,
   ] },
   reflection: { kind: 'reflection nebula', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...LIT_BY_STARS] },
-  milkyWay: { kind: 'Milky Way field', first: 'ghs-middle', measured: true, steps: [
+  milkyWay: { kind: 'Milky Way field', first: 'ghs-calm', bolder: 'ghs-middle', measured: true, steps: [
     { tool: 'calm_noise', args: { view_id: IMG } }, ...['raise_detail', 'settle_tone'].map(tool => ({ tool, args: { view_id: IMG, look: LOOK } })), { tool: 'settle_field_colour', args: { view_id: IMG } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } }, ...OWN_STARS] },   // colour after the tone: it is laid over the brightness as it ends up
   cluster: { kind: 'star cluster', first: 'ghs-middle', measured: true, steps: [{ tool: 'even_cluster_sky', args: { view_id: IMG } }, ...OWN_STARS] },   // the stars are the picture
   emission: { kind: 'emission', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...OWN_STARS] },
@@ -68,8 +68,10 @@ export const finishAfter = (finish, stretch) => finish && { ...finish, steps: in
 
 const isStarStep = s => Object.values(s.args || {}).includes(STARS);
 const AGAIN = ['settle_tone', 'settle_colour', 'settle_field_colour', 'raise_core', 'settle_red_teal', 'check_finish'];
-/** What a bolder copy of a finished starless picture still needs: the steps that work towards goals, now those of the bold look, then the stars. */
-export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, measured: finish.measured, steps: finish.steps.filter(s => AGAIN.includes(s.tool) || isStarStep(s)).map(s => (s.args.look ? { ...s, args: { ...s.args, look: 'ghs-bold' } } : s)) });
+/** The look of the bolder copy: the bold one, or what the list names (`bolder`). */
+export const bolderLook = finish => finish.bolder || 'ghs-bold';
+/** What a bolder copy of a finished starless picture still needs: the steps that work towards goals, now those of its look, then the stars. */
+export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, measured: finish.measured, steps: finish.steps.filter(s => AGAIN.includes(s.tool) || isStarStep(s)).map(s => (s.args.look ? { ...s, args: { ...s.args, look: bolderLook(finish) } } : s)) });
 
 /** What a picture has behind it once the list ran, for the tools that refuse a second time: tool and settings of each step, without the star steps and what failed. */
 export const doneSteps = (finish, failed = []) => finish.steps.filter(s => s.tool && !isStarStep(s) && !failed.includes(s.tool)).map(({ tool, args: { view_id, ...args } }) => ({ tool, args }));

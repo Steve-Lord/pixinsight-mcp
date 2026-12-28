@@ -11,7 +11,7 @@ import { STAR, starCurve } from '../../ops/star-curve.mjs';
 import { byClearness, softenUnclear } from '../../ops/field-clear.mjs';
 import { fieldMaps, settleFieldColour } from '../../ops/field-colour.mjs';
 import { evenClusterSky } from '../../ops/cluster-sky.mjs';
-import { brightGoal, holdBright, settleTone } from '../../ops/tone.mjs';
+import { brightGoal, settleTone } from '../../ops/tone.mjs';
 import { markStarsCurved, starsCurvedIn } from './shared.mjs';
 
 const text = t => ({ type: 'text', text: t }), n = (v, d = 2) => (v == null ? '-' : v.toFixed(d)), LEVELS = ['sky', 'faint', 'middle', 'bright', 'brightest'], levels = l => LEVELS.map(k => n(l?.[k])).join(' / ');
@@ -35,8 +35,8 @@ export function measuredHandlers(parts = {}) {
     raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain, levels, field }) => {
       const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => { const d = p.raiseDetail(img, { gain: want, grain, ...(levels === 'reflection' && { alike: true }) }); return field ? { ...d, ch: byClearness(img, d, mapsFor(brief, img).clear) } : d; }); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
     }),
-    settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief, { field, top }) => {
-      const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => { const t = p.settleTone(img, wanted); return field ? { ...t, ch: holdBright({ ...img, ch: t.ch }, top).ch } : t; }); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted), brightest: r.brightest ?? wanted.brightest })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.${field ? ` Wide bright clouds end at ${top}, with their texture.` : ''}`;
+    settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
+      const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted), brightest: r.brightest ?? wanted.brightest })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
     }),
     settle_colour: guarded('settle_colour', async (ctx, { view_id }, _brief, goals) => {
       if (goals.field) return 'REFUSED: settle_colour: the colours of a Milky Way field come from the light with its stars: settle_field_colour.';
@@ -58,7 +58,7 @@ export function measuredHandlers(parts = {}) {
       const { before, after } = await p.onPixels(ctx, view_id, img => p.raiseCore(img)); return `Core of ${view_id}: lightness of its centre ${n(before)}${after > before ? ` to ${n(after)}, wanted ${CORE}. Colours and everything below the core left as they are.` : ', bright enough: left as it is.'}`;
     }),
     check_finish: guarded('check_finish', async (ctx, { view_id, look }, brief, goals) => {
-      const r = await p.onPixels(ctx, view_id, img => { const w = wantedLevels(brief, look), { field, top } = goals; if (!field) return p.checkFinish(img, goals, w); const c = p.checkFinish(img, goals, { ...w, brightest: Math.min(w.brightest, top) }); return { ...c, ch: holdBright({ ...img, ch: c.ch }, top).ch }; }); brief._offGoals = r.off; return `${view_id} measured against its goals${r.done.length ? `; ${r.done.join(' and ')} brought back once more` : ''}: ${r.off.length ? `off are ${r.off.map(o => `${o.what} ${n(o.is, o.what === 'grain' ? 4 : 3)} (wanted ${n(o.wanted, o.what === 'grain' ? 4 : 3)})`).join(', ')}` : 'everything within its limits'}. Levels ${levels(r.after)}, grain ${n(r.after?.grain, 4)}.`;
+      const r = await p.onPixels(ctx, view_id, img => p.checkFinish(img, goals, wantedLevels(brief, look))); brief._offGoals = r.off; return `${view_id} measured against its goals${r.done.length ? `; ${r.done.join(' and ')} brought back once more` : ''}: ${r.off.length ? `off are ${r.off.map(o => `${o.what} ${n(o.is, o.what === 'grain' ? 4 : 3)} (wanted ${n(o.wanted, o.what === 'grain' ? 4 : 3)})`).join(', ')}` : 'everything within its limits'}. Levels ${levels(r.after)}, grain ${n(r.after?.grain, 4)}.`;
     }),
     curve_stars: guarded('curve_stars', async (ctx, { view_id, picture_id }, brief) => {
       if (starsCurvedIn(brief, view_id)) return `REFUSED: curve_stars: ${view_id} is stretched already.`;

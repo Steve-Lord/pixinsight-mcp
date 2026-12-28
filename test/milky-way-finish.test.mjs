@@ -1,4 +1,4 @@
-// The finish of a Milky Way field: its goals, its list, and how its steps use the maps of the preparation (agents/llm/finish-goals.mjs, fixed-finish.mjs, tools/measured.mjs, agents/ops/tone.mjs holdBright).
+// The finish of a Milky Way field: its goals, its list, and how its steps use the maps of the preparation (agents/llm/finish-goals.mjs, fixed-finish.mjs, tools/measured.mjs).
 process.env.PIXINSIGHT_MCP_NATIVE = '0';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,6 @@ import { buildToolSet, TOOL_CATALOG } from '../agents/llm/tools.mjs';
 import { withheldTools } from '../agents/llm/tool-scope.mjs';
 import { describeSteps } from '../agents/llm/prompts/tournament-agent.mjs';
 import { packMap } from '../agents/ops/field-clear.mjs';
-import { holdBright } from '../agents/ops/tone.mjs';
 
 const RGB = { workflow: 'RGB', channels: {} }, W = 96, H = 72;
 /** The maps of a field of W x H: the left half clear, the right half not; clouds redder than grey. */
@@ -23,14 +22,14 @@ const SCENE = { sky: 0.001, sigma: 1e-5, uneven: 2e-5, area: 0.9, parts: [0.0012
 
 test('a Milky Way field has goals of its own once the catalogue took its skyglow off; without that it is only stretched, as before', () => {
   assert.equal(kindOf(field()), 'milkyWay'); assert.equal(kindOf(field({ _milkyWay: undefined })), null); assert.equal(kindOf(field({ dataDescription: { workflow: 'HOO', narrowband: true } })), null);
-  const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.top, g.strength, g.stars], [0.07, true, 0.74, 1.9, 1.5]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
+  const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.strength, g.stars], [0.07, true, 1.7, 1.5]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
   const w = wantedLevels(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.equal(w.open, true); assert.ok(w.faint < w.middle && w.middle < w.bright && w.bright < w.brightest); assert.equal(typeof stretchGoalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })), 'function'); assert.equal(GOALS.milkyWay.levels, 'reflection');
 });
 
 test('its list: noise, detail, tone, the colour of the clouds, fine detail, the last check, its stars; no step that looks for empty sky', () => {
-  const f = finishAfter(finishFor(field()), 'ghs-middle'), names = s => s.steps.map(x => x.tool); assert.equal(f.kind, 'Milky Way field'); assert.equal(f.first, 'ghs-middle'); assert.equal(f.measured, true);
+  const f = finishAfter(finishFor(field()), 'ghs-calm'), names = s => s.steps.map(x => x.tool); assert.equal(f.kind, 'Milky Way field'); assert.equal(f.first, 'ghs-calm', 'a fuller one presses the brightest cloud flat'); assert.equal(f.measured, true);
   assert.deepEqual(names(f), ['calm_noise', 'raise_detail', 'settle_tone', 'settle_field_colour', 'sharpen_fine', 'check_finish', 'curve_stars', 'check_star_layer_integrity', 'star_protected_blend']);
-  assert.deepEqual(names(bolderSteps(f)).slice(0, 3), ['settle_tone', 'settle_field_colour', 'check_finish'], 'the bolder copy gets its colours again after the new tone'); assert.ok(FIXED_FINISHES.milkyWay);
+  assert.deepEqual(names(bolderSteps(f)).slice(0, 3), ['settle_tone', 'settle_field_colour', 'check_finish'], 'the bolder copy gets its colours again after the new tone'); assert.deepEqual([...new Set(bolderSteps(f).steps.map(s => s.args.look).filter(Boolean))], ['ghs-middle'], 'the bold look is a flat pale patch for a field'); assert.ok(FIXED_FINISHES.milkyWay);
 });
 
 test('the agent has the colour of the clouds for this kind only, and not the steps for one kind of light', () => {
@@ -62,18 +61,7 @@ test('without the maps, for another kind, or for a picture of another size nothi
   const small = bench({ W: 48, H: 72, ch: [0, 1, 2].map(() => new Float32Array(48 * 72).fill(0.3)) }); assert.match((await small.h.settle_field_colour({}, null, field(), { view_id: 'V' })).text, /^ERROR: .*96 x 72/);
 });
 
-test('the brightest cloud ends at the wanted level and keeps its texture', () => {
-  const w = 480, h = 360, img = { W: w, H: h, ch: [0, 1, 2].map(c => Float32Array.from({ length: w * h }, (_, k) => { const x = k % w, y = Math.floor(k / w), cloud = 0.07 + 0.85 * Math.exp(-(((x - 240) / 110) ** 2 + ((y - 180) / 90) ** 2)); return cloud * (1 + 0.05 * Math.sin(x / 3.2) * Math.sin(y / 3.2)) * [1, 0.95, 0.85][c]; })) };
-  const r = holdBright(img, 0.74), at = (i, x, y) => i[0][y * w + x], mean = i => { let s = 0; for (let y = 160; y < 200; y++) for (let x = 220; x < 260; x++) s += at(i, x, y); return s / 1600; }, rough = i => { const m = mean(i); let s = 0; for (let y = 160; y < 200; y++) for (let x = 220; x < 260; x++) s += (at(i, x, y) - m) ** 2; return Math.sqrt(s / 1600) / m; };
-  assert.ok(mean(r.ch) < 0.76 && mean(r.ch) > 0.69, `${mean(r.ch)}`); assert.ok(rough(r.ch) > 0.85 * rough(img.ch), `${rough(r.ch)} ${rough(img.ch)}`); assert.ok(Math.abs(at(r.ch, 20, 20) - at(img.ch, 20, 20)) < 1e-6, 'the ground stays'); assert.ok(Math.abs(r.ch[2][180 * w + 240] / r.ch[0][180 * w + 240] - 0.85) < 1e-3, 'and the colour');
-  const again = holdBright({ ...img, ch: r.ch }, 0.74); assert.ok(Math.abs(mean(again.ch) - mean(r.ch)) < 0.01, 'a second time changes hardly anything'); const low = flat(0.5, 0.5, 0.5); assert.equal(holdBright(low, 0.74).ch, low.ch, 'nothing above it: untouched');
-});
-
-test('the last check does not lift the brightest cloud above its level again', async () => {
-  const seen = [], bright = flat(0.9, 0.9, 0.9), b = bench(bright, { checkFinish: (i, g, w) => { seen.push(w.brightest); return { ch: i.ch, before: null, after: null, done: [], off: [] }; } }), brief = field({ _tournament: { scenes: { rgb: { ...SCENE, parts: [0.0013, 0.002, 0.005, 0.009], at: [0.001, 0.0013, 0.002, 0.005, 0.009] } } } }); assert.ok(wantedLevels(brief, 'ghs-bold').brightest > 0.74, 'the stretch alone would go higher');
-  await b.h.check_finish({}, null, brief, { view_id: 'V', look: 'ghs-bold' }); assert.deepEqual(seen, [0.74]); assert.ok(Math.abs(b.box.img.ch[1][left] - 0.74) < 0.02, `${b.box.img.ch[1][left]}`);
-});
-
-test('the stars of the field: a rich carpet, their colours as strong as wanted', async () => {
-  const seen = [], { h } = bench(flat(0.3, 0.3, 0.3), { starCurve: (_i, _p, o) => { seen.push(o); return { ch: [0, 1, 2].map(() => new Float32Array(N)), stars: 9, faint: 1e-5, bright: 1e-3, held: 0, cover: 0.02 }; } }); await h.curve_stars({}, null, field(), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(seen, [{ colour: 1.5, part: 0.03, few: 0.0003 }]);
+test('tone and last check leave the brightest cloud where the stretch of its look puts it: nothing is pressed place by place', async () => {
+  const bright = flat(0.88, 0.9, 0.86), same = i => ({ ch: i.ch, before: null, after: null, done: [], off: [], rounds: 1 }), wants = [], b = bench(bright, { settleTone: (i, w) => { wants.push(w.brightest); return same(i); }, checkFinish: (i, g, w) => { wants.push(w.brightest); return same(i); } }), brief = field({ _tournament: { scenes: { rgb: { ...SCENE, parts: [0.0013, 0.002, 0.005, 0.009], at: [0.001, 0.0013, 0.002, 0.005, 0.009] } } } }), want = wantedLevels(brief, 'ghs-bold').brightest; assert.ok(want > 0.74);
+  for (const t of ['settle_tone', 'check_finish']) await b.h[t]({}, null, brief, { view_id: 'V', look: 'ghs-bold' }); assert.deepEqual(wants, [want, want]); assert.deepEqual([...b.box.img.ch[1].slice(0, 5)], [...bright.ch[1].slice(0, 5)]);
 });

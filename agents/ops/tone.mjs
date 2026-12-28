@@ -4,7 +4,7 @@
 import { pictureLevels } from './picture-levels.mjs';
 import { clamp, lum, rowsOf, soft } from './pixels.mjs';
 
-const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.93, RIM = 0.9, CREST = 1e-4, OPEN = 0.85, ROOM = 0.89, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096, GENTLE = [0.7, 1.5], KNEE = 0.6, BROAD = [45, 15, 15], HOLD = 0.55;
+const PARTS = ['faint', 'middle', 'bright', 'brightest'], DARK = 0.8, MOST = 2.5, TOP = 0.93, RIM = 0.9, CREST = 1e-4, OPEN = 0.85, ROOM = 0.89, CLOSE = 0.03, ROUNDS = 3, STEPS = 4096, GENTLE = [0.7, 1.5], KNEE = 0.6;
 const at = (s, p) => { const i = (s.length - 1) * p / 100, k = Math.floor(i); return k + 1 < s.length ? s[k] + (s[k + 1] - s[k]) * (i - k) : s[k]; };
 
 /** pictureLevels, with the body (25 and 60 %) of the brightest `area` of the picture: that much of it is object in the raw data, however much stands out now. */
@@ -57,19 +57,6 @@ function bodyOf(now, sky, bright, wanted) {
 export function easeTop(ch, from = RIM) {
   const k0 = Math.min(from, TOP - 0.03), n = ch[0].length; let most = 0; for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]); if (s > most) most = s; } if (!(most > TOP + 1e-4)) return ch;
   const a = 1 / (TOP - k0) - 1 / (most - k0), out = ch.map(c => Float32Array.from(c)); for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]), u = s - k0; if (u > 0) { const f = (k0 + u / (1 + a * u)) / s; for (const c of out) c[k] *= f; } } return out;
-}
-
-/**
- * Holds wide bright clouds back so that their light ends at `top`: first smoothed over 45 px, then what a smaller cloud still has above it over 15 px, twice, because the first time leaves it a little too bright (BROAD); everything below HOLD of `top` stays. What is smaller than that, their
- * texture, is scaled along and not pressed. Without anything brighter it returns `img.ch` itself.
- */
-export function holdBright({ W, H, ch }, top) {
-  let out = ch; const knee = HOLD * top;
-  for (const px of BROAD) {
-    const wide = soft(out[0].map((v, k) => Math.max(v, out[1][k], out[2][k])), W, H, px), some = []; for (let k = 0; k < wide.length; k += 7) some.push(wide[k]); const most = Float32Array.from(some).sort()[Math.floor(0.9995 * some.length)]; if (!(most > top + 0.005)) continue;
-    const a = 1 / (top - knee) - 1 / (most - knee), f = wide.map(v => { const u = v - knee; return u > 0 ? (knee + u / (1 + a * u)) / v : 1; }); out = out.map(c => c.map((v, k) => v * f[k]));
-  }
-  return { ch: out };
 }
 
 /** How bright all but the brightest CREST of the pixels are, noise smoothed away as settleTone does it: streaks and rims count that the blocks of levelsOf do not see. */

@@ -21,8 +21,8 @@ const TURN = 12;
  * ((strongest - weakest) / strongest) and hue of two gases side by side. In a remnant they stand
  * for one whose raw data were not measured, otherwise see twoGases; in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. mix: share of Ha in the green, see mixGases.
  * levels 'reflection': dust that shines with the light of stars; every place keeps the hue of the raw data, and the wishes for brightness are its own (finishLevels).
- * A Milky Way field (`field`) has the levels of dust. top: how bright its brightest clouds end, smoothed over some 45 px; at 0.79 they were a flat pale patch. strength: how many times stronger than measured the colours of its clouds
- * show (at 1.2 Aquila looked grey), stars: the same for its stars. How strongly a step may work at a place is in the maps of its run (field-clear.mjs), and its colours come from there (field-colour.mjs).
+ * A Milky Way field (`field`) has the levels of dust, those of the calm look: with the fuller ones the upper half of the light of its clouds shared 0.46 to 0.60, and the brightest was a flat pale patch. strength: how many times stronger than
+ * measured the colours of its clouds show (at 1.2 Aquila looked grey, at 1.9 brown), stars: the same for its stars. How strongly a step may work at a place is in the maps of its run (field-clear.mjs), and its colours come from there (field-colour.mjs).
  * A star cluster has an even sky with a little of its own fine grain (`grain`), and stars with more room than over a nebula: `part` and `few` as in star-curve.mjs, chosen by eye on the Double Cluster (with those of the nebulae its stars were few and
  * small, with a higher `part` alone soft and grey in the middle). That stars take no more than their usual share of the sky, the faint ones held back everywhere alike, lets the cluster stand out; held back only outside the cluster they left a cut-out shape.
  * A galaxy has a wish for its colours only. Its brightness comes from its stretch and the tested steps (fixed-finish.mjs): levels worked out like those of a nebula made fog of M33's outer disc (2026-12-27).
@@ -34,7 +34,7 @@ export const GOALS = Object.freeze({
   hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true },
   galaxy: { galaxy: true, strength: GALAXY_COLOUR.strength },
   reflection: { sky: 0.07, grain: GRAIN, levels: 'reflection' },
-  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, top: 0.74, strength: 1.9, stars: 1.5, part: 0.03, few: 0.0003 },
+  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, strength: 1.7, stars: 1.5, part: 0.03, few: 0.0003 },
   cluster: { cluster: true, sky: 0.075, grain: 0.004, stars: 1.5, part: 0.05, few: 0.003 },
 });
 
