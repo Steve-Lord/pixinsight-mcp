@@ -206,3 +206,4 @@ one blue, that of its stars: the green of its places is put on the line from whi
 **After the user saw the new M31 (2026-12-27):** better than the export2 one, but M32 looked too yellow-brown and the red stars brownish. Both were faults. M32 got the full colour boost while the core gets half of it;
 now both get the same. Green of a star was always midway between its red and blue, so all warm stars had one hue; now stars keep their own green where the field shows that the camera lets no infrared through.
 Asked about SPCC, it turned out that the star step moved its white point as well; in such fields that stays too.
+The stars were "still very muted" then, so those of galaxies and reflection nebulae are 1.5 times as colourful as measured.

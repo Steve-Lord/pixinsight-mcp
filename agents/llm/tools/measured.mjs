@@ -7,7 +7,7 @@ import { CORE, raiseCore } from '../../ops/core-rise.mjs';
 import { checkFinish, settleGases } from '../../ops/finish-check.mjs';
 import { raiseDetail } from '../../ops/larger-detail.mjs';
 import { onPixels, pixelsOf } from '../../ops/pixels.mjs';
-import { starCurve } from '../../ops/star-curve.mjs';
+import { STAR, starCurve } from '../../ops/star-curve.mjs';
 import { brightGoal, settleTone } from '../../ops/tone.mjs';
 import { markStarsCurved, starsCurvedIn } from './shared.mjs';
 
@@ -45,8 +45,8 @@ export function measuredHandlers(parts = {}) {
     }),
     curve_stars: guarded('curve_stars', async (ctx, { view_id, picture_id }, brief) => {
       if (starsCurvedIn(brief, view_id)) return `REFUSED: curve_stars: ${view_id} is stretched already.`;
-      const picture = await p.pixelsOf(ctx, picture_id), r = await p.onPixels(ctx, view_id, img => p.starCurve(img, picture, ...(goalsFor(brief)?.levels === 'reflection' ? [{ grand: true }] : []))); markStarsCurved(brief, view_id, true);
-      return `${r.stars} stars in ${view_id} stretched from their own levels: faint ones (${r.faint.toExponential(1)} in the linear layer) just above the sky, the brightest (${r.bright.toExponential(1)}) just below white, in their own colours.${r.cover == null ? '' : ` They cover ${n(100 * r.cover, 1)} % of the open sky${r.held ? '; the faint ones were held back for that' : ''}.`}`;
+      const picture = await p.pixelsOf(ctx, picture_id), g = goalsFor(brief), dust = g?.levels === 'reflection', r = await p.onPixels(ctx, view_id, img => p.starCurve(img, picture, ...(dust || g?.galaxy ? [{ ...(dust && { grand: true }), colour: STAR.vivid }] : []))); markStarsCurved(brief, view_id, true);
+      return `${r.stars} stars in ${view_id} stretched from their own levels: faint ones (${r.faint.toExponential(1)} in the linear layer) just above the sky, the brightest (${r.bright.toExponential(1)}) just below white, in their own colours${dust || g?.galaxy ? `, ${STAR.vivid} times as strong as measured` : ''}.${r.cover == null ? '' : ` They cover ${n(100 * r.cover, 1)} % of the open sky${r.held ? '; the faint ones were held back for that' : ''}.`}`;
     }),
   };
 }

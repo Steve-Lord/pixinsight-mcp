@@ -141,6 +141,6 @@ test('the larger detail of a reflection nebula grows alike in all channels', asy
   const { calls, h } = bench(), neb = brief('reflection_nebula', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }); await h.raise_detail({}, null, neb, { view_id: 'V' }); assert.deepEqual(calls[1], ['detail', { gain: detailWanted(neb), grain: 0.002, alike: true }]);
 });
 
-test('the bright stars of a reflection nebula may shine larger; those of other nebulae as before', async () => {
-  for (const [cls, more] of [['reflection_nebula', { grand: true }], ['emission_nebula', undefined]]) { const got = [], h = measuredHandlers({ onPixels: async (_c, _id, work) => work(img), pixelsOf: async () => img, starCurve: (_i, _p, o) => { got.push(o); return { ch: null, faint: 1e-4, bright: 0.1, held: 0, cover: 0.01, stars: 9 }; } }); await h.curve_stars({}, null, brief(cls, RGB), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(got, [more], cls); }
+test('the bright stars of a reflection nebula may shine larger, and there and beside galaxies stars are more colourful; those of other nebulae as before', async () => {
+  for (const [cls, more] of [['reflection_nebula', { grand: true, colour: 1.5 }], ['galaxy_spiral', { colour: 1.5 }], ['emission_nebula', undefined]]) { const got = [], h = measuredHandlers({ onPixels: async (_c, _id, work) => work(img), pixelsOf: async () => img, starCurve: (_i, _p, o) => { got.push(o); return { ch: null, faint: 1e-4, bright: 0.1, held: 0, cover: 0.01, stars: 9 }; } }); await h.curve_stars({}, null, brief(cls, RGB), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(got, [more], cls); }
 });

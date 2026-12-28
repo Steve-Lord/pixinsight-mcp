@@ -74,6 +74,12 @@ test('a star is no more colourful than it was measured', () => {
   assert.ok(Math.max(...at) < 0.9, `beside the white middle ${at}`); assert.ok(share(at) <= share(c) + 0.02, `colour strength ${share(at)}, measured ${share(c)}`); assert.ok(share(at) > 0.6 * share(c), `still blue: ${share(at)}`);
 });
 
+// M31 and M33, 2026-12-27: as measured, the user found the colours of their stars "still very muted".
+test('stars can be asked to be more colourful than measured: the hue and the brightness stay', () => {
+  const c = [1.25, 1, 0.75], f = field(120, { more: [[100, 100, 0.05, c]] }), at = o => starCurve(f, sky, o).ch.map(a => a[100 * W + 104]), a = at(), b = at({ colour: 1.5 }), share = v => (Math.max(...v) - Math.min(...v)) / Math.max(...v), y = v => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  assert.ok(share(b) > 1.25 * share(a), `${share(b)} against ${share(a)}`); assert.ok(Math.abs(y(b) - y(a)) < 0.01, 'brightness'); const hue = v => (v[1] - v[2]) / (v[0] - v[2]); assert.ok(Math.abs(hue(b) - hue(a)) < 0.06, `hue ${hue(b)} against ${hue(a)}`);
+});
+
 // Alnitak, 2026-12-27: its blue channel ended at 0.99 in the finished picture, and the check for burnt places (3 % of a 50 px block above 0.95) took the star for a burnt core.
 test('star and picture together stay below the limit of the burn check, over dark sky and over bright gas, also in a layer aligned later', () => {
   const more = [[100, 100, 0.5, [0.75, 1, 1.35]], [300, 200, 0.5, [0.75, 1, 1.35]], [350, 330, 0.5, [1.3, 1, 0.7]]], layer = field(120, { more }), gas = { W, H, ch: [0.6, 0.3, 0.25].map(v => Float32Array.from({ length: N }, (_, k) => (k % W < 200 ? 0.07 : v))) }, top = ch => Math.max(...ch.map((a, c) => a.reduce((m, v, k) => Math.max(m, 1 - (1 - v) * (1 - gas.ch[c][k])), 0)));
