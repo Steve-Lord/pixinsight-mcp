@@ -40,6 +40,9 @@ export function kindOf(brief) {
 }
 
 const scenesOf = brief => Object.values(brief?._tournament?.scenes || {});
+/** From here on the core of a galaxy stands so many times higher above the sky than its bright disc that the bold stretch drowns the disc in it, and the others press the core flat (M31 5.2 to 5.8, M33 1.9 to 2.7). */
+const CORE_FAR = 3;
+export const coreFar = brief => { const s = scenesOf(brief).find(x => x.parts); return !!s && s.parts[3] - s.sky > CORE_FAR * (s.parts[2] - s.sky); };
 /** Red and teal of a remnant in true colour, each as strong as the raw data show it, made vivid. Raw strengths are taken above the sky; settleTwoColours measures with the sky in it, so they are put at the level of the glowing parts. */
 function twoGases(g, scene) {
   const l = finishLevels(scene, 'ghs-middle', g, { proportional: true }), seen = 1 - g.sky / ((l.middle + l.bright) / 2), as = c => Math.min(MOST_COLOUR, vivid(c.strength)) * seen, { red, teal } = scene.colour;

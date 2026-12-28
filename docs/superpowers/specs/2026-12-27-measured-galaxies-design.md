@@ -144,7 +144,7 @@ patches. The mistake was to read "fuller disc" as brighter middle levels, and to
 - The stretch and the list of the M33 the user had picked are back, `masked_galaxy_finish` included. A galaxy whose core stands more than 3 times higher than its bright disc (M31) shows the middle stretch first, else the bold one.
 - Measured are what still differed from the kept M33 and M31:
   - **Sky.** Down to 0.058 by a curve that leaves the disc as it is (`groundCurve`). The outer arms gain what the sky loses.
-  - **A far core.** M31's core, pressed flat by the stretch, rises to 0.92 at its centre by a curve on the lightness (`core-rise.mjs`), where the raw data show it more than 3 times higher than the bright disc.
+  - **A far core.** M31's core, pressed flat by the stretch, rises to 0.92 at its centre in lightness alone, each place by the light around it (`raise_core`, `core-rise.mjs`), where the raw data show it more than 3 times higher than the bright disc.
   - **Colours** (`galaxy-colour.mjs`). A broad cast off the line of star light goes out, then one gain brings the strength to 0.32. Hydrogen is off that line too, but in small clouds, so it keeps its pink.
   - **Stars** by `curve_stars`, 1.15 smaller, in their own colours. **Companions** keep theirs.
 - Of the steps of the nebulae, `even_sky`, `calm_noise`, `raise_detail`, `settle_tone` and `check_finish` are not used for galaxies and refuse them.

@@ -15,13 +15,15 @@ import { measureFinish, offGoal } from '../agents/ops/finish-measure.mjs';
 
 const RGB = { workflow: 'RGB', channels: {} }, HOO = { workflow: 'HOO', narrowband: true, starless: true, channels: {} }, SHO = { ...HOO, workflow: 'SHO' };
 const brief = (classification = 'emission_nebula', dataDescription = RGB, more = {}) => ({ target: { classification }, dataDescription, processingProfile: {}, ...more });
-const NAMES = ['calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'check_finish', 'curve_stars'], WATCHED = ['even_sky', ...NAMES, 'settle_red_teal', 'color_stars'];
+const NAMES = ['calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'raise_core', 'check_finish', 'curve_stars'], WATCHED = ['even_sky', ...NAMES, 'settle_red_teal', 'color_stars'];
+/** Raw facts of the Seestar M31: its core stands five times higher than its bright disc. */
+const FAR = brief('galaxy_spiral', RGB, { _tournament: { scenes: { rgb: { sky: 0.01, parts: [0.0103, 0.0108, 0.0119, 0.02] } } } });
 const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolSet(agent, [], { brief: b }).definitions.map(d => d.name)), not = withheldTools(agent, b); return WATCHED.filter(n => own.has(n) && !not.has(n)); };
 
 test('an agent has them for what they are made for: hydrogen or two gases, never both', () => {
-  assert.deepEqual(Object.keys(MEASURED_TOOLS), NAMES); const all = ['even_sky', ...NAMES], two = all.filter(n => n !== 'settle_colour');
+  assert.deepEqual(Object.keys(MEASURED_TOOLS), NAMES); const all = ['even_sky', ...NAMES].filter(n => n !== 'raise_core'), two = all.filter(n => n !== 'settle_colour');
   assert.deepEqual(has(brief()), all); assert.deepEqual(has(brief('supernova_remnant')), [...two, 'settle_red_teal', 'color_stars']); assert.deepEqual(has(brief('emission_nebula', HOO)), all.filter(n => n !== 'curve_stars')); assert.deepEqual(has(brief('supernova_remnant', HOO)), [...two.filter(n => n !== 'curve_stars'), 'settle_red_teal']);
-  assert.deepEqual(has(brief('reflection_nebula')), all); for (const c of ['galaxy_spiral', 'galaxy_edge_on']) assert.deepEqual(has(brief(c)), ['settle_colour', 'curve_stars'], c); assert.ok(!withheldTools('giga_orchestrator', brief('galaxy_spiral')).has('masked_galaxy_finish'), 'the galaxy step stays');
+  assert.deepEqual(has(brief('reflection_nebula')), all); for (const c of ['galaxy_spiral', 'galaxy_edge_on']) assert.deepEqual(has(brief(c)), ['settle_colour', 'curve_stars'], c); assert.deepEqual(has(FAR), ['settle_colour', 'raise_core', 'curve_stars'], 'a core far above the disc'); assert.ok(!withheldTools('giga_orchestrator', brief('galaxy_spiral')).has('masked_galaxy_finish'), 'the galaxy step stays');
   for (const b of [brief('galaxy_spiral', HOO), brief('star_cluster_open'), brief('dark_nebula'), brief('emission_nebula', SHO)]) assert.deepEqual(has(b), [], b.target.classification);
   const ha = { ...RGB, channels: { Ha: true } }, not = more => withheldTools('giga_orchestrator', brief('emission_nebula', ha, more)).has('ha_inject_red'); assert.deepEqual([not({}), not({ _haMixed: { used: true } }), not({ _haMixed: { used: false } })], [false, true, false], 'closed once the Ha master is in');
   for (const n of [...NAMES, 'settle_red_teal']) assert.ok(['generate_candidates', 'compose'].every(s => { const m = new StateMachine(300); m.state = s; return m.checkToolAccess(n).allowed; }), n);
@@ -33,7 +35,7 @@ function bench(answers = {}) {
   const calls = [], step = (name, answer) => (_i, ...args) => { calls.push([name, ...args]); return answers[name] ?? answer; };
   return { calls, h: measuredHandlers({ onPixels: async (_c, id, work) => { calls.push(id); return work(img); }, pixelsOf: async (_c, id) => { calls.push(`read ${id}`); return img; },
     calmNoise: step('calm', { before: 0.0063, after: 0.001, share: 0.8 }), raiseDetail: step('detail', { gain: 0.4, held: false }), settleTone: step('tone', { before: levels, after: { ...levels, bright: 0.64 }, rounds: 2 }),
-    settleGases: step('colour', { before: { strength: 0.3, hue: 1 }, after: { strength: 0.55, hue: 5 }, k: 1.6, warm: 0.7 }), checkFinish: step('check', { done: ['tone'], off: [{ what: 'bright', is: 0.5, wanted: 0.645 }], after: { ...levels, grain: 0.0009 } }), starCurve: step('stars', { stars: 812, faint: 2e-5, bright: 0.004, held: 0.4, cover: 0.02 }) }) };
+    settleGases: step('colour', { before: { strength: 0.3, hue: 1 }, after: { strength: 0.55, hue: 5 }, k: 1.6, warm: 0.7 }), checkFinish: step('check', { done: ['tone'], off: [{ what: 'bright', is: 0.5, wanted: 0.645 }], after: { ...levels, grain: 0.0009 } }), raiseCore: step('core', { before: 0.83, after: 0.915 }), starCurve: step('stars', { stars: 812, faint: 2e-5, bright: 0.004, held: 0.4, cover: 0.02 }) }) };
 }
 
 test('they take the goals of the kind of target and the look, and say what was measured, wanted and reached', async () => {
@@ -51,7 +53,7 @@ test('they take the goals of the kind of target and the look, and say what was m
 test('what cannot be done is said: no goals, two gases, no object, a view that is gone', async () => {
   const { h, calls } = bench({ colour: { before: null } }); for (const n of NAMES) assert.match((await h[n]({}, null, brief('star_cluster_open'), { view_id: 'V' })).text, /^REFUSED: /, n); assert.equal(calls.length, 0);
   assert.match((await h.settle_colour({}, null, brief('supernova_remnant'), { view_id: 'V' })).text, /^REFUSED: .*settle_red_teal/); assert.match((await h.settle_colour({}, null, brief(), { view_id: 'V' })).text, /^No object above the sky/);
-  const broken = measuredHandlers({ onPixels: async () => { throw new Error('no view V'); }, pixelsOf: async () => img }); for (const n of NAMES) assert.match((await broken[n]({}, null, brief(), { view_id: 'V' })).text, /^ERROR: .*no view V/, n);
+  const broken = measuredHandlers({ onPixels: async () => { throw new Error('no view V'); }, pixelsOf: async () => img }); for (const n of NAMES) assert.match((await broken[n]({}, null, n === 'raise_core' ? FAR : brief(), { view_id: 'V' })).text, /^ERROR: .*no view V/, n);
 });
 
 test('in HOO settle_colour mixes the two gases into the green and says how', async () => {
@@ -59,7 +61,7 @@ test('in HOO settle_colour mixes the two gases into the green and says how', asy
 });
 
 test('not on a picture with its stars in it; grain and detail not a second time on picture B, the steps with a goal any time', async () => {
-  const b = brief(); markStarsBlended(b, 'V', true); for (const n of NAMES.slice(0, 5)) assert.match((await T[n].handler({}, null, b, { view_id: 'V' }, 'giga_orchestrator')).text, /^REFUSED: "V" has the stars in it/, n);
+  const b = brief(); markStarsBlended(b, 'V', true); for (const n of NAMES.slice(0, 6)) assert.match((await T[n].handler({}, null, b, { view_id: 'V' }, 'giga_orchestrator')).text, /^REFUSED: "V" has the stars in it/, n);
   const c = brief('emission_nebula', RGB, { _tournament: { pictureB: { steps: ['even_sky', ...NAMES].map(tool => ({ tool, args: {} })) } } }); markPictureB(c, 'R', true);
   assert.deepEqual(['even_sky', ...NAMES].filter(n => fixedStepRefusal(n, { view_id: 'R' }, c)), ['even_sky', 'calm_noise', 'raise_detail']);
 });
@@ -117,10 +119,16 @@ test('a star layer that curve_stars has stretched stays known as such when it is
   await does('close_image', { view_id: 'S2' }); assert.ok(!b._starsCurved.S2);
 });
 
+test('the core of a galaxy rises only where it stands far above the disc in the raw data; nebulae have none', async () => {
+  const { calls, h } = bench(), run = async b => (await h.raise_core({}, null, b, { view_id: 'V' })).text; assert.match(await run(FAR), /^Core of V: lightness of its centre 0\.83 to 0\.92, wanted 0\.92\./); assert.deepEqual(calls.splice(0), ['V', ['core']]);
+  for (const b of [brief('galaxy_spiral'), brief('galaxy_spiral', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } })]) assert.match(await run(b), /^REFUSED: raise_core: .*not far above/); assert.match(await run(brief()), /^REFUSED: raise_core/); assert.deepEqual(calls, []);
+  const up = bench({ core: { before: 0.93, after: 0.93 } }).h; assert.match((await up.raise_core({}, null, FAR, { view_id: 'V' })).text, /0\.93.*bright enough: left as it is/);
+});
+
 test('a galaxy: only its colours and its stars have a goal; the other steps refuse and leave the picture alone', async () => {
   const { calls, h } = bench({ colour: { before: { strength: 0.23, cast: 0.061 }, after: { strength: 0.32, cast: 0.014 }, k: 1.5 } }), b = brief('galaxy_spiral', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }), run = async (n, more = {}) => (await h[n]({}, null, b, { view_id: 'V', ...more })).text;
   assert.match(await run('settle_colour'), /^Colours of V: strength 0\.23 to 0\.32, wanted 0\.32; broad green .* 0\.061 to 0\.014\./); assert.deepEqual(calls.splice(0), ['V', ['colour', goalsFor(b)]]);
-  for (const n of ['calm_noise', 'raise_detail', 'settle_tone', 'check_finish']) assert.match(await run(n), /^REFUSED: .*of a galaxy only its colours \(settle_colour\) and its stars \(curve_stars\)/, n); assert.deepEqual(calls, []);
+  for (const n of ['calm_noise', 'raise_detail', 'settle_tone', 'check_finish']) assert.match(await run(n), /^REFUSED: .*of a galaxy only its colours \(settle_colour\), a far core \(raise_core\) and its stars \(curve_stars\)/, n); assert.deepEqual(calls, []);
   assert.match(await run('curve_stars', { picture_id: 'P' }), /812 stars in V stretched/);
   const none = bench({ colour: { before: null, after: null, k: 1 } }).h; assert.match((await none.settle_colour({}, null, b, { view_id: 'V' })).text, /No galaxy above the sky in V/);
 });

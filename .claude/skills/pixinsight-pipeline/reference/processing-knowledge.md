@@ -1595,7 +1595,8 @@ Which steps: SKILL.md, "Galaxies" and "Reflection nebulae". Reasons and numbers:
   had. What they like as full: bright inner disc, outer arms falling off softly, and a dark sky under them. The older tested stretch and list do that; the measuring went into sky, colours and stars.
 - **Lay every new picture beside the best one the user has kept, at full size, before showing it.** Beside today's automatic picture alone the new ones looked like progress for hours.
 - **A core has to rise to its centre.** M31's core came out of the stretch as a flat tan disc (0.70 to 0.79; in the kept picture 0.71 to 0.90) and the whole bulge looked dull. Measure the profile from the centre outwards, not
-  the brightest value: that belonged to M32.
+  the brightest value: that belonged to M32. And lift it by the light around each place: a curve that is steep where the light is nearly level multiplies the grain there (bright crumbs in the
+  Canon's M31, seen only at 1:1).
 - **Fullness is height above the sky.** M33's outer arms were as bright as in the kept picture (0.13 against 0.12) and still looked thin, because the sky was at 0.075 instead of 0.054.
 - **What makes a galaxy look wrong is a broad cast.** Star light lies on a line: a cooler star or dust changes ln(G/R) by 0.49 of ln(B/R). The two kept pictures lie on it within 0.02; the olive M31 was 0.06 to 0.08 off.
 - **Strength of colour: 0.30 (M33) and 0.33 (M31) at the 90th percentile in the kept pictures.** One gain for the whole galaxy is enough. Colour made vivid around the galaxy's own middle colour gave brown and blue patches.

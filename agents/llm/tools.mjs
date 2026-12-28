@@ -61,7 +61,7 @@ const ORDER = `
   stage_checkpoint check_tonal_presence check_star_layer_integrity check_bright_chroma measure_subject_detail
   check_core_contrast measure_psf_field measure_chroma_noise check_background_floor check_noise measure_dust_coverage
   masked_ha_lift lift_dust inject_l_ifn multi_scale_enhance masked_galaxy_finish submit_scores check_highlight_texture
-  shell_detail_enhance create_adaptive_zone_masks sharpen_fine even_sky calm_noise raise_detail settle_tone settle_colour
+  shell_detail_enhance create_adaptive_zone_masks sharpen_fine even_sky calm_noise raise_detail settle_tone settle_colour raise_core
   settle_red_teal check_finish curve_stars color_stars
 `.trim().split(/\s+/);
 const ALL = { ...MEASURE, ...QUALITY, ...IMAGES, ...LINEAR, ...TONE, ...MASKS, ...STARS, ...DETAIL, ...LUMINANCE_HA, ...NARROWBAND, ...REMNANT_TOOLS, ...MEASURED_TOOLS, ...RUN };
@@ -119,7 +119,7 @@ wrapHandler('sho_combine', (b, i) => markPictureB(b, i.output_id, false));   // 
 // ============================================================================
 export const STAR_STRETCH_TOOLS = ['seti_stretch', 'auto_stretch', 'run_lhe', 'run_hdrmt', 'lift_outer_disc', 'lift_dust',
   'inject_l_ifn', 'multi_scale_enhance', 'masked_galaxy_finish', 'shell_detail_enhance', 'sharpen_fine', 'even_sky', 'settle_red_teal',
-  'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'check_finish'];
+  'calm_noise', 'raise_detail', 'settle_tone', 'settle_colour', 'raise_core', 'check_finish'];
 const LIFT_EPS = 0.005;
 export function starStretchRefusal(name, input = {}, brief) {
   const v = input?.view_id || input?.target_id;

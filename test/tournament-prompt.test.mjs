@@ -93,10 +93,10 @@ test('limits: every row that can block is there with its number, once; what only
 
 /** Raw facts of the Seestar M31: its core stands five times higher than its bright disc. */
 const FAR = { rgb: { sky: 0.01, parts: [0.0103, 0.0108, 0.0119, 0.02] } };
-test('a galaxy whose core far outshines its disc: the agent is told how the core rises again, in the list, in the record and for a copy of the stretch', () => {
+test('a galaxy whose core far outshines its disc: the agent has the step that lifts the core, in the list, in the record and for a copy of the stretch', () => {
   const { brief, config } = briefFor('galaxy_spiral', RGB, RESULT['seti won']); brief._tournament.scenes = FAR; const text = describeSteps(brief, { files: RGB }).join('\n');
-  assert.match(text, /The core.*`run_curves` on L.*0\.92/); assert.doesNotMatch(text, /undefined|NaN/); const whole = buildTournamentPrompt(brief, config, { maxTurns: 300 }); assert.match(whole, /its core then raised to a bright centre/); assert.match(whole, /`run_curves` on L.*0\.92/); assert.doesNotMatch(whole, /undefined|NaN/);
-  assert.doesNotMatch(promptFor('galaxy_spiral', 'colour').text, /`run_curves` on L, with/);
+  assert.match(text, /^`raise_core`$/m); assert.doesNotMatch(text, /undefined|NaN/); const whole = buildTournamentPrompt(brief, config, { maxTurns: 300 }); assert.equal(whole.match(/`raise_core`/g).length, 2, 'the record, and what it does'); assert.match(whole, /`raise_core` lifts a core/); assert.doesNotMatch(whole, /undefined|NaN/);
+  assert.doesNotMatch(promptFor('galaxy_spiral', 'colour').text, /raise_core/);
 });
 
 test('the fixed steps are those of the run without AI, with their numbers', () => {
