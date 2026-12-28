@@ -35,7 +35,7 @@ import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-sta
 import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
 import { coreReport, mendFullCore } from '../ops/core-colour.mjs';
 import { restoreSmoothLight, smoothLightReport, starOverlapFor } from '../ops/star-smooth.mjs';
-import { saveCatalogueStars } from '../ops/star-catalogue.mjs';
+import { CLEAR_IN_GALAXIES, saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { followCrop } from '../ops/sky-names-draw.mjs';
 import { noteObjects } from './run-names.mjs';
 import { HEADER_FACTORS, solveView } from '../ops/plate-solve.mjs';
@@ -108,7 +108,7 @@ export function computeCacheKey(config, brief) {
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/column-pattern.mjs'), 'utf-8'));
   hash.update(`colpat:${config.prep?.columnPattern !== false}|`);
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/reflection-blue.mjs'), 'utf-8'));
-  hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/star-smooth.mjs'), 'utf-8'));
+  for (const f of ['star-smooth', 'star-nebula', 'star-catalogue', 'star-layer-parts']) hash.update(fs.readFileSync(path.join(path.dirname(__filename), `../ops/${f}.mjs`), 'utf-8'));
   hash.update(`smooth:${config.prep?.smoothLight !== false}|`);
   hash.update(fs.readFileSync(path.join(path.dirname(__filename), '../ops/core-colour.mjs'), 'utf-8'));
   hash.update(`corecolour:${config.prep?.coreColour !== false}|`);
@@ -1327,7 +1327,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   const restoreNebulae = async (viewId, starsId) => {
     if (config.prep?.starNebulae === false) return;
     try {
-      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, { exclude: coreBox, ...config.prep?.starNebulaeOptions }, catalogueStars);
+      const own = config.prep?.starNebulaeOptions, clear = galaxy && own?.catalogue !== false ? { catalogue: { clear: CLEAR_IN_GALAXIES, ...own?.catalogue } } : {};
+      const r = await restoreNebulaeFromStars(ctx, viewId, starsId, { exclude: coreBox, ...own, ...clear }, catalogueStars);
       log(restoreNebulaeReport(viewId, r));
       if (r.applied) noteApplied('Nebulae back from the star layer', viewId, { count: r.parts.length, at: r.parts.slice(0, 5).map(p => [p.x, p.y]) });
     } catch (e) { log(`  Nebulae in the star layer ${viewId}: skipped (${e.message})`); }
