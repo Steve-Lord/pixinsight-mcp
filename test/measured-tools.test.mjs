@@ -125,6 +125,10 @@ test('a galaxy: only its colours and its stars have a goal; the other steps refu
   const none = bench({ colour: { before: null, after: null, k: 1 } }).h; assert.match((await none.settle_colour({}, null, b, { view_id: 'V' })).text, /No galaxy above the sky in V/);
 });
 
+test('the faint light of a reflection nebula is dust, that of every other nebula may be threads', async () => {
+  const { calls, h } = bench(), neb = brief('reflection_nebula', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }); await h.calm_noise({}, null, neb, { view_id: 'V' }); assert.deepEqual(calls[1], ['calm', { grain: 0.002, dust: true }]);
+});
+
 test('the larger detail of a reflection nebula grows alike in all channels', async () => {
   const { calls, h } = bench(), neb = brief('reflection_nebula', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }); await h.raise_detail({}, null, neb, { view_id: 'V' }); assert.deepEqual(calls[1], ['detail', { gain: detailWanted(neb), grain: 0.002, alike: true }]);
 });

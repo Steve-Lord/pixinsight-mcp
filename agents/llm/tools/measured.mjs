@@ -19,8 +19,8 @@ const guarded = (name, run) => async (ctx, _store, brief, input) => { const goal
 export function measuredHandlers(parts = {}) {
   const p = { onPixels, pixelsOf, calmNoise, raiseDetail, settleTone, settleGases, checkFinish, starCurve, ...parts };
   return {
-    calm_noise: guarded('calm_noise', async (ctx, { view_id }, _brief, { grain }) => {
-      const r = await p.onPixels(ctx, view_id, img => p.calmNoise(img, { grain })); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}`;
+    calm_noise: guarded('calm_noise', async (ctx, { view_id }, _brief, { grain, levels }) => {
+      const r = await p.onPixels(ctx, view_id, img => p.calmNoise(img, { grain, ...(levels === 'reflection' && { dust: true }) })); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}`;
     }),
     raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain, levels }) => {
       const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => p.raiseDetail(img, { gain: want, grain, ...(levels === 'reflection' && { alike: true }) })); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;

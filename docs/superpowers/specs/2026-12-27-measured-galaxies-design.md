@@ -151,7 +151,7 @@ patches. The mistake was to read "fuller disc" as brighter middle levels, and to
 
 **Noise before the stretch.** In galaxies, places 8 to 25 times the noise above the sky keep their brightness untouched, and only their colour is cleaned, gently. All of it cleaned, M33's core was a map of smooth patches.
 Reflection nebulae are cleaned lightly instead (`LIGHT_CLEANING`: 30 or 45 %, more only for data that need it): the threads of M45 lie 4 to 10 times above the noise and became broad patches at 60 to 90 %.
-`calm_noise` takes the rest out after the stretch and knows threads from noise; no more than 0.003 of grain stays.
+`calm_noise` takes the rest out after the stretch and knows threads from noise; no more than 0.003 of grain stays. With more grain than that allows (over 0.010 at the start), the faint light of a reflection nebula, up to 3 grains above the sky, is also smoothed over 5 px, fading out until 6.4 grains (`calmFaint`, `dust: true`): grain of 0.003 alone still left M45's sky mottled 5 to 10 px wide. Never for other nebulae: a faint thread of the Veil would lose four fifths of its height.
 
 **Small bright points of a galaxy.** Star removal took the points out of two blue star clouds in M33 and left them dark. Gaia lists every star of that brightness, so in a galaxy a spot of 25 px that it does not list, twice as
 bright as its faintest star there, goes back (`CLEAR_IN_GALAXIES`).

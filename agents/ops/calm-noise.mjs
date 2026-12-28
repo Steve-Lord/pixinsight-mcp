@@ -2,9 +2,9 @@
 // from the calmest places of that brightness in the picture itself; whatever varies more than that is structure and stays. After the
 // scripts behind the export2 pictures of 2026-12-26.
 import { grainOf } from './finish-measure.mjs';
-import { box, brightness, clamp, ramp } from './pixels.mjs';
+import { box, brightness, clamp, ramp, soft } from './pixels.mjs';
 
-const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, BROAD = 16, SOFT = 3, REGION = 48, DOUBLE = [1.5, 2.5], RARE = 0.01, LEAVE = 0.3, MOST = 0.003, COARSE = [12, 6], CLEAR = [2, 3.5], STEP = 1.5, WORTH = 0.01;
+const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, BROAD = 16, SOFT = 3, REGION = 48, DOUBLE = [1.5, 2.5], RARE = 0.01, LEAVE = 0.3, MOST = 0.003, COARSE = [12, 6], CLEAR = [2, 3.5], STEP = 1.5, WORTH = 0.01, FAINT = [3, 6.4], WIDE = 5, AROUND = 12;
 
 /**
  * How many times more grain (in variance) a region has than the picture usually has at its brightness, for every pixel; 1 where it is no more than DOUBLE. Fewer exposures overlap
@@ -38,8 +38,18 @@ function round(L, W, H, r, by = L, rough = null, high = false) {
   return L.map((l, k) => { if (!(v[k] > 0)) return l; const n = noise[level(k)] * (rough ? rough[k] : 1), part = Math.max(0, v[k] - n) / v[k], d = l - m[k]; return m[k] + (high ? Math.max(part, ramp(Math.abs(d) / Math.sqrt(n), ...CLEAR)) : part) * d; });
 }
 
-/** Returns { ch, before, after, share }: grain of the sky before and after, share = how much of the smoothed picture went in; 0 = the grain was no more than `grain`. LEAVE of the grain always stays: without any, gas looks like wax. But no more than MOST: 30 % of M45's grain, 0.020 after a light cleaning, was a mottled sky. */
-export function calmNoise(img, { grain }) {
+/**
+ * For dust in a picture with very much grain: where the light around a place is no more than FAINT[0] grains above the sky, nothing smaller than WIDE can be told from noise, and it goes out whole;
+ * from FAINT[1] grains on everything stays. `grain` is that of the picture before anything was taken out. Black borders stay black and darken nothing beside them.
+ */
+function calmFaint({ W, H, ch }, grain) {
+  const there = ch[0].map((v, k) => (v > 0 || ch[1][k] > 0 || ch[2][k] > 0 ? 1 : 0)), known = s => { const n = soft(there, W, H, s); return a => soft(a, W, H, s).map((v, k) => (there[k] ? v / n[k] : 0)); };
+  const light = known(AROUND)(brightness({ ch })), some = []; for (let k = 0; k < light.length; k += 7) if (there[k]) some.push(light[k]); const sky = Float32Array.from(some).sort()[some.length >> 2], wide = known(WIDE);
+  return ch.map(a => { const s = wide(a); return a.map((v, k) => (there[k] ? v + (1 - ramp(light[k] - sky, FAINT[0] * grain, FAINT[1] * grain)) * (s[k] - v) : v)); });
+}
+
+/** Returns { ch, before, after, share }: grain of the sky before and after, share = how much of the smoothed picture went in; 0 = the grain was no more than `grain`. LEAVE of the grain always stays: without any, gas looks like wax. But no more than MOST: 30 % of M45's grain, 0.020 after a light cleaning, was a mottled sky. `dust`: the faint light of the object is broad, without threads (reflection nebulae); then with so much grain calmFaint follows. */
+export function calmNoise(img, { grain, dust = false }) {
   const { W, H, ch } = img, before = grainOf(img); if (!(before > grain)) return { ch, before, after: before, share: 0 };
   // Colour is treated like brightness: what differs from its surroundings by more than noise does is structure (the red threads of M42 are no brighter than the blue gas beside them)
   // Where fewer exposures overlap, mottling some 10 px wide is left when the fine grain is gone, and raise_detail would take it for structure: it goes first, as far as it is no more than noise of that size there.
@@ -53,5 +63,7 @@ export function calmNoise(img, { grain }) {
   const even = ch.map(a => { const own = evened(a.map((v, k) => v - seen[k])), broad = box(box(own, W, H, SOFT), W, H, SOFT), flat = round(broad, W, H, BROAD, L, rough); return own.map((v, k) => v + flat[k] - broad[k]); }), full = even.map(quiet);
   const mixed = share => ({ W, H, ch: ch.map((a, c) => a.map((v, k) => (ch[0][k] > 0 || ch[1][k] > 0 || ch[2][k] > 0 ? clamp(L[k] + even[c][k] + (1 - (1 - share) / Math.sqrt(rough[k])) * (calm[k] - L[k] + full[c][k] - even[c][k])) : v))) });
   const goal = Math.max(grain, Math.min(LEAVE * before, MOST)); let lo = 0, hi = 1, best = mixed(1), after = grainOf(best), share = 1; for (let i = 0; i < 6 && Math.abs(after - goal) > 0.05 * goal && (after < goal || share < 1); i++) { if (after < goal) hi = share; else lo = share; share = (lo + hi) / 2; best = mixed(share); after = grainOf(best); }
+  // M45 after a light cleaning: grain down to 0.003, and its sky was mottled 5 to 10 px wide all the same. Never without `dust`: a faint thread of the Veil would lose four fifths of its height.
+  if (dust && LEAVE * before > MOST) { best = { W, H, ch: calmFaint(best, before) }; after = grainOf(best); }
   return { ch: best.ch, before, after, share };
 }
