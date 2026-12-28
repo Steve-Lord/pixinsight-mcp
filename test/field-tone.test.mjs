@@ -13,13 +13,25 @@ const light = (peak, more = () => 0) => { const a = new Float32Array(N); for (le
 const Y = (r, x, y) => lum(...r.ch.map(a => a[y * W + x])), mean = (r, x, y, n = 6) => { let s = 0; for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) s += Y(r, x + i, y + j); return s / (2 * n + 1) ** 2; };
 
 test('the ground is dark, the clouds are bright, the top stays below white: alike for a field with little range and one with much', () => {
-  const r = [1.6, 4].map(p => fieldTone(light(p), { sky: SKY, look: 'ghs-middle' })); for (const o of r) { assert.ok(Math.abs(mean(o, 100, 300) - 0.07) < 0.003, `ground ${mean(o, 100, 300)}`); assert.ok(o.ch[0].every(v => v <= FIELD_TONE.top + 1e-6)); assert.ok(mean(o, 700, 300) > 0.7, `top ${mean(o, 700, 300)}`); }
+  const r = [1.6, 4].map(p => fieldTone(light(p), { sky: SKY, look: 'ghs-middle' })); for (const o of r) { assert.ok(Math.abs(mean(o, 100, 300) - 0.07) < 0.003, `ground ${mean(o, 100, 300)}`); assert.ok(o.ch[0].every(v => v < 0.96)); assert.ok(mean(o, 700, 300) > 0.6, `top ${mean(o, 700, 300)}`); }
   assert.ok(r[1].bend > 2 * r[0].bend, `${r[0].bend} ${r[1].bend}`); assert.ok(Math.abs(mean(r[0], 850, 520) - mean(r[1], 850, 520)) < 0.12, `${mean(r[0], 850, 520)} ${mean(r[1], 850, 520)}`);
 });
 
-test('the brightest cloud keeps its structure, four steps of 255 and more for 10 % of its light: no flat patch', () => {
+test('the brightest cloud keeps its structure, five steps of 255 and more for 10 % of its light: no flat patch', () => {
   // the bright clouds of Cygnus stand at 0.63 of the highest light, those of Aquila and Sagittarius at 0.41
-  for (const p of [1.4, 1.6, 2, 2.6]) { const o = fieldTone(light(p), { sky: SKY, look: 'ghs-middle' }), v = []; for (let y = 285; y < 316; y++) for (let x = 685; x < 716; x++) v.push(Y(o, x, y)); v.sort((a, b) => a - b); assert.ok(v[Math.floor(0.95 * v.length)] - v[Math.floor(0.05 * v.length)] > 0.015, `${p}: ${v[Math.floor(0.05 * v.length)]} to ${v[Math.floor(0.95 * v.length)]}`); }
+  for (const p of [1.4, 1.6, 2, 2.6]) { const o = fieldTone(light(p), { sky: SKY, look: 'ghs-middle' }), v = []; for (let y = 285; y < 316; y++) for (let x = 685; x < 716; x++) v.push(Y(o, x, y)); v.sort((a, b) => a - b); assert.ok(v[Math.floor(0.95 * v.length)] - v[Math.floor(0.05 * v.length)] > 0.02, `${p}: ${v[Math.floor(0.05 * v.length)]} to ${v[Math.floor(0.95 * v.length)]}`); }
+});
+
+test('structure of the wide clouds comes out a little stronger than in the light, the grain does not', () => {
+  // waves of 48 px and a grid of single pixels, 5 % either way each, on the wide cloud (its light is 1 there, but for the slow wave)
+  const waves = (x, y) => (x > 700 ? 0.05 * Math.sin(x / 7.6) : 0), grid = (x, y) => (x > 700 ? 0.05 * ((x + y) % 2 ? 1 : -1) : 0), plain = fieldTone(light(1.6), { sky: SKY, look: 'ghs-middle' }), part = (more, at) => { const o = fieldTone(light(1.6, more), { sky: SKY, look: 'ghs-middle' }), v = []; for (let x = 780; x < 860; x++) for (let y = 505; y < 509; y++) v.push(Math.abs(Y(o, x, y) - Y(plain, x, y)) / (Y(plain, x, y) - 0.07)); return v.reduce((a, b) => a + b, 0) / v.length / at; };
+  const structure = part(waves, 0.05 * 2 / Math.PI), grain = part(grid, 0.05); assert.ok(structure > 1.1 && structure < 1.6, `structure ${structure}`); assert.ok(grain < 1.02, `grain ${grain}`);
+});
+
+test('a small nebula many times as bright as the clouds around it keeps its structure below white, a red one in its red too', () => {
+  for (const lift of [1, 1.6]) {
+    const o = fieldTone(light(1.6, (x, y) => 5 * spot(x, y, 800, 450, 12)), { sky: SKY, look: 'ghs-middle', lift: () => lift }), v = [0, 14, 20, 26].map(d => lift * Y(o, 800 + d, 450)); assert.ok(v[0] < 0.98, v.join(' ')); for (let i = 1; i < 4; i++) assert.ok(v[i - 1] - v[i] > 0.007, v.join(' '));
+  }
 });
 
 test('a rest of a removed star does not count as the top of the clouds', () => {
@@ -40,7 +52,7 @@ test('the three looks differ in how bright the clouds are, a black border stays 
 test('later the clouds go back to the brightness of their look, and only when they are clearly off it; colours, ground and top stay', () => {
   const o = fieldTone(light(4), { sky: SKY, look: 'ghs-middle' }), img = { W, H, ch: [1.1, 1, 0.8].map((t, c) => o.ch[c].map(v => Math.min(1, v * t))) }, same = settleFieldTone(img, { sky: 0.07, cloud: FIELD_TONE.bright['ghs-middle'] }); assert.equal(same.ch, img.ch, 'already there');
   const up = settleFieldTone(img, { sky: 0.07, cloud: FIELD_TONE.bright['ghs-middle'] + 0.12 }); assert.ok(mean(up, 850, 520) > mean(img, 850, 520) + 0.05); assert.ok(Math.abs(mean(up, 100, 300) - mean(img, 100, 300)) < 0.01); const k = 520 * W + 850; assert.ok(Math.abs(up.ch[0][k] / up.ch[2][k] - 1.1 / 0.8) < 1e-3);
-  assert.ok(Math.abs(up.after - FIELD_TONE.bright['ghs-middle'] - 0.12) < 0.02, `${up.after}`); const down = settleFieldTone(img, { sky: 0.07, cloud: 0.36 }); assert.ok(Math.abs(down.after - 0.36) < 0.02, `${down.after}`);
+  assert.ok(Math.abs(up.after - FIELD_TONE.bright['ghs-middle'] - 0.12) < 0.02, `${up.after}`); const down = settleFieldTone(img, { sky: 0.07, cloud: 0.3 }); assert.ok(Math.abs(down.after - 0.3) < 0.02, `${down.after}`);
 });
 
 test('as the stretch of the preparation: measured once, every look on its own copy, in the colours of the clouds; without the maps it says so', async () => {

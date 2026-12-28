@@ -5,7 +5,7 @@ import { byClearness, clearMap, clearAt, packMap, softenUnclear, unpackMap } fro
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cloudColour, eyeOf, fieldMaps, saveFieldMaps, settleFieldColour } from '../agents/ops/field-colour.mjs';
+import { cloudColour, eyeOf, fieldMaps, liftOf, saveFieldMaps, settleFieldColour } from '../agents/ops/field-colour.mjs';
 
 const W = 960, H = 640, N = W * H, PED = 1e-3, lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(6.2832 * rnd());
@@ -118,4 +118,16 @@ test('starlight is shown in the colours an eye would see, on a screen whose whit
 test('star clouds are gold, neither salmon nor khaki', () => {
   const w = 40, h = 10, wanted = lawAt(1.3).map((v, c, a) => v / lum(...a)), rgb = new Float32Array(w * h * 3); for (let o = 0; o < w * h; o++) { const v = lawAt([1.2, 1.4, 1.6, 1.8][Math.floor((o % w) / 10)]), l = lum(...v); for (let c = 0; c < 3; c++) rgb[o * 3 + c] = v[c] / l; }
   const r = settleFieldColour(grey(0.5), { B: 8, w, h, rgb }, { strength: 0.9, apart: 2.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } }); for (const q of [0, 1, 2, 3]) { const [R, G, B] = pixel(r, q), hue = 60 * (G - B) / (R - B); assert.ok(hue > 26 && hue < 38, `${q}: hue ${hue}`); }
+});
+
+test('starlight behind thick dust stays gold though a little more red than single stars; as much red on top before clear stars is hydrogen', () => {
+  // measured: a star cloud of Vulpecula 0.12 above the line at BP - RP 1.97, shown as salmon; M17 0.15 at 1.2 and the glow around gamma Cygni 0.13 at 1.2 are hydrogen
+  const w = 40, h = 10, wanted = lawAt(1.3).map((v, c, a) => v / lum(...a)), more = (q, s) => lawAt(q).map((v, c) => v * (c ? 1 : Math.exp(s))), rgb = new Float32Array(w * h * 3); for (let o = 0; o < w * h; o++) { const v = [more(1.97, 0.12), more(1.97, 0), more(1.2, 0.14), more(1.2, 0)][Math.floor((o % w) / 10)], l = lum(...v); for (let c = 0; c < 3; c++) rgb[o * 3 + c] = v[c] / l; }
+  const r = settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, { strength: 0.9, apart: 2.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } }), hue = q => { const [R, G, B] = pixel(r, q); return 60 * (G - B) / (R - B); };
+  assert.ok(Math.abs(hue(0) - hue(1)) < 3, `dust ${hue(0)}, stars ${hue(1)}`); assert.ok(hue(2) < hue(3) - 8, `hydrogen ${hue(2)}, stars ${hue(3)}`);
+});
+
+test('how far a colour lifts the brightest channel is told to the curve, which has to hold it below the top', () => {
+  const o = { strength: 0.9, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } }, lift = liftOf(gasMap(), o); for (const q of [0, 1, 2, 3]) { const v = pixel(settleFieldColour(grey(0.5), gasMap(), o), q); assert.ok(Math.abs(lift(40 + 80 * q, 40) - Math.max(...v) / 0.5) < 0.05, `${q}: ${lift(40 + 80 * q, 40)} ${Math.max(...v) / 0.5}`); }
+  assert.ok(lift(200, 40) > 1.4 && lift(40, 40) < 1.2, `${lift(200, 40)} ${lift(40, 40)}`);
 });

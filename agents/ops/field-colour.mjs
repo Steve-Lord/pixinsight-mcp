@@ -14,6 +14,8 @@ import { STARLIGHT } from './starlight.mjs';
 
 /** fine: px of one value of the finished map. gas: how much redder than its surroundings a place has to be. full: how far above the ground a cloud has its full colour. top: brightest value of a channel. */
 export const FIELD_COLOUR = Object.freeze({ fine: 8, gas: [0.05, 0.17], full: 0.1, top: 0.96 });
+/** The brightness liftOf works with. */
+const BRIGHT = 0.6;
 const GAMMA = 2.2, WIDE = [5, 2, 1], NEAR = 6, AROUND = 34, LIMIT = [0.3, 3];
 /** The blocks, by brightness, that count as the bright half: without the very brightest, which may be a red nebula. */
 const BRIGHT_HALF = [0.55, 0.97];
@@ -51,11 +53,17 @@ export function cloudColour(total, starless, { pedestal, wanted = null }, map) {
 const cast = ({ ch }, sky) => { const v = []; for (let k = 0; k < ch[0].length; k += 23) if (ch[1][k] > 0) v.push([lum(ch[0][k], ch[1][k], ch[2][k]), k]); v.sort((a, b) => a[0] - b[0]); const top = v.slice(Math.floor(0.7 * v.length), Math.ceil(0.98 * v.length)).filter(([l]) => l > sky).map(([, k]) => k); return top.length ? { rg: middle(top.map(k => ch[0][k] / ch[1][k])), bg: middle(top.map(k => ch[2][k] / ch[1][k])) } : { rg: 1, bg: 1 }; };
 /** Up to KNEE the clouds have the full strength of their colour, from there on it grows ever more slowly and stays below MOST: behind much dust (BP - RP 2.4, right of the Sagittarius cloud) starlight was as orange as brick. */
 const KNEE = 0.33, MOST = 0.5;
-/** ln(red / green) of starlight as a function of its ln(blue / green), against the Sun, through the camera with this `response` (starlight.mjs). */
+/** For a colour as three logarithms: `over`, its ln(red / green) above that of starlight with the same blue / green, seen through the camera with this `response` (starlight.mjs), and `from`, what of that may still be starlight. */
 function starlightLine(response) {
-  const seen = (c, q) => Math.exp(response[c][0] * q + response[c][1] * q * q), of = (c, q) => Math.log(seen(c, q) / seen(1, q) * seen(1, STARLIGHT.sun) / seen(c, STARLIGHT.sun)), line = Array.from({ length: 71 }, (_, i) => -0.5 + 0.05 * i).map(q => [of(2, q), of(0, q)]).sort((a, b) => a[0] - b[0]);
-  return b => { if (b <= line[0][0]) return line[0][1]; const i = line.findIndex(p => p[0] >= b); if (i < 0) return line.at(-1)[1]; const [p, q] = [line[i - 1], line[i]]; return p[1] + (q[1] - p[1]) * (b - p[0]) / Math.max(q[0] - p[0], 1e-9); };
+  const seen = (c, q) => Math.exp(response[c][0] * q + response[c][1] * q * q), of = (c, q) => Math.log(seen(c, q) / seen(1, q) * seen(1, STARLIGHT.sun) / seen(c, STARLIGHT.sun)), line = Array.from({ length: 71 }, (_, i) => -0.5 + 0.05 * i).map(q => [of(2, q), of(0, q), q]).sort((a, b) => a[0] - b[0]);
+  const at = b => { if (b <= line[0][0]) return line[0].slice(1); const i = line.findIndex(p => p[0] >= b); if (i < 0) return line.at(-1).slice(1); const [p, n] = [line[i - 1], line[i]], f = (b - p[0]) / Math.max(n[0] - p[0], 1e-9); return [p[1] + (n[1] - p[1]) * f, p[2] + (n[2] - p[2]) * f]; };
+  return v => { const [rg, q] = at(v[2] - v[1]); return { over: v[0] - v[1] - rg, from: FROM[0] + (FROM[1] - FROM[0]) * ramp(q, ...DUSTY) }; };
 }
+/**
+ * How much redder than starlight, as a logarithm, a place has to be to count as hydrogen: FROM[0], and FROM[1] behind thick dust (from BP - RP = DUSTY[1] on), which reddens a little beyond the line of the single stars: a star cloud of Vulpecula 0.12 above
+ * it at 1.97 came out salmon. M17 (0.15) and the glow around gamma Cygni (0.13) lie before stars of 1.2. Up to there red is taken back to that of stars; FULL further on a place counts as hydrogen in full.
+ */
+const FROM = [0.05, 0.15], DUSTY = [1.4, 1.9], FULL = 0.25;
 
 /**
  * What an eye sees of starlight: Gaia colour BP - RP, then ln(red / green) and ln(blue / green) on a screen whose white is daylight (D65). Black bodies of the temperature such stars have (5040 / (0.4929 + 0.5092 c - 0.0353 c^2)), through the CIE curves of 1931.
@@ -75,21 +83,19 @@ export function eyeOf(response) {
  * grey at 1.6 and Aquila one brown at more; the differences are real, Gaia's stars show the same ones (they go together with 0.79 and 0.86). A colour greener than any star's is an error of the levelling, of the red more than of the green (the great cloud of Sagittarius: 1.19 / 0.75 for the 1.31 / 0.77 of its stars), and goes back to that of stars; a quarter of it left there turned the gold into khaki.
  */
 function shownColours({ w, h, rgb }, { strength, apart, wanted, response }) {
-  const eye = response ? eyeOf(response) : v => v, mean = wanted ? eye(wanted.map(Math.log)) : [0, 0, 0], redAt = response && starlightLine(response), out = mean.map(() => new Float32Array(w * h)); if (!wanted) apart = strength;
-  for (let o = 0; o < w * h; o++) { const v = mean.map((_, c) => Math.log(clamp(rgb[o * 3 + c], 0.2, 4))), over = redAt ? v[0] - v[1] - redAt(v[2] - v[1]) : 0; if (over < 0) { v[0] -= over * 2 / 3; v[1] += over / 3; } const put = eye(v).map((x, c) => (strength * mean[c] + apart * (x - mean[c])) / GAMMA), span = Math.max(...put) - Math.min(...put), s = 1 - Math.exp(-span), f = s > KNEE ? -Math.log(1 - KNEE - (MOST - KNEE) * (1 - Math.exp((KNEE - s) / (MOST - KNEE)))) / span : 1; for (let c = 0; c < 3; c++) out[c][o] = put[c] * f; }
+  const eye = response ? eyeOf(response) : v => v, mean = wanted ? eye(wanted.map(Math.log)) : [0, 0, 0], line = response && starlightLine(response), out = mean.map(() => new Float32Array(w * h)); if (!wanted) apart = strength;
+  for (let o = 0; o < w * h; o++) { const v = mean.map((_, c) => Math.log(clamp(rgb[o * 3 + c], 0.2, 4))), { over, from } = line ? line(v) : { over: 0, from: 0 }, back = Math.min(over, from); v[0] -= back * 2 / 3; v[1] += back / 3; const put = eye(v).map((x, c) => (strength * mean[c] + apart * (x - mean[c])) / GAMMA), span = Math.max(...put) - Math.min(...put), s = 1 - Math.exp(-span), f = s > KNEE ? -Math.log(1 - KNEE - (MOST - KNEE) * (1 - Math.exp((KNEE - s) / (MOST - KNEE)))) / span : 1; for (let c = 0; c < 3; c++) out[c][o] = put[c] * f; }
   return out;
 }
 
-/** How much redder than starlight, as a logarithm, a place has to be to count as hydrogen, and from where on it counts in full. */
-const HYDROGEN = [0.05, 0.35];
 /**
  * Glowing hydrogen in a map of colours. Dust makes starlight redder and takes its blue at the same time, along one line that the single stars of the picture gave (`response`, starlight.mjs); hydrogen adds red alone. So the red above that of
  * starlight with the same blue / green is hydrogen: 1.5 times at the North America Nebula, 0.95 to 1.05 in the star clouds of Cygnus. Returns three small grids: its share, how strong its colour is shown (`as`, the wish of the nebulae), and its hue.
  */
 function hydrogenIn({ w, h, rgb }, { response, hue, as }) {
-  const redAt = starlightLine(response);
+  const line = starlightLine(response);
   const out = { share: new Float32Array(w * h), strong: new Float32Array(w * h), hue: new Float32Array(w * h).fill(hue) };
-  for (let o = 0; o < w * h; o++) { const [r, g, b] = [0, 1, 2].map(c => Math.max(rgb[o * 3 + c], 1e-3)); out.share[o] = ramp(Math.log(r / g) - redAt(Math.log(b / g)), ...HYDROGEN); out.strong[o] = as(clamp(1 - Math.min(r, g, b) / Math.max(r, g, b))); if (r > g && g > b) out.hue[o] = Math.max(hue, 60 * (g - b) / (r - b)); }
+  for (let o = 0; o < w * h; o++) { const [r, g, b] = [0, 1, 2].map(c => Math.max(rgb[o * 3 + c], 1e-3)), { over, from } = line([r, g, b].map(Math.log)); out.share[o] = ramp(over, from, from + FULL); out.strong[o] = as(clamp(1 - Math.min(r, g, b) / Math.max(r, g, b))); if (r > g && g > b) out.hue[o] = Math.max(hue, 60 * (g - b) / (r - b)); }
   return out;
 }
 
@@ -99,15 +105,24 @@ function hydrogenIn({ w, h, rgb }, { response, hue, as }) {
  * Nebula was paler than in the pictures of nebulae, and the user missed it.
  * The brightness of every pixel stays. Returns { ch, before, after }: red / green and blue / green of the bright clouds.
  */
-export function settleFieldColour(img, colour, { strength, apart = strength, wanted = null, sky, gas = null, response = gas?.response }) {
-  const { W, H, ch } = img, { w, h, B } = colour, glow = gas && response ? hydrogenIn(colour, { ...gas, response }) : null, red = glow && ['share', 'strong', 'hue'].map(k => onGrid(glow[k], { B, w, h })), bands = shownColours(colour, { strength, apart, wanted, response }).map(a => onGrid(a, { B, w, h })), out = ch.map(a => new Float32Array(a.length));
+export function settleFieldColour(img, colour, options) {
+  const { W, H, ch } = img, { sky } = options, of = colourOf(colour, options), out = ch.map(a => new Float32Array(a.length));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const k = y * W + x, Y = lum(ch[0][k], ch[1][k], ch[2][k]); if (!(Y > 0)) continue; let m = bands.map(f => Math.exp(f(x, y))); const l = lum(...m), part = clamp((Y - sky) / FIELD_COLOUR.full), g = red ? red[0](x, y) : 0; let most = 0;
-    if (g > 0 && Y > sky) { const s = red[1](x, y) * (1 - sky / Y), v = [1, 1 - s + s * red[2](x, y) / 60, 1 - s], lv = lum(...v); m = m.map((a, c) => l * ((1 - g) * a / l + g * v[c] / lv)); }
-    for (let c = 0; c < 3; c++) { out[c][k] = Y * (1 + (m[c] / l - 1) * part); if (out[c][k] > most) most = out[c][k]; } if (most > FIELD_COLOUR.top) { const f = Math.max(Y, FIELD_COLOUR.top) / most; for (let c = 0; c < 3; c++) out[c][k] = Math.min(1, out[c][k] * f); }
+    const k = y * W + x, Y = lum(ch[0][k], ch[1][k], ch[2][k]); if (!(Y > 0)) continue; const m = of(x, y, Y), part = clamp((Y - sky) / FIELD_COLOUR.full); let most = 0;
+    for (let c = 0; c < 3; c++) { out[c][k] = Y * (1 + (m[c] - 1) * part); if (out[c][k] > most) most = out[c][k]; } if (most > FIELD_COLOUR.top) { const f = Math.max(Y, FIELD_COLOUR.top) / most; for (let c = 0; c < 3; c++) out[c][k] = Math.min(1, out[c][k] * f); }
   }
   return { ch: out, before: cast(img, sky), after: cast({ W, H, ch: out }, sky) };
 }
+/** The colour shown at a place of this brightness, three values of brightness 1. */
+function colourOf(colour, { strength, apart = strength, wanted = null, sky, gas = null, response = gas?.response }) {
+  const { w, h, B } = colour, glow = gas && response ? hydrogenIn(colour, { ...gas, response }) : null, red = glow && ['share', 'strong', 'hue'].map(k => onGrid(glow[k], { B, w, h })), bands = shownColours(colour, { strength, apart, wanted, response }).map(a => onGrid(a, { B, w, h }));
+  return (x, y, Y) => {
+    let m = bands.map(f => Math.exp(f(x, y))); const l = lum(...m), g = red ? red[0](x, y) : 0; m = m.map(v => v / l);
+    if (g > 0 && Y > sky) { const s = red[1](x, y) * (1 - sky / Y), v = [1, 1 - s + s * red[2](x, y) / 60, 1 - s], lv = lum(...v); m = m.map((a, c) => (1 - g) * a + g * v[c] / lv); } return m;
+  };
+}
+/** How far its colour lifts the brightest channel of a bright place above its brightness, 1 for grey: for the curve of the field (field-tone.mjs), whose top has to hold that channel too. A function of (x, y). */
+export function liftOf(colour, options) { const of = colourOf(colour, options); return (x, y) => Math.max(...of(x, y, BRIGHT)); }
 
 /**
  * Right after star removal, while both layers are linear and in the frame of the finished picture: works out the two maps and puts them into the run's milky-way.json, which holds what the catalogue said (starlight.mjs).

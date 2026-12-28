@@ -89,5 +89,5 @@ test('dust lit by stars keeps its open top; a field has none, whatever its scene
 
 test('a picture that came another way (mas, seti, an agent) gets its bright clouds to the level of its look; one that is there already is left alone', async () => {
   const w = [], step = (i, o) => { w.push(o.cloud); return { ch: i.ch, before: 0.3, after: 0.49 }; }, b = bench(flat(0.3, 0.3, 0.3), { settleTone: i => ({ ch: i.ch, rounds: 1 }), settleFieldTone: step }), t = (await b.h.settle_tone({}, null, field(), { view_id: 'V' })).text;
-  assert.deepEqual(w, [FIELD_TONE.bright['ghs-middle']]); assert.match(t, /0\.30, wanted 0\.50; now 0\.49/); const same = bench(flat(0.3, 0.3, 0.3), { settleTone: i => ({ ch: i.ch, rounds: 1 }), settleFieldTone: i => ({ ch: i.ch, before: 0.5, after: 0.5 }) }); assert.match((await same.h.settle_tone({}, null, field(), { view_id: 'V' })).text, /left as they are/);
+  assert.deepEqual(w, [FIELD_TONE.bright['ghs-middle']]); assert.match(t, new RegExp(`0\\.30, wanted ${FIELD_TONE.bright['ghs-middle'].toFixed(2)}; now 0\\.49`)); const same = bench(flat(0.3, 0.3, 0.3), { settleTone: i => ({ ch: i.ch, rounds: 1 }), settleFieldTone: i => ({ ch: i.ch, before: 0.5, after: 0.5 }) }); assert.match((await same.h.settle_tone({}, null, field(), { view_id: 'V' })).text, /left as they are/);
 });
