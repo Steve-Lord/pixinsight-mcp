@@ -15,8 +15,8 @@ import { box, clamp, median, onViews } from './pixels.mjs';
 
 /** least: blocks of BLOCK px a patch has; times: the halo of the stars; clear: times the noise of the blocks; floor: the same in noise of a pixel; even: how uneven (against its own light) a patch may be and still be smooth. */
 export const SMOOTH = Object.freeze({ least: 8, times: 3, clear: 6, floor: 0.25, even: 0.5 });
-/** How far StarXTerminator's tiles overlap. At 0.5 the patch beside the core of the Seestar M31 is gone and that of the Canon half as strong, for two seconds more. Nebulae keep the 0.2 they were made with: no such patch has been seen there. */
-export const starOverlapFor = brief => (/^(galaxy|reflection_nebula)/.test(String(brief?.target?.classification || '')) ? 0.5 : 0.2);
+/** How far StarXTerminator's tiles overlap. At 0.5 the patch beside the core of the Seestar M31 is gone and that of the Canon half as strong, for two seconds more. A crowded Milky Way field shows squares of tiles at 0.2 and none at 0.5 (Vulpecula, 30D). Nebulae keep the 0.2 they were made with: no such patch has been seen there. */
+export const starOverlapFor = brief => (/^(galaxy|reflection_nebula|milky_way)/.test(String(brief?.target?.classification || '')) ? 0.5 : 0.2);
 const BLOCK = 16, RINGS = [0, 1.5, 2.5, 3.5, 5, 7, 9.5, 12.5, 16, 21, 28], FAR = RINGS.at(-1), MID = RINGS.slice(1).map((e, i) => (e + RINGS[i]) / 2), BRIGHTEST = 25, STARS = 600, GROW = 4, NEAR = 10, CORE = 24, SMALL = 30;
 
 const at = (s, f) => s[Math.min(s.length - 1, Math.floor(f * s.length))], sorted = a => Float32Array.from(a).sort();

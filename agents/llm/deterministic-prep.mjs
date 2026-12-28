@@ -59,6 +59,14 @@ export function colourMasterPath(F) {
   return p || null;
 }
 
+/**
+ * Which steps on the sky the preparation takes. After the catalogue took the skyglow off a Milky Way field (run/gradient.mjs) none: its white and its ground are set, and there is no empty sky to measure
+ * anything on; each of them would take a part of the Milky Way for it.
+ */
+export function skyStepsFor(brief, config) {
+  const own = !brief?._milkyWay; return { neutralize: own, spcc: own, emptySky: own, afterStretch: own && !(config.prep?.coverageLevel === false && config.prep?.skyNeutral === false) };
+}
+
 /** Master whose keywords / astrometric solution seed WCS copy and plate solving. */
 export function referenceMasterPath(F) {
   return (F?.R?.trim() && F.R) || colourMasterPath(F) || F?.L || '';
@@ -1114,11 +1122,14 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Background neutralization — always once, after gradient correction, before
   // SPCC (SPCC wants a neutral background reference). Runs in both the agentic
   // and default gradient paths.
-  log('  Background neutralization...');
-  await ctx.pjsr(`
-    var P=new BackgroundNeutralization;
-    P.executeOn(ImageWindow.windowById('${targetName}').mainView);
-  `).catch(() => log('  BN skipped'));
+  const skySteps = skyStepsFor(brief, config);
+  if (skySteps.neutralize) {
+    log('  Background neutralization...');
+    await ctx.pjsr(`
+      var P=new BackgroundNeutralization;
+      P.executeOn(ImageWindow.windowById('${targetName}').mainView);
+    `).catch(() => log('  BN skipped'));
+  } else log('  Background neutralization, SPCC and the search for empty sky are left out: the catalogue has set the ground and the white of this Milky Way field');
 
   // WI-26 D: field-dependent PSF map on LINEAR data, before the BXT correct-only pass (advisory)
   await recordPsfField(ctx, targetName, brief, 'before_bxt_correct', log);
@@ -1186,11 +1197,12 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   const spccDataPath = opts.runDir ? spccCurvesFile(opts.runDir) : path.join(outputDir, 'spcc-curves.json');   // the run's own: run_spcc reads it there
   fs.mkdirSync(path.dirname(spccDataPath), { recursive: true });
   let spccOk;
-  if (spcc.precalibrated) {
+  if (spcc.precalibrated || !skySteps.spcc) {
+    const why = spcc.precalibrated ? 'spcc.precalibrated (master already colour-calibrated)' : 'the Gaia catalogue has set the white of this Milky Way field';
     // Marker for the agent's run_spcc tool (it reads this file), so it refuses instead of using stale curves.
     fs.writeFileSync(spccDataPath, JSON.stringify({ precalibrated: true }));
-    log('  SPCC skipped: spcc.precalibrated (master already colour-calibrated)');
-    noteApplied('SPCC', targetName, { ok: true, skipped: 'precalibrated' });
+    log(`  SPCC skipped: ${why}`);
+    noteApplied('SPCC', targetName, { ok: true, skipped: spcc.precalibrated ? 'precalibrated' : 'catalogue' });
     spccOk = true;
   } else {
   const spccProfile = spcc.profile;
@@ -1284,9 +1296,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Low-coverage levelling + empty-sky neutralisation (spec 2026-12-15-sky-colour-and-coverage-design), on the full
   // frame after SPCC (SPCC re-neutralises on the whole image, which took faint Hα for sky on IC1805: teal sky).
   // the map is kept for the pass after the stretch (2026-12-16): stretching turns tiny linear steps into visible bands
-  const coverageMap = await skyAndCoverage(ctx, { config, targetName, log, noteApplied });
-  const afterStretch = (v) => (config.prep?.coverageLevel === false && config.prep?.skyNeutral === false) ? null
-    : stretchedSkyPass(ctx, v, { cov: config.prep?.coverageLevel === false ? null : coverageMap, log });
+  const coverageMap = skySteps.emptySky ? await skyAndCoverage(ctx, { config, targetName, log, noteApplied }) : null;
+  const afterStretch = (v) => (skySteps.afterStretch ? stretchedSkyPass(ctx, v, { cov: config.prep?.coverageLevel === false ? null : coverageMap, log }) : null);
 
   // AUTOCROP (moved here, post-SPCC): SPCC needed a valid WCS on the full-frame
   // combined; cropping drops the solution. Now trim the black + low-coverage edges

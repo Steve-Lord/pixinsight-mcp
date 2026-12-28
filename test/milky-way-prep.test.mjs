@@ -8,6 +8,8 @@ import vm from 'node:vm';
 import { clearSkyglow, starlightSumsPjsr } from '../agents/ops/starlight.mjs';
 import { correctGradient } from '../agents/llm/run/gradient.mjs';
 import { generateBrief, profileFor } from '../agents/classifier.mjs';
+import { starOverlapFor } from '../agents/ops/star-smooth.mjs';
+import { skyStepsFor } from '../agents/llm/deterministic-prep.mjs';
 
 const folder = name => fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
 
@@ -70,4 +72,14 @@ test('in a run: everything else goes on as before', async () => {
 
 test('the kind can be set in the config, and has the gentle noise reduction of dust', () => {
   assert.equal(generateBrief({ files: { targetName: 'X' }, classification: 'milky_way' }).target.classification, 'milky_way'); const nxt = c => profileFor(c).tools.NXT; assert.deepEqual([nxt('milky_way').denoise_linear, nxt('milky_way').denoise_post_stretch], [nxt('reflection_nebula').denoise_linear, nxt('reflection_nebula').denoise_post_stretch]);
+});
+
+test('a Milky Way field: tiles overlap by half, and nothing looks for empty sky', () => {
+  assert.equal(starOverlapFor({ target: { classification: 'milky_way' } }), 0.5);
+  const on = { neutralize: true, spcc: true, emptySky: true, afterStretch: true }, off = { neutralize: false, spcc: false, emptySky: false, afterStretch: false };
+  assert.deepEqual(skyStepsFor({ target: { classification: 'milky_way' }, _milkyWay: { file: '/r/milky-way.json' } }, {}), off);
+  assert.deepEqual(skyStepsFor({ target: { classification: 'milky_way' } }, {}), on, 'the kind alone, when the catalogue could not be asked: as before'); assert.deepEqual(skyStepsFor({ target: { classification: 'mixed_field' } }, {}), on); assert.deepEqual(skyStepsFor(undefined, {}), on);
+  assert.equal(skyStepsFor(undefined, { prep: { coverageLevel: false, skyNeutral: false } }).afterStretch, false); assert.equal(skyStepsFor(undefined, { prep: { coverageLevel: false } }).afterStretch, true);
+  const prep = fs.readFileSync(new URL('../agents/llm/deterministic-prep.mjs', import.meta.url), 'utf8');   // the long function itself cannot run here: that it asks, and only through this one
+  for (const s of ['if (skySteps.neutralize)', '!skySteps.spcc', 'skySteps.emptySky ?', 'skySteps.afterStretch ?']) assert.ok(prep.includes(s), s); assert.equal(prep.match(/new BackgroundNeutralization/g).length, 1);
 });
