@@ -45,10 +45,10 @@ export const STAR_CATALOGUE_DEFAULTS = {
 };
 
 /**
- * For galaxies. Gaia lists every star of twice the light of its faintest here, so a spot as bright that it does not list, alone, is a star cloud or a cluster of the galaxy: 4 of them in M33, 4 in M31 (Seestar),
- * none in the Canon M31 (2026-12-27). In the Milky Way stars that run together look the same.
+ * For galaxies. Gaia lists nearly every star of one and a half times the light of its faintest here, so a spot as bright that it does not list, alone, is a star cloud or a cluster of the galaxy: 11 of them in M33,
+ * 6 in M31 (Seestar), one or none in the Canon M31 (2026-12-27; twice the light missed a third blue cloud of M33, which had 1.6). In the Milky Way stars that run together look the same.
  */
-export const CLEAR_IN_GALAXIES = Object.freeze({ area: 25, light: 2, contrast: 5 });
+export const CLEAR_IN_GALAXIES = Object.freeze({ area: 25, light: 1.5, contrast: 5 });
 
 /** Faintest G asked for. The first Gaia file (gdr3 01) ends about here; with more files installed the finds stay the same this way. */
 export const CATALOGUE_MAX_G = 17;

@@ -233,7 +233,7 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   SPCC, before the crops drop the coordinates (`catalogue-stars.json` in the run folder: x, y, G, RA, Dec on the uncropped picture, down to G 17 or
   one star per 25 px, 1-3 s). Without a plate solution or catalogue the older rule by shape is used; the log says which, and why. Where the
   stars run together nothing is moved. Star clusters, glows and spikes of bright stars stay stars (2026-12-26).
-  In a galaxy a small clear spot is enough (`CLEAR_IN_GALAXIES`, 2026-12-27: 25 px, twice the light of the faintest star Gaia lists, not listed): SXT had taken the bright points out of blue star clouds of M33.
+  In a galaxy a small clear spot is enough (`CLEAR_IN_GALAXIES`, 2026-12-27: 25 px, 1.5 times the light of the faintest star Gaia lists, not listed): SXT had taken the bright points out of blue star clouds of M33.
   Opt out with `config.prep.starNebulae = false`; `config.prep.starNebulaeOptions = { catalogue: {...} | false, ...limits by shape }`.
   Narrowband preparation does it too (2026-12-24), by catalogue only: what one channel finds goes back in every channel, so its colour stays
   right (reference/narrowband-sho.md, "Nebulae back from the star layers").

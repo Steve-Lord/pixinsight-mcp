@@ -175,7 +175,7 @@ one blue, that of its stars: the green of its places is put on the line from whi
 | Stars of a galaxy | 1.15 smaller | small stars beside M33, but no star of M31 lost |
 | Colour limit in the choice of the sky | 10 % | between the 5 % of the Canon M31 and the 27 % that take the blue out of the Seestar's disc |
 | Smooth light in the star layer | 3 times the halo | the patches in the galaxies have 8 and more |
-| Small bright spot in a galaxy | 25 px, twice the faintest listed star, 5 times its surroundings | brings back 4 spots in M33 and 4 in M31 (Seestar), none in the Canon M31 |
+| Small bright spot in a galaxy | 25 px, 1.5 times the faintest listed star, 5 times its surroundings | brings back 11 spots in M33 and 6 in M31 (Seestar), one or none in the Canon M31 |
 
 ## How it is tested
 1. Each new part alone, with made-up images whose right answer is known, test first.

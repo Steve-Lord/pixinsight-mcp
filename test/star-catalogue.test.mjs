@@ -178,9 +178,9 @@ test('single stars and pairs that the catalogue lacks stay stars (M31)', () => {
 });
 
 // M33, 2026-12-27: of two blue star clouds StarXTerminator took only the bright points (38 and 44 px); too small and too pointed for a find, they went dark in the picture.
-test('in a galaxy a small spot that Gaia does not list is no star when it has twice the light Gaia still lists and stands well apart', () => {
+test('in a galaxy a small spot that Gaia does not list is no star when it is clearly brighter than what Gaia still lists and stands well apart', () => {
   const at = (spots, o = { clear: CLEAR_IN_GALAXIES }) => { const { a, cat, star } = field(); for (const s of spots) star(...s); return find(a, cat, o); };
-  const r = at([[300, 250, 0.012, false]]); assert.equal(r.parts.length, 1); assert.ok(Math.hypot(r.parts[0].x - 300, r.parts[0].y - 250) < 2); assert.equal(r.weight[250 * W + 300], 1); assert.equal(at([[300, 250, 0.012, false]], {}).parts.length, 0, 'elsewhere it stays a star');
+  const r = at([[300, 250, 0.012, false]]); assert.equal(r.parts.length, 1); assert.ok(Math.hypot(r.parts[0].x - 300, r.parts[0].y - 250) < 2); assert.equal(r.weight[250 * W + 300], 1); assert.equal(at([[300, 250, 0.012, false]], {}).parts.length, 0, 'elsewhere it stays a star'); assert.equal(at([[300, 250, 0.008, false]]).parts.length, 1, 'one and a half times is enough, a third blue cloud had 1.6');
   assert.equal(at([[300, 250, 0.012, true]]).parts.length, 0, 'a listed star'); assert.equal(at([[300, 250, 0.005, false]]).parts.length, 0, 'as faint as what Gaia may miss');
   const crowd = []; for (let i = -40; i <= 40; i += 9) for (let j = -40; j <= 40; j += 9) crowd.push([300 + i, 250 + j, 0.012, false]); assert.equal(at(crowd).parts.length, 0, 'a crowd of them');
   assert.equal(at([[300, 250, 0.9, false]]).parts.length, 0, 'a very bright star that Gaia lacks');
