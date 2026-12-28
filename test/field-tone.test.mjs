@@ -32,7 +32,8 @@ test('small dark specks where stars were removed are filled for the larger part,
 });
 
 test('the three looks differ in how bright the clouds are, a black border stays black', () => {
-  const img = light(4), [c, m, b] = ['ghs-calm', 'ghs-middle', 'ghs-bold'].map(look => mean(fieldTone(img, { sky: SKY, look }), 850, 520)); assert.ok(m - c > 0.03 && b - m > 0.03, `${c} ${m} ${b}`);
+  // also in a field with so little range that the least bend decides, as in Cygnus
+  for (const peak of [4, 1.3]) { const img = light(peak), [c, m, b] = ['ghs-calm', 'ghs-middle', 'ghs-bold'].map(look => mean(fieldTone(img, { sky: SKY, look }), 850, 520)); assert.ok(m - c > 0.02 && b - m > 0.02, `${peak}: ${c} ${m} ${b}`); }
   const edge = light(1.6); edge.ch = edge.ch.map(a => a.map((v, k) => (k % W < 30 ? 0 : v))); const o = fieldTone(edge, { sky: SKY, look: 'ghs-middle' }); assert.equal(Y(o, 10, 300), 0); assert.ok(Math.abs(mean(o, 45, 300) - 0.07) < 0.004);
 });
 
@@ -46,6 +47,6 @@ test('as the stretch of the preparation: measured once, every look on its own co
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'field-')), 'milky-way.json'), one = light(1.6), tint = [1.25, 1, 0.75], linear = { W, H, ch: tint.map(t => one.ch[0].map(v => SKY + (v - SKY) * t)) }; fs.writeFileSync(file, JSON.stringify({ pedestal: SKY, wanted: tint.map(t => t / lum(...tint)), response: [[0.206, -0.145], [-0.110, -0.128], [-0.399, -0.132]] })); await saveFieldMaps({}, 'A', null, file, { read: async () => linear });
   const brief = { target: { classification: 'milky_way' }, dataDescription: { workflow: 'RGB', channels: {} }, _milkyWay: { file } }, lines = [], views = { A: linear, A_middle: linear }, rows = []; for (let j = 0; j < 300; j++) { const h = j / 300; rows.push([...tint.map(t => SKY + 1e-3 * h * t), 1e-5, 1e-5]); }
   const s = createFieldStretch({ ctx: {}, brief, log: l => lines.push(l), ops: { measure: async () => rows, onPixels: async (_c, id, work) => { const r = work(views[id]); views[id] = { W, H, ch: r.ch }; return r; } } }); await s.measure('A'); assert.ok(s.scene.sky > 0 && s.scene.parts.length === 4); assert.equal(views.A, linear);
-  const info = await s.stretcher('ghs-middle')('A_middle'); assert.equal(info.variant, 'ghs-middle'); assert.ok(info.bend >= FIELD_TONE.least && info.levels.sky > 0); const [r, g, b] = views.A_middle.ch.map(a => a[520 * W + 850]); assert.ok(r > g && g > b, `${r} ${g} ${b}`); assert.ok(lines.some(l => /ghs-middle/.test(l)));
+  const info = await s.stretcher('ghs-middle')('A_middle'); assert.equal(info.variant, 'ghs-middle'); assert.ok(info.bend >= FIELD_TONE.least['ghs-middle'] && info.levels.sky > 0); const [r, g, b] = views.A_middle.ch.map(a => a[520 * W + 850]); assert.ok(r > g && g > b, `${r} ${g} ${b}`); assert.ok(lines.some(l => /ghs-middle/.test(l)));
   await assert.rejects(createFieldStretch({ ctx: {}, brief: { ...brief, _milkyWay: { file: '/not/there.json' } }, ops: { measure: async () => rows } }).measure('A'), /maps/);
 });
