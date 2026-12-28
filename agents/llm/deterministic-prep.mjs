@@ -24,6 +24,8 @@ import { savePreview } from '../ops/preview.mjs';
 import { measureDetailBaseline, measureSignalInventory } from '../ops/subject-metrics.mjs';
 import { measureBaselineTexture, recordPsfField } from '../ops/quality-gates.mjs';
 import { cloneImage, closeImage, purgeUndoHistory } from '../ops/image-mgmt.mjs';
+import { readPicture } from '../ops/finish-field.mjs';
+import { mendStarColours, starColoursReport } from '../ops/star-colour.mjs';
 import { detectNarrowbandWorkflow, runNarrowbandPrep } from './narrowband-prep.mjs';
 import { findCoverageMap, levelCoverage, neutralizeSky, stretchedSkyPass } from '../ops/sky-coverage.mjs';
 import { CACHE_DIR, fileFingerprint } from './prep-cache-util.mjs';
@@ -67,6 +69,12 @@ export function colourMasterPath(F) {
 export function skyStepsFor(brief, config) {
   const own = !brief?._milkyWay; return { neutralize: own, spcc: own, emptySky: own, afterStretch: own && !(config.prep?.coverageLevel === false && config.prep?.skyNeutral === false) };
 }
+
+const isCluster = brief => String(brief?.target?.classification || '').startsWith('star_cluster');
+/** Where the bright stars are the picture, those that filled the camera get their colour from the catalogue (agents/ops/star-colour.mjs). */
+export const mendsStars = brief => isCluster(brief) || !!brief?._milkyWay;
+/** Before the gradient step, which finds out about the Milky Way: may it be needed? */
+export const mayMendStars = brief => isCluster(brief) || ['milky_way', 'mixed_field', 'dark_nebula', 'emission_nebula'].includes(brief?.target?.classification);
 
 /** Master whose keywords / astrometric solution seed WCS copy and plate solving. */
 export function referenceMasterPath(F) {
@@ -480,6 +488,7 @@ async function centerCropViews(ctx, { targetName, hasL, crop, log }) {
     if (r.status === 'error') throw new Error(`centerCrop ${id}: ${r.error?.message}`);
     log(`  Center crop ${id}: ${W}x${H} -> ${String(r.outputs?.consoleOutput).trim()} (origin ${b.x0},${b.y0})`);
   }
+  return { x0: b.x0, y0: b.y0 };
 }
 
 /**
@@ -1095,6 +1104,9 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Runs on the LINEAR combined RGB (+ L) BEFORE SPCC/stretch, where gradients
   // bias color calibration and get amplified by the stretch.
   // ========================================================================
+  // The picture as it came from stacking, for the stars that filled the camera; a file, deleted after star removal. Opt out with config.prep.clippedStars = false.
+  let untouched = null; const untouchedAt = { x0: 0, y0: 0 }, forget = () => { if (untouched) fs.rmSync(untouched, { force: true }); untouched = null; };
+  if (mayMendStars(brief) && config.prep?.clippedStars !== false && config.prep?.starNebulae !== false) try { const f = path.join(opts.runDir || outputDir, 'untouched.xisf'); await saveView(ctx, targetName, f); untouched = f; } catch (e) { log(`  The untouched picture could not be kept (${e.message}); clipped stars keep their colour`); }
   if (opts.onAfterCombine) {
     log('\n[PREP] === Gradient phase: handing linear views to agent ===');
     await opts.onAfterCombine({ ctx, targetName, hasL, hasHa, rgbTarget });
@@ -1104,6 +1116,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
     await runGC(ctx, targetName);
     if (hasL) await runGC(ctx, 'FILTER_L');
   }
+
+  if (!mendsStars(brief)) forget();
 
   // Fixed column pattern (undithered DSLR stacks, NGC2024 2046e669): measured per channel, removed only above the
   // threshold (agents/ops/column-pattern.mjs). Opt out with config.prep.columnPattern = false.
@@ -1126,7 +1140,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   // Done here, BEFORE solve/SPCC: cropping drops an astrometric solution, the gradient model has already
   // used the full field, and a sparse full frame with reducer distortion can fail the initial alignment
   // while its centre solves (M74, 2026-11-07: 9508x6291 failed at any seed, 4000x4000 and 6000x4500 solved).
-  if (F.centerCrop) await centerCropViews(ctx, { targetName, hasL, crop: F.centerCrop, log });
+  if (F.centerCrop) Object.assign(untouchedAt, await centerCropViews(ctx, { targetName, hasL, crop: F.centerCrop, log }));
 
   // Background neutralization — always once, after gradient correction, before
   // SPCC (SPCC wants a neutral background reference). Runs in both the agentic
@@ -1400,6 +1414,11 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       } catch (e) { log(`  Bright-star residual fill ${targetName}: skipped (${e.message})`); }
     }
   }
+  if (untouched && starView && catalogueStars?.file) try {
+    const r = await mendStarColours(ctx, starView.id, { raw: readPicture(untouched), stars: JSON.parse(fs.readFileSync(catalogueStars.file, 'utf8')).stars, origin: untouchedAt, at: catalogueStars }); log(starColoursReport(r));
+    if (r.count) noteApplied('Colour of clipped stars', starView.id, { count: r.count, ceiling: r.ceiling });
+  } catch (e) { log(`  Colour of clipped stars: skipped (${e.message})`); }
+  forget();
   // A Milky Way field: how clear each place is, and the colour of its clouds (agents/ops/field-clear.mjs, field-colour.mjs), for the finishing steps.
   if (brief?._milkyWay) try { log(fieldMapsReport(await saveFieldMaps(ctx, targetName, starView?.id, brief._milkyWay.file))); } catch (e) { log(`  Maps of the Milky Way field: failed (${e.message}); it will only be stretched`); }
 
