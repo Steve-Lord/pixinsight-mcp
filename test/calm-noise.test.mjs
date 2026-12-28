@@ -30,6 +30,12 @@ test('larger detail gains where it stands clear of the grain; grain alone gains 
   const plain = picture((x) => (x < 260 ? [0.07, 0.07, 0.07] : [0.5, 0.33, 0.3]), 0.01), p = raiseDetail(plain, { gain: 0.4, grain: 0.01 }), flat = [340, 40, 600, 440]; near(spread(brightness(p), flat) / spread(brightness(plain), flat), 1, 0.05, 'grain');
 });
 
+// M45, 2026-12-27: its sky had been smoothed to no grain at all, the grain of the object counted as endlessly more, nothing stood clear of it, and the step said 40 % and did nothing.
+test('a sky without any grain: the detail of the nebula grows all the same, its grain does not, in every colour and alike', () => {
+  const img = picture((x, y) => (x < 260 ? [0.07, 0.07, 0.07] : nebula(x, y)), 0.004), ch = img.ch.map(a => a.map((v, k) => (k % W < 250 ? 0.07 : v))), ripple = p => { const L = soft(brightness({ ch: p }), W, H, 3); return spread(L, [300, 60, 460, 440]); };
+  for (const alike of [false, true]) { const r = raiseDetail({ W, H, ch }, { gain: 0.4, grain: 0.002, alike }); const by = ripple(r.ch) / ripple(ch); assert.ok(by > 1.15 && by < 1.45, `${alike}: ${by}`); assert.ok(r.gain > 0.2); near(average(r.ch[0], [30, 60, 230, 440]), 0.07, 0.001, 'the sky'); }
+});
+
 test('detail never makes more grain in the object than it may have, and says so when it held back', () => {
   const img = picture(nebula, 0.004), m = measureFinish(img), r = raiseDetail(img, { gain: 3, grain: 0.001 }); assert.ok(measureFinish({ W, H, ch: r.ch }).objectGrain <= 1.11 * m.objectGrain); assert.ok(r.gain <= 3); assert.equal(r.held, r.gain < 3);
 });
@@ -61,7 +67,7 @@ const withFaint = (x, y) => { if (y < 6) return null; const v = x < 260 ? 0.03 *
 
 test('dust in a very noisy picture: nothing small stays where the light is no more than a few grains above the sky; faint clouds keep their height and the nebula its grain', () => {
   const img = mottled(withFaint, 0.024, 0.05), r = calmNoise(img, { grain: 0.002, dust: true }), SKY = [30, 30, 230, 200], IN = [300, 60, 480, 440]; assert.ok(r.before > 0.012, String(r.before));
-  assert.ok(patches(r.ch, SKY) < 0.3 * patches(img.ch, SKY), `mottling ${patches(img.ch, SKY)} to ${patches(r.ch, SKY)}`); assert.ok(r.after < 0.001, String(r.after));
+  assert.ok(patches(r.ch, SKY) < 0.3 * patches(img.ch, SKY), `mottling ${patches(img.ch, SKY)} to ${patches(r.ch, SKY)}`); assert.ok(r.after > 0.001 && r.after < 0.0035, `a little fine grain stays: ${r.after}`);
   const height = ch => { const L = brightness({ ch }); return average(L, [115, 285, 145, 315]) - average(L, [30, 30, 230, 150]); }; near(height(r.ch) / height(img.ch), 1, 0.12, 'the faint cloud');
   const own = measureFinish({ W, H, ch: r.ch }).objectGrain; assert.ok(own > 0.0012 && own < 0.005, `grain of the nebula ${own}`); near(average(r.ch[0], IN) / average(img.ch[0], IN), 1, 0.01, 'its light');
   for (const c of [0, 1, 2]) for (let x = 0; x < W; x += 13) assert.equal(r.ch[c][3 * W + x], 0, 'the border stays black'); near(average(r.ch[0], [30, 7, 230, 12]), 0.07, 0.006, 'beside it nothing gets darker');

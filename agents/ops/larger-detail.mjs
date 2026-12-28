@@ -3,8 +3,9 @@
 import { grainOf, measureFinish } from './finish-measure.mjs';
 import { brightness, clamp, ramp, soft } from './pixels.mjs';
 
+/** BARE: a sky with less grain than this part of the object's was smoothed and tells nothing; then SPECKLE of the grain of the object counts, what is left of plain grain at the two larger sizes. */
 /** LOSE: no place gets darker by more than this part of its height above the sky, or dark rims appear beside bright edges. */
-const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1, ROOF = 0.97;
+const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1, ROOF = 0.97, BARE = 0.1, SPECKLE = [0.28, 0.028];
 
 /**
  * `alike`: light of one colour (reflection nebulae). All channels grow by the same factor, or blue, the strongest, comes to its limit first and bright threads turn yellow (M45, 2026-12-27).
@@ -16,9 +17,9 @@ export function raiseDetail(img, { gain = 0.4, grain = 0, alike = false } = {}) 
   // every channel by itself: threads often differ from the gas around them in colour alone (M42), and what is only grain in one channel gains nothing there
   let adds = (alike ? [L] : ch).map(x => {
     const [a, b, c] = SIZES.map((s, i) => soft(x, W, H, s).map((v, k) => (cover[i][k] > 0 ? v / cover[i][k] : 0))), add = new Float32Array(N);
-    for (const [fine, broad, size] of [[a, b, SIZES[1]], [b, c, SIZES[2]]]) {
+    for (const [i, [fine, broad, size]] of [[a, b, SIZES[1]], [b, c, SIZES[2]]].entries()) {
       const d = fine.map((v, k) => (full[k] ? v - broad[k] : 0)), local = soft(d.map(v => v * v), W, H, size).map(Math.sqrt), some = []; for (let k = 0; k < N; k += 13) if (full[k] && part[k] > 0.99) some.push(local[k]);
-      const calm = Float32Array.from(some).sort()[Math.floor(some.length * CALMEST)] * Math.max(1, m.objectGrain / m.grain || 1);   // its grain at this size: the calmest places of the picture
+      const least = Float32Array.from(some).sort()[Math.floor(some.length * CALMEST)], calm = m.grain > BARE * m.objectGrain ? least * Math.max(1, m.objectGrain / m.grain) : Math.max(least, m.objectGrain * (i ? SPECKLE[1] : SPECKLE[0]));   // its grain at this size: the calmest places of the picture
       for (let k = 0; k < N; k++) add[k] += clamp(d[k], -LIMIT, LIMIT) * ramp(local[k] / Math.max(calm, 1e-6), ...CLEAR);
     }
     return add.map((v, k) => v * where[k]);

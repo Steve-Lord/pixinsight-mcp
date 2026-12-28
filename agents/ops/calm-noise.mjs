@@ -4,7 +4,7 @@
 import { grainOf } from './finish-measure.mjs';
 import { box, brightness, clamp, ramp, soft } from './pixels.mjs';
 
-const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, BROAD = 16, SOFT = 3, REGION = 48, DOUBLE = [1.5, 2.5], RARE = 0.01, LEAVE = 0.3, MOST = 0.003, COARSE = [12, 6], CLEAR = [2, 3.5], STEP = 1.5, WORTH = 0.01, FAINT = [3, 6.4], WIDE = 5, AROUND = 12, LONE = 2, NEAR = 8, FILLED = [0.4, 0.65];
+const LEVELS = 40, CALM = 0.3, OVER = 1.5, COLOUR = 3, BROAD = 16, SOFT = 3, REGION = 48, DOUBLE = [1.5, 2.5], RARE = 0.01, LEAVE = 0.3, MOST = 0.003, COARSE = [12, 6], CLEAR = [2, 3.5], STEP = 1.5, WORTH = 0.01, FAINT = [3, 6.4], WIDE = 5, AROUND = 12, LONE = 2, NEAR = 8, FILLED = [0.4, 0.65], PEAK = 1.6;
 
 /**
  * How many times more grain (in variance) a region has than the picture usually has at its brightness, for every pixel; 1 where it is no more than DOUBLE. Fewer exposures overlap
@@ -39,23 +39,21 @@ function round(L, W, H, r, by = L, rough = null, high = false) {
 }
 
 /**
- * For dust in a picture with very much grain: grains that lie together by chance vary like structure and were left, as lone dark specks (M45). Around a thread most of what varied there before still
- * varies; around a speck hardly anything does. Where that share is below FILLED[0], everything smaller than LONE goes, and `leave` of the grain the picture
- * had comes back, or the dust would look like wax; from FILLED[1] on everything stays.
+ * The rest for dust in a picture with very much grain: `img` before anything was taken out, with `grain`; `calmed` what the rounds left. In two steps:
+ * Grains that lie together by chance vary like structure and were left, as lone dark specks (M45). They are rare and stand far above what is usual around them, while threads fill their surroundings evenly
+ * (a ripple stands PEAK times above its own mean): so what stands out further is cut. Where most of what varied there before still varies (FILLED), it is structure and stays whole.
+ * Where the light around a place is no more than FAINT[0] grains above the sky, nothing smaller than WIDE can be told from noise, and it goes out whole; from FAINT[1] grains on everything stays.
+ * There `leave` of the finest grain the picture had comes back: without any the sky looks like wax, and the steps after this one measure its grain.
+ * Black borders stay black and darken nothing beside them.
  */
-function loneGrains(img, { W, H, ch }, leave) {
-  const varies = ({ ch: c }) => { const L = brightness({ ch: c }), m = soft(L, W, H, LONE); return soft(L.map((v, k) => (v - m[k]) ** 2), W, H, NEAR); }, was = varies(img), keep = varies({ ch }).map((v, k) => ramp(Math.sqrt(v / Math.max(was[k], 1e-12)), ...FILLED));
-  return ch.map((a, c) => { const m = soft(a, W, H, LONE), o = img.ch[c], n = soft(o, W, H, LONE); return a.map((v, k) => (o[k] > 0 ? clamp(m[k] + keep[k] * (v - m[k]) + (1 - keep[k]) * leave * (o[k] - n[k])) : v)); });
-}
-
-/**
- * For dust in a picture with very much grain: where the light around a place is no more than FAINT[0] grains above the sky, nothing smaller than WIDE can be told from noise, and it goes out whole;
- * from FAINT[1] grains on everything stays. `grain` is that of the picture before anything was taken out. Black borders stay black and darken nothing beside them.
- */
-function calmFaint({ W, H, ch }, grain) {
-  const there = ch[0].map((v, k) => (v > 0 || ch[1][k] > 0 || ch[2][k] > 0 ? 1 : 0)), known = s => { const n = soft(there, W, H, s); return a => soft(a, W, H, s).map((v, k) => (there[k] ? v / n[k] : 0)); };
-  const light = known(AROUND)(brightness({ ch })), some = []; for (let k = 0; k < light.length; k += 7) if (there[k]) some.push(light[k]); const sky = Float32Array.from(some).sort()[some.length >> 2], wide = known(WIDE);
-  return ch.map(a => { const s = wide(a); return a.map((v, k) => (there[k] ? v + (1 - ramp(light[k] - sky, FAINT[0] * grain, FAINT[1] * grain)) * (s[k] - v) : v)); });
+function calmDust(img, calmed, grain, leave) {
+  const { W, H } = img, there = img.ch[0].map((v, k) => (v > 0 || img.ch[1][k] > 0 || img.ch[2][k] > 0 ? 1 : 0)), known = s => { const n = soft(there, W, H, s); return a => soft(a, W, H, s).map((v, k) => (there[k] ? v / n[k] : 0)); }, fine = known(LONE), near = known(NEAR), wide = known(WIDE);
+  const differ = a => { const m = fine(a); return a.map((v, k) => (there[k] ? v - m[k] : 0)); }, varies = ch => near(differ(brightness({ ch })).map(d => d * d)), was = varies(img.ch), filled = varies(calmed.ch).map((v, k) => ramp(Math.sqrt(v / Math.max(was[k], 1e-12)), ...FILLED));
+  const light = known(AROUND)(brightness(calmed)), some = []; for (let k = 0; k < light.length; k += 7) if (there[k]) some.push(light[k]); const sky = Float32Array.from(some).sort()[some.length >> 2], faint = light.map(l => 1 - ramp(l - sky, FAINT[0] * grain, FAINT[1] * grain));
+  return calmed.ch.map((a, c) => {
+    let cut = a; for (let i = 0; i < 2; i++) { const d = differ(cut), usual = near(d.map(Math.abs)); cut = cut.map((v, k) => { const most = PEAK * usual[k]; return v - d[k] + clamp(d[k], -most, most); }); }
+    const own = a.map((v, k) => cut[k] + filled[k] * (v - cut[k])), s = wide(own), back = differ(img.ch[c]); return own.map((v, k) => (there[k] ? clamp(v + faint[k] * (s[k] - v + leave * back[k])) : v));
+  });
 }
 
 /** Returns { ch, before, after, share }: grain of the sky before and after, share = how much of the smoothed picture went in; 0 = the grain was no more than `grain`. LEAVE of the grain always stays: without any, gas looks like wax. But no more than MOST: 30 % of M45's grain, 0.020 after a light cleaning, was a mottled sky. `dust`: the faint light of the object is broad, without threads (reflection nebulae); then with so much grain calmFaint follows. */
@@ -74,6 +72,6 @@ export function calmNoise(img, { grain, dust = false }) {
   const mixed = share => ({ W, H, ch: ch.map((a, c) => a.map((v, k) => (ch[0][k] > 0 || ch[1][k] > 0 || ch[2][k] > 0 ? clamp(L[k] + even[c][k] + (1 - (1 - share) / Math.sqrt(rough[k])) * (calm[k] - L[k] + full[c][k] - even[c][k])) : v))) });
   const goal = Math.max(grain, Math.min(LEAVE * before, MOST)); let lo = 0, hi = 1, best = mixed(1), after = grainOf(best), share = 1; for (let i = 0; i < 6 && Math.abs(after - goal) > 0.05 * goal && (after < goal || share < 1); i++) { if (after < goal) hi = share; else lo = share; share = (lo + hi) / 2; best = mixed(share); after = grainOf(best); }
   // M45 after a light cleaning: grain down to 0.003, and its sky was mottled 5 to 10 px wide all the same. Never without `dust`: a faint thread of the Veil would lose four fifths of its height.
-  if (dust && LEAVE * before > MOST) { best = { W, H, ch: calmFaint({ W, H, ch: loneGrains({ W, H, ch }, best, goal / before) }, before) }; after = grainOf(best); }
+  if (dust && LEAVE * before > MOST) { best = { W, H, ch: calmDust({ W, H, ch }, best, before, goal / before) }; after = grainOf(best); }
   return { ch: best.ch, before, after, share };
 }
