@@ -25,10 +25,11 @@ What they chose in earlier runs, newest first:
 
 Your picture has been through these steps, in this order. They come from the pictures of this kind that the user picked. This is the record of what was done, not a list of things to do:
 
-- `masked_galaxy_finish` {core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80,0.34,1.9],[180,0.12,1.5]], core_saturation: 0.5}
+- `masked_galaxy_finish` {core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80,0.34,1.9],[180,0.12,1.5]], core_saturation: 0.5, satellite_saturation: 1}
 - sky brought to 0.095
 - `run_nxt` {denoise: 0.3, detail: 0.15}
 - `run_curves` {channel: "RGB", points: [[0,0],[0.3,0.3],[0.6,0.6],[0.85,0.85],[1,0.92]]}
+- sky then taken down to 0.058 under an unchanged galaxy, by a curve
 - `settle_colour`
 - `sharpen_fine`
 
@@ -38,12 +39,11 @@ Done twice, these steps give crunchy detail, blotches and colours too strong to 
 
 The stars are left. They come last; in B they were done like this:
 
-1. `stretch_stars` {midtone: 0.25, iterations: 4} on the star layer
-2. `run_curves` {channel: "RGB", points: [[0,0],[0.8,0.8],[1,0.93]]} on the star layer
-3. `check_star_layer_integrity` on the star layer
-4. `star_protected_blend` {strength: 0.85, reduction: 2.5}
+1. `curve_stars` on the star layer
+2. `check_star_layer_integrity` on the star layer
+3. `star_protected_blend` {strength: 1, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1.15}
 
-A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in `_stretch`) and do them all there, each once, in this order, with your change, before the stars. Sky to 0.095: measure it with `check_background_floor`. Above: `adjust_levels` with shadows = (sky - 0.095) / 0.905. Below: midtones = 0.905 x sky / (0.095 + 0.81 x sky). Within 0.003: leave it. Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.
+A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in `_stretch`) and do them all there, each once, in this order, with your change, before the stars. Sky to 0.095: measure it with `check_background_floor`. Above: `adjust_levels` with shadows = (sky - 0.095) / 0.905. Below: midtones = 0.905 x sky / (0.095 + 0.81 x sky). Within 0.003: leave it. Sky down to 0.058 under an unchanged galaxy, when `check_background_floor` finds it higher: `run_curves` on RGB, with s the sky and d = s - 0.058, through (s, 0.058), (s + 0.05, s + 0.05 - 0.45 d), (s + 0.12, s + 0.13), (0.4, 0.41), (0.7, 0.707). The black point would dim the outer arms as well. Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.
 
 ## Limits
 

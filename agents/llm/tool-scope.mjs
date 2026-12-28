@@ -67,13 +67,13 @@ const RULES = [
     id: 'no_goals',
     reason: 'steps that work towards a wanted result: they are made for hydrogen nebulae and supernova remnants, in colour or HOO, and for reflection nebulae in colour',
     when: (b) => !goalsFor(b) || !!goalsFor(b).galaxy,
-    tools: ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_red_teal', 'check_finish', 'curve_stars'],
+    tools: ['even_sky', 'calm_noise', 'raise_detail', 'settle_tone', 'settle_red_teal', 'check_finish'],
   },
   {
     id: 'no_colour_goal',
-    reason: 'brings the colours to a wanted result, and there is none for this kind of target and data',
+    reason: 'colours and stars towards a wanted result, and there is none for this kind of target and data',
     when: (b) => !goalsFor(b),
-    tools: ['settle_colour'],
+    tools: ['settle_colour', 'curve_stars'],
   },
   {
     id: 'one_gas',

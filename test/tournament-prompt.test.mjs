@@ -94,9 +94,9 @@ test('limits: every row that can block is there with its number, once; what only
 test('the fixed steps are those of the run without AI, with their numbers', () => {
   const galaxy = describeSteps(briefFor('galaxy_spiral', RGB, RESULT['seti won']).brief, { files: RGB }), text = galaxy.join('\n');
   assert.equal(galaxy.length, FIXED_FINISHES.galaxy.steps.length);
-  assert.match(text, /`masked_galaxy_finish` \{core_lo: 0\.5, disc_lo: 0\.24, disc_hi: 0\.36, lhe: \[\[80,0\.34,1\.9\],\[180,0\.12,1\.5\]\], core_saturation: 0\.5\}/);
+  assert.match(text, /`masked_galaxy_finish` \{core_lo: 0\.5, disc_lo: 0\.24, disc_hi: 0\.36, lhe: \[\[80,0\.34,1\.9\],\[180,0\.12,1\.5\]\], core_saturation: 0\.5, satellite_saturation: 1\}/);
   assert.match(text, /`run_nxt` \{denoise: 0\.3, detail: 0\.15\}/);
-  assert.match(text, /`star_protected_blend` \{strength: 0\.85, reduction: 2\.5\}/);
+  assert.match(text, /`curve_stars` on the star layer/); assert.match(text, /`star_protected_blend` \{strength: 1, .*reduction: 1\.15\}/); assert.match(text, /Sky down to 0\.058 under an unchanged galaxy.*`run_curves`.*\(s, 0\.058\)/);
   assert.ok(text.includes(String(SKY)) && text.includes('`check_background_floor`') && text.includes('`adjust_levels`'));
   assert.doesNotMatch(text, /IMG|STARS|view_id/);
   const hoo = describeSteps(briefFor('emission_nebula', DATA['HOO, RGB stars'], RESULT['seti won']).brief, { files: HOO }).join('\n');
@@ -107,7 +107,7 @@ test('the fixed steps are those of the run without AI, with their numbers', () =
 
 test('after a stretch worked out from the image the steps that set the brightness are not told, and the sky stays where it is', () => {
   for (const [cls, data] of [['galaxy_spiral', 'colour'], ['emission_nebula', 'colour'], ['emission_nebula', 'HOO, RGB stars']]) {
-    const { text } = promptFor(cls, data), part = text.slice(text.indexOf('## The fixed steps'), text.indexOf('## Limits')); assert.doesNotMatch(part, /sky brought to|midtones = |0\.095/, `${cls} ${data}`); assert.match(part, cls === 'galaxy_spiral' ? /The stretch set the brightness, the sky included: leave the sky where it is/ : /The stretch and `settle_tone` set the brightness, the sky included/);
+    const { text } = promptFor(cls, data), part = text.slice(text.indexOf('## The fixed steps'), text.indexOf('## Limits')); assert.doesNotMatch(part, /sky brought to|midtones = |0\.095/, `${cls} ${data}`); assert.match(part, cls === 'galaxy_spiral' ? /The stretch set the brightness\. Sky down to 0\.058 under an unchanged galaxy/ : /The stretch and `settle_tone` set the brightness, the sky included/);
   }
 });
 
@@ -137,7 +137,7 @@ test('with picture B: the agent begins where the fixed steps end, and has to bea
     assert.match(text, /same as B, or when the critic does not prefer it/); assert.match(text, /at most 2 times/); assert.match(text, /not before it is better than B/);
   }
   const { brief, text } = promptFor('galaxy_spiral', 'colour'), left = text.indexOf('The stars are left');
-  assert.ok(left > text.indexOf('`masked_galaxy_finish` {') && left < text.indexOf('`stretch_stars` {'), 'done and left are told apart'); assert.match(text, /on a copy of the untouched stretch/);
+  assert.ok(left > text.indexOf('`masked_galaxy_finish` {') && left < text.indexOf('`curve_stars` on the star layer'), 'done and left are told apart'); assert.match(text, /on a copy of the untouched stretch/);
   assert.doesNotMatch(promptFor('emission_nebula', 'HOO, RGB stars').text, /The stars are left/);
   brief._tournament.pictureB.failed = ['run_nxt', 'star_protected_blend']; assert.match(buildTournamentPrompt(brief, { files: RGB }, { maxTurns: 300 }), /has been through these steps[^\n]*, except `run_nxt`, which failed/);
 });

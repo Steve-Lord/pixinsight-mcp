@@ -11,8 +11,9 @@ import { brightGoal, settleTone } from '../../ops/tone.mjs';
 import { markStarsCurved, starsCurvedIn } from './shared.mjs';
 
 const text = t => ({ type: 'text', text: t }), n = (v, d = 2) => (v == null ? '-' : v.toFixed(d)), LEVELS = ['sky', 'faint', 'middle', 'bright', 'brightest'], levels = l => LEVELS.map(k => n(l?.[k])).join(' / ');
-/** Runs a tool that needs goals; without goals for the target it refuses, for a galaxy too unless it is about colour, and what breaks is named. */
-const guarded = (name, run) => async (ctx, _store, brief, input) => { const goals = goalsFor(brief, input.look); if (!goals || (goals.galaxy && name !== 'settle_colour')) return text(`REFUSED: ${name}: these steps are made for hydrogen nebulae and supernova remnants, in colour or HOO, and for reflection nebulae in colour; of a galaxy only its colours (settle_colour).`); try { return text(await run(ctx, input, brief, goals)); } catch (e) { return text(`ERROR: ${name}: ${e.message}`); } };
+const OF_GALAXY = ['settle_colour', 'curve_stars'];
+/** Runs a tool that needs goals; without goals for the target it refuses, for a galaxy too unless it is one of OF_GALAXY, and what breaks is named. */
+const guarded = (name, run) => async (ctx, _store, brief, input) => { const goals = goalsFor(brief, input.look); if (!goals || (goals.galaxy && !OF_GALAXY.includes(name))) return text(`REFUSED: ${name}: these steps are made for hydrogen nebulae and supernova remnants, in colour or HOO, and for reflection nebulae in colour; of a galaxy only its colours (settle_colour) and its stars (curve_stars).`); try { return text(await run(ctx, input, brief, goals)); } catch (e) { return text(`ERROR: ${name}: ${e.message}`); } };
 
 /** The handlers; `parts` replaces the pixel work in tests. */
 export function measuredHandlers(parts = {}) {
@@ -53,5 +54,5 @@ export const MEASURED_TOOLS = {
   settle_tone: tool('settle_tone', 'Brings sky, body, bright and brightest parts of a STARLESS nebula to the levels wanted for its look, worked out from its raw data. Colours stay. Instead of curves of your own.', { look: LOOK }),
   settle_colour: tool('settle_colour', 'Gives a STARLESS nebula the colour strength of its raw data, a little more vivid, its hydrogen orange-red instead of crimson; pink and blue keep their hue. HOO: golden reds. Galaxies: a broad cast out, one strength.'),
   check_finish: tool('check_finish', 'Last on the STARLESS nebula: measures it against its goals, brings tone and colour back once more where needed, and names what is still off.', { look: LOOK }),
-  curve_stars: tool('curve_stars', 'Stretches the LINEAR star layer for a finished starless nebula: how bright the stars become follows from the layer itself, with their own colours, and faint ones never crowd the sky. Instead of stretch_stars; then check_star_layer_integrity and star_protected_blend with strength 1 and reduction 1.', { picture_id: { type: 'string', description: 'The finished STARLESS picture the stars are for' } }, ['picture_id']),
+  curve_stars: tool('curve_stars', 'Stretches the LINEAR star layer: how bright the stars become follows from the layer itself, with their own colours, and faint ones never crowd the sky. Instead of stretch_stars; then check_star_layer_integrity and star_protected_blend with strength 1 and reduction 1 (galaxy 1.15).', { picture_id: { type: 'string', description: 'The finished STARLESS picture the stars are for' } }, ['picture_id']),
 };

@@ -21,7 +21,7 @@ const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolS
 test('an agent has them for what they are made for: hydrogen or two gases, never both', () => {
   assert.deepEqual(Object.keys(MEASURED_TOOLS), NAMES); const all = ['even_sky', ...NAMES], two = all.filter(n => n !== 'settle_colour');
   assert.deepEqual(has(brief()), all); assert.deepEqual(has(brief('supernova_remnant')), [...two, 'settle_red_teal', 'color_stars']); assert.deepEqual(has(brief('emission_nebula', HOO)), all.filter(n => n !== 'curve_stars')); assert.deepEqual(has(brief('supernova_remnant', HOO)), [...two.filter(n => n !== 'curve_stars'), 'settle_red_teal']);
-  assert.deepEqual(has(brief('reflection_nebula')), all); for (const c of ['galaxy_spiral', 'galaxy_edge_on']) assert.deepEqual(has(brief(c)), ['settle_colour'], c); assert.ok(!withheldTools('giga_orchestrator', brief('galaxy_spiral')).has('masked_galaxy_finish'), 'the galaxy step stays');
+  assert.deepEqual(has(brief('reflection_nebula')), all); for (const c of ['galaxy_spiral', 'galaxy_edge_on']) assert.deepEqual(has(brief(c)), ['settle_colour', 'curve_stars'], c); assert.ok(!withheldTools('giga_orchestrator', brief('galaxy_spiral')).has('masked_galaxy_finish'), 'the galaxy step stays');
   for (const b of [brief('galaxy_spiral', HOO), brief('star_cluster_open'), brief('dark_nebula'), brief('emission_nebula', SHO)]) assert.deepEqual(has(b), [], b.target.classification);
   const ha = { ...RGB, channels: { Ha: true } }, not = more => withheldTools('giga_orchestrator', brief('emission_nebula', ha, more)).has('ha_inject_red'); assert.deepEqual([not({}), not({ _haMixed: { used: true } }), not({ _haMixed: { used: false } })], [false, true, false], 'closed once the Ha master is in');
   for (const n of [...NAMES, 'settle_red_teal']) assert.ok(['generate_candidates', 'compose'].every(s => { const m = new StateMachine(300); m.state = s; return m.checkToolAccess(n).allowed; }), n);
@@ -117,10 +117,11 @@ test('a star layer that curve_stars has stretched stays known as such when it is
   await does('close_image', { view_id: 'S2' }); assert.ok(!b._starsCurved.S2);
 });
 
-test('a galaxy: only its colours have a goal; the other steps refuse and leave the picture alone', async () => {
+test('a galaxy: only its colours and its stars have a goal; the other steps refuse and leave the picture alone', async () => {
   const { calls, h } = bench({ colour: { before: { strength: 0.23, cast: 0.061 }, after: { strength: 0.32, cast: 0.014 }, k: 1.5 } }), b = brief('galaxy_spiral', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }), run = async (n, more = {}) => (await h[n]({}, null, b, { view_id: 'V', ...more })).text;
   assert.match(await run('settle_colour'), /^Colours of V: strength 0\.23 to 0\.32, wanted 0\.32; broad green .* 0\.061 to 0\.014\./); assert.deepEqual(calls.splice(0), ['V', ['colour', goalsFor(b)]]);
-  for (const n of ['calm_noise', 'raise_detail', 'settle_tone', 'check_finish', 'curve_stars']) assert.match(await run(n, { picture_id: 'P' }), /^REFUSED: .*of a galaxy only its colours/, n); assert.deepEqual(calls, []);
+  for (const n of ['calm_noise', 'raise_detail', 'settle_tone', 'check_finish']) assert.match(await run(n), /^REFUSED: .*of a galaxy only its colours \(settle_colour\) and its stars \(curve_stars\)/, n); assert.deepEqual(calls, []);
+  assert.match(await run('curve_stars', { picture_id: 'P' }), /812 stars in V stretched/);
   const none = bench({ colour: { before: null, after: null, k: 1 } }).h; assert.match((await none.settle_colour({}, null, b, { view_id: 'V' })).text, /No galaxy above the sky in V/);
 });
 
