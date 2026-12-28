@@ -94,6 +94,18 @@ const RULES = [
     tools: ['settle_colour'],
   },
   {
+    id: 'field_of_the_milky_way',
+    reason: 'a Milky Way field has no empty sky, and its colours come from the light of its stars: settle_field_colour',
+    when: (b) => !!goalsFor(b)?.field,
+    tools: ['even_sky', 'settle_colour'],
+  },
+  {
+    id: 'no_milky_way',
+    reason: 'the colours of the clouds of a Milky Way field, noted in its preparation',
+    when: (b) => !goalsFor(b)?.field,
+    tools: ['settle_field_colour'],
+  },
+  {
     id: 'ha_is_in',
     reason: 'the Ha master went into the red before the stretch',
     when: (b) => !!b?._haMixed?.used,

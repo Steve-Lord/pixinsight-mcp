@@ -21,6 +21,8 @@ const TURN = 12;
  * ((strongest - weakest) / strongest) and hue of two gases side by side. In a remnant they stand
  * for one whose raw data were not measured, otherwise see twoGases; in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. mix: share of Ha in the green, see mixGases.
  * levels 'reflection': dust that shines with the light of stars; every place keeps the hue of the raw data, and the wishes for brightness are its own (finishLevels).
+ * A Milky Way field (`field`) has the levels of dust. top: how bright its brightest clouds end, smoothed over some 45 px; at 0.79 they were a flat pale patch. strength: how many times stronger than measured the colours of its clouds
+ * show (at 1.2 Aquila looked grey), stars: the same for its stars. How strongly a step may work at a place is in the maps of its run (field-clear.mjs), and its colours come from there (field-colour.mjs).
  * A galaxy has a wish for its colours only. Its brightness comes from its stretch and the tested steps (fixed-finish.mjs): levels worked out like those of a nebula made fog of M33's outer disc (2026-12-27).
  */
 export const GOALS = Object.freeze({
@@ -30,11 +32,13 @@ export const GOALS = Object.freeze({
   hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true },
   galaxy: { galaxy: true, strength: GALAXY_COLOUR.strength },
   reflection: { sky: 0.07, grain: GRAIN, levels: 'reflection' },
+  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, top: 0.74, strength: 1.9, stars: 1.5 },
 });
 
 /** Which kind of finish a target gets: a key of GOALS, or null for kinds these steps are not made for. */
 export function kindOf(brief) {
   const cls = String(brief?.target?.classification || ''), { narrowband, workflow } = brief?.dataDescription || {}, nebula = { emission_nebula: 'emission', supernova_remnant: 'remnant' }[cls], light = cls.startsWith('galaxy') ? 'galaxy' : cls === 'reflection_nebula' ? 'reflection' : null;
+  if (cls === 'milky_way') return brief._milkyWay && !narrowband ? 'milkyWay' : null;   // the catalogue took its skyglow off (run/gradient.mjs)
   if (narrowband) return workflow === 'HOO' && nebula ? { emission: 'hoo', remnant: 'hooRemnant' }[nebula] : null;
   return light ?? nebula ?? null;
 }
@@ -50,7 +54,7 @@ function twoGases(g, scene) {
 }
 /** The goals for a target; null where there are none. colour: strength over the whole body as the raw data show it, made vivid, blue and dust as well as hydrogen; that of a reflection nebula stays as it is, the light of its stars (made vivid, the Pleiades went from blue to electric blue, 2026-12-27); green: how much of it may stand above red and blue (hydrogen-colour.mjs); hue: null where red is not the main light (M42: its pink has blue light in it and stays); null when they were not measured, and then the picture keeps its own. */
 export function goalsFor(brief) {
-  const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.mix || g.galaxy) return { ...g }; if (g.red) return own ? twoGases(g, scene) : { ...g };
+  const g = GOALS[kindOf(brief)]; if (!g) return null; const scene = scenesOf(brief).find(s => s.colour?.all), own = scene?.colour; if (g.mix || g.galaxy || g.field) return { ...g }; if (g.red) return own ? twoGases(g, scene) : { ...g };
   const green = g.levels ? { green: 'own' } : {};
   return { ...g, ...green, hue: g.levels ? null : !own ? g.hue : own.red?.share >= HYDROGEN ? Math.min(g.hue, (own.red.hue ?? g.hue) + TURN) : null, colour: !own ? null : g.levels ? own.all.strength : vivid(own.all.strength) * Math.min(1, MOST_COLOUR / vivid(own.red?.strength ?? 0.01)), raw: own?.all.strength ?? null };
 }

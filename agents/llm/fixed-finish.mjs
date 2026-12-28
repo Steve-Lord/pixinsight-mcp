@@ -53,6 +53,8 @@ export const FIXED_FINISHES = {
     ...SMALL_STARS,
   ] },
   reflection: { kind: 'reflection nebula', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...LIT_BY_STARS] },
+  milkyWay: { kind: 'Milky Way field', first: 'ghs-middle', measured: true, steps: [
+    { tool: 'calm_noise', args: { view_id: IMG } }, ...['raise_detail', 'settle_tone'].map(tool => ({ tool, args: { view_id: IMG, look: LOOK } })), { tool: 'settle_field_colour', args: { view_id: IMG } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } }, ...OWN_STARS] },   // colour after the tone: it is laid over the brightness as it ends up
   emission: { kind: 'emission', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...OWN_STARS] },
   remnant: { kind: 'remnant', first: 'ghs-middle', measured: true, steps: [...towards('settle_red_teal'), ...OWN_STARS] },
   hoo: { kind: 'hoo', first: 'ghs-bold', measured: true, steps: towards('settle_colour') },   // its bright parts are nearly white and stay further from the top (finishLevels), so the bold look is the full one
@@ -64,7 +66,7 @@ const inLook = (steps, look) => steps.map(s => (s.args?.look === LOOK ? { ...s, 
 export const finishAfter = (finish, stretch) => finish && { ...finish, steps: inLook(finish.steps.filter(s => !(LOOKS.includes(stretch) && s.level)), LOOKS.includes(stretch) ? stretch : 'ghs-middle') };
 
 const isStarStep = s => Object.values(s.args || {}).includes(STARS);
-const AGAIN = ['settle_tone', 'settle_colour', 'raise_core', 'settle_red_teal', 'check_finish'];
+const AGAIN = ['settle_tone', 'settle_colour', 'settle_field_colour', 'raise_core', 'settle_red_teal', 'check_finish'];
 /** What a bolder copy of a finished starless picture still needs: the steps that work towards goals, now those of the bold look, then the stars. */
 export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, measured: finish.measured, steps: finish.steps.filter(s => AGAIN.includes(s.tool) || isStarStep(s)).map(s => (s.args.look ? { ...s, args: { ...s.args, look: 'ghs-bold' } } : s)) });
 

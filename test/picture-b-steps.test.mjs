@@ -31,7 +31,7 @@ test('detail and noise reduction are refused with other settings too; a curve on
 });
 
 test('every tool of the lists is covered; only the steps that work towards a goal may run again, which changes little twice', () => {
-  const used = new Set(Object.values(FIXED_FINISHES).flatMap(f => doneSteps(f).map(s => s.tool))); assert.deepEqual([...used].filter(t => !ONCE_ON_B.includes(t)), ['settle_colour', 'raise_core', 'settle_tone', 'check_finish', 'settle_red_teal']);
+  const used = new Set(Object.values(FIXED_FINISHES).flatMap(f => doneSteps(f).map(s => s.tool))); assert.deepEqual([...used].filter(t => !ONCE_ON_B.includes(t)), ['settle_colour', 'raise_core', 'settle_tone', 'check_finish', 'settle_field_colour', 'settle_red_teal']);
   assert.equal(fixedStepRefusal('settle_red_teal', { view_id: 'R' }, brief('hoo')), null); assert.equal(fixedStepRefusal('ha_inject_red', { target_id: 'R', ha_id: 'H', strength: 0.3 }, brief()), null, 'where the preparation could not put Ha in, the agent may');
 });
 

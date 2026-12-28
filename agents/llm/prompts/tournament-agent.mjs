@@ -126,7 +126,7 @@ function order(f) {
 const TWO_VERSIONS = 'Of a step that matters make at most two versions, both meant as the final one, save both, compare them, and go on with the better one.';
 
 /** The steps that work towards goals (tools/measured.mjs), for the agent. */
-const towards = f => `${['settle_tone', 'settle_colour', 'settle_red_teal', 'check_finish'].filter(f.has).map(t => `\`${t}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')} measure the picture and bring brightness and colour to what the raw data of this target call for. They may run again: \`check_finish\` last, after anything that moved tone or colour. A brightness or colour you chose on purpose they take back.`;
+const towards = f => `${['settle_tone', 'settle_colour', 'settle_field_colour', 'settle_red_teal', 'check_finish'].filter(f.has).map(t => `\`${t}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')} measure the picture and bring brightness and colour to what the raw data of this target call for. They may run again: \`check_finish\` last, after anything that moved tone or colour. A brightness or colour you chose on purpose they take back.`;
 
 /** The same for a galaxy: its colours have a goal, and a core far above its disc. */
 const COLOURS = f => '`settle_colour` measures the picture, takes out a broad green or pink cast and brings the colours of the galaxy to a strength that looks real. It may run again, after anything that moved colour. Colours you made stronger on purpose it takes back.' + (f.has('raise_core') ? ' `raise_core` lifts a core that the stretch pressed flat up to a bright centre, and leaves one that is bright enough alone.' : '');
