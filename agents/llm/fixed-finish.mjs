@@ -1,6 +1,8 @@
-// The fixed finishing steps: from a stretched starless image to a finished picture without AI. One list per kind of target. No list has
-// amounts in it: every step measures the picture and works towards the levels and colours that the raw data of the target give
-// (finish-goals.mjs, tools/measured.mjs). The steps are the agents' own tools.
+// The fixed finishing steps: from a stretched starless image to a finished picture without AI. One list per kind of target. A galaxy's
+// has the numbers of the picture the user picked (M33 8b431dc9), and its colours are settled by measurement; working towards levels as
+// for nebulae made fog of its outer disc (2026-12-27). A nebula's has none: every step measures the picture and works towards
+// the levels and colours that the raw data of the target give (finish-goals.mjs, tools/measured.mjs). The steps are the agents' own
+// tools, except `sky`: it measures the sky and brings it to one level, whatever stretch came before.
 import fs from 'node:fs';
 import { TOOL_CATALOG } from './tools.mjs';
 import { openXisfAs } from './prep-cache-util.mjs';
@@ -10,11 +12,21 @@ import { defaultRecipeFor } from './tournament.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
 import { measureBackgroundFloor } from '../ops/subject-metrics.mjs';
 
+/** The sky level of a finished galaxy. */
+export const SKY = 0.095;
+
 const IMG = 'IMG', STARS = 'STARS', LOOK = 'LOOK';   // stand for the views a run gives, and for the look of its stretch
+const curve = (view_id, points, channel = 'RGB') => ({ tool: 'run_curves', args: { view_id, channel, points } });
 /** Last on the object, for every kind of target: its strength comes from the picture (agents/ops/fine-detail.mjs). */
 const FINE_DETAIL = { tool: 'sharpen_fine', args: { view_id: IMG } };
+const stars = blend => [
+  { tool: 'stretch_stars', args: { view_id: STARS, midtone: 0.25, iterations: 4 } },
+  curve(STARS, [[0, 0], [0.8, 0.8], [1, 0.93]]),
+  { tool: 'check_star_layer_integrity', args: { view_id: STARS } },
+  { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, ...blend } },
+];
 
-/** The object, starless: one even sky, less grain, more larger detail, then colour and tone to their goals, fine detail, and a last check that repairs what the later steps moved. Colour goes first: it moves the strongest channel, while tone scales the three alike. */
+/** A nebula, starless: one even sky, less grain, more larger detail, then colour and tone to their goals, fine detail, and a last check that repairs what the later steps moved. Colour goes first: it moves the strongest channel, while tone scales the three alike. */
 const towards = colour => [
   ...['even_sky', 'calm_noise'].map(tool => ({ tool, args: { view_id: IMG } })), { tool: 'raise_detail', args: { view_id: IMG, look: LOOK } },
   { tool: colour, args: { view_id: IMG } }, { tool: 'settle_tone', args: { view_id: IMG, look: LOOK } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } },
@@ -28,27 +40,35 @@ const OWN_STARS = [
 /** The same for a reflection nebula, whose brightest gas lies right beside the star that lights it: there too the star goes on in full. */
 const LIT_BY_STARS = OWN_STARS.map(s => (s.tool === 'star_protected_blend' ? { ...s, args: { target_id: IMG, stars_id: STARS, strength: 1, core_threshold_low: 1.01, core_threshold_high: 1.02, min_strength_fraction: 1, reduction: 1 } } : s));
 
-/** `first`: the stretch whose picture is A. An HOO picture gets its RGB stars afterwards. */
+/** `first`: the stretch whose picture is A, see firstStretch for galaxies. `level`: the step sets the brightness, see finishAfter. `measured`: works towards goals. An HOO picture gets its RGB stars afterwards. */
 export const FIXED_FINISHES = {
-  galaxy: { kind: 'galaxy', first: 'ghs-middle', steps: [...towards('settle_colour'), ...OWN_STARS] },
-  reflection: { kind: 'reflection nebula', first: 'ghs-middle', steps: [...towards('settle_colour'), ...LIT_BY_STARS] },
-  emission: { kind: 'emission', first: 'ghs-middle', steps: [...towards('settle_colour'), ...OWN_STARS] },
-  remnant: { kind: 'remnant', first: 'ghs-middle', steps: [...towards('settle_red_teal'), ...OWN_STARS] },
-  hoo: { kind: 'hoo', first: 'ghs-bold', steps: towards('settle_colour') },   // its bright parts are nearly white and stay further from the top (finishLevels), so the bold look is the full one
-  hooRemnant: { kind: 'hoo remnant', first: 'ghs-middle', steps: towards('settle_red_teal') },
+  galaxy: { kind: 'galaxy', first: 'ghs-bold', steps: [
+    { tool: 'masked_galaxy_finish', args: { view_id: IMG, core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80, 0.34, 1.9], [180, 0.12, 1.5]], core_saturation: 0.5 } },
+    { sky: SKY, level: true },
+    { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.15 } },
+    curve(IMG, [[0, 0], [0.3, 0.3], [0.6, 0.6], [0.85, 0.85], [1, 0.92]]),
+    { tool: 'settle_colour', args: { view_id: IMG } },
+    FINE_DETAIL,
+    ...stars({ strength: 0.85, reduction: 2.5 }),
+  ] },
+  reflection: { kind: 'reflection nebula', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...LIT_BY_STARS] },
+  emission: { kind: 'emission', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...OWN_STARS] },
+  remnant: { kind: 'remnant', first: 'ghs-middle', measured: true, steps: [...towards('settle_red_teal'), ...OWN_STARS] },
+  hoo: { kind: 'hoo', first: 'ghs-bold', measured: true, steps: towards('settle_colour') },   // its bright parts are nearly white and stay further from the top (finishLevels), so the bold look is the full one
+  hooRemnant: { kind: 'hoo remnant', first: 'ghs-middle', measured: true, steps: towards('settle_red_teal') },
 };
 
 const inLook = (steps, look) => steps.map(s => (s.args?.look === LOOK ? { ...s, args: { ...s.args, look } } : s));
-/** The list as it runs after `stretch`: with the goals of its look. */
-export const finishAfter = (finish, stretch) => finish && { ...finish, steps: inLook(finish.steps, LOOKS.includes(stretch) ? stretch : 'ghs-middle') };
+/** The list as it runs after `stretch`: one worked out from the image has its brightness already, so the steps that set it are left out, and the goals are those of its look. */
+export const finishAfter = (finish, stretch) => finish && { ...finish, steps: inLook(finish.steps.filter(s => !(LOOKS.includes(stretch) && s.level)), LOOKS.includes(stretch) ? stretch : 'ghs-middle') };
 
 const isStarStep = s => Object.values(s.args || {}).includes(STARS);
 const AGAIN = ['settle_tone', 'settle_colour', 'settle_red_teal', 'check_finish'];
 /** What a bolder copy of a finished starless picture still needs: the steps that work towards goals, now those of the bold look, then the stars. */
-export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, steps: finish.steps.filter(s => AGAIN.includes(s.tool) || isStarStep(s)).map(s => (s.args.look ? { ...s, args: { ...s.args, look: 'ghs-bold' } } : s)) });
+export const bolderSteps = finish => ({ kind: `${finish.kind} stars`, measured: finish.measured, steps: finish.steps.filter(s => AGAIN.includes(s.tool) || isStarStep(s)).map(s => (s.args.look ? { ...s, args: { ...s.args, look: 'ghs-bold' } } : s)) });
 
 /** What a picture has behind it once the list ran, for the tools that refuse a second time: tool and settings of each step, without the star steps and what failed. */
-export const doneSteps = (finish, failed = []) => finish.steps.filter(s => !isStarStep(s) && !failed.includes(s.tool)).map(({ tool, args: { view_id, ...args } }) => ({ tool, args }));
+export const doneSteps = (finish, failed = []) => finish.steps.filter(s => s.tool && !isStarStep(s) && !failed.includes(s.tool)).map(({ tool, args: { view_id, ...args } }) => ({ tool, args }));
 
 /** For a stretch the preparation gave no stars yet. */
 export const STARS_ONLY = { kind: 'stars', steps: [
@@ -71,9 +91,20 @@ export function finishName(stretch, { finished = true, as = null, unused = [], s
   return `${as ?? `${finished ? 'fixed finish' : 'stretched only'} (${stretch})`}${unused.map(c => `, ${c} not used`).join('')}${!starless && !result.starsBlended ? ', no stars' : ''}${result.failed.length ? `, failed: ${result.failed.join(', ')}` : ''}`;
 }
 
-/** The stretch to show first: the list's own, else the one the target's profile names. */
-export function firstStretch(brief) {
-  const r = defaultRecipeFor(brief?.processingProfile?.stretch); return finishFor(brief)?.first ?? (r === 'ghs3' ? 'ghs-middle' : r);
+/** From here on the core of a galaxy stands so many times higher above the sky than its bright disc that the bold stretch drowns the disc in it (M31 5.2 to 5.8, M33 1.9 to 2.7). */
+const CORE_FAR = 3;
+const coreFar = brief => { const s = Object.values(brief?._tournament?.scenes || {}).find(x => x.parts); return !!s && s.parts[3] - s.sky > CORE_FAR * (s.parts[2] - s.sky); };
+/** The stretch to show first: the list's own (for a galaxy the raw data decide, once the preparation has measured them), else `before`, or the one the target's profile names. */
+export function firstStretch(brief, before = null) {
+  const r = defaultRecipeFor(brief?.processingProfile?.stretch), finish = finishFor(brief); if (finish) return finish.kind === 'galaxy' && coreFar(brief) ? 'ghs-middle' : finish.first;
+  return before ?? (r === 'ghs3' ? 'ghs-middle' : r);
+}
+
+/** Levels that move the sky from `sky` to `target`; null when it is there already, or was not measured. */
+export function skyStep(sky, target = SKY) {
+  if (!(sky > 0) || Math.abs(sky - target) <= 0.003) return null;
+  if (sky > target) return { shadows: +((sky - target) / (1 - target)).toFixed(4) };
+  return { midtones: +(sky * (target - 1) / (2 * sky * target - target - sky)).toFixed(4) };
 }
 
 const ORDER = ['ghs-middle', 'ghs-bold', 'ghs-calm', 'seti', 'mas', 'ghs3'];
@@ -97,6 +128,7 @@ export async function runFixedFinish(ctx, { finish, brief, store, view, starsFil
   if (hasStars) await ops.open(ctx, starsFile, starView);
   try {
     for (const s of finish.steps) {
+      if ('sky' in s) { const lv = skyStep(await ops.sky(ctx, view), s.sky); if (lv) await step('adjust_levels', { view_id: view, ...lv }); continue; }
       if (isStarStep(s) && !handedOut) { handedOut = true; await onStarless(); }
       if (isStarStep(s) && !starsOk) continue;
       const ok = await step(s.tool, Object.fromEntries(Object.entries(s.args).map(([k, v]) => [k, names[v] ?? v])));

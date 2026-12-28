@@ -1,8 +1,8 @@
 // The wanted results of finished nebulae (agents/llm/finish-goals.mjs): wishes in one place, the rest from the raw data of the target.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detailWanted, stretchGoalsFor, GOALS, goalsFor, GRAIN, haComesFirst, kindOf, MOST_COLOUR, MOST_DETAIL, steepestFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
-import { sameLevels } from '../agents/llm/stretch-plan.mjs';
+import { cleaningFor, detailWanted, stretchGoalsFor, GOALS, goalsFor, GRAIN, haComesFirst, kindOf, MOST_COLOUR, MOST_DETAIL, steepestFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
+import { goalOf, sameLevels } from '../agents/llm/stretch-plan.mjs';
 
 const brief = (classification, data = {}) => ({ target: { classification }, dataDescription: data }), HOO = { workflow: 'HOO', narrowband: true }, SHO = { workflow: 'SHO', narrowband: true };
 
@@ -15,7 +15,7 @@ test('the kind of a target decides which goals it has; kinds the steps are not m
 const seen = (red, all, share = 0.9) => ({ _tournament: { scenes: { rgb: { sky: 0.001, sigma: 1e-5, area: 0.5, parts: [0.0015, 0.003, 0.007, 0.01], colour: { all: { strength: all }, red: red == null ? null : { strength: red, share }, teal: null } } } } });
 
 test('sky, grain and hue are wishes; brightness is in no list, it comes from the raw data', () => {
-  for (const [kind, g] of Object.entries(GOALS)) { assert.ok(g.sky > 0.04 && g.sky < 0.09, kind); assert.equal(g.grain, GRAIN); for (const k of ['bright', 'brightest', 'looks', 'colour']) assert.equal(g[k], undefined, `${kind} ${k}`); assert.equal(kind.endsWith('emnant'), !!(g.red && g.teal), kind); assert.equal(kind === 'hoo', !!g.mix, kind); }
+  for (const [kind, g] of Object.entries(GOALS).filter(([k]) => k !== 'galaxy')) { assert.ok(g.sky > 0.04 && g.sky < 0.09, kind); assert.equal(g.grain, GRAIN); for (const k of ['bright', 'brightest', 'looks', 'colour']) assert.equal(g[k], undefined, `${kind} ${k}`); assert.equal(kind.endsWith('emnant'), !!(g.red && g.teal), kind); assert.equal(kind === 'hoo', !!g.mix, kind); }
   assert.deepEqual(Object.entries(GOALS).filter(([, g]) => g.provisional).map(([k]) => k), ['hoo', 'hooRemnant'], 'dual-band colours rest on one object each');
 });
 
@@ -43,36 +43,31 @@ test('larger detail gets back what the curve took from it', () => {
   assert.equal(shell, 0.4); assert.ok(core > 1 && core <= MOST_DETAIL, `${core}`); assert.equal(at([0.001001, 0.001004, 0.00103, 0.011]), MOST_DETAIL); assert.equal(MOST_DETAIL, 1.2); assert.equal(detailWanted(brief('emission_nebula')), 0.4); assert.equal(detailWanted(brief('star_cluster')), 0.4);
 });
 
-// ---- Galaxies and reflection nebulae (2026-12-27). The raw facts are those of real runs.
+// ---- Galaxies and reflection nebulae. The raw facts are those of real runs.
 const M33 = { sky: 0.00096056, sigma: 5.9371e-5, uneven: 1.2866e-5, area: 0.1606, parts: [0.0010388, 0.0011568, 0.0022079, 0.0033907], colour: { all: { strength: 0.0629, hue: -142.5, share: 1 }, red: null, teal: { strength: 0.195, hue: -148, share: 0.028 } } };
 const M31 = { sky: 0.002033, sigma: 1.3615e-4, uneven: 2.8197e-5, area: 0.54443, parts: [0.0022954, 0.0029427, 0.0061944, 0.023594], colour: { all: { strength: 0.2238, hue: 37, share: 1 }, red: { strength: 0.2629, hue: 35, share: 0.147 }, teal: null } };
 const M45 = { sky: 0.0020326, sigma: 1.0918e-4, uneven: 2.8509e-5, area: 0.45654, parts: [0.0021446, 0.0022966, 0.0030137, 0.0038861], colour: { all: { strength: 0.5837, hue: -150, share: 1 }, red: null, teal: { strength: 0.5856, hue: -150, share: 0.994 } } };
 const run = (classification, scene) => ({ ...brief(classification), _tournament: { scenes: { rgb: scene } } }), about = (is, wanted, by, what = '') => assert.ok(Math.abs(is - wanted) <= by, `${what} ${is}, wanted ${wanted}`);
 
-test('a galaxy: a full disc, a core below white, the middle a quarter of the way up', () => {
-  const m33 = wantedLevels(run('galaxy_spiral', M33)), m31 = wantedLevels(run('galaxy_spiral', M31)); for (const l of [m33, m31]) { about(l.sky, 0.07, 1e-9); about(l.brightest, 0.92, 1e-9); about(l.middle, 0.28, 0.02, 'middle'); assert.ok(l.faint > l.sky + 0.02 && l.faint < l.middle); }
-  about(m33.bright, 0.77, 0.01, 'M33, as in the picture the user chose'); about(m31.bright, 0.63, 0.01, 'M31: its core outshines the disc far more'); about(m33.glow, 0.77, 0.01, 'what the stretch has already may stay up to the wish'); assert.equal(m33.peak, true); assert.ok(!('peak' in wantedLevels(run('emission_nebula', M31))));
-  const calm = wantedLevels(run('galaxy_spiral', M33), 'ghs-calm'), bold = wantedLevels(run('galaxy_spiral', M33), 'ghs-bold'); about(calm.bright, 0.70, 0.01); about(calm.brightest, 0.88, 1e-9); about(bold.bright, 0.83, 0.01); about(bold.brightest, 0.94, 1e-9); assert.ok(!sameLevels(calm, m33) && !sameLevels(m33, bold), `three pictures to choose from: ${[calm, m33, bold].map(l => l.middle.toFixed(3))}`); assert.ok(calm.middle < m33.middle && m33.middle < bold.middle);
+// 2026-12-27: M33 with levels worked out like those of a nebula got a foggy outer disc, and the user preferred the picture they had. So a galaxy has a wish for its colours only.
+test('a galaxy: its colours have a goal, its brightness comes from the stretch and the tested steps, planned as before', () => {
+  const b = run('galaxy_spiral', M33); assert.deepEqual(goalsFor(b), { galaxy: true, strength: 0.32 }); assert.deepEqual(goalsFor(brief('galaxy_spiral')), goalsFor(b), 'the same wish for all');
+  for (const x of [b, run('galaxy_spiral', M31), brief('galaxy_edge_on')]) { assert.equal(wantedLevels(x), null); assert.equal(stretchGoalsFor(x), null); assert.equal(steepestFor(x), null); assert.equal(cleaningFor(x), undefined); assert.equal(haComesFirst(x), false); assert.equal(detailWanted(x), 0.4); }
 });
 
-test('its outer light is lifted as far as it is clear of the unevenness of the sky, however faint against the noise', () => {
-  const at = uneven => wantedLevels(run('galaxy_spiral', { ...M33, uneven })), clear = at(1.2866e-5), patchy = at(1e-3); assert.ok(clear.middle > patchy.middle + 0.05, `${clear.middle} ${patchy.middle}`); assert.ok(clear.faint > patchy.faint); about(clear.bright, patchy.bright, 1e-9, 'bright parts are clear anyway');
+test('a reflection nebula: levels of a nebula, its wide faint dust further up, half way from where the stretch alone would put it', () => {
+  const l = wantedLevels(run('reflection_nebula', M45)), as = wantedLevels(run('emission_nebula', M45)), old = goalOf(M45, 'ghs-middle', { nebula: true }); about(l.brightest, 0.86, 1e-9); about(l.bright, 0.577, 0.005); about(l.middle, 0.239, 0.005); about(l.faint, 0.133, 0.005);
+  assert.ok(old.middle < 0.16 && l.middle > old.middle + 0.05, 'fuller than before'); assert.ok(l.middle < 0.27, 'all the way it became a flat plateau with a hard edge'); assert.ok(as.middle < 0.17, 'the same data as an emission nebula, unchanged'); assert.ok(l.faint > as.faint);
+  assert.ok(detailWanted(run('reflection_nebula', M45)) < 0.5, 'no more detail than this gentler curve took'); const looks = ['ghs-calm', 'ghs-middle', 'ghs-bold'].map(k => wantedLevels(run('reflection_nebula', M45), k)); assert.ok(!sameLevels(looks[0], looks[1]) && !sameLevels(looks[1], looks[2]), 'three pictures to choose from');
+  const at = uneven => wantedLevels(run('reflection_nebula', { ...M45, uneven })).middle; assert.ok(at(2.8509e-5) > at(1e-3) + 0.02, 'only as far as it is clear of the unevenness of the sky');
 });
 
-test('a reflection nebula: levels of a nebula, its wide faint dust further up', () => {
-  const l = wantedLevels(run('reflection_nebula', M45)), as = wantedLevels(run('emission_nebula', M45)); about(l.bright, 0.61, 0.01); about(l.brightest, 0.86, 1e-9); assert.ok(l.middle > 0.25 && l.middle <= 0.33, `${l.middle}`); assert.ok(as.middle < 0.17, 'the same data as an emission nebula, unchanged'); assert.ok(l.faint > as.faint);
+test('a reflection nebula is stretched to the levels its finish wants; other kinds are planned as before', () => {
+  const b = run('reflection_nebula', M45), f = stretchGoalsFor(b), w = wantedLevels(b, 'ghs-bold'), g = f(M45, 'ghs-bold'); assert.deepEqual(Object.keys(g), ['sky', 'faint', 'middle', 'bright', 'brightest']); for (const k of Object.keys(g)) about(g[k], w[k], 1e-9); for (const c of ['emission_nebula', 'star_cluster']) assert.equal(stretchGoalsFor(brief(c)), null, c);
+  assert.ok(cleaningFor(b)); assert.equal(steepestFor(b), null); assert.equal(steepestFor(brief('star_cluster')), null); assert.ok(steepestFor(brief('emission_nebula')) > 0); assert.equal(haComesFirst(b), false);
 });
 
-test('galaxies and reflection nebulae are stretched to the levels their finish wants; other kinds are planned as before', () => {
-  for (const [c, raw] of [['galaxy_spiral', M33], ['reflection_nebula', M45]]) { const b = run(c, raw), f = stretchGoalsFor(b), w = wantedLevels(b, 'ghs-bold'), g = f(raw, 'ghs-bold'); assert.deepEqual(Object.keys(g), ['sky', 'faint', 'middle', 'bright', 'brightest']); for (const k of Object.keys(g)) about(g[k], w[k], 1e-9); } for (const c of ['emission_nebula', 'star_cluster']) assert.equal(stretchGoalsFor(brief(c)), null, c);
-});
-
-test('colour of galaxies and reflection nebulae: their own, no wish for a hue; the light of the stars on dust is not made stronger; a galaxy without green, a reflection nebula with its own', () => {
-  const g = goalsFor(run('galaxy_spiral', M31)), p = goalsFor(run('galaxy_spiral', M33)), b = goalsFor(run('reflection_nebula', M45)); for (const x of [g, p, b]) assert.equal(x.hue, null); for (const x of [g, p]) { assert.equal(x.colour, null); assert.equal(x.own, null, 'raw data from before the own colour was measured: the picture keeps its colours'); } const own = goalsFor(run('galaxy_spiral', { ...M31, colour: { ...M31.colour, own: { tint: [-0.09, -0.26], spread: 0.06, part: 0.2 } } })); assert.equal(own.own.part, 0.2); assert.ok(Math.abs(own.own.tint[1] + 0.25) < 0.02 && own.own.spread > 0.15 && own.own.spread < 0.18, JSON.stringify(own.own)); assert.equal(own.raw.spread, 0.06); assert.equal(b.colour, M45.colour.all.strength, 'as strong as the raw data have it');
-  assert.deepEqual([g.green, p.green], [0, 0], 'no star shines green'); assert.equal(b.green, 'own'); assert.equal(goalsFor(run('emission_nebula', M31)).green, undefined);
-});
-
-test('without raw data only sky and top are set, and the stretch of both kinds is planned as before', () => {
-  assert.deepEqual(wantedLevels(brief('galaxy_spiral')), { sky: 0.07, brightest: 0.92, noLift: true, peak: true }); assert.deepEqual(wantedLevels(brief('reflection_nebula')), { sky: 0.07, brightest: 0.86, noLift: true });
-  for (const c of ['galaxy_spiral', 'galaxy_edge_on', 'reflection_nebula', 'star_cluster']) { assert.equal(steepestFor(brief(c)), null, c); assert.equal(haComesFirst(brief(c)), false, c); } assert.ok(steepestFor(brief('emission_nebula')) > 0);
+test('the light of the stars on dust keeps the hue and the strength of the raw data; without them only sky and top are set', () => {
+  const b = goalsFor(run('reflection_nebula', M45)); assert.equal(b.hue, null); assert.equal(b.colour, M45.colour.all.strength, 'as strong as the raw data have it'); assert.equal(b.green, 'own'); assert.equal(goalsFor(run('emission_nebula', M31)).green, undefined);
+  assert.deepEqual(wantedLevels(brief('reflection_nebula')), { sky: 0.07, brightest: 0.86, noLift: true });
 });

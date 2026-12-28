@@ -1,40 +1,68 @@
-// The fixed finishing steps (agents/llm/fixed-finish.mjs): which list a target gets, and what happens when a step
+// The fixed finishing steps (agents/llm/fixed-finish.mjs): which list a target gets, the sky step, and what happens when a step
 // refuses. What the pictures look like is checked by the same-image check and by eye.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { FIXED_FINISHES, bolderSteps, doneSteps, finishAfter, finishFor, finishName, orderStretches, runFixedFinish, unusedChannels } from '../agents/llm/fixed-finish.mjs';
+import { FIXED_FINISHES, SKY, bolderSteps, doneSteps, finishAfter, finishFor, finishName, firstStretch, orderStretches, runFixedFinish, skyStep, unusedChannels } from '../agents/llm/fixed-finish.mjs';
 import { TOOL_CATALOG } from '../agents/llm/tools.mjs';
+import { mtf } from '../agents/ops/stats.mjs';
 
 const brief = (classification, dataDescription = { workflow: 'RGB' }) => ({ target: { classification }, dataDescription, processingProfile: {} }), HOO = { workflow: 'HOO', narrowband: true, starless: true };
 
 test('each kind of target has its list and the stretch that comes first', () => {
   assert.deepEqual([finishFor(brief('galaxy_spiral')), finishFor(brief('galaxy_edge_on')), finishFor(brief('reflection_nebula')), finishFor(brief('emission_nebula')), finishFor(brief('emission_nebula', HOO)), finishFor(brief('supernova_remnant')), finishFor(brief('supernova_remnant', HOO))].map(f => [f.kind, f.first]),
-    [['galaxy', 'ghs-middle'], ['galaxy', 'ghs-middle'], ['reflection nebula', 'ghs-middle'], ['emission', 'ghs-middle'], ['hoo', 'ghs-bold'], ['remnant', 'ghs-middle'], ['hoo remnant', 'ghs-middle']]);
+    [['galaxy', 'ghs-bold'], ['galaxy', 'ghs-bold'], ['reflection nebula', 'ghs-middle'], ['emission', 'ghs-middle'], ['hoo', 'ghs-bold'], ['remnant', 'ghs-middle'], ['hoo remnant', 'ghs-middle']]);
   for (const b of [brief('emission_nebula', { workflow: 'SHO', narrowband: true }), brief('reflection_nebula', HOO), brief('star_cluster'), brief('supernova_remnant', { workflow: 'SHO', narrowband: true }), brief('galaxy_spiral', HOO)]) assert.equal(finishFor(b), null);
 });
 
-const kinds = f => f.steps.map(s => s.tool);
-const OBJECT = colour => ['even_sky', 'calm_noise', 'raise_detail', colour, 'settle_tone', 'sharpen_fine', 'check_finish'], STARS = ['curve_stars', 'check_star_layer_integrity', 'star_protected_blend'];
-test('every step finds its strength in the picture; the list holds no amounts, only which look is wanted', () => {
-  const lists = { galaxy: [...OBJECT('settle_colour'), ...STARS], reflection: [...OBJECT('settle_colour'), ...STARS], emission: [...OBJECT('settle_colour'), ...STARS], remnant: [...OBJECT('settle_red_teal'), ...STARS], hoo: OBJECT('settle_colour'), hooRemnant: OBJECT('settle_red_teal') };   // the RGB stars of HOO are added after it
-  for (const [kind, steps] of Object.entries(lists)) for (const stretch of ['ghs-calm', 'ghs-middle', 'ghs-bold', 'seti', 'mas']) {
-    const f = finishAfter(FIXED_FINISHES[kind], stretch); assert.deepEqual(kinds(f), steps, `${kind} ${stretch}`); const own = f.steps.slice(0, 7); assert.ok(own.every(s => Object.values(s.args).every(v => typeof v === 'string')), 'no number in it');
-    assert.deepEqual(own.filter(s => s.args.look).map(s => [s.tool, s.args.look]), ['raise_detail', 'settle_tone', 'check_finish'].map(t => [t, stretch.startsWith('ghs-') ? stretch : 'ghs-middle']));
-  }
-  assert.equal(finishAfter(null, 'ghs-middle'), null); assert.deepEqual(doneSteps(finishAfter(FIXED_FINISHES.emission, 'ghs-bold')).map(s => s.tool), OBJECT('settle_colour'));
+/** Raw facts of real runs: how high the faint, middle, bright and brightest parts of a galaxy stand above the sky. */
+const seen = (cls, bright) => ({ ...brief(cls), _tournament: { scenes: { rgb: { sky: 0.01, parts: [0.0103, 0.0108, 0.01 + 0.01 * bright, 0.02] } } } });
+test('a galaxy shows its boldest stretch first; one whose core far outshines its disc the middle one, or the disc drowns in the core', () => {
+  assert.equal(firstStretch(seen('galaxy_spiral', 0.52)), 'ghs-bold', 'M33'); assert.equal(firstStretch(seen('galaxy_spiral', 0.37)), 'ghs-bold', 'M33 of the 10D'); assert.equal(firstStretch(seen('galaxy_spiral', 0.19)), 'ghs-middle', 'M31');
+  assert.equal(firstStretch(brief('galaxy_spiral')), 'ghs-bold', 'nothing measured'); assert.equal(firstStretch(seen('emission_nebula', 0.19)), 'ghs-middle'); assert.equal(firstStretch(seen('emission_nebula', 0.8)), 'ghs-middle'); assert.equal(firstStretch({ ...seen('emission_nebula', 0.8), dataDescription: HOO }), 'ghs-bold');
+  assert.equal(firstStretch(brief('star_cluster'), 'mas'), 'mas', 'without a list: what was found before the preparation');
 });
 
-test('fine sharpening comes once, last on the object; only the check comes after it; the bolder copy has it already', () => {
+const kinds = f => f.steps.map(s => s.tool || Object.keys(s).find(k => k !== 'level'));
+const OBJECT = colour => ['even_sky', 'calm_noise', 'raise_detail', colour, 'settle_tone', 'sharpen_fine', 'check_finish'], STARS = ['curve_stars', 'check_star_layer_integrity', 'star_protected_blend'];
+test('a galaxy after a stretch worked out from the image has its brightness already: the step that sets it is left out', () => {
+  const g = FIXED_FINISHES.galaxy; for (const old of ['seti', 'mas', 'ghs3', 'ghs-fixed']) assert.deepEqual(finishAfter(g, old).steps, g.steps, 'the others keep every step'); assert.ok(!kinds(finishAfter(g, 'ghs-bold')).includes('sky')); assert.equal(finishAfter(g, 'ghs-calm').kind, 'galaxy'); assert.equal(finishAfter(null, 'ghs-middle'), null);
+});
+
+test('a nebula: every step finds its strength in the picture; the list holds no amounts, only which look is wanted', () => {
+  const lists = { reflection: [...OBJECT('settle_colour'), ...STARS], emission: [...OBJECT('settle_colour'), ...STARS], remnant: [...OBJECT('settle_red_teal'), ...STARS], hoo: OBJECT('settle_colour'), hooRemnant: OBJECT('settle_red_teal') };   // the RGB stars of HOO are added after it
+  for (const [kind, steps] of Object.entries(lists)) for (const stretch of ['ghs-calm', 'ghs-middle', 'ghs-bold', 'seti', 'mas']) {
+    const f = finishAfter(FIXED_FINISHES[kind], stretch); assert.deepEqual(kinds(f), steps, `${kind} ${stretch}`); assert.equal(f.measured, true); const own = f.steps.slice(0, 7); assert.ok(own.every(s => Object.values(s.args).every(v => typeof v === 'string')), 'no number in it');
+    assert.deepEqual(own.filter(s => s.args.look).map(s => [s.tool, s.args.look]), ['raise_detail', 'settle_tone', 'check_finish'].map(t => [t, stretch.startsWith('ghs-') ? stretch : 'ghs-middle']));
+  }
+  const g = JSON.stringify(FIXED_FINISHES.galaxy); assert.ok(!g.includes('look')); assert.deepEqual(doneSteps(finishAfter(FIXED_FINISHES.emission, 'ghs-bold')).map(s => s.tool), OBJECT('settle_colour'));
+});
+
+test('the colours of a galaxy are settled after every step that changes them, before the fine sharpening; the bolder copy settles them again', () => {
+  const order = kinds(FIXED_FINISHES.galaxy), at = order.indexOf('settle_colour'); assert.ok(at > order.indexOf('run_curves') && at > order.indexOf('masked_galaxy_finish')); assert.equal(order[at + 1], 'sharpen_fine');
+  assert.equal(kinds(bolderSteps(finishAfter(FIXED_FINISHES.galaxy, 'ghs-bold')))[0], 'settle_colour');
+});
+
+test('the stars of a reflection nebula go on in full, also over the bright gas they light; elsewhere bright cores stay protected', () => {
+  const blend = kind => FIXED_FINISHES[kind].steps.find(s => s.tool === 'star_protected_blend').args; assert.ok(blend('reflection').core_threshold_low > 1, 'a plain screen'); for (const k of ['emission', 'remnant']) assert.equal(blend(k).core_threshold_low, 0.55, k);
+});
+
+test('fine sharpening comes once, last on the object; only the check of a nebula comes after it; the bolder copy has it already', () => {
   for (const f of Object.values(FIXED_FINISHES)) for (const stretch of ['ghs-middle', 'seti']) {
     const steps = finishAfter(f, stretch).steps, i = steps.findIndex(s => s.tool === 'sharpen_fine'), stars = steps.findIndex(s => Object.values(s.args || {}).includes('STARS'));
-    assert.equal(steps.filter(s => s.tool === 'sharpen_fine').length, 1, f.kind); assert.equal(i, (stars < 0 ? steps.length : stars) - 2, f.kind); assert.deepEqual(steps[i].args, { view_id: 'IMG' }, 'no fixed strength');
+    assert.equal(steps.filter(s => s.tool === 'sharpen_fine').length, 1, f.kind); assert.equal(i, (stars < 0 ? steps.length : stars) - (f.measured ? 2 : 1), f.kind); assert.deepEqual(steps[i].args, { view_id: 'IMG' }, 'no fixed strength');
     assert.ok(!bolderSteps(finishAfter(f, stretch)).steps.some(s => s.tool === 'sharpen_fine'));
   }
 });
 
+test('the sky goes to one level, from above by the black point, from below by the midtones', () => {
+  assert.equal(SKY, 0.095); assert.deepEqual(skyStep(0.169), { shadows: 0.0818 }); assert.equal(skyStep(0.0975), null);
+  const { midtones, shadows } = skyStep(0.024); assert.equal(shadows, undefined); assert.ok(Math.abs(mtf(midtones, 0.024) - 0.095) < 1e-3, String(midtones)); assert.equal(skyStep(NaN), null); assert.equal(skyStep(0), null);
+});
+
 test('every step is a tool that exists, with arguments the tool knows', () => {
   for (const [kind, { steps }] of Object.entries(FIXED_FINISHES)) for (const s of steps) {
+    if ('sky' in s) { assert.equal(kind, 'galaxy'); assert.equal(s.sky, SKY); continue; }
     const def = TOOL_CATALOG[s.tool]?.definition.input_schema; assert.ok(def, `${kind}: ${s.tool}`);
     for (const a of Object.keys(s.args)) assert.ok(def.properties[a], `${kind}: ${s.tool} has no ${a}`); for (const r of def.required || []) assert.ok(r in s.args, `${kind}: ${s.tool} needs ${r}`);
   }
@@ -48,18 +76,18 @@ test('the stretch that suits the target comes first; without it, the next in a f
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fixed-')); test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 const starsFile = path.join(dir, 'stars.xisf'); fs.writeFileSync(starsFile, 'x');
 /** Tools that only note their calls; `answers` gives a tool's text, or an Error it throws. */
-function bench(answers = {}) {
+function bench(answers = {}, sky = [0.169, 0.095]) {
   const calls = [], opened = [], closed = [], one = name => ({ handler: async (_c, _s, b, args) => { calls.push([name, args]); b._touched = true; const a = answers[name]; if (a instanceof Error) throw a; return { type: 'text', text: a || 'done' }; } });
-  return { calls, opened, closed, tools: new Proxy({}, { get: (_t, n) => one(n) }), ops: { open: async (_c, f, id) => { opened.push([f, id]); }, close: async (_c, id) => { closed.push(id); }, sky: async () => 0.07 } };
+  return { calls, opened, closed, tools: new Proxy({}, { get: (_t, n) => one(n) }), ops: { open: async (_c, f, id) => { opened.push([f, id]); }, close: async (_c, id) => { closed.push(id); }, sky: async () => sky.length > 1 ? sky.shift() : sky[0] } };
 }
 const go = (b, kind, more = {}) => runFixedFinish({}, { finish: FIXED_FINISHES[kind], brief: brief('galaxy_spiral'), store: null, view: 'V', starsFile, tools: b.tools, ops: b.ops, ...more });
 
 test('the steps run in order on the given view, the stars from their file, and the brief stays as it was', async () => {
   const b = bench(), own = brief('galaxy_spiral'), out = await go(b, 'galaxy', { brief: own });
-  assert.deepEqual(b.calls.map(c => c[0]), [...OBJECT('settle_colour'), ...STARS]);
-  assert.equal(b.calls[0][1].view_id, 'V'); const [[file, id]] = b.opened; assert.equal(file, starsFile);
-  assert.deepEqual(b.calls[7][1], { view_id: id, picture_id: 'V' }); assert.equal(b.calls[9][1].target_id, 'V'); assert.equal(b.calls[9][1].stars_id, id); assert.deepEqual(b.closed, [id]);
-  assert.deepEqual(out, { sky: 0.07, failed: [], starsBlended: true, off: [] }); assert.equal(own._touched, undefined); assert.ok(!JSON.stringify(FIXED_FINISHES).includes('"V"'));
+  assert.deepEqual(b.calls.map(c => c[0]), ['masked_galaxy_finish', 'adjust_levels', 'run_nxt', 'run_curves', 'settle_colour', 'sharpen_fine', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']);
+  assert.equal(b.calls[0][1].view_id, 'V'); assert.deepEqual(b.calls[1][1], { view_id: 'V', shadows: 0.0818 }); const [[file, id]] = b.opened; assert.equal(file, starsFile);
+  assert.equal(b.calls[6][1].view_id, id); assert.equal(b.calls[9][1].target_id, 'V'); assert.equal(b.calls[9][1].stars_id, id); assert.deepEqual(b.closed, [id]);
+  assert.deepEqual(out, { sky: 0.095, failed: [], starsBlended: true, off: [] }); assert.equal(own._touched, undefined); assert.ok(!JSON.stringify(FIXED_FINISHES).includes('"V"'));
 });
 
 test('a nebula: the steps in order, the stars for this picture, and what the last check still finds off is handed on', async () => {
@@ -75,22 +103,22 @@ test('the name of a picture says what the run had and did not use', () => {
 });
 
 test('a step that refuses or breaks is named, and the next one still runs', async () => {
-  const b = bench({ calm_noise: 'REFUSED: no', even_sky: new Error('no view') }), out = await go(b, 'galaxy');
-  assert.deepEqual(out.failed, ['even_sky', 'calm_noise']); assert.equal(out.starsBlended, true); assert.equal(b.calls.at(-1)[0], 'star_protected_blend');
+  const b = bench({ run_nxt: 'REFUSED: no', masked_galaxy_finish: new Error('no view') }), out = await go(b, 'galaxy');
+  assert.deepEqual(out.failed, ['masked_galaxy_finish', 'run_nxt']); assert.equal(out.starsBlended, true); assert.equal(b.calls.at(-1)[0], 'star_protected_blend');
 });
 
 test('the picture without its stars is handed out once: before the first star step, or at the end where there is none', async () => {
   for (const [kind, more] of [['galaxy', {}], ['hoo', {}], ['emission', { starsFile: null }]]) {
     const b = bench(); await go(b, kind, { ...more, onStarless: async () => { b.calls.push(['HANDED OUT']); } });
-    const at = b.calls.findIndex(c => c[0] === 'HANDED OUT'); assert.equal(b.calls.filter(c => c[0] === 'HANDED OUT').length, 1, kind); assert.equal(b.calls[at - 1][0], 'check_finish', kind);
-    assert.ok(!b.calls.slice(0, at).some(c => /star/.test(c[0])), kind); if (kind === 'galaxy') assert.equal(b.calls[at + 1][0], 'curve_stars');
+    const at = b.calls.findIndex(c => c[0] === 'HANDED OUT'); assert.equal(b.calls.filter(c => c[0] === 'HANDED OUT').length, 1, kind); assert.equal(b.calls[at - 1][0], kind === 'galaxy' ? 'sharpen_fine' : 'check_finish', kind);
+    assert.ok(!b.calls.slice(0, at).some(c => /star/.test(c[0])), kind); if (kind === 'galaxy') assert.equal(b.calls[at + 1][0], 'stretch_stars');
   }
 });
 
-test('the bolder copy: goals of the bold look, then its stars; it is handed out between the two', async () => {
+test('a bolder copy gets its colours settled and the stars on, nothing else; what it is handed out for comes first', async () => {
   const b = bench(), out = await go(b, 'galaxy', { finish: bolderSteps(FIXED_FINISHES.galaxy), onStarless: async () => { b.calls.push(['HANDED OUT']); } });
-  assert.deepEqual(b.calls.map(c => c[0]), ['settle_colour', 'settle_tone', 'check_finish', 'HANDED OUT', ...STARS]); assert.equal(b.calls[1][1].look, 'ghs-bold'); assert.deepEqual([out.starsBlended, out.failed], [true, []]);
-  assert.deepEqual(b.calls.at(-1)[1], { target_id: 'V', stars_id: b.opened[0][1], strength: 1, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1 });
+  assert.deepEqual(b.calls.map(c => c[0]), ['settle_colour', 'HANDED OUT', 'stretch_stars', 'run_curves', 'check_star_layer_integrity', 'star_protected_blend']); assert.deepEqual([out.starsBlended, out.failed], [true, []]);
+  assert.deepEqual(b.calls.at(-1)[1], { target_id: 'V', stars_id: b.opened[0][1], strength: 0.85, reduction: 2.5 });
 });
 
 test('without a star layer no star step runs; a refused star layer is closed and the picture has no stars', async () => {
@@ -118,9 +146,4 @@ test('the bolder copy of a nebula works towards the bold look: tone, colour and 
 test('a list knows nothing of star layers stretched before it: a second picture with the same view name gets its stars too', async () => {
   const b = bench(), seen = [], before = { V_stars: true }; const tools = new Proxy({}, { get: (_t, n) => (n !== 'curve_stars' ? b.tools[n] : { handler: async (_c, _s, own) => { seen.push({ ...own._starsCurved }); own._starsCurved.V_stars = true; return { type: 'text', text: 'ok' }; } }) });
   const r = await go(b, 'emission', { tools, brief: { ...brief('emission_nebula'), _starsCurved: before } }); assert.ok(r.starsBlended); assert.deepEqual(seen, [{}]); assert.deepEqual(before, { V_stars: true });
-});
-
-// Maia, 2026-12-27: the protection of bright cores took the light of a star away where the gas is brightest, and that is right beside the star that lights it.
-test('the stars of a reflection nebula go on in full, also over the bright gas they light; elsewhere bright cores stay protected', () => {
-  const blend = kind => FIXED_FINISHES[kind].steps.find(s => s.tool === 'star_protected_blend').args; assert.ok(blend('reflection').core_threshold_low > 1, 'a plain screen'); for (const k of ['galaxy', 'emission', 'remnant']) assert.equal(blend(k).core_threshold_low, 0.55, k);
 });

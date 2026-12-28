@@ -21,7 +21,7 @@ const has = (b, agent = 'giga_orchestrator') => { const own = new Set(buildToolS
 test('an agent has them for what they are made for: hydrogen or two gases, never both', () => {
   assert.deepEqual(Object.keys(MEASURED_TOOLS), NAMES); const all = ['even_sky', ...NAMES], two = all.filter(n => n !== 'settle_colour');
   assert.deepEqual(has(brief()), all); assert.deepEqual(has(brief('supernova_remnant')), [...two, 'settle_red_teal', 'color_stars']); assert.deepEqual(has(brief('emission_nebula', HOO)), all.filter(n => n !== 'curve_stars')); assert.deepEqual(has(brief('supernova_remnant', HOO)), [...two.filter(n => n !== 'curve_stars'), 'settle_red_teal']);
-  for (const c of ['galaxy_spiral', 'galaxy_edge_on', 'reflection_nebula']) assert.deepEqual(has(brief(c)), all, c); assert.ok(!withheldTools('giga_orchestrator', brief('galaxy_spiral')).has('masked_galaxy_finish'), 'stays, for another look by hand');
+  assert.deepEqual(has(brief('reflection_nebula')), all); for (const c of ['galaxy_spiral', 'galaxy_edge_on']) assert.deepEqual(has(brief(c)), ['settle_colour'], c); assert.ok(!withheldTools('giga_orchestrator', brief('galaxy_spiral')).has('masked_galaxy_finish'), 'the galaxy step stays');
   for (const b of [brief('galaxy_spiral', HOO), brief('star_cluster_open'), brief('dark_nebula'), brief('emission_nebula', SHO)]) assert.deepEqual(has(b), [], b.target.classification);
   const ha = { ...RGB, channels: { Ha: true } }, not = more => withheldTools('giga_orchestrator', brief('emission_nebula', ha, more)).has('ha_inject_red'); assert.deepEqual([not({}), not({ _haMixed: { used: true } }), not({ _haMixed: { used: false } })], [false, true, false], 'closed once the Ha master is in');
   for (const n of [...NAMES, 'settle_red_teal']) assert.ok(['generate_candidates', 'compose'].every(s => { const m = new StateMachine(300); m.state = s; return m.checkToolAccess(n).allowed; }), n);
@@ -117,14 +117,17 @@ test('a star layer that curve_stars has stretched stays known as such when it is
   await does('close_image', { view_id: 'S2' }); assert.ok(!b._starsCurved.S2);
 });
 
-test('a galaxy: detail no wider than it allows, its inner disc measured before and given back at the end; hues are not turned', async () => {
-  const { calls, h } = bench({ colour: { before: { tint: [-0.09, -0.26], spread: 0.05 }, after: { tint: [-0.13, -0.26], spread: 0.1 }, k: 1.7 } }), own = measuredHandlers({ onPixels: async (_c, id, work) => { calls.push(id); return work(img); }, pixelsOf: async () => img, widthOf: () => 640, innerDetail: () => 0.031, raiseDetail: (_i, o) => { calls.push(o); return { gain: 0.4, held: false }; }, checkFinish: (_i, ...a) => { calls.push(a); return { done: ['inner detail'], off: [], after: null }; } }), b = brief('galaxy_spiral', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } });
-  await own.raise_detail({}, null, b, { view_id: 'V' }); assert.deepEqual(calls.splice(0), ['V', { gain: detailWanted(b), grain: 0.002, size: 640 }]); assert.deepEqual(b._innerDetail, { V: 0.031 });
-  assert.match((await own.check_finish({}, null, b, { view_id: 'V' })).text, /inner detail/); assert.deepEqual(calls.splice(0), ['V', [goalsFor(b), wantedLevels(b, 'ghs-middle'), undefined, { inner: 0.031 }]]);
-  await own.check_finish({}, null, b, { view_id: 'W' }); assert.equal(calls.splice(0)[1].length, 2, 'not measured on this view: not asked for');
-  assert.match((await h.settle_colour({}, null, b, { view_id: 'V' })).text, /its own colour .* 0\.91 \/ 0\.77 .* the raw data were not measured/); calls.length = 0; const neb = brief('reflection_nebula', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }); await own.raise_detail({}, null, neb, { view_id: 'V' }); assert.deepEqual(calls[1], { gain: detailWanted(neb), grain: 0.002, alike: true }); assert.equal(neb._innerDetail, undefined);
+test('a galaxy: only its colours have a goal; the other steps refuse and leave the picture alone', async () => {
+  const { calls, h } = bench({ colour: { before: { strength: 0.23, cast: 0.061 }, after: { strength: 0.32, cast: 0.014 }, k: 1.5 } }), b = brief('galaxy_spiral', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }), run = async (n, more = {}) => (await h[n]({}, null, b, { view_id: 'V', ...more })).text;
+  assert.match(await run('settle_colour'), /^Colours of V: strength 0\.23 to 0\.32, wanted 0\.32; broad green .* 0\.061 to 0\.014\./); assert.deepEqual(calls.splice(0), ['V', ['colour', goalsFor(b)]]);
+  for (const n of ['calm_noise', 'raise_detail', 'settle_tone', 'check_finish', 'curve_stars']) assert.match(await run(n, { picture_id: 'P' }), /^REFUSED: .*of a galaxy only its colours/, n); assert.deepEqual(calls, []);
+  const none = bench({ colour: { before: null, after: null, k: 1 } }).h; assert.match((await none.settle_colour({}, null, b, { view_id: 'V' })).text, /No galaxy above the sky in V/);
 });
 
-test('the bright stars of a reflection nebula may shine larger; those of a nebula or a galaxy as before', async () => {
-  for (const [cls, more] of [['reflection_nebula', { grand: true }], ['emission_nebula', undefined], ['galaxy_spiral', undefined]]) { const got = [], h = measuredHandlers({ onPixels: async (_c, _id, work) => work(img), pixelsOf: async () => img, starCurve: (_i, _p, o) => { got.push(o); return { ch: null, faint: 1e-4, bright: 0.1, held: 0, cover: 0.01, stars: 9 }; } }); await h.curve_stars({}, null, brief(cls, RGB), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(got, [more], cls); }
+test('the larger detail of a reflection nebula grows alike in all channels', async () => {
+  const { calls, h } = bench(), neb = brief('reflection_nebula', RGB, { _tournament: { scenes: { rgb: scene(0.004) } } }); await h.raise_detail({}, null, neb, { view_id: 'V' }); assert.deepEqual(calls[1], ['detail', { gain: detailWanted(neb), grain: 0.002, alike: true }]);
+});
+
+test('the bright stars of a reflection nebula may shine larger; those of other nebulae as before', async () => {
+  for (const [cls, more] of [['reflection_nebula', { grand: true }], ['emission_nebula', undefined]]) { const got = [], h = measuredHandlers({ onPixels: async (_c, _id, work) => work(img), pixelsOf: async () => img, starCurve: (_i, _p, o) => { got.push(o); return { ch: null, faint: 1e-4, bright: 0.1, held: 0, cover: 0.01, stars: 9 }; } }); await h.curve_stars({}, null, brief(cls, RGB), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(got, [more], cls); }
 });

@@ -4,7 +4,6 @@
 // point and one to three GHS passes, each aimed at its own brightness range, are searched for every image. Pure arithmetic on a
 // table of block medians; the PixInsight side is agents/ops/stretch-sequence.mjs.
 import { hueOf, redLead } from '../ops/hue.mjs';
-import { ownColour } from '../ops/own-colour.mjs';
 import { computeGHSCoefficients, ghsValue } from '../ops/stretch.mjs';
 
 export const LOOKS = Object.freeze(['ghs-calm', 'ghs-middle', 'ghs-bold']);
@@ -43,8 +42,6 @@ const LUMA = [0.2126, 0.7152, 0.0722], clip = (x, a, b) => x < a ? a : x > b ? b
 const pct = (sorted, p) => { const i = (sorted.length - 1) * p / 100, k = Math.floor(i); return k + 1 < sorted.length ? sorted[k] + (sorted[k + 1] - sorted[k]) * (i - k) : sorted[k]; };
 const up = (a) => Float64Array.from(a).sort(), med = (a) => pct(up(a), 50), lum = (r) => r.length > 3 ? LUMA[0] * r[0] + LUMA[1] * r[1] + LUMA[2] * r[2] : r[0];
 
-/** For the colours of a galaxy: how many times the unevenness of the sky the brightest 2 %, 5 % ... of the picture stand above it (colour.own.steady). */
-const STEPS_UP = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
 /**
  * What the picture holds, from its blocks: rows [r, g, b, spread, grain] or, for one channel, [value, spread, grain].
  * sky = middle of the darkest fifth; the object = blocks clearly above it, marked once, before any cleaning.
@@ -62,7 +59,7 @@ export function sceneOf(rows) {
   }
   const at = [5, 15, 25, 40, 60, 75, 85, 92, 97].map(p => pct(obj, p));
   const parts = [25, 60, 95, 99.5].map(p => pct(obj, p));
-  const colour = mono ? null : colourOf(ok.map(o => o.r), sky, shift, Math.max(0.3 * (parts[2] - sky), Math.min(5 * uneven, 0.8 * (parts[2] - sky))), uneven); if (colour?.own && uneven > 0) colour.own.steady = STEPS_UP.map(p => [p, (ok[Math.min(ok.length - 1, Math.floor((1 - p) * ok.length))].L - sky) / uneven]).filter(x => x[1] > 0);
+  const colour = mono ? null : colourOf(ok.map(o => o.r), sky, shift, Math.max(0.3 * (parts[2] - sky), Math.min(5 * uneven, 0.8 * (parts[2] - sky))), uneven);
   const top = ok.filter(o => o.L >= parts[2]), lead = mono ? null : med(top.map(o => (Math.max(...shift.map((s, k) => o.r[k] - s)) - o.L) / (o.L - sky)));
   return { mono, sky, sigma, area: obj.length / ok.length, shift, uneven, parts, ...(mono ? {} : { colour, lead }), at: [sky, ...at.filter((x, i) => x > (i ? at[i - 1] : sky))] };
 }
@@ -70,12 +67,12 @@ export function sceneOf(rows) {
 /**
  * The colours the data themselves show in the body of the object, above a neutral sky: { all, red, teal }, each { strength, hue, share } or null; all = every place of the body alike. Strength =
  * (strongest - weakest) / strongest channel; share = part of the body that has this colour. red is weighted with how far it leads, as in finish-measure.mjs. `uneven`: so much difference between the channels the sky
- * alone makes (Crescent, 2026-12-26: a tenth of the light of the shell), so it is no colour of the object. own = the median colour of the body and the spread around it, for galaxies (galaxy-colour.mjs); part = share of the picture that is body.
+ * alone makes (Crescent, 2026-12-26: a tenth of the light of the shell), so it is no colour of the object.
  */
 export function colourOf(rows, sky, shift, from, uneven = 0) {
   const body = rows.map(r => [0, 1, 2].map(k => Math.max(0, r[k] - shift[k] - sky))).filter(c => Math.max(...c) > from); if (body.length < 12) return { all: null, red: null, teal: null };
   const mean = weight => { let sum = 0, s = 0; const c = [0, 0, 0]; for (const p of body) { const w = weight(...p), hi = Math.max(...p); if (!(w > 0)) continue; sum += w; s += w * Math.max(0, hi - Math.min(...p) - uneven) / hi; p.forEach((v, k) => { c[k] += w * v; }); } return sum / body.length < 0.02 ? null : { strength: s / sum, hue: hueOf(...c), share: sum / body.length }; };
-  const own = ownColour(body); return { ...(own ? { own: { ...own, part: body.length / rows.length } } : {}), all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
+  return { all: mean(() => 1), red: mean(redLead), teal: mean((r, g, b) => (Math.min(g, b) > 1.1 * r ? 1 : 0)) };
 }
 
 /** So much of the noise limit (perNoise) the patches of the sky may show: 0.010 in the middle look. At 0.004 the hollow of the Rosette stays brown, at 0.02 blue patches come out all over the sky. */
@@ -113,11 +110,6 @@ export function goalOf(scene, look, { nebula, proportional = false, wanted = nul
  * middle of the object lies, where the eye sees structure best; glow = the same for its bright parts.
  */
 export const FINISHED = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.24, glow: 0.64, brightest: 0.80 }), 'ghs-middle': Object.freeze({ body: 0.30, glow: 0.70, brightest: 0.86 }), 'ghs-bold': Object.freeze({ body: 0.36, glow: 0.76, brightest: 0.90 }) });
-/**
- * The same for a galaxy: body = its middle, a quarter of the way up; glow = its bright inner disc, high up. The user chose the fuller M33 four times; the brightest parts of that and of their M31 end at 0.92 and 0.89. Here the two hold apart, each with a
- * curve of its own: half way between them, as for nebulae, M33 stayed thin and dark outside its core. least: the flattest curve allowed for the bright parts, or the core of M31 would spread over its disc.
- */
-export const FINISHED_GALAXY = Object.freeze({ 'ghs-calm': Object.freeze({ body: 0.21, glow: 0.78, brightest: 0.88, least: 0.25 }), 'ghs-middle': Object.freeze({ body: 0.25, glow: 0.82, brightest: 0.92, least: 0.25 }), 'ghs-bold': Object.freeze({ body: 0.31, glow: 0.87, brightest: 0.94, least: 0.20 }) });
 /** The one curve from raw light to the finished picture: height above the sky to a power. 1 = in proportion; below FULLEST a picture looks flat and grey, above PLAIN dark lanes tear open. */
 const FULLEST = 0.25, PLAIN = 1.1, NEARLY = 0.08;
 /** Height above the sky the weakest channel of glowing hydrogen may reach: more, and red turns to pink. The user never accepts blown-out pink. */
@@ -134,19 +126,21 @@ export const vivid = s => 0.9 * (1 - Math.exp(-2.3 * s / 0.9));
  * A nebula without a core has wide bright areas, and those stay below PINK, the paler its red the lower; a real core may go on to the top (coreShare).
  * clear, clearMiddle: how sure the faint and the middle parts are, 0 to 1: they stand clear of the noise of the sky (1 to 3 times), or of its unevenness over larger areas (3 to 5 times), which
  * is what a wide faint glow has to be told from (IC 1396: 1.3 times the noise, but 4.4 times the unevenness). body: the middle parts without that limit.
- * levels 'galaxy': see FINISHED_GALAXY. 'galaxy' and 'reflection': outer arms and dust are wide, so not the noise of a pixel holds them back but the unevenness of the sky, as far as they are clear of it (M45: 2.4 times
- * the noise, 9 times the unevenness); the noise itself has been calmed before.
+ * levels 'reflection': its dust is wide, so not the noise of a pixel holds it back but the unevenness of the sky, as far as it is clear of that (M45: 2.4 times the noise, 9 times the unevenness); the noise itself has
+ * been calmed before. And the body goes only half way from where goalOf puts it: all the way, its soft gradients became flat plateaus with hard edges, and the picture the user has was better (2026-12-27).
  * Of a single narrowband channel no colour is known: where Ha and OIII are both bright the picture is nearly white, so without a core these areas end at `glow`.
  */
 export function finishLevels(scene, look, { sky, levels = null }, { proportional = false } = {}) {
-  const key = LOOKS.includes(look) ? look : 'ghs-middle', galaxy = levels === 'galaxy', { body, glow, brightest: white, least = FULLEST } = (galaxy ? FINISHED_GALAXY : FINISHED)[key], { perNoise } = WANTED.nebula[key], [faint, middle, bright, top] = scene.parts, height = x => Math.max(x - scene.sky, 0), share = x => clip(height(x) / Math.max(height(top), 1e-12), 1e-4, 1);
-  const red = scene.colour?.red, limit = scene.mono ? glow : red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = (galaxy ? 0 : scene.mono ? 1 : red ? clip(red.share, 0, 1) : 0) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))), brightest = white - wide * Math.max(0, white - limit);
-  const to = (wish, x) => Math.log(wish) / Math.min(Math.log(share(x)), -1e-3), own = [clip(to(body, middle), FULLEST, PLAIN), clip(to(glow, bright), least, PLAIN)], power = clip((own[0] + own[1]) / 2, FULLEST, PLAIN);
-  const steady = x => (scene.uneven > 0 ? clip((height(x) / scene.uneven - 3) / 2, 0, 1) : 0), on = (x, p) => (brightest - sky) * share(x) ** p, noise = x => perNoise * height(x) / Math.max(scene.sigma, 1e-9);
-  const level = (x, held) => { const full = on(x, !galaxy ? power : x > middle ? own[1] : own[0]), least = Math.min(full, noise(x)); return sky + Math.min(held ? (levels ? least + steady(x) * (full - least) : least) : full, 1); };
+  const key = LOOKS.includes(look) ? look : 'ghs-middle', { body, glow, brightest: white } = FINISHED[key], { perNoise } = WANTED.nebula[key], [faint, middle, bright, top] = scene.parts, height = x => Math.max(x - scene.sky, 0), share = x => clip(height(x) / Math.max(height(top), 1e-12), 1e-4, 1);
+  const red = scene.colour?.red, limit = scene.mono ? glow : red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = (scene.mono ? 1 : red ? clip(red.share, 0, 1) : 0) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))), brightest = white - wide * Math.max(0, white - limit);
+  const to = (wish, x) => Math.log(wish) / Math.min(Math.log(share(x)), -1e-3), power = clip((clip(to(body, middle), FULLEST, PLAIN) + clip(to(glow, bright), FULLEST, PLAIN)) / 2, FULLEST, PLAIN), half = levels === 'reflection' ? goalOf(scene, key, { nebula: true }) : null;
+  const steady = x => (scene.uneven > 0 ? clip((height(x) / scene.uneven - 3) / 2, 0, 1) : 0), noise = x => perNoise * height(x) / Math.max(scene.sigma, 1e-9);
+  const level = (x, held) => { const full = (brightest - sky) * share(x) ** power, least = Math.min(full, noise(x)); return sky + Math.min(held ? (half ? least + steady(x) * (full - least) : least) : full, 1); };
   // An extreme core (M42) runs into FULLEST: `bright` is then what the curve allows, not what an eye wants; up to `glow`, the wish, a picture may keep what it has. Elsewhere the two are the same.
-  const sure = x => Math.max(clip((height(x) / Math.max(scene.sigma, 1e-9) - 1) / 2, 0, 1), steady(x)), hit = clip((least - to(glow, bright)) / NEARLY, 0, 1), most = level(bright) + hit * Math.max(0, (brightest - sky) * glow + sky - level(bright));
-  return { sky, faint: level(faint, !proportional), middle: level(middle, !proportional), bright: level(bright), glow: most, brightest, power, area: scene.area, body: level(middle), clear: sure(faint), clearMiddle: sure(middle) };
+  const sure = x => Math.max(clip((height(x) / Math.max(scene.sigma, 1e-9) - 1) / 2, 0, 1), steady(x)), hit = clip((FULLEST - to(glow, bright)) / NEARLY, 0, 1), most = level(bright) + hit * Math.max(0, (brightest - sky) * glow + sky - level(bright));
+  const all = { sky, faint: level(faint, !proportional), middle: level(middle, !proportional), bright: level(bright), glow: most, brightest, power, area: scene.area, body: level(middle), clear: sure(faint), clearMiddle: sure(middle) }; if (!half) return all;
+  const mean = (k, from = k) => (all[k] + half[from]) / 2, now = { ...all, faint: mean('faint'), middle: mean('middle'), bright: mean('bright'), glow: mean('glow', 'bright'), body: mean('body', 'middle') };
+  return { ...now, power: clip(Math.log(Math.max(now.middle - sky, 1e-3) / (brightest - sky)) / Math.min(Math.log(share(middle)), -1e-3), FULLEST, PLAIN) };   // how strongly this curve presses the light together, see detailWanted
 }
 
 /** The blocks of an image (raw or cleaned) as the search needs them: brightness, how far the strongest colour lies above it, grain at scene.at. */

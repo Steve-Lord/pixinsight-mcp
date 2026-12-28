@@ -4,7 +4,7 @@
 // The older instructions (giga-orchestrator.mjs) are left for decisionMode "gates" and a starless picture from colour data.
 // Where each of their rules went: docs/superpowers/specs/2026-12-22-giga-run-design.md, Results.
 import { buildGateTable } from '../gate-contract.mjs';
-import { finishAfter, finishFor } from '../fixed-finish.mjs';
+import { finishAfter, finishFor, SKY } from '../fixed-finish.mjs';
 import { bracketOf, mixesWithB, finishBar } from '../tournament.mjs';
 import { buildToolSet, ONCE_ON_B } from '../tools.mjs';
 import { MASKED_NXT_MAX, maskedGalaxyEnabled } from '../../ops/galaxy-finish.mjs';
@@ -69,10 +69,19 @@ function taste(brief, words, notes) {
 const STAR_STEPS = [['stretch_stars', {}], ['check_star_layer_integrity', {}], ['star_protected_blend', {}]].map(([tool, args]) => ({ tool, args: { stars_id: 'STARS', ...args } }));
 const OWN_VIEWS = new Set(['IMG', 'STARS']);
 
+const skyText = target => `Sky to ${target}: measure it with \`check_background_floor\`. Above: \`adjust_levels\` with shadows = (sky - ${target}) / ${round(1 - target, 4)}. Below: midtones = ${round(1 - target, 4)} x sky / (${target} + ${round(1 - 2 * target, 4)} x sky). Within 0.003: leave it.`;
+
 /** One step in words: the tool with its settings, without the names of the views. */
 function stepText(s) {
+  if ('sky' in s) return skyText(s.sky);
   const args = Object.fromEntries(Object.entries(s.args || {}).filter(([, v]) => !OWN_VIEWS.has(v)));
   return `${call(s.tool, args)}${onStars(s) && s.tool !== 'star_protected_blend' ? ' on the star layer' : ''}`;
+}
+
+/** A step in picture B, told as something that was done: an order here was followed a second time (Rosette run c6b03385). */
+function doneText(s, again) {
+  if ('sky' in s) return `sky brought to ${s.sky}${again ? ' again' : ''}`;
+  return stepText(s);
 }
 
 /** The fixed steps for this target as the agent can do them, or null when there is no list for its kind. */
@@ -83,8 +92,9 @@ const onStars = s => Object.values(s.args || {}).includes('STARS');
 function stepParts(brief, config) {
   const f = facts(brief, config), finish = finishAfter(finishFor(brief), f.t && stretchName(f.t, f.t.winner)); if (!finish) return null;
   const own = finish.steps.some(onStars);
-  const todo = [...finish.steps, ...(own || f.starless ? [] : STAR_STEPS)].filter(s => f.has(s.tool));
-  return { object: todo.filter(s => !onStars(s)).map(stepText), stars: todo.filter(onStars).map(stepText), tools: todo.filter(s => !onStars(s)).map(s => s.tool) };
+  const todo = [...finish.steps, ...(own || f.starless ? [] : STAR_STEPS)].filter(s => !s.tool || f.has(s.tool)), firstSky = todo.find(s => 'sky' in s);
+  const say = s => ('sky' in s && s !== firstSky ? `The sky to ${s.sky} again.` : stepText(s));
+  return { object: todo.filter(s => !onStars(s)).map(say), done: todo.filter(s => !onStars(s)).map(s => doneText(s, 'sky' in s && s !== firstSky)), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).map(s => s.tool).filter(Boolean), sky: !!firstSky, measured: !!finish.measured };
 }
 
 const FINE_TEXT = f => f.has('sharpen_fine') && 'Last on the object, once: `sharpen_fine`. It works its strength out from the picture.';
@@ -113,23 +123,28 @@ const TWO_VERSIONS = 'Of a step that matters make at most two versions, both mea
 /** The steps that work towards goals (tools/measured.mjs), for the agent. */
 const towards = f => `${['settle_tone', 'settle_colour', 'settle_red_teal', 'check_finish'].filter(f.has).map(t => `\`${t}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')} measure the picture and bring brightness and colour to what the raw data of this target call for. They may run again: \`check_finish\` last, after anything that moved tone or colour. A brightness or colour you chose on purpose they take back.`;
 
+/** The same for a galaxy, whose colours alone have a goal. */
+const COLOURS = '`settle_colour` measures the picture, takes out a broad green or pink cast and brings the colours of the galaxy to a strength that looks real. It may run again, after anything that moved colour. Colours you made stronger on purpose it takes back.';
+
 /** With picture B: what was done to the picture, what is left, and how to do a step differently. */
 function stepsAfterB(brief, config, f) {
-  const { object, stars, tools } = stepParts(brief, config), { failed: broken, off = [] } = f.B, failed = broken.filter(t => tools.includes(t)), once = [...new Set(tools)].filter(t => ONCE_ON_B.includes(t) && !failed.includes(t));
+  const { done, stars, tools, sky: setsSky, measured } = stepParts(brief, config), { failed: broken, sky, off = [] } = f.B, failed = broken.filter(t => tools.includes(t)), once = [...new Set(tools)].filter(t => ONCE_ON_B.includes(t) && t !== 'run_curves' && !failed.includes(t));
   return [
-    `Your picture has been through these steps, in this order${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}. Their goals were worked out from the raw data of this target, not from earlier pictures. This is the record of what was done, not a list of things to do:`, list(object),
-    `Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies ${once.map(t => `\`${t}\``).join(', ').replace(/, ([^,]*)$/, ' and $1')} are refused.`,
-    `${towards(f)}${off.length ? ` In B still off its goal: ${off.map(o => `${o.what} at ${round(o.is, 3)}, wanted ${round(o.wanted, 3)}`).join('; ')}.` : ''}`,
+    `Your picture has been through these steps, in this order${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}. ${measured ? 'Their goals were worked out from the raw data of this target, not from earlier pictures.' : 'They come from the pictures of this kind that the user picked.'} This is the record of what was done, not a list of things to do:`, list(done),
+    setsSky && Number.isFinite(sky) && Math.abs(sky - SKY) > 0.01 && `After them the sky stands at ${round(sky, 3)}: the contrast curve darkened it. That belongs to the look of B and is no mistake: do not bring it back to ${SKY} for the number's sake.`,
+    `Done twice, these steps give crunchy detail, blotches and colours too strong to look real. On your picture and its copies ${[...once.map(t => `\`${t}\``), ...(measured ? [] : ['the curves above'])].join(', ').replace(/, ([^,]*)$/, ' and $1')} are refused.`,
+    measured && `${towards(f)}${off.length ? ` In B still off its goal: ${off.map(o => `${o.what} at ${round(o.is, 3)}, wanted ${round(o.wanted, 3)}`).join('; ')}.` : ''}`,
+    !measured && tools.includes('settle_colour') && COLOURS,
     ...(stars.length ? ['The stars are left. They come last; in B they were done like this:', stars.map((l, i) => `${i + 1}. ${l}`).join('\n')] : []),
-    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. The stretch and \`settle_tone\` set the brightness, the sky included: leave the sky where it is. ${TWO_VERSIONS}`,
+    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. ${setsSky ? skyText(SKY) : `The stretch ${measured ? 'and `settle_tone` set' : 'set'} the brightness, the sky included: leave the sky where it is.`} ${TWO_VERSIONS}`,
   ].filter(Boolean).join('\n\n');
 }
 
 function steps(brief, config, f) {
   if (f.B) return stepsAfterB(brief, config, f);
   const own = describeSteps(brief, config), lines = (own || order(f)).map((l, i) => `${i + 1}. ${l}`).join('\n');
-  return `${own ? 'The goals of these steps were worked out from the raw data of this target:' : 'There is no tested list for this kind of target and data. This order works, with settings from single targets:'}\n\n${lines}\n\n`
-    + `They are your starting point, not your task: follow them, look, and change what this picture needs. ${own ? `${towards(f)} ` : ''}${TWO_VERSIONS} The noise reduction comes once${own ? '' : ', with that strength'}${f.starless ? '' : ', before the stars'}.`;
+  return `${own ? (finishFor(brief).measured ? 'The goals of these steps were worked out from the raw data of this target:' : 'These steps come from the pictures of this kind that the user picked:') : 'There is no tested list for this kind of target and data. This order works, with settings from single targets:'}\n\n${lines}\n\n`
+    + `They are your starting point, not your task: follow them, look, and change what this picture needs. ${!own ? '' : finishFor(brief).measured ? `${towards(f)} ` : f.has('settle_colour') ? `${COLOURS} ` : ''}${TWO_VERSIONS} The noise reduction comes once${own && finishFor(brief).measured ? '' : ', with that strength'}${f.starless ? '' : ', before the stars'}.`;
 }
 
 // ---- 4. Limits ----
@@ -200,7 +215,7 @@ function target(brief, config, f) {
     KIND[f.cls] || KIND.mixed_field,
     wish && `The run's config asks for ${wish} colours.`,
     f.cls === 'emission_nebula' && !f.narrowband && KEPT_RED,
-    galaxy && !f.narrowband && f.has('masked_galaxy_finish') && `For quite another look, \`masked_galaxy_finish\` does lanes, disc and colour in one call with amounts you set: on a copy of the untouched stretch, instead of the fixed steps and never on top of them${maskedGalaxyEnabled(brief) ? `; more saturation, curves through a mask and a second \`run_nxt\` (or one above ${MASKED_NXT_MAX}) are refused here` : ''}. A disc that turns lilac: \`trim_disc_hue\`.`,
+    galaxy && !f.narrowband && f.has('masked_galaxy_finish') && `\`masked_galaxy_finish\` does lanes, disc and colour in one call. To change them, run it again ${f.B ? 'on a copy of the untouched stretch' : 'on a fresh copy'} with other settings instead of adding tools on top${maskedGalaxyEnabled(brief) ? `; more saturation, curves through a mask and a second \`run_nxt\` (or one above ${MASKED_NXT_MAX}) are refused here` : ''}. A disc that turns lilac: \`trim_disc_hue\`.`,
     f.has('run_hdrmt') && (galaxy || f.cls === 'planetary_nebula') && 'More structure in a bright core: `run_hdrmt` only through a ring mask (`create_luminance_mask`, then `mask_ops` with donut), followed by `check_ringing`. Rings are its typical damage: undo it when they show.',
     f.narrowband && `False colours: \`FILTER_Ha\`${f.ch.S ? ', `FILTER_S`' : ''} and \`FILTER_O\` are open as stretched mono pictures without stars. Colour is a choice, not a measurement, but the sky is neutral. \`suggest_narrowband_balance\` proposes how much to raise the weaker channels. OIII makes the blue parts and is the weakest: its grain shows as colour blotches at 1:1.${f.has('lrgb_combine') ? ' If the palette softens the structure: `lrgb_combine` with `FILTER_Ha` as L, lightness 0.5 at most.' : ''}`,
     f.narrowband && (p.faint_halo?.lift === false ? 'The faint haze around the object: `compress_outer_haze` instead of lifting it.' : 'If the faint outer nebula got lost in the curve, `lift_faint_halo` and then `body_edge_contrast` bring it back as a soft cloud. Check at 1:1 that it is cloud and not grain.'),

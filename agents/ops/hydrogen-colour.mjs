@@ -7,7 +7,7 @@ import { redExcess } from './hue.mjs';
 import { pictureLevels } from './picture-levels.mjs';
 import { measureTwoColours } from './two-colours.mjs';
 import { clamp, ramp, rowsOf, soft } from './pixels.mjs';
-import { ownOf } from './galaxy-colour.mjs';
+import { ownOf } from './own-colour.mjs';
 
 /**
  * most: no place gets a stronger colour; blue: share of the green the blue may keep; orange: the most red that goes into the green; pale: part of the change bright pale places are spared;

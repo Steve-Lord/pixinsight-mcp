@@ -1,47 +1,67 @@
-// The colours of a galaxy in a stretched starless picture. All of its stars together have a colour, its own; the core lies on the yellow side of it, arms on the blue
-// side, dust lanes on the red. Made stronger away from grey, all of that sinks into the own colour: M31 became orange with brown arms (2026-12-27). So the differences
-// are made more vivid around the own colour, as far as they are such as star light has or clearly hydrogen, and the own colour stays. Both are wanted as the raw data have them, so a second time changes nothing.
-import { pictureLevels } from './picture-levels.mjs';
-import { FEW, MOST, across, along, channels, logs, ownColour, pinker, starLight } from './own-colour.mjs';
-import { clamp, lum, ramp, rowsOf, soft } from './pixels.mjs';
+// The colours of a galaxy in a stretched, finished starless picture. What is wanted is the same for every galaxy: how strong they are, and no broad cast that star light
+// cannot have. How much of a step that takes is read from the picture. Measured on the pictures the user kept (M33 e4a7f92e and M31, 2026-12-26): both lie on the line of
+// star light within 0.02 and have a strength of 0.30 and 0.33, while the finishing steps alone gave M33 0.23 and an M31 with an olive cast of 0.06.
+//
+// Colours made vivid around the galaxy's own, together with a stretch that lifted the outer disc, were tried first: M33 turned foggy and its colours patchy, and the user found
+// nothing of it as good as the picture they had (2026-12-27).
+import { brightness, clamp, ramp, soft } from './pixels.mjs';
 
-/** K: small differences grow so many times. TRUST: from which height above the sky, against that of the bright parts, a colour may change; next to the sky it is mostly the sky's own. CALM: sigma of the colours in clear and in faint places. GAS: pink that lies so many times further off the colours of stars than half of the places do, LEAST at least, is hydrogen, and grows like the rest. PALE: so much of the growth bright places are spared, or the core turns into orange with blue islands (M33). SURE: differences grow from the first so many times the unevenness of the sky above it, fully from the second; all of one brightness alike, or a galaxy falls apart into grey with coloured islands. */
-const K = [1, 5], TRUST = [0.05, 0.3], CALM = [2, 8], CLEAR = [0.1, 0.35], NEAR = 0.05, FAINTEST = 0.02, GAS = 4, LEAST = 0.05, HIGHEST = 0.98, PALE = 0.5, SURE = [10, 30];
-const grown = (d, k) => (d > 1e-6 ? Math.max(1, MOST * (1 - Math.exp(-k * d / MOST)) / d) : 1);
-/** Height of a place whose colour goes from `is` to `to`: as bright to the eye as before. With the strongest channel kept, the grey between yellow and blue would be brighter than both, a pale rim around every blue cloud. */
-const asBright = (v, is, to, sky) => { const rise = v * (lum(...is) / lum(...to) - 1), room = Math.max(1e-6, HIGHEST - sky - v); return rise > 0 ? v + room * (1 - Math.exp(-rise / room)) : v + rise; };
-/** Smallest x in [lo, hi] at which the rising f(x) reaches `wanted`. */
-const reach = (f, wanted, lo, hi) => { if (f(hi) <= wanted) return hi; if (f(lo) >= wanted) return lo; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (f(m) < wanted) lo = m; else hi = m; } return hi; };
-/** The same of the brightest `part` of the rows of a picture. */
-export const ownOf = (rows, sky, part) => { const some = rows.map(r => [r[0] - sky, r[1] - sky, r[2] - sky]).sort((a, b) => Math.max(...b) - Math.max(...a)); return ownColour(some.slice(0, Math.max(FEW, Math.round(part * some.length)))); };
-
+/** strength: see colourStrength; near: so far from it is good enough; cast: broad green or pink this small stays, as in the pictures the user kept; least, most: limits of the gain. */
+export const GALAXY_COLOUR = Object.freeze({ strength: 0.32, near: 0.03, cast: 0.02, least: 0.5, most: 2.2 });
 /**
- * How many times the unevenness of the sky a place of a picture stands above it, from its height there: `steady` of the raw data says it of the brightest 2 %, 5 % ... of the blocks, and a curve keeps their order.
- * `heights`: of the blocks of the picture, brightest first.
+ * Star light, as logarithms against red: a cooler star, or dust in front of it, takes half as much from the green as from the blue (1/530 - 1/620 against 1/460 - 1/620). What lies off that line
+ * is gas or a cast; gas is in small clouds, so what is broad is the cast.
  */
-function timesAbove(steady, heights) {
-  const at = (steady || []).map(([p, times]) => [Math.log(Math.max(heights[Math.min(heights.length - 1, Math.floor(p * heights.length))], 1e-4)), Math.log(times)]).reverse().filter((x, i, a) => !i || x[0] > a[i - 1][0] + 1e-6), n = at.length; if (n < 2) return () => Infinity;
-  return h => { const x = Math.log(Math.max(h, 1e-4)); if (x <= at[0][0]) return Math.exp(at[0][1] + x - at[0][0]); if (x >= at[n - 1][0]) return Math.exp(at[n - 1][1]); let i = 0; while (x > at[i + 1][0]) i++; return Math.exp(at[i][1] + (at[i + 1][1] - at[i][1]) * (x - at[i][0]) / (at[i + 1][0] - at[i][0])); };
-}
+const LINE = 0.49;
+/** px: BROAD = the smallest a cast can be; GRAIN = what the eye takes together; CALM = colours finer than this are grain, unless a place differs by KNOT, in part and in full. */
+const BROAD = 40, GRAIN = 2, CALM = 3, KNOT = [0.05, 0.13];
+/** Height above the sky: from where the colour may change, in part and in full, and from where a place belongs to the galaxy's body. LOW: so much of the picture is sky at least. */
+const CLEAR = [0.015, 0.065], BODY = 0.09, LOW = 0.08, EVERY = 5, WHITE = 0.98, FEW = 200;
 
-/** What of it is off in a picture, as offGoal names it. */
-export function offOwn(img, goals) {
-  const own = goals.own, is = own && ownOf(rowsOf(img), goals.sky, own.part); if (!is) return []; const s = t => 1 - Math.min(...channels(t)), off = []; if (Math.max(...is.tint.map((v, i) => Math.abs(v - own.tint[i]))) > 1.5 * NEAR) off.push({ what: 'own colour', is: s(is.tint), wanted: s(own.tint) }); if (Math.abs(is.spread - own.spread) > Math.max(0.015, 0.25 * own.spread)) off.push({ what: 'colour differences', is: is.spread, wanted: own.spread }); return off;
-}
+const sorted = a => Float32Array.from(a).sort(), share = (a, p) => a[Math.min(a.length - 1, Math.floor(p * a.length))];
+/** The picture blurred, places without data left out; null there. */
+function blurred({ W, H, ch }, sigma, there, cover = soft(there, W, H, sigma)) { return ch.map(a => soft(a, W, H, sigma).map((v, k) => (there[k] ? v / cover[k] : 0))); }
+const thereOf = ({ ch: [r, g, b] }) => r.map((v, k) => (v + g[k] + b[k] > 0 ? 1 : 0));
+/** Every EVERY-th place in both directions. */
+function* places(W, H) { for (let y = 2; y < H; y += EVERY) for (let x = 2; x < W; x += EVERY) yield y * W + x; }
 
-/** `goals`: { sky, green, own: wantedOwn of the raw data }. The brightness of a place stays. Returns { ch, before, after, k }: own colours before and after, k = how many times small differences grew. Without `own` only the green goes. */
-export function settleGalaxy(img, { sky, green = 0, own = null }) {
-  const { W, H, ch } = img, rows = rowsOf(img), l = pictureLevels(rows), none = { ch, before: null, after: null, k: 1 }; if (l?.bright == null) return none; const part = own?.part ?? 0.25, before = ownOf(rows, sky, part), aim = own && before ? own : null, height = l.bright - sky; if (!before) return none; const scatter = rows.filter(r => Math.max(...r.slice(0, 3)) - sky > CLEAR[1] * height).map(([r, g, b]) => Math.abs(across(logs([r - sky, g - sky, b - sky])) - across(before.tint))).sort((a, b) => a - b), limit = Math.max(LEAST, GAS * (scatter[scatter.length >> 1] ?? 0));
-  const times = timesAbove(own?.steady, rows.map(r => Math.max(r[0], r[1], r[2]) - sky).sort((a, b) => b - a));
-  const turn = (c, most, h) => { if (!aim) return channels(c, green); const k = 1 + (most - 1) * (1 - PALE * ramp(sky + h * height, 0.5, 0.9)), t = ramp(h, ...TRUST), clear = ramp(h, ...CLEAR), d = [c[0] - before.tint[0], c[1] - before.tint[1]], x = along(d), gas = Math.max(0, -across(d) - limit), pink = pinker(clear * gas * (grown(gas, k) - 1)), more = starLight(x * (grown(Math.abs(x), 1 + (k - 1) * ramp(times(h * height), ...SURE)) - 1)).map((v, i) => v + pink[i]), to = c.map((v, i) => v + t * (aim.tint[i] + d[i] + more[i] - v)), fade = pinker((1 - clear) * across(to));
-    return channels(to.map((v, i) => v + fade[i]), green); };   // next to the sky what lies across the colours of stars is the sky's, and fades
-  const rowsWith = k => rows.map(([r, g, b]) => { const p = [r - sky, g - sky, b - sky], v = Math.max(...p); return v > 0 ? turn(logs(p), k, v / height).map(x => sky + v * x) : [r, g, b]; }), k = aim ? reach(x => ownOf(rowsWith(x), sky, part)?.spread ?? 0, aim.spread, ...K) : 1;
-  const [fine, wide] = CALM.map(s => ch.map(a => soft(a, W, H, s))), out = ch.map(a => Float32Array.from(a));
+/** The broad colours: cast of every place (0 = on the line of star light, above it green, below pink), its height above the sky, the sky of every channel. Null without a galaxy. */
+function broad(img, there) {
+  const { W, H } = img, b = blurred(img, BROAD, there), light = brightness({ ch: b }), at = [...places(W, H)].filter(k => there[k]); if (at.length < FEW) return null;
+  const sky = b.map(a => share(sorted(at.map(k => a[k])), LOW)), dark = share(sorted(at.map(k => light[k])), LOW), body = at.filter(k => light[k] - dark > BODY); if (body.length < FEW / 4) return null;
+  const above = (c, k) => Math.max(b[c][k] - sky[c], 0) + 0.004, off = k => Math.log(above(1, k) / above(0, k)) - LINE * Math.log(above(2, k) / above(0, k));
+  return { sky, dark, light, off, cast: share(sorted(body.map(off)), 0.5) };
+}
+/** Median cast over the body of the galaxy; null without one. */
+export const castOf = img => broad(img, thereOf(img))?.cast ?? null;
+
+/** Colours of the body, one by one, for a quick look at what a gain does: [r, g, b, part of the gain that counts there]. */
+function samples(img, there, base) {
+  const fine = blurred(img, GRAIN, there), wide = soft(brightness(img), img.W, img.H, 12), out = []; for (const k of places(img.W, img.H)) if (there[k] && wide[k] - base.dark > BODY) out.push([fine[0][k], fine[1][k], fine[2][k], ramp(base.light[k] - base.dark, ...CLEAR)]); return out;
+}
+const strengthOf = (some, gain = 1) => share(sorted(some.map(([r, g, b, part]) => { const l = 0.2126 * r + 0.7152 * g + 0.0722 * b, k = 1 + (gain - 1) * part, c = [r, g, b].map(v => clamp(l + (v - l) * k)); return (Math.max(...c) - Math.min(...c)) / Math.max(...c, 1e-3); })), 0.9);
+/** How strong the colours are: (strongest - weakest) / strongest channel as on the screen, so strong or stronger in a tenth of the body. Null without a galaxy. */
+export function colourStrength(img) { const there = thereOf(img), base = broad(img, there); return base ? strengthOf(samples(img, there, base)) : null; }
+
+/** `strength`: the wanted one. The brightness of every place stays. Returns { ch, before, after: { strength, cast } or null, k: gain of the colours }. */
+export function settleGalaxy(img, { strength = GALAXY_COLOUR.strength } = {}) {
+  const { W, H, ch } = img, there = thereOf(img), base = broad(img, there); if (!base) return { ch, before: null, after: null, k: 1 };
+  const { near, cast, least, most } = GALAXY_COLOUR, L = brightness(img), before = { strength: strengthOf(samples(img, there, base)), cast: base.cast };
+  /** What of the cast goes beyond `stays` is taken out of the green, the brightness stays; then the grain in the colour goes, a knot of its own colour does not. */
+  const coloured = stays => {
+    const [r, , b] = ch, green = ch[1].map((v, k) => { if (!there[k]) return 0; const off = base.off(k), much = Math.sign(off) * Math.max(0, Math.abs(off) - stays); return base.sky[1] + (v - base.sky[1]) * Math.exp(-much * ramp(base.light[k] - base.dark, ...CLEAR)); });
+    const back = L.map((l, k) => (there[k] ? l / Math.max(0.2126 * r[k] + 0.7152 * green[k] + 0.0722 * b[k], 1e-6) : 0)), own = [r, green, b].map(a => a.map((v, k) => (there[k] ? v * back[k] - L[k] : 0)));
+    const calm = blurred({ W, H, ch: own }, CALM, there), knot = L.map((_, k) => ramp(Math.max(...own.map((a, c) => Math.abs(a[k] - calm[c][k]))), ...KNOT)); return own.map((a, c) => a.map((v, k) => calm[c][k] + knot[k] * (v - calm[c][k])));
+  };
+  const gainFor = colour => {
+    const some = samples({ W, H, ch: colour.map(a => a.map((v, k) => (there[k] ? L[k] + v : 0))) }, there, base), is = strengthOf(some); if (Math.abs(is - strength) <= near) return 1;
+    let lo = is < strength ? 1 : least, hi = is < strength ? most : 1; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (strengthOf(some, m) < strength) lo = m; else hi = m; } return (lo + hi) / 2;
+  };
+  let colour = coloured(cast), k = gainFor(colour); if (k > 1) { colour = coloured(cast / k); k = gainFor(colour); }   // the gain makes what stays of the cast larger as well
+  const out = ch.map(() => new Float32Array(W * H));
   for (let q = 0; q < W * H; q++) {
-    if (!(ch[0][q] + ch[1][q] + ch[2][q] > 0)) continue; const p = [0, 1, 2].map(c => fine[c][q] - sky), v = Math.max(...p); if (!(v > FAINTEST * height)) continue; const far = [0, 1, 2].map(c => wide[c][q] - sky), top = Math.max(...far), w = ramp(v / height, ...CLEAR), c = logs(p), from = top > 0 ? logs(far).map((x, i) => x + w * (c[i] - x)) : c;
-    // how a colour moves is read from the calm colour; what is added to a place is as smooth as that, or the grain would grow with it
-    const is = channels(from), grew = turn(from, k, v / height), u = asBright(v, is, grew, sky), l = lum(...grew), pale = l < 1 ? clamp((v * lum(...is) / u - l) / (1 - l)) : 0, to = grew.map(x => x + pale * (1 - x));   // no room left below white: then the colour gives way, not the brightness
-    for (let i = 0; i < 3; i++) out[i][q] = clamp(ch[i][q] + (u * to[i] - v * is[i]) * ramp(v / height, FAINTEST, 2 * FAINTEST));
+    if (!there[q]) continue; const l = L[q], c = colour.map(a => a[q]), top = Math.max(...c), low = -Math.min(...c), g = 1 + (k - 1) * ramp(base.light[q] - base.dark, ...CLEAR);
+    const f = Math.min(g, Math.max(Math.min(1, g), top > 0 ? (WHITE - l) / top : g), low > 0 ? l / low : g); for (let i = 0; i < 3; i++) out[i][q] = clamp(l + c[i] * f);   // no more colour than there is room for below white
   }
-  return { ch: out, before, after: ownOf(rowsOf({ W, H, ch: out }), sky, part), k };
+  const now = { W, H, ch: out }, end = broad(now, there); return { ch: out, before, after: { strength: strengthOf(samples(now, there, end ?? base)), cast: end?.cast ?? base.cast }, k };
 }

@@ -157,9 +157,9 @@ const curveAt = (points, x) => { const p = points.slice().sort((a, b) => a[0] - 
 const sameCurve = (a, b) => a?.length > 1 && b?.length > 1 && [...a, ...b].every(([x]) => Math.abs(curveAt(a, x) - curveAt(b, x)) <= SAME_CURVE);
 export function fixedStepRefusal(name, input = {}, brief) {
   const v = input?.view_id ?? input?.target_id; if (!ONCE_ON_B.includes(name) || !holdsPictureB(brief, v)) return null;
-  const steps = brief._tournament?.pictureB?.steps || [], done = steps.find(s => s.tool === (name === 'masked_galaxy_finish' && steps.some(d => d.tool === 'raise_detail') ? 'raise_detail' : name) && (name !== 'run_curves' || (s.args.channel === input.channel && sameCurve(s.args.points, input.points))));
+  const done = (brief._tournament?.pictureB?.steps || []).find(s => s.tool === name && (name !== 'run_curves' || (s.args.channel === input.channel && sameCurve(s.args.points, input.points))));
   if (!done) return null;
-  return `REFUSED: "${v}" holds picture B, and ${name === 'run_curves' ? `this ${input.channel} curve` : name} is one of the steps already done in it (${done.tool === name ? JSON.stringify(done.args) : `there by ${done.tool} and those after it`}). A second pass on top gives crunchy detail, blotches and colours too strong to look real. `
+  return `REFUSED: "${v}" holds picture B, and ${name === 'run_curves' ? `this ${input.channel} curve` : name} is one of the steps already done in it (${JSON.stringify(done.args)}). A second pass on top gives crunchy detail, blotches and colours too strong to look real. `
     + 'Leave it out. To do this step differently, clone_image the untouched stretch (the view whose name ends in _stretch) and do all the fixed steps there, each once, with your change.';
 }
 for (const name of ONCE_ON_B) {

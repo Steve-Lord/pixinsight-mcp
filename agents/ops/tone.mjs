@@ -13,9 +13,6 @@ export function levelsOf(img, area = null) {
   const o = rows.map(r => ({ L: lum(r[0], r[1], r[2]), x: Math.max(r[0], r[1], r[2]) })).sort((a, b) => a.L - b.L).slice(-Math.max(12, Math.round(area * rows.length))).map(b => b.x).sort((a, b) => a - b); return { ...l, faint: at(o, 25), middle: at(o, 60) };
 }
 
-/** The brightest place, without single pixels. */
-const highest = (ch, W, H) => soft(ch[0].map((v, k) => Math.max(v, ch[1][k], ch[2][k])), W, H, 3).reduce((a, v) => Math.max(a, v), 0);
-
 /** Where the bright parts go: to `wanted.bright`, but what already stands above it stays, up to `wanted.glow` (finishLevels: more only where the core is extreme). */
 export const brightGoal = (now, wanted) => (now == null || wanted.bright == null ? wanted.bright : clamp(now, wanted.bright, Math.max(wanted.bright, wanted.glow ?? 0)));
 
@@ -29,15 +26,13 @@ function curve(points) {
  * The points the curve goes through: measured level -> wanted level, both rising. Above the brightest parts it keeps the steepness it has there up to the brightest 0.2 %, as far as there is room
  * below ROOM (above 0.9 counts as full): ended at the brightest parts, it pressed the bar of IC 1396 into one flat patch. Bright parts that come down do it alone: what lies between them and the middle
  * parts keeps its height as far as the curve stays at least KNEE steep above it. On an even slope the red gas beside the threads of the Eastern Veil lost a third with them.
- * `peak`: the curve leaves the core of a galaxy as steep as it is; easeTop brings it below white. What lies around it is lifted only as far as its middle has room, or the core would end in a flat disc.
  */
 function pointsOf(now, wanted) {
-  const [room, white] = wanted.peak ? [1, 1] : [ROOM, TOP];
   const sky = wanted.sky ?? now.sky, f = Math.min(1, (1 - DARK) / Math.max(1 - now.dark, 1e-6)), low = [[0, sky * (1 - f)], [now.sky / 2, sky * (1 - f / 2)], [now.sky, sky]], pts = low.filter(([x], i) => i === 0 || x > 0);   // below the sky in proportion, flatter where dark parts would turn black
   for (const k of PARTS) if (now[k] != null && wanted[k] != null) { const [x, y] = pts.at(-1); if (now[k] > x + 0.01 && now[k] < 0.985) pts.push([now[k], clamp(wanted[k], y + 0.1 * (now[k] - x), Math.max(MOST * now[k], y + 0.1 * (now[k] - x)))]); }
   const top = pts.findIndex(([x]) => x === now.bright); if (top > 0 && wanted.bright != null) { const [x0, y0] = pts[top - 1], [x1, y1] = pts[top], wide = x1 - x0, slope = (y1 - y0) / wide, same = wide * (slope - KNEE) / (1 - KNEE); if (slope < 1 && same > 0.03 && wide - same > 0.03) pts.splice(top, 0, [x0 + same, y0 + same]); }
-  if (pts.length > low.length && now.top != null) { const [x, y] = pts.at(-1), up = now.top - x, least = 0.2 * up; if (up > 0.01 && now.top < 0.985) pts.push([now.top, y + clamp(up * Math.max(1, y / x), least, Math.max(least, room - y))]); }
-  const [x, y] = pts.at(-1); pts.push([1, pts.length === low.length ? 1 : clamp(Math.max(y + 0.2 * (1 - x), Math.min(white, y + 1.5 * (1 - x))), y, 1)]); return pts;
+  if (pts.length > low.length && now.top != null) { const [x, y] = pts.at(-1), up = now.top - x, least = 0.2 * up; if (up > 0.01 && now.top < 0.985) pts.push([now.top, y + clamp(up * Math.max(1, y / x), least, Math.max(least, ROOM - y))]); }
+  const [x, y] = pts.at(-1); pts.push([1, pts.length === low.length ? 1 : clamp(Math.max(y + 0.2 * (1 - x), Math.min(TOP, y + 1.5 * (1 - x))), y, 1)]); return pts;
 }
 
 /**
@@ -53,32 +48,27 @@ function bodyOf(now, sky, bright, wanted) {
   if (faint != null && middle != null) { faint += clear * (on('faint', power) - faint); middle = Math.max(middle, Math.min(on('middle', power), faint + clear * (now.middle - now.faint) / 2)); const kept = Math.min(on('middle', power), sky + h('middle')); middle += (wanted.clearMiddle ?? 0) * Math.max(0, (kept + Math.min(kept, held('middle', wanted.body))) / 2 - middle); } return { faint, middle };
 }
 
-/** Where a single pixel above the core of a galaxy ends at most. */
-const SPECK = 0.95;
 /**
  * Rims and specks too thin for the blocks: what is brighter than `from` is pressed together below TOP, short of the
  * 0.95 that counts as burnt. The curve starts with slope 1 and always rises, so their structure stays, and the three channels are scaled alike. Without such places it returns `ch` itself.
- * `peak`: the top is the core of a galaxy, no thin rim: the curve begins so far down that it is still half as steep at the very top, and the core keeps falling off from its middle. That top is the brightest smooth place
- * of the picture (W x H), not its brightest pixel: a bit of grain or of a star would press the whole core. What sticks out above it alone ends close to TOP.
  */
-export function easeTop(ch, { peak = false, W = 0, H = 0 } = {}) {
-  const n = ch[0].length; let most = 0; for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]); if (s > most) most = s; } if (!(most > TOP + 1e-4)) return ch;
-  if (peak && W) { most = highest(ch, W, H); if (!(most > TOP + 1e-4)) return ch.map(c => c.map((v, k) => v * Math.min(1, TOP / Math.max(ch[0][k], ch[1][k], ch[2][k], TOP)))); }
-  const k0 = peak ? clamp((TOP * Math.SQRT2 - most) / (Math.SQRT2 - 1), 0.5, RIM) : RIM, a = 1 / (TOP - k0) - 1 / (most - k0), out = ch.map(c => Float32Array.from(c)); for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]), u = s - k0; if (u > 0) { const f = Math.min(k0 + u / (1 + a * u), peak ? SPECK : 1) / s; for (const c of out) c[k] *= f; } } return out;
+export function easeTop(ch, from = RIM) {
+  const k0 = Math.min(from, TOP - 0.03), n = ch[0].length; let most = 0; for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]); if (s > most) most = s; } if (!(most > TOP + 1e-4)) return ch;
+  const a = 1 / (TOP - k0) - 1 / (most - k0), out = ch.map(c => Float32Array.from(c)); for (let k = 0; k < n; k++) { const s = Math.max(ch[0][k], ch[1][k], ch[2][k]), u = s - k0; if (u > 0) { const f = (k0 + u / (1 + a * u)) / s; for (const c of out) c[k] *= f; } } return out;
 }
 
 /**
- * `wanted`: { sky, faint, middle, bright, glow, brightest, area, noLift, peak }; peak: see easeTop; glow: see brightGoal; faint, middle = the fullest body wanted, clear = how sure the faint parts are, 0 to 1 (bodyOf); noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
+ * `wanted`: { sky, faint, middle, bright, glow, brightest, area, noLift }; glow: see brightGoal; faint, middle = the fullest body wanted, clear = how sure the faint parts are, 0 to 1 (bodyOf); noLift = parts only come down; what is missing lies on the curve between its neighbours. Returns { ch, before, after, rounds }, levels
  * as levelsOf gives them. A part is lifted 2.5 times at the most; the darkest 2 % stay at 0.8 of the sky or more.
  */
 export function settleTone(img, wanted) {
   const { W, H } = img; let ch = img.ch, now = levelsOf(img, wanted.area), rounds = 0; const before = now; if (!now) return { ch, before, after: now, rounds };
-  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])); aim.bright = brightGoal(before.bright, aim); if (wanted.peak && before.brightest != null) aim.brightest = Math.min(aim.brightest, before.brightest * Math.max(1, TOP / highest(ch, W, H))); if (aim.bright != null && !wanted.noLift) Object.assign(aim, bodyOf(before, aim.sky ?? before.sky, aim.bright, wanted)); const parts = l => [Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0], off = l => Math.max(...parts(l)), all = l => parts(l).reduce((s, v) => s + v, 0);   // a part that cannot be reached does not stop the others
+  const most = Object.fromEntries(PARTS.map(k => [k, MOST * (before[k] ?? 0)])), aim = Object.fromEntries(Object.entries(wanted).map(([k, v]) => [k, v != null && most[k] ? Math.min(v, wanted.noLift ? before[k] : most[k]) : v])); aim.bright = brightGoal(before.bright, aim); if (aim.bright != null && !wanted.noLift) Object.assign(aim, bodyOf(before, aim.sky ?? before.sky, aim.bright, wanted)); const parts = l => [Math.abs(l.sky / (aim.sky ?? l.sky) - 1), ...PARTS.map(k => (l[k] != null && aim[k] != null ? Math.abs(l[k] / aim[k] - 1) : 0)), l.dark < DARK ? 1 : 0], off = l => Math.max(...parts(l)), all = l => parts(l).reduce((s, v) => s + v, 0);   // a part that cannot be reached does not stop the others
   let miss = all(now); while (rounds < ROUNDS && off(now) > CLOSE) {
     const table = curve(pointsOf(now, aim)), strongest = ch[0].map((v, k) => Math.max(v, ch[1][k], ch[2][k])), g = soft(strongest, W, H, 1.5), next = ch.map(a => new Float32Array(a.length));
     for (let k = 0; k < g.length; k++) { const s = strongest[k]; if (!(s > 0)) continue; const v = clamp(Math.max(g[k], 0.25 * s)), i = Math.min(STEPS - 1, Math.floor(v * STEPS)), y = table[i] + (table[i + 1] - table[i]) * (v * STEPS - i), t = y / v; for (let c = 0; c < 3; c++) next[c][k] = ch[c][k] * t; }
-    const eased = wanted.peak ? next : easeTop(next), l = levelsOf({ W, H, ch: eased }, wanted.area), left = all(l); if (left >= miss - 0.001) break; ch = eased; now = l; miss = left; rounds++;
+    const eased = easeTop(next), l = levelsOf({ W, H, ch: eased }, wanted.area), left = all(l); if (left >= miss - 0.001) break; ch = eased; now = l; miss = left; rounds++;
   }
-  if (now.brightest != null) ch = easeTop(ch, { peak: wanted.peak, W, H });   // a core only here: pressed in every round it would end flat
+  if (now.brightest != null) ch = easeTop(ch);
   return { ch, before, after: now, rounds };
 }

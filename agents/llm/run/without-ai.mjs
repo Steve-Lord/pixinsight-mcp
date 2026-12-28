@@ -44,12 +44,12 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
   /** Makes one picture; a bad one only `anyway`. */
   const make = async (job, anyway = false) => {
     const { name, bolder, list, file, hasStars, called } = job, label = String.fromCharCode(65 + made.length), id = `${targetName}_fin_${label}`, stretch = bolder ? made[0].stretch : name, open = new Set(); let fault = null, now = null, burnt = null;
-    const check = async () => { try { now = await levels(ctx, id); fault = burnt || pictureFault(now, { nebula }); } catch (e) { log(`  [without AI] ${name}: not measured (${e.message})`); } if (!fault && finish && now) { const twin = made.find(m => sameLevels(now, m.levels)); if (twin) fault = { text: `as good as the same as ${twin.label}`, by: 0 }; } if (fault && !anyway) throw new NotOffered(fault.text); };
+    const check = async () => { try { now = await levels(ctx, id); fault = burnt || pictureFault(now, { nebula }); } catch (e) { log(`  [without AI] ${name}: not measured (${e.message})`); } if (!fault && finish?.measured && now) { const twin = made.find(m => sameLevels(now, m.levels)); if (twin) fault = { text: `as good as the same as ${twin.label}`, by: 0 }; } if (fault && !anyway) throw new NotOffered(fault.text); };
     const onStarless = async () => { if (finish && !bolder && !made.length) await ops.save(ctx, id, starlessA); await check(); };
     const openAs = async (file, v) => { await ops.open(ctx, file, v); open.add(v); }, closeView = async v => { if (open.delete(v)) await ops.close(ctx, v); };
     try {
-      log(`  [without AI] ${label}: ${name}`); await openAs(file, id); if (!list) await check();
-      if (list && finish && !bolder) { try { burnt = burntOut(await levels(ctx, id), { nebula }); } catch { /* the check after the steps says so */ } if (burnt && !anyway) { fault = burnt; throw new NotOffered(`${burnt.text} in the stretch already`); } }
+      log(`  [without AI] ${label}: ${name}`); await openAs(file, id); if (bolder && !finish.measured) await ops.curves(ctx, id, 'bolder'); if (!list) await check();
+      if (list && finish?.measured && !bolder) { try { burnt = burntOut(await levels(ctx, id), { nebula }); } catch { /* the check after the steps says so */ } if (burnt && !anyway) { fault = burnt; throw new NotOffered(`${burnt.text} in the stretch already`); } }
       const r = list ? await finishWith(ctx, { finish: list, brief, store, view: id, starsFile, onStarless, log }) : { failed: [], starsBlended: hasStars }, how = `${finishName(name, { ...called, starless: data.starless, result: r })}${fault ? `, ${fault.text}` : ''}`;
       let defects; try { defects = await evaluateDefects(ctx, id); } catch (e) { defects = [`defect check failed: ${e.message}`]; }
       made.push({ stretch, finished: !!finish, levels: now, ...(r.off?.length ? { offGoals: r.off.map(o => o.what) } : {}), ...await saveFinalist(ctx, { label, how, id, defects, base: pictureBase({ outputDir, targetName, store }, label), centre: brief._inventory?.centre || null, prefsDir, addStars, ops, log, openAs, closeView }) });
@@ -59,7 +59,7 @@ export async function buildFixedPictures(ctx, { store, brief, prepResult, output
   };
   for (const job of jobs) await make(job);
   if (!made.length && rejected.length) { log('  [without AI] none of the pictures is good: the least bad one is shown'); await make(rejected.splice(rejected.indexOf(rejected.reduce((a, b) => (b.fault.by < a.fault.by ? b : a))), 1)[0].job, true); }
-  if (finish && made.length && !made.some(m => m.stretch === 'ghs-bold')) await make({ name: BOLDER, bolder: true, list: bolderSteps(finishAfter(finish, made[0].stretch)), file: starlessA, called: { as: BOLDER } });
+  if (finish && made.length && !(finish.measured && made.some(m => m.stretch === 'ghs-bold'))) await make({ name: BOLDER, bolder: true, list: bolderSteps(finishAfter(finish, made[0].stretch)), file: starlessA, called: { as: BOLDER } });
   fs.rmSync(starlessA, { force: true });
   if (!made.length) throw new Error(`no picture could be made (${problems.join('; ')})`);
   const finalists = made.map(({ coreRect, levels, ...f }) => f), starsReg = addStars?.registration?.(), notOffered = rejected.map(x => `${x.job.name}: ${x.fault.text}`);
