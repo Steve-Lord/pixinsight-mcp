@@ -1293,10 +1293,11 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
 
   // The Gaia stars of the field, for the nebulae in the star layer (agents/ops/star-catalogue.mjs): asked for while the picture has its
   // coordinates, which the crops below drop. Their origin is followed in x0, y0.
-  let catalogueStars = null;
+  let catalogueStars = null; const cutAt = { ...untouchedAt };   // where the picture lies in the one the gradient phase saw
   // The objects of the field, for the names on the finished pictures (run-names.mjs), follow the crops the same way.
   const sky = await noteObjects({ ctx, config, from: { view: targetName }, dir: opts.runDir || outputDir, log });
   const cropped = async (box) => {
+    if (box) { cutAt.x0 += box.x0; cutAt.y0 += box.y0; }
     if (box && catalogueStars?.file) { catalogueStars.x0 += box.x0; catalogueStars.y0 += box.y0; }
     if (box && sky.file) try { await followCrop(ctx, targetName, sky.file, box); } catch (e) { fs.rmSync(sky.file, { force: true }); log(`  Known objects: lost with the crop (${e.message})`); }
   };
@@ -1421,7 +1422,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
   } catch (e) { log(`  Colour of clipped stars: skipped (${e.message})`); }
   forget();
   // A Milky Way field: how clear each place is, and the colour of its clouds (agents/ops/field-clear.mjs, field-colour.mjs), for the finishing steps.
-  if (brief?._milkyWay) try { log(fieldMapsReport(await saveFieldMaps(ctx, targetName, starView?.id, brief._milkyWay.file))); } catch (e) { log(`  Maps of the Milky Way field: failed (${e.message}); it will only be stretched`); }
+  if (brief?._milkyWay) try { log(fieldMapsReport(await saveFieldMaps(ctx, targetName, starView?.id, brief._milkyWay.file, { at: cutAt }))); } catch (e) { log(`  Maps of the Milky Way field: failed (${e.message}); it will only be stretched`); }
 
   // Emission fields with a blue reflection component (M8/M20 8e51e505: the Trifid's blue lobe was right in colour but
   // faint): lift the bluish nebula on the STARLESS linear image before the stretch (agents/ops/reflection-blue.mjs).

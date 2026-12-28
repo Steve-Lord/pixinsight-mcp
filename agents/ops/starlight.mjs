@@ -66,7 +66,7 @@ function cellsOf({ W, H, ch }, B, w, h) {
 /**
  * `sums` = what starlightSumsPjsr writes: { W, H, B, CW, CH, edges, cells, bright }, cells[(row * CW + column) * steps of magnitude + step] = light in G, BP and RP (1 = magnitude 10); bright = [x, y, G, BP, RP].
  * `forced`: the kind was set in the config; then a field the catalogue explains badly is taken all the same, with the starlight as strong as the single stars say, unless its glow holds far less or more of it (STARLIGHT.holds).
- * Returns { ok, reason, ratio, likeness, share, from, stars, response: [3 x [a, b]], wanted, corners, skyAt(c, x, y), lensAt(c, x, y), W, H }; x, y in pixels from the edge.
+ * Returns { ok, reason, ratio, likeness, share, from, stars, response: [3 x [a, b]], starColours: { B, w, h, q } = BP - RP of the light of the fainter stars in and next to every cell, wanted, corners, skyAt(c, x, y), lensAt(c, x, y), W, H }; x, y in pixels from the edge.
  * wanted: the average colour, brightness 1, that the catalogue's stars give the bright half of the field through this camera. The clouds are brought to it once they are what is shown (cloudColour, field-colour.mjs):
  * sharpening turns more of the blue light into single stars, and a factor worked out here made the clouds of Aquila too red (red / green 1.32 for 1.21).
  */
@@ -94,7 +94,8 @@ export function fitStarlight(img, sums, { forced = false } = {}) {
   // 4. the colour the catalogue's stars give the bright half through this camera
   const clean = [0, 1, 2].map(c => med[c].map((v, k) => (v - dot(surface[k], sky[c])) / lenses[c][k] * middle / sun[c])), L = clean[0].map((v, k) => lum(v, clean[1][k], clean[2][k])), order = Float64Array.from(L.filter((_, k) => quiet[k])).sort(), [lo, hi] = [0.55, 0.97].map(p => order[Math.floor(p * order.length)]), bright1 = place.map((_, k) => k).filter(k => quiet[k] && L[k] > lo && L[k] < hi);
   const want = k => { const q = colourOf(lightOf(k, 2)), v = [0, 1, 2].map(c => seen(c, q) / seen(c, STARLIGHT.sun)); return v.map(x => x / lum(...v)); }, wants = bright1.map(want), wanted = [0, 1, 2].map(c => sortedMiddle(wants.map(v => v[c])));
-  return { ok: true, reason: null, ...told, share: shares[1], shares, response, wanted, corners: [[9, 9], [W - 9, 9], [9, H - 9], [W - 9, H - 9]].map(([x, y]) => lensAt(1, x, y) / middle), skyAt, lensAt, sun, W, H, forced: bad };
+  const starColours = { B, w: CW, h: CH, q: Float32Array.from({ length: CW * CH }, (_, k) => { const s = [0, 0, 0]; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const x = (k % CW) + i, y = Math.floor(k / CW) + j; if (x < 0 || y < 0 || x >= CW || y >= CH) continue; for (let b = 2; b < steps; b++) for (let c = 0; c < 3; c++) s[c] += cells[((y * CW + x) * steps + b) * 3 + c]; } return s[2] > 0 ? colourOf(s) : STARLIGHT.sun; }) };
+  return { ok: true, reason: null, ...told, share: shares[1], shares, response, starColours, wanted, corners: [[9, 9], [W - 9, 9], [9, H - 9], [W - 9, H - 9]].map(([x, y]) => lensAt(1, x, y) / middle), skyAt, lensAt, sun, W, H, forced: bad };
 }
 const lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 function correlation(a, b, use) { let n = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0; a.forEach((v, k) => { if (!use[k]) return; n++; x += v; y += b[k]; xx += v * v; yy += b[k] * b[k]; xy += v * b[k]; }); return (n * xy - x * y) / Math.sqrt(Math.max((n * xx - x * x) * (n * yy - y * y), 1e-300)); }
@@ -175,5 +176,5 @@ export async function clearSkyglow(ctx, viewId, { forced = false, pixelScale = n
 }
 
 /** What the later steps and the log need of it, as plain data. */
-export const skyglowRecord = ({ found: { ratio, likeness, stars, from, share, shares, response, wanted, corners, forced }, pedestal }) => ({ ratio, likeness, stars, from, share, shares, response, wanted, corners, forced, pedestal });
+export const skyglowRecord = ({ found: { ratio, likeness, stars, from, share, shares, response, starColours, wanted, corners, forced }, pedestal }) => ({ ratio, likeness, stars, from, share, shares, response, wanted, corners, forced, pedestal, starColours: starColours && { ...starColours, q: Array.from(starColours.q, v => +v.toFixed(3)) } });
 export const skyglowReport = r => `  Skyglow told from starlight by Gaia and taken off: ${(100 * (1 - r.ratio)).toFixed(0)} % of what a smooth surface leaves is explained by the stars (${r.stars} single stars measured, light in the corners ${r.corners.map(c => c.toFixed(2)).join(' / ')} of the middle)${r.forced ? '; that is little, but the kind of target was set in the config' : ''}. A star like the Sun is white.`;

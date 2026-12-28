@@ -28,8 +28,8 @@ async function milkyWay({ ctx, config, brief, store }, { targetName, hasL, hasHa
   try {
     const key = gradientHash(config.files, await getStats(ctx, targetName), { starlight: 1 }), files = config.files || {}, r = await clearSkyglow(ctx, targetName, { forced, pixelScale: files.pixelScale, hintFile: referenceMasterPath(files), cacheFile: path.join(GRADIENT_CACHE_DIR, `${key}_starlight.json`), log: console.log });
     if (!r.applied) { if (!r.narrow) console.log(`  Not handled as a Milky Way field: ${r.reason}`); return false; }
-    const record = skyglowRecord(r), file = path.join(store.baseDir, 'milky-way.json'); fs.writeFileSync(file, JSON.stringify(record)); console.log('\n--- Phase 1.5: a wide field of the Milky Way ---'); console.log(skyglowReport(record));
-    fs.appendFileSync(path.join(store.baseDir, 'trace.jsonl'), JSON.stringify({ type: 'run_meta', ts: Date.now(), event: 'milky_way', ...record }) + '\n');
+    const record = skyglowRecord(r), { starColours, ...told } = record, file = path.join(store.baseDir, 'milky-way.json'); fs.writeFileSync(file, JSON.stringify(record)); console.log('\n--- Phase 1.5: a wide field of the Milky Way ---'); console.log(skyglowReport(record));
+    fs.appendFileSync(path.join(store.baseDir, 'trace.jsonl'), JSON.stringify({ type: 'run_meta', ts: Date.now(), event: 'milky_way', ...told }) + '\n');
     if (!forced) { brief.target.classification = 'milky_way'; brief.processingProfile = profileFor('milky_way'); } brief._milkyWay = { file }; return true;
   } catch (e) { console.log(`  Not handled as a Milky Way field: ${e.message}`); return false; }
 }
