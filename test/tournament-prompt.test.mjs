@@ -102,7 +102,7 @@ test('a galaxy whose core far outshines its disc: the agent has the step that li
 test('the fixed steps are those of the run without AI, with their numbers', () => {
   const galaxy = describeSteps(briefFor('galaxy_spiral', RGB, RESULT['seti won']).brief, { files: RGB }), text = galaxy.join('\n');
   assert.equal(galaxy.length, FIXED_FINISHES.galaxy.steps.length - 1, 'the core of this one was not measured, so its step is not in the list');
-  assert.match(text, /`masked_galaxy_finish` \{core_lo: 0\.5, disc_lo: 0\.24, disc_hi: 0\.36, lhe: \[\[80,0\.34,1\.9\],\[180,0\.12,1\.5\]\], core_saturation: 0\.5, satellite_saturation: 1\}/);
+  assert.match(text, /`masked_galaxy_finish` \{core_lo: 0\.5, disc_lo: 0\.24, disc_hi: 0\.36, lhe: \[\[80,0\.34,1\.9\],\[180,0\.12,1\.5\]\], core_saturation: 0\.5, satellite_saturation: 0\.5\}/);
   assert.match(text, /`run_nxt` \{denoise: 0\.3, detail: 0\.15\}/);
   assert.match(text, /`curve_stars` on the star layer/); assert.match(text, /`star_protected_blend` \{strength: 1, .*reduction: 1\.15\}/); assert.match(text, /Sky down to 0\.058 under an unchanged galaxy.*`run_curves`.*\(s, 0\.058\)/);
   assert.ok(text.includes(String(SKY)) && text.includes('`check_background_floor`') && text.includes('`adjust_levels`'));

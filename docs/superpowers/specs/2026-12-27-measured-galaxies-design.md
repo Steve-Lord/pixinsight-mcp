@@ -152,8 +152,8 @@ patches. The mistake was to read "fuller disc" as brighter middle levels, and to
 
 **Noise before the stretch.** In galaxies, places 8 to 25 times the noise above the sky keep their brightness untouched, and only their colour is cleaned, gently. All of it cleaned, M33's core was a map of smooth patches.
 Reflection nebulae are cleaned lightly instead (`LIGHT_CLEANING`: 30 or 45 %, more only for data that need it): the threads of M45 lie 4 to 10 times above the noise and became broad patches at 60 to 90 %.
-`calm_noise` takes the rest out after the stretch and knows threads from noise; no more than 0.003 of grain stays. With more grain than that allows (over 0.010 at the start), the faint light of a reflection nebula, up to 3 grains above the sky, is also smoothed over 5 px, fading out until 6.4 grains (`calmFaint`, `dust: true`): grain of 0.003 alone still left M45's sky mottled 5 to 10 px wide. Never for other nebulae: a faint thread of the Veil would lose four fifths of its height.
-In the brighter dust lone clusters of grain stayed as dark specks; where less than 0.4 of the variation there was before is left around a place, they go, and a little of the picture's own grain comes back (`loneGrains`).
+`calm_noise` takes the rest out after the stretch and knows threads from noise; no more than 0.003 of grain stays. With more grain than that allows (over 0.010 at the start), the faint light of a reflection nebula, up to 3 grains above the sky, is also smoothed over 5 px, fading out until 6.4 grains, with a little of the finest grain left (`calmDust`, `dust: true`): grain of 0.003 alone still left M45's sky mottled 5 to 10 px wide. Never for other nebulae: a faint thread of the Veil would lose four fifths of its height.
+In the brighter dust lone clusters of grain stayed as dark specks. They are rare and stand far above what is usual around them, so they are cut to that; threads fill their surroundings evenly and stay.
 
 **Small bright points of a galaxy.** Star removal took the points out of two blue star clouds in M33 and left them dark. Gaia lists every star of that brightness, so in a galaxy a spot of 25 px that it does not list, twice as
 bright as its faintest star there, goes back (`CLEAR_IN_GALAXIES`).
@@ -202,3 +202,6 @@ one blue, that of its stars: the green of its places is put on the line from whi
 - Edge-on and elliptical galaxies and galaxy clusters use the new steps as well, though there are no data to try them on.
 - M45 has been tried with Canon data only. A Seestar picture of it may need another look.
 - If the inner disc of M33 comes out flat all the same, its bright goal is lowered; no extra picture is added for it.
+
+**After the user saw the new M31 (2026-12-27):** better than the export2 one, but M32 looked too yellow-brown and the red stars brownish. Both were faults. M32 got the full colour boost while the core gets half of it;
+now both get the same. Green of a star was always midway between its red and blue, so all warm stars had one hue; now stars keep their own green where the field shows that the camera lets no infrared through.

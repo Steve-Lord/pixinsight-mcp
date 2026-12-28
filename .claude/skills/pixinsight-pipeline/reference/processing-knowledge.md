@@ -1602,10 +1602,16 @@ Which steps: SKILL.md, "Galaxies" and "Reflection nebulae". Reasons and numbers:
 - **Strength of colour: 0.30 (M33) and 0.33 (M31) at the 90th percentile in the kept pictures.** One gain for the whole galaxy is enough. Colour made vivid around the galaxy's own middle colour gave brown and blue patches.
 - **Follow a galaxy's colour in rings through every step** (blue against red, core = 1). M31's blue disc was lost in star removal (up to 12 % of the bulge's red), in GraXpert (up to 27 % of the blue outside)
   and in the old finish (a fifth). Brightness alone shows none of it.
-- **Stars and companions belong to the picture.** The four MTF passes plus reduction 2.5 made every star white; `curve_stars` gives M31 the orange and blue stars of the kept picture. `satellite_saturation` 0.3, tuned on one M31, greyed M32.
+- **Stars and companions belong to the picture.** The four MTF passes plus reduction 2.5 made every star white; `curve_stars` gives M31 the orange and blue stars of the kept picture. `satellite_saturation` 0.3, tuned on one M31, greyed M32; at 1 it came out yellower than the core (0.34 against 0.26), though it is
+  paler in the raw data (red/green 1.06 against 1.10). A companion gets what the core gets.
+- **Green midway between red and blue makes every warm star the same orange, hue 30°, which looks brown when it is small and dim.** The raw M31 has 28 to 43°. It was meant for cameras that let infrared through (warm stars turn
+  magenta there). The field itself tells which it is: warm stars with an IR-cut filter have 1.02 to 1.05 of midway, full-spectrum Canon and dual-band fields 0.74 to 0.96.
 - **Noise reduction at 90 % makes a map out of a bright core** (M33, 20 to 40 times above the noise). Best was: brightness as it was, colour cleaned gently; NXT works on a copy, the two are mixed by brightness.
 - **Threads near the noise want light cleaning.** M45's lie 4 to 10 times above it: at 30 % before the stretch they stay threads, at 60 % and more they become broad patches. The grain that is left goes in `calm_noise`,
   which tells threads from noise; with 30 % of so much grain kept the sky was mottled, hence at most 0.003. Clusters of grain that vary by chance like structure stayed as dark specks, seen only at 1:1.
+  Smoothing them away took the faint threads along; cutting what stands out far above the usual around it did not.
+- **Never smooth a sky to no grain at all.** `raise_detail` measures the grain of the sky; at 0 nothing stood clear of it, it changed nothing and still reported "40 % more contrast" (M45). A step's report
+  is no proof: compare the pictures before and after.
 - **Two cameras blended: look at the nucleus.** In the M31 made of the Seestar's and the Canon's master it was green out to 10 px, turquoise in the finished picture. `mendCore` (core-colour.mjs) mends any
   colour no star light has, pink or green, when it fills the middle 6 px.
 - **M45:** the strength of the raw colour is right; `vivid` made it cobalt. Its full levels gave plateaus with hard edges, the usual stretch a thin nebula: half way between is right. Raise detail in all channels alike,

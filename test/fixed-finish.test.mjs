@@ -97,7 +97,7 @@ const go = (b, kind, more = {}) => runFixedFinish({}, { finish: FIXED_FINISHES[k
 test('the steps run in order on the given view, the stars from their file, and the brief stays as it was', async () => {
   const b = bench({}, [0.169, 0.095, 0.058]), own = brief('galaxy_spiral'), out = await go(b, 'galaxy', { brief: own });
   assert.deepEqual(b.calls.map(c => c[0]), ['masked_galaxy_finish', 'adjust_levels', 'run_nxt', 'run_curves', 'run_curves', 'settle_colour', 'raise_core', 'sharpen_fine', ...STARS]);
-  assert.deepEqual(b.calls[4][1], { view_id: 'V', channel: 'RGB', points: groundCurve(0.095) }); assert.deepEqual(b.calls[6][1], { view_id: 'V' }); assert.equal(b.calls[0][1].satellite_saturation, 1, 'companions keep their colour');
+  assert.deepEqual(b.calls[4][1], { view_id: 'V', channel: 'RGB', points: groundCurve(0.095) }); assert.deepEqual(b.calls[6][1], { view_id: 'V' }); assert.equal(b.calls[0][1].satellite_saturation, b.calls[0][1].core_saturation, 'companions are treated like the core: M32, a little paler than it in the raw data, came out yellower');
   assert.equal(b.calls[0][1].view_id, 'V'); assert.deepEqual(b.calls[1][1], { view_id: 'V', shadows: 0.0818 }); const [[file, id]] = b.opened; assert.equal(file, starsFile);
   assert.deepEqual(b.calls[8][1], { view_id: id, picture_id: 'V' }); assert.equal(b.calls[10][1].target_id, 'V'); assert.equal(b.calls[10][1].stars_id, id); assert.deepEqual(b.closed, [id]);
   assert.deepEqual(out, { sky: 0.058, failed: [], starsBlended: true, off: [] }); assert.equal(own._touched, undefined); assert.ok(!JSON.stringify(FIXED_FINISHES).includes('"V"'));

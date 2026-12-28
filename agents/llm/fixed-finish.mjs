@@ -42,7 +42,7 @@ const LIT_BY_STARS = OWN_STARS.map(s => (s.tool === 'star_protected_blend' ? { .
 /** `first`: the stretch whose picture is A, see firstStretch for galaxies. `level`: the step sets the brightness, see finishAfter. `measured`: works towards goals. An HOO picture gets its RGB stars afterwards. */
 export const FIXED_FINISHES = {
   galaxy: { kind: 'galaxy', first: 'ghs-bold', steps: [
-    { tool: 'masked_galaxy_finish', args: { view_id: IMG, core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80, 0.34, 1.9], [180, 0.12, 1.5]], core_saturation: 0.5, satellite_saturation: 1 } },   // companions keep their colour: M32 and M110 are warm
+    { tool: 'masked_galaxy_finish', args: { view_id: IMG, core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80, 0.34, 1.9], [180, 0.12, 1.5]], core_saturation: 0.5, satellite_saturation: 0.5 } },   // companions like the core: at 0.3 M32 turned grey, at 1 yellower than the core, which it is not in the raw data
     { sky: SKY, level: true },
     { tool: 'run_nxt', args: { view_id: IMG, denoise: 0.3, detail: 0.15 } },
     curve(IMG, [[0, 0], [0.3, 0.3], [0.6, 0.6], [0.85, 0.85], [1, 0.92]]),

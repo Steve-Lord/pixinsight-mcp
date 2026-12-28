@@ -25,7 +25,7 @@ What they chose in earlier runs, newest first:
 
 Your picture has been through these steps, in this order. They come from the pictures of this kind that the user picked. This is the record of what was done, not a list of things to do:
 
-- `masked_galaxy_finish` {core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80,0.34,1.9],[180,0.12,1.5]], core_saturation: 0.5, satellite_saturation: 1}
+- `masked_galaxy_finish` {core_lo: 0.5, disc_lo: 0.24, disc_hi: 0.36, lhe: [[80,0.34,1.9],[180,0.12,1.5]], core_saturation: 0.5, satellite_saturation: 0.5}
 - sky brought to 0.095
 - `run_nxt` {denoise: 0.3, detail: 0.15}
 - `run_curves` {channel: "RGB", points: [[0,0],[0.3,0.3],[0.6,0.6],[0.85,0.85],[1,0.92]]}
