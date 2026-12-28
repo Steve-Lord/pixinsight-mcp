@@ -42,6 +42,10 @@ test('taken off, the clouds keep their light and colour everywhere, and a star l
   for (const [c, a] of off.entries()) { const s = a.map(Math.abs).sort((x, y) => x - y); assert.ok(s[Math.floor(0.95 * s.length)] < 0.06 * HEIGHT, `channel ${c}: 95 of 100 places within ${(s[Math.floor(0.95 * s.length)] / HEIGHT).toFixed(3)} of the height`); }
 });
 
+test('the average colour the clouds should have comes from the stars of the catalogue, through this camera, a star like the Sun white', () => {
+  const [r, g, b] = fitted.wanted, want = c => respond(c, 0.9) / respond(c, 0.82); assert.ok(Math.abs(r / g - want(0) / want(1)) < 0.06 && Math.abs(b / g - want(2) / want(1)) < 0.06, `${r / g} ${b / g}`); assert.ok(Math.abs(0.2126 * r + 0.7152 * g + 0.0722 * b - 1) < 0.02);
+});
+
 test('black borders stay black and do not bend the surfaces', () => {
   const f = field({ border: 60 }), r = fitStarlight(f.img, f.sums), { ch } = takeOff(f.img, r); assert.equal(r.ok, true, r.reason);
   assert.ok(worst(grid((x, y) => r.skyAt(1, x, y) - fitted.skyAt(1, x, y))) < 0.05 * HEIGHT); for (let c = 0; c < 3; c++) assert.equal(ch[c][500 * W + 20], 0);

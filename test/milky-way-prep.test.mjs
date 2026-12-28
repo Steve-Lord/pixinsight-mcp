@@ -25,7 +25,7 @@ test('the questions to Gaia: tile by tile, every star once, its light in the cel
   assert.ok(Math.abs(cells.reduce((s, v) => s + v, 0) - [[8.5, 8.9, 7.9], [12, 12.4, 11.3], [15, 15.35, 14.4]].flat().reduce((s, m) => s + 10 ** (-0.4 * (m - 10)), 0)) < 0.01); assert.deepEqual(bright, [[499.5, 249.5, 8.5, 8.9, 7.9]]);
 });
 
-const FOUND = { ok: true, ratio: 0.47, likeness: 0.98, stars: 900, from: 10, share: 0.94, shares: [0.9, 0.94, 1], white: [1, 1, 0.9], response: [[0, 0], [0, 0], [0, 0]], corners: [1, 1, 1, 1] };
+const FOUND = { ok: true, ratio: 0.47, likeness: 0.98, stars: 900, from: 10, share: 0.94, shares: [0.9, 0.94, 1], wanted: [1, 1, 0.9], response: [[0, 0], [0, 0], [0, 0]], corners: [1, 1, 1, 1] };
 async function clear({ probe = { W: 100, H: 80, color: true, solved: true, degrees: 60 }, solves = true, sums = true, fit = FOUND, ...input } = {}) {
   const did = [], dir = folder('clear'), cacheFile = path.join(dir, ...(input.cached ? [] : ['not', 'there', 'yet']), 'sums.json'); if (input.cached) fs.writeFileSync(cacheFile, JSON.stringify({ W: 100, H: 80 })); let solved = probe.solved;
   const parts = { probe: async () => ({ ...probe, solved, degrees: solved ? probe.degrees : null }), solve: async () => { did.push('solve'); solved = solves; return { solved: solves, error: 'no match' }; }, sums: async (_c, _v, f) => { did.push('gaia'); if (!sums) return { reason: 'the Gaia search failed' }; fs.writeFileSync(f, JSON.stringify({ W: 100, H: 80 })); return { stars: 5 }; }, read: async () => ({ W: 100, H: 80, ch: [] }), fit: (_i, _s, o) => { did.push(o.forced ? 'fit forced' : 'fit'); return fit; }, takeOff: () => ({ ch: [], pedestal: 0.001 }), write: async () => { did.push('write'); } };
@@ -57,7 +57,7 @@ async function gradient({ cls = 'mixed_field', config = {}, hasL = false, hasHa 
 test('in a run: the catalogue takes the place of the gradient correction, and the kind of target is a Milky Way field from then on', async () => {
   for (const cls of ['mixed_field', 'dark_nebula', 'emission_nebula']) {
     const { did, brief, file, r } = await gradient({ cls }); assert.deepEqual(did, ['catalogue'], cls); assert.equal(brief.target.classification, 'milky_way'); assert.equal(brief._milkyWay.file, file); assert.equal(r.milkyWay, true);
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8')); assert.equal(saved.ratio, 0.47); assert.deepEqual(saved.white, [1, 1, 0.9]); assert.equal(saved.pedestal, 0.001); assert.deepEqual(brief.processingProfile, profileFor('milky_way'));
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')); assert.equal(saved.ratio, 0.47); assert.deepEqual(saved.wanted, [1, 1, 0.9]); assert.equal(saved.pedestal, 0.001); assert.deepEqual(brief.processingProfile, profileFor('milky_way'));
   }
   const set = await gradient({ cls: 'milky_way', config: { classification: 'milky_way' } }); assert.deepEqual(set.did, ['forced']);
 });

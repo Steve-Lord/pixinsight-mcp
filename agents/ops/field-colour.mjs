@@ -2,7 +2,7 @@
 // The colour of the clouds of a Milky Way field (2026-12-28).
 //
 // Star removal shifts the colour of what it leaves (Sagittarius 15 % too red), and the stretch adds a cast of its own. So the colour is not taken from the picture being finished:
-//  - broadly from the linear light WITH its stars, medians of 24 px, after the skyglow is off, times one factor per colour for the whole field (`white`, starlight.mjs);
+//  - broadly from the linear light WITH its stars, medians of 24 px, after the skyglow is off, times one factor per colour that gives the bright half of the field the average colour of the catalogue's stars (`wanted`, starlight.mjs);
 //    how it changes from place to place is the picture's own, first over wide areas and finer only as far as it stands clear of its noise;
 //  - finer than that only red gas that stands clearly out of its surroundings in the starless picture.
 // Brightness stays as it is. The ground, the darkest dust, is one grey. No light of the catalogue is drawn in.
@@ -14,12 +14,21 @@ import { clearAt, clearMap, onGrid, packMap, unpackMap } from './field-clear.mjs
 /** fine: px of one value of the finished map. gas: how much redder than its surroundings a place has to be. full: how far above the ground a cloud has its full colour. top: brightest value of a channel. */
 export const FIELD_COLOUR = Object.freeze({ fine: 8, gas: [0.05, 0.17], full: 0.1, top: 0.96 });
 const GAMMA = 2.2, WIDE = [5, 2, 1], NEAR = 6, AROUND = 34, LIMIT = [0.3, 3];
+/** The blocks, by brightness, that count as the bright half: without the very brightest, which may be a red nebula. */
+const BRIGHT_HALF = [0.55, 0.97];
 const middle = a => Float32Array.from(a).sort()[a.length >> 1];
 
+/** The factors that give the bright half of the blocks `M` the average colour `wanted`; 1 without it. */
+function whiteOf(M, there, wanted) {
+  if (!wanted) return [1, 1, 1]; const L = M[0].map((v, o) => lum(v, M[1][o], M[2][o])), s = Float32Array.from(L.filter((_, o) => there[o])).sort(), [lo, hi] = BRIGHT_HALF.map(p => s[Math.floor(p * (s.length - 1))]), half = Array.from(L.keys()).filter(o => there[o] && L[o] > lo && L[o] < hi && L[o] > 0);
+  return half.length ? M.map((a, c) => wanted[c] / middle(half.map(o => a[o] / L[o]))) : [1, 1, 1];
+}
+
 /** `total` and `starless`: linear, the same size; `map` from clearMap. Returns { B, w, h, rgb } with rgb = the colour of the light, brightness 1, three values for every B px. */
-export function cloudColour(total, starless, { pedestal, white = [1, 1, 1] }, map) {
+export function cloudColour(total, starless, { pedestal, wanted = null }, map) {
   const { W, H } = total, { B, w, h } = map, M = [0, 1, 2].map(() => new Float32Array(w * h)), there = new Uint8Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = [[], [], []]; for (let y = j * B; y < Math.min(H, (j + 1) * B); y++) for (let x = i * B; x < Math.min(W, (i + 1) * B); x++) { const k = y * W + x; if (total.ch[0][k] > 0 && total.ch[1][k] > 0 && total.ch[2][k] > 0) for (let c = 0; c < 3; c++) v[c].push(total.ch[c][k]); } const o = j * w + i; if (v[0].length < B * B / 4) continue; there[o] = 1; for (let c = 0; c < 3; c++) M[c][o] = (middle(v[c]) - pedestal) * white[c]; }
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = [[], [], []]; for (let y = j * B; y < Math.min(H, (j + 1) * B); y++) for (let x = i * B; x < Math.min(W, (i + 1) * B); x++) { const k = y * W + x; if (total.ch[0][k] > 0 && total.ch[1][k] > 0 && total.ch[2][k] > 0) for (let c = 0; c < 3; c++) v[c].push(total.ch[c][k]); } const o = j * w + i; if (v[0].length < B * B / 4) continue; there[o] = 1; for (let c = 0; c < 3; c++) M[c][o] = middle(v[c]) - pedestal; }
+  const white = whiteOf(M, there, wanted); for (let c = 0; c < 3; c++) for (let o = 0; o < w * h; o++) M[c][o] *= white[c];
   const light = M[0].map((v, o) => lum(v, M[1][o], M[2][o])), seen = Float32Array.from(light.filter((_, o) => there[o])).sort(), at = p => seen[Math.floor(p * (seen.length - 1))], unit = Math.max(at(0.97) - at(0.3), 1e-12), usual = middle(map.grain);
   // noise of a block: what neighbours differ by, usually; more of it where the picture has more grain
   const noise = Math.max(...M.map(a => { const d = []; for (let j = 0; j < h; j++) for (let i = 1; i < w; i++) if (there[j * w + i] && there[j * w + i - 1]) d.push(a[j * w + i] - a[j * w + i - 1]); const m = middle(d); return 1.4826 * middle(d.map(v => Math.abs(v - m))) / Math.SQRT2; }));
@@ -61,5 +70,5 @@ export async function saveFieldMaps(ctx, viewId, starsId, file, { read = onViews
   const told = { ...own, W: starless.W, H: starless.H, stars: !!stars, clearPart: clear.clear.reduce((s, v) => s + v, 0) / clear.clear.length, grain: middle(clear.grain), height: clear.height }; fs.writeFileSync(file, JSON.stringify({ ...told, clear: packMap(clear), colour: packMap(colour) })); return told;
 }
 export const fieldMapsReport = r => `  Milky Way field: grain ${(100 * r.grain).toFixed(0)} % of the height of its clouds, ${(100 * r.clearPart).toFixed(0)} % of the field clear; colour of the clouds noted${r.stars ? '' : ' without the light of the stars (no star layer)'}`;
-/** What a run noted, with its maps, or null: { W, H, clear, colour, pedestal, white, ... }. */
+/** What a run noted, with its maps, or null: { W, H, clear, colour, pedestal, wanted, ... }. */
 export function fieldMaps(brief) { try { const r = JSON.parse(fs.readFileSync(brief._milkyWay.file, 'utf8')); return r.clear && r.colour ? { ...r, clear: unpackMap(r.clear), colour: unpackMap(r.colour) } : null; } catch { return null; } }

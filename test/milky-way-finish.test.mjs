@@ -16,7 +16,7 @@ const RGB = { workflow: 'RGB', channels: {} }, W = 96, H = 72;
 /** The maps of a field of W x H: the left half clear, the right half not; clouds redder than grey. */
 function mapsFile() {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mw-')), 'milky-way.json'), half = (a, b) => Float32Array.from({ length: 12 }, (_, i) => (i % 4 < 2 ? a : b)), rgb = Float32Array.from({ length: 3 * 12 * 9 }, (_, i) => [1.3, 1, 0.8][i % 3] / (0.2126 * 1.3 + 0.7152 + 0.0722 * 0.8));
-  fs.writeFileSync(file, JSON.stringify({ W, H, pedestal: 1e-3, white: [1, 1, 1], clear: packMap({ B: 24, w: 4, h: 3, grain: half(0.05, 0.5), clear: half(1, 0), height: 1e-3 }), colour: packMap({ B: 8, w: 12, h: 9, rgb }) })); return file;
+  fs.writeFileSync(file, JSON.stringify({ W, H, pedestal: 1e-3, wanted: [1, 1, 1], clear: packMap({ B: 24, w: 4, h: 3, grain: half(0.05, 0.5), clear: half(1, 0), height: 1e-3 }), colour: packMap({ B: 8, w: 12, h: 9, rgb }) })); return file;
 }
 const field = (more = {}) => ({ target: { classification: 'milky_way' }, dataDescription: RGB, processingProfile: {}, _milkyWay: { file: mapsFile() }, ...more });
 const SCENE = { sky: 0.001, sigma: 1e-5, uneven: 2e-5, area: 0.9, parts: [0.0012, 0.0016, 0.0026, 0.0034], at: [0.001, 0.0012, 0.0016, 0.0026, 0.0034], colour: { all: { strength: 0.3 }, red: { strength: 0.3, share: 0.6, hue: 20 }, teal: null } };
@@ -69,6 +69,11 @@ test('the brightest cloud ends at the wanted level and keeps its texture', () =>
   const again = holdBright({ ...img, ch: r.ch }, 0.74); assert.ok(Math.abs(mean(again.ch) - mean(r.ch)) < 0.01, 'a second time changes hardly anything'); const low = flat(0.5, 0.5, 0.5); assert.equal(holdBright(low, 0.74).ch, low.ch, 'nothing above it: untouched');
 });
 
-test('the stars of the field: their colours as strong as wanted', async () => {
-  const seen = [], { h } = bench(flat(0.3, 0.3, 0.3), { starCurve: (_i, _p, o) => { seen.push(o); return { ch: [0, 1, 2].map(() => new Float32Array(N)), stars: 9, faint: 1e-5, bright: 1e-3, held: 0, cover: 0.02 }; } }); await h.curve_stars({}, null, field(), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(seen, [{ colour: 1.5 }]);
+test('the last check does not lift the brightest cloud above its level again', async () => {
+  const seen = [], bright = flat(0.9, 0.9, 0.9), b = bench(bright, { checkFinish: (i, g, w) => { seen.push(w.brightest); return { ch: i.ch, before: null, after: null, done: [], off: [] }; } }), brief = field({ _tournament: { scenes: { rgb: { ...SCENE, parts: [0.0013, 0.002, 0.005, 0.009], at: [0.001, 0.0013, 0.002, 0.005, 0.009] } } } }); assert.ok(wantedLevels(brief, 'ghs-bold').brightest > 0.74, 'the stretch alone would go higher');
+  await b.h.check_finish({}, null, brief, { view_id: 'V', look: 'ghs-bold' }); assert.deepEqual(seen, [0.74]); assert.ok(Math.abs(b.box.img.ch[1][left] - 0.74) < 0.02, `${b.box.img.ch[1][left]}`);
+});
+
+test('the stars of the field: a rich carpet, their colours as strong as wanted', async () => {
+  const seen = [], { h } = bench(flat(0.3, 0.3, 0.3), { starCurve: (_i, _p, o) => { seen.push(o); return { ch: [0, 1, 2].map(() => new Float32Array(N)), stars: 9, faint: 1e-5, bright: 1e-3, held: 0, cover: 0.02 }; } }); await h.curve_stars({}, null, field(), { view_id: 'S', picture_id: 'V' }); assert.deepEqual(seen, [{ colour: 1.5, part: 0.03, few: 0.0003 }]);
 });
