@@ -1625,3 +1625,14 @@ Which steps: SKILL.md, "Galaxies" and "Reflection nebulae". Reasons and numbers:
 - **One pixel must not steer a curve,** and a step that pushes grain down to exactly 0 makes the next ones take it for the border (`rowsOf`): keep pixels at 1e-4 or more.
 - **Small galaxies:** no data.
 - **Script for PixInsight:** `UndoFlag_NoSwapFile` does not exist there; copy a view with `cloneImage` (`agents/ops/image-mgmt.mjs`).
+
+## Milky Way fields and star clusters from the data (2026-12-28)
+Spec `docs/superpowers/specs/2026-12-28-measured-milky-way-design.md`. Three Canon fields (Aquila and Vulpecula/Cygnus 30D, Sagittarius/Scutum 70D) and the Double Cluster (10D).
+- **Skyglow and Milky Way told apart.** The glow between the stars is mostly the light of stars too faint to be seen singly, and Gaia lists them down to magnitude 17. Their light in cells of 32 px, seen through the lens and in the colours of the camera (both from single stars), plus a smooth surface of degree 5: the surface is the skyglow. Likeness 0.98 on the three fields. Refused: fields the stars do not explain, e.g. a mosaic whose panels were flattened before they were joined (ratio 1.0).
+- Gaia down to magnitude 17 has 17 million stars in a field of 70 degrees; asked in tiles of 256 px it takes about two minutes and is kept.
+- **The star images carry the colour.** After sharpening more of the blue light sits in single stars, so the glow turns redder: a white fitted before it is wrong after it. Work the white out from the picture it is used on.
+- **Dark specks on the star clouds are real**: at their places there is a third less star light than usual in the star layer, and at the places of removed stars the starless picture is 1 to 3 % brighter, not darker.
+- **Weak edges**: the edge check of the preparation (strips brighter or noisier than the middle) cuts star clouds off; it is left out for this kind.
+- **Ceiling of the camera** (untouched masters, height above the sky): Double Cluster 0.052 in every colour (green and blue full from magnitude 11, red from 9.5), Sagittarius 0.195, Vulpecula 0.06, Aquila 0.65. The ceiling is found from peaks that stop growing with the magnitude.
+- **Star clusters**: part 0.05 with the usual power 1.3 and few 0.003 gives crisp stars with white cores and coloured rims; power 0.85 gave soft, grey ones.
+- Without the Rust program (`npm run build:native`) one measurement of zones takes about 3 minutes on such a field instead of a second. A new worktree has none: link `native/pixmetrics/target`.

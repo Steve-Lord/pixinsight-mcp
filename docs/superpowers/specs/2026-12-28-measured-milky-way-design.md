@@ -4,6 +4,9 @@ Part 1 (nebulae): `2026-12-26-measured-finish-design.md`. Part 2 (galaxies, refl
 here too: goals come from the raw data of the target, earlier pictures only help to find faults, and the eye decides whether a picture is better.
 **Status: approved by the user on 2026-12-28. Plan: `docs/superpowers/plans/2026-12-28-measured-milky-way.md`.** Branch `feat/measured-milky-way`.
 
+Built differently from this text: clipped stars are mended in the preparation, on the linear star layer, not in `curve_stars`. Fields have no `even_sky`. The white of the clouds is worked out after sharpening. A cluster has no step 3 and 5: the usual limit of
+6 % of the sky under stars, held everywhere alike, makes it stand out; held back only outside the cluster, the stars showed a cut-out shape. Star curve: fields 0.03 / 0.0003, clusters 0.05 / 0.003 with the usual power.
+
 Said by the user on 2026-12-28:
 - "Going forwards the seestar will be the main image source. I may take some wide fields with the OM-1 at some point."
 - "From the old canon data I just want the best results possible". Mosaics from the Seestar are likely, "but mostly those would not be wide field".
