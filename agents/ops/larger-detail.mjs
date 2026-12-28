@@ -1,17 +1,19 @@
 // More contrast in the larger detail (10 and 50 px) of a stretched starless nebula, in brightness and in colour, only where that detail
 // stands clear of the grain and only in the object. Finer detail is the business of sharpen_fine (fine-detail.mjs).
 import { grainOf, measureFinish } from './finish-measure.mjs';
-import { brightness, clamp, ramp, soft } from './pixels.mjs';
+import { brightness, clamp, crestOf, ramp, soft } from './pixels.mjs';
 
 /** BARE: a sky with less grain than this part of the object's was smoothed and tells nothing; then SPECKLE of the grain of the object counts, what is left of plain grain at the two larger sizes. */
 /** LOSE: no place gets darker by more than this part of its height above the sky, or dark rims appear beside bright edges. */
-const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1, ROOF = 0.97, BARE = 0.1, SPECKLE = [0.28, 0.028];
+const SIZES = [1, 10, 50], LIMIT = 0.1, LOSE = 0.25, CLEAR = [1.5, 4], TOP = [0.85, 0.95], CALMEST = 0.1, KEEP = 1.1, ROOF = 0.97, BARE = 0.1, SPECKLE = [0.28, 0.028], FULL = 0.95;
 
 /**
  * `alike`: light of one colour (reflection nebulae). All channels grow by the same factor, or blue, the strongest, comes to its limit first and bright threads turn yellow (M45, 2026-12-27).
+ * `room`: where the detail goes over the top, the whole picture comes down with it, in proportion above its sky, until its real top stands at FULL. For nebulae whose levels settle_tone sets afterwards. Cut off at white,
+ * the threads in the rim of the Crescent were gone (2026-12-28).
  * Returns { ch, gain, held }: `gain` = by which part the detail grew; `held`: less than asked for, because the object would have got more grain than `grain` or than it had.
  */
-export function raiseDetail(img, { gain = 0.4, grain = 0, alike = false } = {}) {
+export function raiseDetail(img, { gain = 0.4, grain = 0, alike = false, room = false } = {}) {
   const { W, H, ch } = img, N = W * H, m = measureFinish(img); if (!m || m.bright == null) return { ch, gain: 0, held: false };
   const L = brightness(img), full = L.map(v => (v > 0 ? 1 : 0)), part = soft(full, W, H, SIZES[2]), base = soft(L, W, H, 6), where = L.map((v, k) => ramp(base[k], m.sky * 1.15, m.from * 1.3) * (1 - ramp(v, ...TOP))), cover = SIZES.map(s => soft(full, W, H, s));
   // every channel by itself: threads often differ from the gas around them in colour alone (M42), and what is only grain in one channel gains nothing there
@@ -28,7 +30,8 @@ export function raiseDetail(img, { gain = 0.4, grain = 0, alike = false } = {}) 
   const most = Math.max(grain, KEEP * m.objectGrain), level = (l, d) => { if (d >= 0) return l + d; const h = l - m.sky; return h > 0 ? l - h * LOSE * (1 - Math.exp(d / (h * LOSE))) : l; }, 
     // where the colour has to stay: the nearer to white, the less a place may still rise, all channels alike, so it keeps its colour
     share = (k, g) => { if (!alike) return 1; const v = Math.max(ch[0][k], ch[1][k], ch[2][k]), rise = Math.max(...ch.map((x, c) => x[k] + g * adds[c][k])) - v, room = Math.max(ROOF - v, 1e-4); return rise > 0 ? room * (1 - Math.exp(-rise / room)) / rise : 1; },
-    out = g => { const part = L.map((v, k) => (v > 0 ? share(k, g) : 0)); return { W, H, ch: ch.map((x, c) => x.map((v, k) => (L[k] > 0 ? clamp(level(v, g * part[k] * adds[c][k])) : v))) }; };
+    out = g => { const part = L.map((v, k) => (v > 0 ? share(k, g) : 0)); return { W, H, ch: ch.map((x, c) => x.map((v, k) => (L[k] > 0 ? Math.max(0, level(v, g * part[k] * adds[c][k])) : v))) }; };
   let now = gain, r = out(now); for (let i = 0; i < 5 && grainOf(r, m.from) > most; i++) { now *= 0.6; r = out(now); }
-  return { ch: r.ch, gain: now, held: now < gain };
+  const strongest = a => soft(a[0].map((v, k) => Math.max(v, a[1][k], a[2][k])), W, H, 1.5), top = room ? crestOf(strongest(r.ch)) : 0, down = top > Math.max(FULL, crestOf(strongest(ch))) ? (FULL - m.sky) / (top - m.sky) : 1;
+  return { ch: r.ch.map(a => a.map(v => clamp(down < 1 && v > m.sky ? m.sky + (v - m.sky) * down : v))), gain: now, held: now < gain };
 }

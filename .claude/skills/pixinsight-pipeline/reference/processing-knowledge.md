@@ -1648,3 +1648,12 @@ Spec `docs/superpowers/specs/2026-12-28-measured-milky-way-design.md`. Three Can
 - **Coma and trailing in wide fields** (17 mm, 16 s on a fixed tripod): BlurXTerminator with `correct_only` on a copy enlarged twice (`bxtPjsr(..., { correctOnly: true }, { enlarged: true })`) made stars round to the corners: length against width 1.49 in the middle and 1.79 in the corners before, 1.07 and 1.06 after. At normal size it only came to 1.2, the stars are too small for it. Not for every field: in Cygnus (30D, `prep.bxtEnlarged`) the streaks got shorter (1.83 to 1.62 px) but bright stars became square, with dark points beside them.
 - **Star clusters**: part 0.05 with the usual power 1.3 and few 0.003 gives crisp stars with white cores and coloured rims; power 0.85 gave soft, grey ones.
 - Without the Rust program (`npm run build:native`) one measurement of zones takes about 3 minutes on such a field instead of a second. A new worktree has none: link `native/pixmetrics/target`.
+
+## Bright gas pressed flat, stars over it lost (2026-12-28, the Crescent)
+The user saw it in the finished picture: the pink rim without any structure. Every step alone was harmless; together they were not. How it was found, and what to look for next time:
+- **Change one step at a time on the saved mid-way pictures**, do not guess. The first two explanations (the detail step alone, the colour step) were wrong: without more detail the rim was even flatter.
+- The stretch left the rim at 0.80 to 0.99. `raise_detail` cut a quarter of its pixels off at 1 (0.7 % before), and `settle_tone`, whose curve ended at the brightest 0.5 % of the 16 px blocks, pressed 0.80 to 0.98 into 0.86 to 0.90.
+- **A small bright object in a wide faint haze** is the case to test with: the haze counts as object (a third of the picture), so the whole shell sits between the level of the bright parts and that of the brightest, where the curve is flattest.
+- **Blocks do not see threads.** The top of a picture has to be read off its pixels (`crestOf`, smoothed by 1.5 px).
+- **Compare structure by its height above the sky, not by the plain spread:** a rim cut off at the top next to dark gaps reads as MORE contrast than one whose threads are there.
+- **Stars:** `curve_stars` keeps a star from shining through bright gas too strongly; `star_protected_blend` with a protected core did it a second time. Count the stars over gas brighter than 0.5 that rise by less than 0.06.

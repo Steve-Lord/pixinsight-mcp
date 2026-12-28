@@ -27,7 +27,7 @@ const towards = colour => [
   ...['even_sky', 'calm_noise'].map(tool => ({ tool, args: { view_id: IMG } })), { tool: 'raise_detail', args: { view_id: IMG, look: LOOK } },
   { tool: colour, args: { view_id: IMG } }, { tool: 'settle_tone', args: { view_id: IMG, look: LOOK } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } },
 ];
-/** Its stars: how bright they become follows from the star layer, so they go on as they are. */
+/** Stars: how bright they become follows from the star layer, so they go on as they are; bright cores (of a galaxy, of the Milky Way) stay protected. */
 const OWN_STARS = [
   { tool: 'curve_stars', args: { view_id: STARS, picture_id: IMG } }, { tool: 'check_star_layer_integrity', args: { view_id: STARS } },
   { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS, strength: 1, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1 } },
@@ -36,8 +36,8 @@ const OWN_STARS = [
 /** The same for a galaxy, a little smaller, so that they do not compete with it. The old star steps left them small too, but white, and M31 without its faint ones. */
 const SMALL_STARS = OWN_STARS.map(s => (s.tool === 'star_protected_blend' ? { ...s, args: { ...s.args, reduction: 1.15 } } : s));
 
-/** The same for a reflection nebula, whose brightest gas lies right beside the star that lights it: there too the star goes on in full. */
-const LIT_BY_STARS = OWN_STARS.map(s => (s.tool === 'star_protected_blend' ? { ...s, args: { target_id: IMG, stars_id: STARS, strength: 1, core_threshold_low: 1.01, core_threshold_high: 1.02, min_strength_fraction: 1, reduction: 1 } } : s));
+/** The same for nebulae: over bright gas too the star goes on in full. Its curve (star-curve.mjs) has held it back there already; dimmed a second time, 19 of 49 stars over the bright gas of the Crescent were nearly gone (2026-12-28). */
+const STARS_IN_GAS = OWN_STARS.map(s => (s.tool === 'star_protected_blend' ? { ...s, args: { target_id: IMG, stars_id: STARS, strength: 1, core_threshold_low: 1.01, core_threshold_high: 1.02, min_strength_fraction: 1, reduction: 1 } } : s));
 
 /** `first`: the stretch whose picture is A, see firstStretch for galaxies. `level`: the step sets the brightness, see finishAfter. `measured`: works towards goals. An HOO picture gets its RGB stars afterwards. */
 export const FIXED_FINISHES = {
@@ -52,12 +52,12 @@ export const FIXED_FINISHES = {
     FINE_DETAIL,
     ...SMALL_STARS,
   ] },
-  reflection: { kind: 'reflection nebula', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...LIT_BY_STARS] },
+  reflection: { kind: 'reflection nebula', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...STARS_IN_GAS] },
   milkyWay: { kind: 'Milky Way field', first: 'ghs-middle', measured: true, steps: [
     { tool: 'calm_noise', args: { view_id: IMG } }, { tool: 'raise_detail', args: { view_id: IMG, look: LOOK } }, { tool: 'settle_tone', args: { view_id: IMG, look: LOOK }, level: true }, { tool: 'settle_field_colour', args: { view_id: IMG } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } }, ...OWN_STARS] },   // its own curve sets the brightness (field-stretch.mjs), settle_tone only where another stretch came before; colour last, over the brightness as it ends up
   cluster: { kind: 'star cluster', first: 'ghs-middle', measured: true, steps: [{ tool: 'even_cluster_sky', args: { view_id: IMG } }, ...OWN_STARS] },   // the stars are the picture
-  emission: { kind: 'emission', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...OWN_STARS] },
-  remnant: { kind: 'remnant', first: 'ghs-middle', measured: true, steps: [...towards('settle_red_teal'), ...OWN_STARS] },
+  emission: { kind: 'emission', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...STARS_IN_GAS] },
+  remnant: { kind: 'remnant', first: 'ghs-middle', measured: true, steps: [...towards('settle_red_teal'), ...STARS_IN_GAS] },
   hoo: { kind: 'hoo', first: 'ghs-bold', measured: true, steps: towards('settle_colour') },   // its bright parts are nearly white and stay further from the top (finishLevels), so the bold look is the full one
   hooRemnant: { kind: 'hoo remnant', first: 'ghs-middle', measured: true, steps: towards('settle_red_teal') },
 };

@@ -27,6 +27,9 @@ export function box(a, W, H, r) {
 /** Three running means in both directions, close to a Gaussian of `sigma`; the edge pixels are repeated. */
 export function soft(a, W, H, sigma) { const r = Math.max(1, Math.round((Math.sqrt(4 * sigma * sigma + 1) - 1) / 2)); return box(box(box(a, W, H, r), W, H, r), W, H, r); }
 
+/** How bright all but the brightest 0.01 % of the pixels are, up to `most`: the real top of a picture smoothed by a pixel or two, streaks and rims included that blocks do not see. */
+export function crestOf(g, most = 1.5) { const steps = 4096, bins = new Uint32Array(Math.ceil(most * steps) + 1); for (const v of g) bins[Math.round(clamp(v, 0, most) * steps)]++; let i = bins.length - 1; for (let left = 1e-4 * g.length - bins[i]; left > 0 && i > 0;) left -= bins[--i]; return i / steps; }
+
 const blockRows = new Function(`${BLOCK_ROWS}; return blockRows;`)();
 /** The rows stretch-sequence.mjs measureBlocks gives for an open view, from pixels at hand; blocks that touch a black border are left out. */
 export function rowsOf({ W, H, ch }, max = 8000) {

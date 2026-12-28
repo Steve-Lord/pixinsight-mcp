@@ -58,6 +58,13 @@ test('star_protected_blend on a finished picture: the stars come back as they we
   assert.match((await handlers.get('star_protected_blend')(ctx, null, brief('supernova_remnant'), ask)).text, /PROFILE CAP/, 'a whole run keeps its caps');
 });
 
+// The Crescent, 2026-12-28: curve_stars holds stars back over bright gas; the protected core of the class did it a second time, and 19 of 49 were nearly gone.
+test('star_protected_blend of stars that curve_stars has stretched: over the gas of a nebula they go on in full, over the core of a galaxy as its class says', async () => {
+  const sent = [], spy = { pjsr: async code => { sent.push(String(code)); return ctx.pjsr(); } }, math = async (cls, curved) => { sent.length = 0; await handlers.get('star_protected_blend')(spy, null, { ...brief(cls), ...(curved && { _starsCurved: { stars: true } }) }, { target_id: 't', stars_id: 'stars', strength: 1, reduction: 1 }); return sent.find(c => c.includes('prot = ')); };
+  for (const cls of ['emission_nebula', 'supernova_remnant', 'reflection_nebula']) { assert.match(await math(cls, true), /prot = iif\(L < 1\.01, 1\.0/, cls); assert.doesNotMatch(await math(cls, false), /prot = iif\(L < 1\.01/, `${cls}, stretched otherwise`); }
+  assert.doesNotMatch(await math('galaxy_spiral', true), /prot = iif\(L < 1\.01/);
+});
+
 test('a finished picture handed in without its stars: finish says so once, and takes it when it is called again', async () => {
   const { starsLeftOut } = await import(path.join(ROOT, 'agents/llm/tools/shared.mjs')), b = more => ({ warmStart: { view: 'starless' }, _starsBlended: { done: true }, ...more });
   assert.ok(starsLeftOut(b(), { params: {} }, 'starless')); assert.ok(starsLeftOut(b(), null, 'starless'));

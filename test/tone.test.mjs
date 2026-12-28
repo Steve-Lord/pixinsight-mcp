@@ -100,8 +100,14 @@ test('dust: the brightest parts give up no more light than the structure above t
 test('dust whose top is low is not lifted to white: no steeper above its bright parts than up to the wanted brightest', () => {
   const img = picture({ top: 0.5, colour: [0.45, 0.7, 1] }), b = levelsOf(img, WISH.area), r = settleTone(img, { ...WISH, sky: b.sky, bright: b.bright, brightest: b.brightest, clear: 1, clearMiddle: 1, body: 0.9, open: true }); near(r.after.brightest, b.brightest, 0.03, 'brightest'); near(r.after.top, b.top, 0.04, 'top');
 });
-test('only dust has the curve that goes on to its top', () => {
-  const s = raw({ power: 1.6 }), of = classification => wantedLevels({ target: { classification }, dataDescription: { workflow: 'RGB', channels: {} }, processingProfile: {}, _tournament: { scenes: { rgb: s } } }); assert.equal(of('reflection_nebula').open, true); for (const c of ['emission_nebula', 'supernova_remnant']) assert.ok(!('open' in of(c)), c);
+// The rim of the Crescent, 2026-12-28: hydrogen has threads finer than the blocks as well. The curve ended below them and pressed 42 % of the rim into 0.84 to 0.93.
+test('the curve goes on to the real top of every nebula whose levels are worked out; a Milky Way field has its own', () => {
+  const s = raw({ power: 1.6 }), of = (classification, more = {}) => wantedLevels({ target: { classification }, dataDescription: { workflow: 'RGB', channels: {} }, processingProfile: {}, _tournament: { scenes: { rgb: s } }, ...more }); for (const c of ['reflection_nebula', 'emission_nebula', 'supernova_remnant']) assert.equal(of(c).open, true, c);
+  assert.ok(!('open' in of('emission_nebula', { _tournament: {} })), 'nothing measured'); assert.ok(!('open' in of('milky_way', { _milkyWay: { file: '/maps' } })));
+});
+test('a picture that comes in with pixels at full scale still gets its levels', () => {
+  const img = picture({ top: 0.7, core: 0.15 }); for (let y = 200; y < 216; y++) for (let x = 560; x < 576; x++) for (const c of img.ch) c[y * W + x] = 1; const b = levelsOf(img, WISH.area), r = settleTone(img, { ...WISH, sky: b.sky, bright: b.bright - 0.15, brightest: b.brightest - 0.12, clear: 1, clearMiddle: 1, body: 0.9, open: true });
+  assert.ok(r.rounds >= 1, 'no curve at all'); near(r.after.bright, b.bright - 0.15, 0.05, 'bright'); assert.ok(r.ch.every(c => c.every(v => Number.isFinite(v) && v <= 0.95)));
 });
 
 // M42, 2026-12-27: its core is a thousand times brighter than its outer gas, so the curve ran into its limit and asked for less light than the stretch

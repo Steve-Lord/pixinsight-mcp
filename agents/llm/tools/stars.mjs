@@ -2,6 +2,7 @@
 import { haloAwareStretchPjsr } from '../../ops/bright-star-halo.mjs';
 import { measureStarField, getStats, measureComparableDetail, measureShellTexture } from '../../ops/index.mjs';
 import { starFieldOpts, pjsrOrThrow, starsCurvedIn, statsLine } from './shared.mjs';
+import { kindOf } from '../finish-goals.mjs';
 
 /**
  * Star-stretch limits, enforced for EVERY class: the profile's stars.stretch_midtone is a floor and
@@ -34,7 +35,7 @@ export function resolveStarReduction(brief, input = {}) {
   return { gamma, source: input.reduction != null ? 'agent' : (prof != null ? 'profile' : 'default') };
 }
 
-const PLAIN_SCREEN = { screen_blend_strength: 1, core_threshold_low: 1.01, core_threshold_high: 1.02, min_strength_fraction: 1 };   // no luminance reaches 1.01
+const OVER_GAS = ['emission', 'remnant', 'reflection'], PLAIN_SCREEN = { screen_blend_strength: 1, core_threshold_low: 1.01, core_threshold_high: 1.02, min_strength_fraction: 1 };   // no luminance reaches 1.01
 
 /** PixelMath channel expressions for the luminance-gamma star reduction (symbols L,k). */
 export function starReductionExprs(gamma) {
@@ -231,7 +232,7 @@ export const TOOLS = {
       const classif = brief?.target?.classification || '';
       // The layers of a finished picture (a steer, --base-run) give it back exactly with a plain screen. The caps and the protected core belong to a
       // star layer that was stretched for a new picture: here they dimmed the stars once more with every change (2026-12-24).
-      const starProf = brief?.warmStart ? PLAIN_SCREEN : { ...brief?.processingProfile?.stars, ...(starsCurvedIn(brief, starsId) && { screen_blend_strength: 1 }) };   // curve_stars has set how bright they are
+      const starProf = brief?.warmStart ? PLAIN_SCREEN : { ...brief?.processingProfile?.stars, ...(starsCurvedIn(brief, starsId) && (OVER_GAS.includes(kindOf(brief)) ? PLAIN_SCREEN : { screen_blend_strength: 1 })) };   // curve_stars has set how bright they are, over bright gas too
       let str = input.strength ?? starProf.screen_blend_strength ?? 0.95;
       const profileCaps = [];
       if (starProf.screen_blend_strength != null) {
