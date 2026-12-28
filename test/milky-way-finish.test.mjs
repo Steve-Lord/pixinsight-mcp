@@ -24,7 +24,7 @@ const SCENE = { sky: 0.001, sigma: 1e-5, uneven: 2e-5, area: 0.9, parts: [0.0012
 test('a Milky Way field has goals of its own once the catalogue took its skyglow off; without that it is only stretched, as before', () => {
   assert.equal(kindOf(field()), 'milkyWay'); assert.equal(kindOf(field({ _milkyWay: undefined })), null); assert.equal(kindOf(field({ dataDescription: { workflow: 'HOO', narrowband: true } })), null);
   const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.strength, g.apart, g.stars, g.haze], [0.07, true, 1.5, 2.6, 1.5, 0.5]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
-  const w = wantedLevels(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.equal(w.open, true); assert.ok(w.faint < w.middle && w.middle < w.bright && w.bright < w.brightest); assert.equal(typeof stretchGoalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })), 'function'); assert.equal(GOALS.milkyWay.levels, 'reflection');
+  const w = wantedLevels(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.equal(w.open, undefined); assert.ok(w.faint < w.middle && w.middle < w.bright && w.bright < w.brightest); assert.equal(typeof stretchGoalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })), 'function'); assert.equal(GOALS.milkyWay.levels, 'reflection');
 });
 
 test('its list: noise, detail, tone, the colour of the clouds, fine detail, the last check, its stars; no step that looks for empty sky', () => {
@@ -80,4 +80,9 @@ test('the larger detail of a field: half of the wide haze goes once, and is said
 test('the yellow light of star clouds is no red nebula: it does not hold the brightest cloud down', () => {
   const scene = { sky: 1e-3, sigma: 4e-5, uneven: 2e-5, area: 0.6, parts: [0.22, 0.31, 0.7, 1].map(h => 1e-3 + 4e-3 * h), colour: { red: { strength: 0.42, hue: 27, share: 0.73 } } }, plain = { ...scene, colour: { red: null } }, { field: _, ...dust } = GOALS.milkyWay;
   for (const look of ['ghs-calm', 'ghs-middle']) assert.deepEqual(finishLevels(scene, look, GOALS.milkyWay), finishLevels(plain, look, GOALS.milkyWay)); assert.ok(finishLevels(scene, 'ghs-middle', dust).brightest < finishLevels(scene, 'ghs-middle', GOALS.milkyWay).brightest - 0.1, 'for other targets the limit stays');
+});
+
+test('the brightest cloud of a field goes to its own top, rests of removed stars above it do not hold it down; dust lit by stars keeps its open top', () => {
+  const scenes = { rgb: { sky: 1e-3, sigma: 4e-5, uneven: 2e-5, area: 0.6, parts: [0.22, 0.31, 0.7, 1].map(h => 1e-3 + 4e-3 * h), colour: { red: null } } }, open = b => wantedLevels({ ...b, _tournament: { scenes } }, 'ghs-middle').open ?? false;
+  assert.equal(open(field()), false); assert.equal(open({ target: { classification: 'reflection_nebula' }, dataDescription: RGB }), true);
 });
