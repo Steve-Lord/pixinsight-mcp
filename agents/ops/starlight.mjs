@@ -11,6 +11,7 @@
 // An image is { W, H, ch: [R, G, B] }, linear.
 // ============================================================================
 import fs from 'node:fs';
+import path from 'node:path';
 import { onViews } from './pixels.mjs';
 import { HEADER_FACTORS, solveView } from './plate-solve.mjs';
 import { CATALOGUE_MAX_G } from './star-catalogue.mjs';
@@ -165,7 +166,7 @@ export async function clearSkyglow(ctx, viewId, { forced = false, pixelScale = n
   }
   if (!forced && !(v.degrees > STARLIGHT.wide)) return no('narrower than 10 degrees', { narrow: true });
   const usable = () => { try { const s = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); return s.W === v.W && s.H === v.H ? s : null; } catch { return null; } }; let sums = usable();
-  if (sums) log('  Starlight of the field: from an earlier run'); else { log('  Asking Gaia for the light of every star of the field, about two minutes...'); const r = await parts.sums(ctx, viewId, cacheFile); if (r.reason) return no(r.reason); log(`  ${r.stars} stars added up`); sums = usable(); if (!sums) return no('the sums of the starlight could not be read'); }
+  if (sums) log('  Starlight of the field: from an earlier run'); else { log('  Asking Gaia for the light of every star of the field, about two minutes...'); fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); const r = await parts.sums(ctx, viewId, cacheFile); if (r.reason) return no(r.reason); log(`  ${r.stars} stars added up`); sums = usable(); if (!sums) return no('the sums of the starlight could not be read'); }
   const img = await parts.read(ctx, viewId), found = parts.fit(img, sums, { forced }); if (!found.ok) return no(found.reason, { ratio: found.ratio });
   const { ch, pedestal } = parts.takeOff(img, found); await parts.write(ctx, viewId, { ...img, ch }); return { applied: true, found, pedestal };
 }

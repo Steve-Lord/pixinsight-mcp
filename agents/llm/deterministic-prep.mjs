@@ -34,6 +34,7 @@ import { measureClippedCoreMasters, clippedCoreVerdict, applyClippedCoreToBrief,
 import { fillBrightStarResiduals, brightStarFillReport } from '../ops/bright-star-halo.mjs';
 import { restoreNebulaeFromStars, restoreNebulaeReport } from '../ops/star-nebula.mjs';
 import { coreReport, mendFullCore } from '../ops/core-colour.mjs';
+import { fieldMapsReport, saveFieldMaps } from '../ops/field-colour.mjs';
 import { restoreSmoothLight, smoothLightReport, starOverlapFor } from '../ops/star-smooth.mjs';
 import { CLEAR_IN_GALAXIES, saveCatalogueStars } from '../ops/star-catalogue.mjs';
 import { followCrop } from '../ops/sky-names-draw.mjs';
@@ -1391,6 +1392,8 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       } catch (e) { log(`  Bright-star residual fill ${targetName}: skipped (${e.message})`); }
     }
   }
+  // A Milky Way field: how clear each place is, and the colour of its clouds (agents/ops/field-clear.mjs, field-colour.mjs), for the finishing steps.
+  if (brief?._milkyWay) try { log(fieldMapsReport(await saveFieldMaps(ctx, targetName, starView?.id, brief._milkyWay.file))); } catch (e) { log(`  Maps of the Milky Way field: failed (${e.message}); it will only be stretched`); }
 
   // Emission fields with a blue reflection component (M8/M20 8e51e505: the Trifid's blue lobe was right in colour but
   // faint): lift the bluish nebula on the STARLESS linear image before the stretch (agents/ops/reflection-blue.mjs).
