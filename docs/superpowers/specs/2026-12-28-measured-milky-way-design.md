@@ -6,6 +6,8 @@ here too: goals come from the raw data of the target, earlier pictures only help
 
 Built differently from this text: clipped stars are mended in the preparation, on the linear star layer, not in `curve_stars`. Fields have no `even_sky`. The white of the clouds is worked out after sharpening. A cluster has no step 3 and 5: the usual limit of
 6 % of the sky under stars, held everywhere alike, makes it stand out; held back only outside the cluster, the stars showed a cut-out shape. Star curve: fields 0.03 / 0.0003, clusters 0.05 / 0.003 with the usual power.
+The brightness of a field does not come from the steps for dust: it is one curve from the linear light, made in the preparation (`agents/ops/field-tone.mjs`, `agents/llm/field-stretch.mjs`). `settle_tone` and `check_finish` only hold it.
+Starlight is shown in the colours an eye sees, worked out from the place of a cloud on the camera's line of starlight.
 
 Said by the user on 2026-12-28:
 - "Going forwards the seestar will be the main image source. I may take some wide fields with the OM-1 at some point."
@@ -104,9 +106,9 @@ Finer colour comes from the starless picture only where red gas stands clearly o
 | Wish | Start value | Reason |
 |---|---|---|
 | Ground | 0.07 | as for nebulae |
-| Brightest cloud | where the stretch puts it (Aquila 0.8) | at first held back to 0.74 over some 45 px: that pressed the upper half of the light together and left a flat patch; removed |
-| Wide haze between the clouds | half of it taken back (added after the first full pictures) | no single curve sets the clouds off: what darkens the haze darkens them too |
-| Strength of cloud colour | 1.5 times the measured for the yellow all clouds share, 2.6 times for what sets them apart, below 0.5 | one strength for both: Vulpecula and Cygnus grey at 1.6, Aquila one brown at more; Gaia's stars show the same differences |
+| Bright clouds, 3 % of the picture is brighter | 0.50; the highest light just below 0.82 | the levels of dust, on top of the stretch of the nebulae, left the brightest clouds flat; one curve from the linear light does not |
+| Wide haze between the clouds | 45 % of it taken back (added after the first full pictures) | what darkens the haze in a curve darkens the clouds too |
+| Strength of cloud colour | 0.9 times what an eye sees for the gold all clouds share, 2.6 times for what sets them apart, below 0.5 | one strength for both: Vulpecula and Cygnus grey, or Aquila one brown; Gaia's stars show the same differences. In the camera's own colours the gold was salmon |
 | Glowing hydrogen | as vivid as in a picture of a nebula, told from starlight by its red above starlight of the same blue / green | the user missed the red of the North America Nebula and around Sadr |
 | Places with much grain | smoothed until 0.05 of the height of the clouds is left (0.03 at first) | Sagittarius was softer than its grain asks for |
 | Star colour | 1.5 times the measured | as beside galaxies; blue stars were too weak |

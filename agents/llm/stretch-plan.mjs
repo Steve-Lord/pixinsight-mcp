@@ -132,12 +132,11 @@ export const vivid = s => 0.9 * (1 - Math.exp(-2.3 * s / 0.9));
  * is what a wide faint glow has to be told from (IC 1396: 1.3 times the noise, but 4.4 times the unevenness). body: the middle parts without that limit.
  * levels 'reflection': its dust is wide, so not the noise of a pixel holds it back but the unevenness of the sky, as far as it is clear of that (M45: 2.4 times the noise, 9 times the unevenness); the noise itself has
  * been calmed before. And the body goes only half way from where goalOf puts it: all the way, its soft gradients became flat plateaus with hard edges, and the picture the user has was better (2026-12-27).
- * field: a Milky Way field. Its clouds are starlight, and yellow, not pale hydrogen: below PINK they stayed dim (Vulpecula and Cygnus ended at 0.65 instead of 0.86).
  * Of a single narrowband channel no colour is known: where Ha and OIII are both bright the picture is nearly white, so without a core these areas end at `glow`.
  */
-export function finishLevels(scene, look, { sky, levels = null, field = false }, { proportional = false } = {}) {
+export function finishLevels(scene, look, { sky, levels = null }, { proportional = false } = {}) {
   const key = LOOKS.includes(look) ? look : 'ghs-middle', { body, glow, brightest: white } = FINISHED[key], { perNoise } = WANTED.nebula[key], [faint, middle, bright, top] = scene.parts, height = x => Math.max(x - scene.sky, 0), share = x => clip(height(x) / Math.max(height(top), 1e-12), 1e-4, 1);
-  const red = field ? null : scene.colour?.red, limit = scene.mono ? glow : red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = (scene.mono ? 1 : red ? clip(red.share, 0, 1) : 0) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))), brightest = white - wide * Math.max(0, white - limit);
+  const red = scene.colour?.red, limit = scene.mono ? glow : red ? sky + PINK / Math.max(1 - vivid(red.strength), 0.05) : 1, wide = (scene.mono ? 1 : red ? clip(red.share, 0, 1) : 0) * (1 - 2 * coreShare(height(top) / Math.max(height(bright), 1e-12))), brightest = white - wide * Math.max(0, white - limit);
   const to = (wish, x) => Math.log(wish) / Math.min(Math.log(share(x)), -1e-3), power = clip((clip(to(body, middle), FULLEST, PLAIN) + clip(to(glow, bright), FULLEST, PLAIN)) / 2, FULLEST, PLAIN), half = levels === 'reflection' ? goalOf(scene, key, { nebula: true }) : null;
   const steady = x => (scene.uneven > 0 ? clip((height(x) / scene.uneven - 3) / 2, 0, 1) : 0), noise = x => perNoise * height(x) / Math.max(scene.sigma, 1e-9);
   const level = (x, held) => { const full = (brightest - sky) * share(x) ** power, least = Math.min(full, noise(x)); return sky + Math.min(held ? (half ? least + steady(x) * (full - least) : least) : full, 1); };

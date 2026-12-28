@@ -2,7 +2,6 @@
 process.env.PIXINSIGHT_MCP_NATIVE = '0';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { finishLevels } from '../agents/llm/stretch-plan.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { GOALS, detailWanted, goalsFor, kindOf, stretchGoalsFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
 import { FIELD_TONE } from '../agents/ops/field-tone.mjs';
@@ -78,12 +77,12 @@ test('the larger detail of a field: half of the wide haze goes once, and is said
   assert.ok(Math.abs(b.box.img.ch[1][left] - 0.15) < 1e-6); assert.match(t, /haze/); const n = bench(flat(0.3, 0.3, 0.3), same), nt = (await n.h.raise_detail({}, null, { target: { classification: 'emission_nebula' }, dataDescription: RGB }, { view_id: 'V' })).text; assert.ok(Math.abs(n.box.img.ch[1][left] - 0.3) < 1e-6); assert.doesNotMatch(nt, /haze/);
 });
 
-test('the yellow light of star clouds is no red nebula: it does not hold the brightest cloud down', () => {
-  const scene = { sky: 1e-3, sigma: 4e-5, uneven: 2e-5, area: 0.6, parts: [0.22, 0.31, 0.7, 1].map(h => 1e-3 + 4e-3 * h), colour: { red: { strength: 0.42, hue: 27, share: 0.73 } } }, plain = { ...scene, colour: { red: null } }, { field: _, ...dust } = GOALS.milkyWay;
-  for (const look of ['ghs-calm', 'ghs-middle']) assert.deepEqual(finishLevels(scene, look, GOALS.milkyWay), finishLevels(plain, look, GOALS.milkyWay)); assert.ok(finishLevels(scene, 'ghs-middle', dust).brightest < finishLevels(scene, 'ghs-middle', GOALS.milkyWay).brightest - 0.1, 'for other targets the limit stays');
-});
-
-test('the brightest cloud of a field goes to its own top, rests of removed stars above it do not hold it down; dust lit by stars keeps its open top', () => {
+test('dust lit by stars keeps its open top; a field has none, whatever its scene says', () => {
   const scenes = { rgb: { sky: 1e-3, sigma: 4e-5, uneven: 2e-5, area: 0.6, parts: [0.22, 0.31, 0.7, 1].map(h => 1e-3 + 4e-3 * h), colour: { red: null } } }, open = b => wantedLevels({ ...b, _tournament: { scenes } }, 'ghs-middle').open ?? false;
   assert.equal(open(field()), false); assert.equal(open({ target: { classification: 'reflection_nebula' }, dataDescription: RGB }), true);
+});
+
+test('a picture that came another way (mas, seti, an agent) gets its bright clouds to the level of its look; one that is there already is left alone', async () => {
+  const w = [], step = (i, o) => { w.push(o.cloud); return { ch: i.ch, before: 0.3, after: 0.49 }; }, b = bench(flat(0.3, 0.3, 0.3), { settleTone: i => ({ ch: i.ch, rounds: 1 }), settleFieldTone: step }), t = (await b.h.settle_tone({}, null, field(), { view_id: 'V' })).text;
+  assert.deepEqual(w, [FIELD_TONE.bright['ghs-middle']]); assert.match(t, /0\.30, wanted 0\.50; now 0\.49/); const same = bench(flat(0.3, 0.3, 0.3), { settleTone: i => ({ ch: i.ch, rounds: 1 }), settleFieldTone: i => ({ ch: i.ch, before: 0.5, after: 0.5 }) }); assert.match((await same.h.settle_tone({}, null, field(), { view_id: 'V' })).text, /left as they are/);
 });
