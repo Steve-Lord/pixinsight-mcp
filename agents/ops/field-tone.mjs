@@ -11,7 +11,7 @@ import { clamp, lum, soft } from './pixels.mjs';
 
 /** bright: level of the bright clouds per look. top: where the brightest light would end without the soft shoulder. least: the least bend per look; nearly straight, Cygnus had a hard top and its haze was gritty. fill, near: part of a dark speck that is filled, from how many px around. broad: px over which the light is smoothed before it is measured. */
 export const FIELD_TONE = Object.freeze({ bright: Object.freeze({ 'ghs-calm': 0.44, 'ghs-middle': 0.5, 'ghs-bold': 0.56 }), sky: 0.07, top: 0.82, least: Object.freeze({ 'ghs-calm': 1.4, 'ghs-middle': 2, 'ghs-bold': 3 }), fill: 0.65, near: 5, broad: 6 });
-const POWER = 1.25, SHOULDER = 0.85, MOST = 400, CLOUDS = 0.97, HIGHEST = 0.999, OFF = 0.06;
+const POWER = 1.25, SHOULDER = 0.85, MOST = 400, CLOUDS = 0.97, HIGHEST = 0.999, OFF = 0.1;   // OFF: taking back the haze lowers the clouds by up to 0.07, and that is meant
 
 const at = (sorted, p) => sorted[Math.floor(p * (sorted.length - 1))];
 /** `a` smoothed over `s` px without what lies outside the picture, 0 there. */
@@ -20,13 +20,24 @@ const insideOf = ch => ch[0].map((v, k) => (v > 0 || ch[1][k] > 0 || ch[2][k] > 
 /** The bright clouds and the highest light of a picture smoothed over FIELD_TONE.broad. */
 function cloudsOf(L, there, W, H) { const broad = known(there, W, H)(FIELD_TONE.broad)(L).filter((_, k) => there[k]).sort(); return { clouds: at(broad, CLOUDS), highest: at(broad, HIGHEST) }; }
 
+/** The light above the ground, dark specks filled, and what of it counts for the curve. */
+function lightAbove({ W, H, ch }, sky) {
+  const { fill, near } = FIELD_TONE, there = insideOf(ch), L = lightOf(ch).map((v, k) => (there[k] ? v - sky : 0)), around = known(there, W, H)(near)(L), h = L.map((v, k) => v + fill * Math.max(0, around[k] - v)), c = cloudsOf(h, there, W, H);
+  if (!(c.highest > 0 && c.clouds > 0)) throw new Error('no light above the ground'); return { there, h, ...c };
+}
+/** The curve of a look for a field with these bright clouds and this highest light: { bend, curve }. */
+function curveFor({ clouds, highest }, look) {
+  const { top, sky: ground } = FIELD_TONE, key = look in FIELD_TONE.bright ? look : 'ghs-middle', want = clamp((FIELD_TONE.bright[key] - ground) / (top - ground)), x = Math.max(0.02, clouds / highest) ** POWER;
+  let lo = 0.05, hi = MOST; for (let i = 0; i < 50; i++) { const m = Math.sqrt(lo * hi); if (Math.asinh(m * x) / Math.asinh(m) < want) lo = m; else hi = m; }
+  const bend = Math.max(FIELD_TONE.least[key], lo), full = Math.asinh(bend); return { bend, curve: v => { const t = Math.asinh(bend * Math.max(0, v / highest) ** POWER) / full; return ground + (top - ground) * (t > SHOULDER ? SHOULDER + (1 - SHOULDER) * Math.tanh((t - SHOULDER) / (1 - SHOULDER)) : t); } };
+}
+/** Where the curves of these looks put the bright clouds of this picture: { look: level }. */
+export function cloudLevels(img, { sky, looks = Object.keys(FIELD_TONE.bright) }) { const l = lightAbove(img, sky); return Object.fromEntries(looks.map(k => [k, curveFor(l, k).curve(l.clouds)])); }
+
 /** `img`: linear, without stars; `sky`: its ground. Returns { ch, bend, levels: { sky, bright, brightest } }, grey: the colours come from the maps of the field (field-colour.mjs). Black borders stay black. */
-export function fieldTone({ W, H, ch }, { sky, look = 'ghs-middle' }) {
-  const { top, fill, near } = FIELD_TONE, key = look in FIELD_TONE.bright ? look : 'ghs-middle', ground = FIELD_TONE.sky, there = insideOf(ch), L = lightOf(ch).map((v, k) => (there[k] ? v - sky : 0)), around = known(there, W, H)(near)(L), h = L.map((v, k) => v + fill * Math.max(0, around[k] - v)), { clouds, highest } = cloudsOf(h, there, W, H);
-  if (!(highest > 0 && clouds > 0)) throw new Error('no light above the ground');
-  const want = clamp((FIELD_TONE.bright[key] - ground) / (top - ground)), x = Math.max(0.02, clouds / highest) ** POWER; let lo = 0.05, hi = MOST; for (let i = 0; i < 50; i++) { const m = Math.sqrt(lo * hi); if (Math.asinh(m * x) / Math.asinh(m) < want) lo = m; else hi = m; }
-  const bend = Math.max(FIELD_TONE.least[key], lo), full = Math.asinh(bend), curve = v => { const t = Math.asinh(bend * Math.max(0, v / highest) ** POWER) / full; return ground + (top - ground) * (t > SHOULDER ? SHOULDER + (1 - SHOULDER) * Math.tanh((t - SHOULDER) / (1 - SHOULDER)) : t); };
-  const y = h.map((v, k) => (there[k] ? curve(v) : 0)); return { ch: [y, y.slice(), y.slice()], bend, levels: { sky: ground, bright: curve(clouds), brightest: curve(highest) } };
+export function fieldTone(img, { sky, look = 'ghs-middle' }) {
+  const l = lightAbove(img, sky), { bend, curve } = curveFor(l, look), y = l.h.map((v, k) => (l.there[k] ? curve(v) : 0));
+  return { ch: [y, y.slice(), y.slice()], bend, levels: { sky: FIELD_TONE.sky, bright: curve(l.clouds), brightest: curve(l.highest) } };
 }
 
 /**

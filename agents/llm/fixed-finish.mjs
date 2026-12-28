@@ -54,7 +54,7 @@ export const FIXED_FINISHES = {
   ] },
   reflection: { kind: 'reflection nebula', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...LIT_BY_STARS] },
   milkyWay: { kind: 'Milky Way field', first: 'ghs-middle', measured: true, steps: [
-    { tool: 'calm_noise', args: { view_id: IMG } }, ...['raise_detail', 'settle_tone'].map(tool => ({ tool, args: { view_id: IMG, look: LOOK } })), { tool: 'settle_field_colour', args: { view_id: IMG } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } }, ...OWN_STARS] },   // colour after the tone: it is laid over the brightness as it ends up
+    { tool: 'calm_noise', args: { view_id: IMG } }, { tool: 'raise_detail', args: { view_id: IMG, look: LOOK } }, { tool: 'settle_tone', args: { view_id: IMG, look: LOOK }, level: true }, { tool: 'settle_field_colour', args: { view_id: IMG } }, FINE_DETAIL, { tool: 'check_finish', args: { view_id: IMG, look: LOOK } }, ...OWN_STARS] },   // its own curve sets the brightness (field-stretch.mjs), settle_tone only where another stretch came before; colour last, over the brightness as it ends up
   cluster: { kind: 'star cluster', first: 'ghs-middle', measured: true, steps: [{ tool: 'even_cluster_sky', args: { view_id: IMG } }, ...OWN_STARS] },   // the stars are the picture
   emission: { kind: 'emission', first: 'ghs-middle', measured: true, steps: [...towards('settle_colour'), ...OWN_STARS] },
   remnant: { kind: 'remnant', first: 'ghs-middle', measured: true, steps: [...towards('settle_red_teal'), ...OWN_STARS] },
