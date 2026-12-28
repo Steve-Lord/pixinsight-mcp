@@ -7,7 +7,7 @@
 //  - The light of the fainter ones, added up in cells of 32 px, seen through that lens in those colours, plus a smooth surface, is the glow. The surface is the skyglow.
 //  - Where the catalogue does not explain the glow clearly better than a surface alone, it is no Milky Way field, and nothing is changed.
 // Measured on the picture with its stars, because star removal shifts the colour (Sagittarius 15 % too red): unexplained light 0.45 to 0.48 of what a surface
-// alone leaves on three fields; 0.99 for the faint Milky Way of a night under town light, 0.94 for a mosaic whose panels had been flattened before.
+// alone leaves on three fields; 0.96 for the faint Milky Way of a night under town light, 1.02 for a mosaic whose panels had been flattened before.
 // An image is { W, H, ch: [R, G, B] }, linear.
 // ============================================================================
 import fs from 'node:fs';
@@ -18,11 +18,12 @@ import { CATALOGUE_MAX_G } from './star-catalogue.mjs';
 import { run } from './stretch-sequence.mjs';
 
 /**
- * wide: degrees on the longer side. unexplained: at the most, against a surface alone. lens, sky: degrees of the surfaces; a skyglow of degree 7 began to eat the dark lane of Vulpecula.
+ * wide: degrees on the longer side. unexplained: at the most, against a surface alone. holds: how much starlight the glow may hold against what the single stars say, where the kind was set in the config: 0.97 on a field of Vulpecula, 0.67 for the
+ * faint Milky Way of the town night, 5.4 for the flattened mosaic, whose glow is something else and which came out salmon and blue. lens, sky: degrees of the surfaces; a skyglow of degree 7 began to eat the dark lane of Vulpecula.
  * gain: the darkening of the lens is made up for by this factor at the most. alone: px to the next star of the list. ceiling: a star with a peak above this part of the highest ones may be clipped.
  * sun: BP - RP of a star like the Sun, which is white. pedestal: part of the median that stays, so that no place falls to zero.
  */
-export const STARLIGHT = Object.freeze({ wide: 10, unexplained: 0.75, lens: 4, sky: 5, gain: 3, alone: 14, ceiling: 0.5, stars: 60, sun: 0.82, pedestal: 0.25 });
+export const STARLIGHT = Object.freeze({ wide: 10, unexplained: 0.75, holds: [0.5, 2], lens: 4, sky: 5, gain: 3, alone: 14, ceiling: 0.5, stars: 60, sun: 0.82, pedestal: 0.25 });
 const APERTURE = 3, RING = [10, 14], STEP = 16;
 
 export const isWide = (W, H, arcsecPerPixel) => Number(arcsecPerPixel) > 0 && Math.max(W, H) * arcsecPerPixel / 3600 > STARLIGHT.wide;
@@ -64,7 +65,7 @@ function cellsOf({ W, H, ch }, B, w, h) {
 
 /**
  * `sums` = what starlightSumsPjsr writes: { W, H, B, CW, CH, edges, cells, bright }, cells[(row * CW + column) * steps of magnitude + step] = light in G, BP and RP (1 = magnitude 10); bright = [x, y, G, BP, RP].
- * `forced`: the kind was set in the config; then a field the catalogue explains badly is taken all the same, with the starlight as strong as the single stars say.
+ * `forced`: the kind was set in the config; then a field the catalogue explains badly is taken all the same, with the starlight as strong as the single stars say, unless its glow holds far less or more of it (STARLIGHT.holds).
  * Returns { ok, reason, ratio, likeness, share, from, stars, response: [3 x [a, b]], wanted, corners, skyAt(c, x, y), lensAt(c, x, y), W, H }; x, y in pixels from the edge.
  * wanted: the average colour, brightness 1, that the catalogue's stars give the bright half of the field through this camera. The clouds are brought to it once they are what is shown (cloudColour, field-colour.mjs):
  * sharpening turns more of the blue light into single stars, and a factor worked out here made the clouds of Aquila too red (red / green 1.32 for 1.21).
@@ -86,6 +87,7 @@ export function fitStarlight(img, sums, { forced = false } = {}) {
   let best = null; for (let lo = Math.max(0, edges.indexOf(10)); lo < steps; lo++) { const s = starlight(lo, 1), r = robust(surface.map((t, k) => [s[k], ...t]), green, quiet, [2.5, 2.5], 10); if (r.z[0] > 0 && (!best || r.left < best.left)) best = { ...r, lo, s }; }
   const ratio = best ? best.left / Math.max(alone.left, 1e-15) : Infinity, glow = best && green.map((v, k) => v - dot(surface[k], best.z.slice(1))), likeness = best ? correlation(glow, best.s, quiet) : 0, told = { ratio, likeness, stars: all.length, from: best ? edges[best.lo] : null }, bad = !(ratio <= STARLIGHT.unexplained);
   if (!best || (bad && !forced)) return no(`the catalogue leaves ${Number.isFinite(ratio) ? ratio.toFixed(2) : 'all'} of what a smooth surface alone leaves, ${STARLIGHT.unexplained} at most would show a Milky Way field`, told);
+  if (bad && !(best.z[0] >= STARLIGHT.holds[0] && best.z[0] <= STARLIGHT.holds[1])) return no(`its glow is not the light of its stars (${best.z[0].toFixed(1)} times what the single stars say); was the picture flattened before?`, told);
   // 3. the skyglow of every channel; red nebulae and bright stars stand above the glow and are left out sooner than dark places
   const sky = [], shares = []; for (let c = 0; c < 3; c++) { const s = starlight(best.lo, c), y = Array.from(med[c]), r = bad ? robust(surface, y.map((v, k) => v - s[k]), quiet, [2, 3.5], 14) : robust(surface.map((t, k) => [s[k], ...t]), y, quiet, [2, 3.5], 14); sky.push(bad ? r.z : r.z.slice(1)); shares.push(bad ? 1 : r.z[0]); }
   const skyAt = (c, x, y) => dot(terms(U(x), V(y), STARLIGHT.sky), sky[c]), sun = [0, 1, 2].map(c => seen(c, STARLIGHT.sun) / seen(1, STARLIGHT.sun)), middle = lensAt(1, W / 2, H / 2);

@@ -78,7 +78,9 @@ Two conditions, checked in the preparation:
 2. The catalogue explains the glow: unexplained light at most 0.75 of what a surface alone leaves.
 
 If the second fails, the picture goes on as today, with the reason in the log. The 2007 night (0.88) fails: its faint Milky Way is weak against the town's light. With the kind set in the config the step
-runs all the same, and the factor of the starlight is held at the one the single stars give, which worked there.
+runs all the same, and the factor of the starlight is held at the one the single stars give, which worked there. Changed while building: only when
+the glow holds 0.5 to 2 times the starlight the single stars say (0.67 there). The finished mosaic, whose panels had been flattened before, holds 5.4 times, and forced through the steps it came out salmon and blue;
+it is refused in either case.
 
 ## The steps
 **1. Skyglow (preparation; new, in place of the gradient correction).**
