@@ -74,10 +74,14 @@ const skyText = target => `Sky to ${target}: measure it with \`check_background_
 /** The numbers of groundCurve, for the agent to work out. */
 const groundText = g => `Sky down to ${g} under an unchanged galaxy, when \`check_background_floor\` finds it higher: \`run_curves\` on RGB, with s the sky and d = s - ${g}, through (s, ${g}), (s + 0.05, s + 0.05 - 0.45 d), (s + 0.12, s + 0.13), (0.4, 0.41), (0.7, 0.707). The black point would dim the outer arms as well.`;
 
+/** The same for coreCurve (agents/ops/core-rise.mjs). */
+const coreText = top => `The core, which the stretch pressed flat, up to a bright centre: \`run_curves\` on L, with c the lightness of its centre (below ${top}) and a = 0.85 c, through (0.93 a, 0.93 a), (a, a), (c, ${top}). Everything below a stays.`;
+
 /** One step in words: the tool with its settings, without the names of the views. */
 function stepText(s) {
   if ('sky' in s) return skyText(s.sky);
   if ('ground' in s) return groundText(s.ground);
+  if ('core' in s) return coreText(s.core);
   const args = Object.fromEntries(Object.entries(s.args || {}).filter(([, v]) => !OWN_VIEWS.has(v)));
   return `${call(s.tool, args)}${onStars(s) && s.tool !== 'star_protected_blend' ? ' on the star layer' : ''}`;
 }
@@ -86,6 +90,7 @@ function stepText(s) {
 function doneText(s, again) {
   if ('sky' in s) return `sky brought to ${s.sky}${again ? ' again' : ''}`;
   if ('ground' in s) return `sky then taken down to ${s.ground} under an unchanged galaxy, by a curve`;
+  if ('core' in s) return `its core then raised to a bright centre (lightness ${s.core}), by a curve on L`;
   return stepText(s);
 }
 
@@ -99,7 +104,7 @@ function stepParts(brief, config) {
   const own = finish.steps.some(onStars);
   const todo = [...finish.steps, ...(own || f.starless ? [] : STAR_STEPS)].filter(s => !s.tool || f.has(s.tool)), firstSky = todo.find(s => 'sky' in s);
   const say = s => ('sky' in s && s !== firstSky ? `The sky to ${s.sky} again.` : stepText(s));
-  return { object: todo.filter(s => !onStars(s)).map(say), done: todo.filter(s => !onStars(s)).map(s => doneText(s, 'sky' in s && s !== firstSky)), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).map(s => s.tool).filter(Boolean), sky: !!firstSky, ground: todo.find(s => 'ground' in s)?.ground, measured: !!finish.measured };
+  return { object: todo.filter(s => !onStars(s)).map(say), done: todo.filter(s => !onStars(s)).map(s => doneText(s, 'sky' in s && s !== firstSky)), stars: todo.filter(onStars).map(say), tools: todo.filter(s => !onStars(s)).map(s => s.tool).filter(Boolean), sky: !!firstSky, ground: todo.find(s => 'ground' in s)?.ground, core: todo.find(s => 'core' in s)?.core, measured: !!finish.measured };
 }
 
 const FINE_TEXT = f => f.has('sharpen_fine') && 'Last on the object, once: `sharpen_fine`. It works its strength out from the picture.';
@@ -133,7 +138,7 @@ const COLOURS = '`settle_colour` measures the picture, takes out a broad green o
 
 /** With picture B: what was done to the picture, what is left, and how to do a step differently. */
 function stepsAfterB(brief, config, f) {
-  const { done, stars, tools, sky: setsSky, ground, measured } = stepParts(brief, config), { failed: broken, sky, off = [] } = f.B, failed = broken.filter(t => tools.includes(t)), once = [...new Set(tools)].filter(t => ONCE_ON_B.includes(t) && t !== 'run_curves' && !failed.includes(t));
+  const { done, stars, tools, sky: setsSky, ground, core, measured } = stepParts(brief, config), { failed: broken, sky, off = [] } = f.B, failed = broken.filter(t => tools.includes(t)), once = [...new Set(tools)].filter(t => ONCE_ON_B.includes(t) && t !== 'run_curves' && !failed.includes(t));
   return [
     `Your picture has been through these steps, in this order${failed.length ? `, except ${failed.map(t => `\`${t}\``).join(', ')}, which failed` : ''}. ${measured ? 'Their goals were worked out from the raw data of this target, not from earlier pictures.' : 'They come from the pictures of this kind that the user picked.'} This is the record of what was done, not a list of things to do:`, list(done),
     setsSky && Number.isFinite(sky) && Math.abs(sky - SKY) > 0.01 && `After them the sky stands at ${round(sky, 3)}: the contrast curve darkened it. That belongs to the look of B and is no mistake: do not bring it back to ${SKY} for the number's sake.`,
@@ -141,7 +146,7 @@ function stepsAfterB(brief, config, f) {
     measured && `${towards(f)}${off.length ? ` In B still off its goal: ${off.map(o => `${o.what} at ${round(o.is, 3)}, wanted ${round(o.wanted, 3)}`).join('; ')}.` : ''}`,
     !measured && tools.includes('settle_colour') && COLOURS,
     ...(stars.length ? ['The stars are left. They come last; in B they were done like this:', stars.map((l, i) => `${i + 1}. ${l}`).join('\n')] : []),
-    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. ${setsSky ? skyText(SKY) : ground ? 'The stretch set the brightness.' : `The stretch ${measured ? 'and `settle_tone` set' : 'set'} the brightness, the sky included: leave the sky where it is.`}${ground ? ` ${groundText(ground)}` : ''} ${TWO_VERSIONS}`,
+    `A small correction goes on top of your picture: another curve, or a tool that is not in the record. To do one of these steps differently, copy the untouched stretch (the view whose name ends in \`_stretch\`) and do them all there, each once, in this order, with your change${f.starless ? '' : ', before the stars'}. ${setsSky ? skyText(SKY) : ground ? 'The stretch set the brightness.' : `The stretch ${measured ? 'and `settle_tone` set' : 'set'} the brightness, the sky included: leave the sky where it is.`}${ground ? ` ${groundText(ground)}` : ''}${core ? ` ${coreText(core)}` : ''} ${TWO_VERSIONS}`,
   ].filter(Boolean).join('\n\n');
 }
 

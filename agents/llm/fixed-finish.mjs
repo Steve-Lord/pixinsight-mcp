@@ -10,6 +10,8 @@ import { kindOf } from './finish-goals.mjs';
 import { LOOKS } from './stretch-plan.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
 import { closeImage } from '../ops/image-mgmt.mjs';
+import { CORE, coreCurve, coreHeight } from '../ops/core-rise.mjs';
+import { pixelsOf } from '../ops/pixels.mjs';
 import { measureBackgroundFloor } from '../ops/subject-metrics.mjs';
 
 /** Where a stretch that was not worked out from the image puts the sky of a galaxy, so that the steps after it find the levels they were made for. */
@@ -48,6 +50,7 @@ export const FIXED_FINISHES = {
     curve(IMG, [[0, 0], [0.3, 0.3], [0.6, 0.6], [0.85, 0.85], [1, 0.92]]),
     { ground: GROUND },
     { tool: 'settle_colour', args: { view_id: IMG } },
+    { core: CORE },   // only where the raw data show a core far above the disc, see finishFor
     FINE_DETAIL,
     ...SMALL_STARS,
   ] },
@@ -77,8 +80,11 @@ export const STARS_ONLY = { kind: 'stars', steps: [
   { tool: 'star_protected_blend', args: { target_id: IMG, stars_id: STARS } },
 ] };
 
+/** From here on the core of a galaxy stands so many times higher above the sky than its bright disc that the bold stretch drowns the disc in it, and the others press the core flat (M31 5.2 to 5.8, M33 1.9 to 2.7). */
+const CORE_FAR = 3;
+const coreFar = brief => { const s = Object.values(brief?._tournament?.scenes || {}).find(x => x.parts); return !!s && s.parts[3] - s.sky > CORE_FAR * (s.parts[2] - s.sky); };
 /** The list for a target, or null: such a picture is only stretched. */
-export const finishFor = brief => FIXED_FINISHES[kindOf(brief)] ?? null;
+export const finishFor = brief => { const f = FIXED_FINISHES[kindOf(brief)]; return !f ? null : coreFar(brief) ? f : { ...f, steps: f.steps.filter(s => !('core' in s)) }; };
 
 /** The channels a run has but does not use, for the name of its pictures. */
 export const unusedChannels = (brief, channels) => ['L', 'Ha'].filter(c => channels[c] && !brief.dataDescription?.narrowband && !(c === 'Ha' && brief._haMixed?.used));
@@ -91,9 +97,6 @@ export function finishName(stretch, { finished = true, as = null, unused = [], s
   return `${as ?? `${finished ? 'fixed finish' : 'stretched only'} (${stretch})`}${unused.map(c => `, ${c} not used`).join('')}${!starless && !result.starsBlended ? ', no stars' : ''}${result.failed.length ? `, failed: ${result.failed.join(', ')}` : ''}`;
 }
 
-/** From here on the core of a galaxy stands so many times higher above the sky than its bright disc that the bold stretch drowns the disc in it (M31 5.2 to 5.8, M33 1.9 to 2.7). */
-const CORE_FAR = 3;
-const coreFar = brief => { const s = Object.values(brief?._tournament?.scenes || {}).find(x => x.parts); return !!s && s.parts[3] - s.sky > CORE_FAR * (s.parts[2] - s.sky); };
 /** The stretch to show first: the list's own (for a galaxy the raw data decide, once the preparation has measured them), else `before`, or the one the target's profile names. */
 export function firstStretch(brief, before = null) {
   const r = defaultRecipeFor(brief?.processingProfile?.stretch), finish = finishFor(brief); if (finish) return finish.kind === 'galaxy' && coreFar(brief) ? 'ghs-middle' : finish.first;
@@ -121,7 +124,7 @@ const ORDER = ['ghs-middle', 'ghs-bold', 'ghs-calm', 'seti', 'mas', 'ghs3'];
 /** The stretches in the order they are shown: the one that suits the target, then a fixed order. */
 export const orderStretches = (names, first) => [first, ...ORDER.filter(n => n !== first)].filter(n => names.includes(n));
 
-const DEFAULT_OPS = { open: openXisfAs, close: closeImage, sky: async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel };
+const DEFAULT_OPS = { open: openXisfAs, close: closeImage, sky: async (ctx, id) => (await measureBackgroundFloor(ctx, id))?.bgLevel, core: async (ctx, id) => coreHeight(await pixelsOf(ctx, id)) };
 const refused = text => /REFUSED|refused|BLOCKED|FAILED|^ERROR/.test(String(text || '').slice(0, 80));
 
 /**
@@ -140,6 +143,7 @@ export async function runFixedFinish(ctx, { finish, brief, store, view, starsFil
     for (const s of finish.steps) {
       if ('sky' in s) { const lv = skyStep(await ops.sky(ctx, view), s.sky); if (lv) await step('adjust_levels', { view_id: view, ...lv }); continue; }
       if ('ground' in s) { const points = groundCurve(await ops.sky(ctx, view), s.ground); if (points) await step('run_curves', { view_id: view, channel: 'RGB', points }); continue; }
+      if ('core' in s) { const points = coreCurve(await ops.core(ctx, view), s.core); if (points) await step('run_curves', { view_id: view, channel: 'L', points }); continue; }
       if (isStarStep(s) && !handedOut) { handedOut = true; await onStarless(); }
       if (isStarStep(s) && !starsOk) continue;
       const ok = await step(s.tool, Object.fromEntries(Object.entries(s.args).map(([k, v]) => [k, names[v] ?? v])));

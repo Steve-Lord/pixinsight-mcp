@@ -91,9 +91,17 @@ test('limits: every row that can block is there with its number, once; what only
   }
 });
 
+/** Raw facts of the Seestar M31: its core stands five times higher than its bright disc. */
+const FAR = { rgb: { sky: 0.01, parts: [0.0103, 0.0108, 0.0119, 0.02] } };
+test('a galaxy whose core far outshines its disc: the agent is told how the core rises again, in the list, in the record and for a copy of the stretch', () => {
+  const { brief, config } = briefFor('galaxy_spiral', RGB, RESULT['seti won']); brief._tournament.scenes = FAR; const text = describeSteps(brief, { files: RGB }).join('\n');
+  assert.match(text, /The core.*`run_curves` on L.*0\.92/); assert.doesNotMatch(text, /undefined|NaN/); const whole = buildTournamentPrompt(brief, config, { maxTurns: 300 }); assert.match(whole, /its core then raised to a bright centre/); assert.match(whole, /`run_curves` on L.*0\.92/); assert.doesNotMatch(whole, /undefined|NaN/);
+  assert.doesNotMatch(promptFor('galaxy_spiral', 'colour').text, /`run_curves` on L, with/);
+});
+
 test('the fixed steps are those of the run without AI, with their numbers', () => {
   const galaxy = describeSteps(briefFor('galaxy_spiral', RGB, RESULT['seti won']).brief, { files: RGB }), text = galaxy.join('\n');
-  assert.equal(galaxy.length, FIXED_FINISHES.galaxy.steps.length);
+  assert.equal(galaxy.length, FIXED_FINISHES.galaxy.steps.length - 1, 'the core of this one was not measured, so its step is not in the list');
   assert.match(text, /`masked_galaxy_finish` \{core_lo: 0\.5, disc_lo: 0\.24, disc_hi: 0\.36, lhe: \[\[80,0\.34,1\.9\],\[180,0\.12,1\.5\]\], core_saturation: 0\.5, satellite_saturation: 1\}/);
   assert.match(text, /`run_nxt` \{denoise: 0\.3, detail: 0\.15\}/);
   assert.match(text, /`curve_stars` on the star layer/); assert.match(text, /`star_protected_blend` \{strength: 1, .*reduction: 1\.15\}/); assert.match(text, /Sky down to 0\.058 under an unchanged galaxy.*`run_curves`.*\(s, 0\.058\)/);
