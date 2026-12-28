@@ -36,7 +36,7 @@ export const GOALS = Object.freeze({
   hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true },
   galaxy: { galaxy: true, strength: GALAXY_COLOUR.strength },
   reflection: { sky: 0.07, grain: GRAIN, levels: 'reflection' },
-  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, detail: 0.6, haze: 0.45, strength: 0.9, apart: 2.6, stars: 1.5, part: 0.03, few: 0.0003 },
+  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, detail: 0.6, haze: 0.45, strength: 0.9, apart: 2.6, stars: 1.5, part: 0.03, few: 0.0003, everywhere: 0.04 },
   cluster: { cluster: true, sky: 0.075, grain: 0.004, stars: 1.5, part: 0.05, few: 0.003 },
 });
 

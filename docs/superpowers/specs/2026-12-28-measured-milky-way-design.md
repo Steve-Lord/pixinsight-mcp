@@ -102,6 +102,7 @@ larger detail, colour and tone all use it: a place that is not clear gets less l
 **5. Colour of the clouds.** The broad colour comes from the light with its stars (medians of 24 px), after the skyglow, where star removal cannot shift it. White: the bright half of the field has the
 average colour that the catalogue's stars give through this camera. One factor per colour for the whole field; how colour changes from place to place is the picture's own.
 Finer colour comes from the starless picture only where red gas stands clearly out of its surroundings.
+Added after the first full pictures: haze too faint to show its own colour takes that of the catalogue's stars there; a small nebula (M16, M17) shows the colour of the light it adds to its surroundings; nothing pale yellow is ever shown blue.
 
 **6. Structure and brightness.** The steps for dust (`even_sky` with the ground of step 3, `calm_noise`, `raise_detail`, `settle_tone`, `sharpen_fine`, `check_finish`) with goals of their own:
 
@@ -114,6 +115,7 @@ Finer colour comes from the starless picture only where red gas stands clearly o
 | Strength of cloud colour | 0.9 times what an eye sees for the gold all clouds share, 2.6 times for what sets them apart, below 0.5 | one strength for both: Vulpecula and Cygnus grey, or Aquila one brown; Gaia's stars show the same differences. In the camera's own colours the gold was salmon |
 | Glowing hydrogen | as vivid as in a picture of a nebula, told from starlight by its red above starlight of the same blue / green | the user missed the red of the North America Nebula and around Sadr |
 | Places with much grain | smoothed until 0.05 of the height of the clouds is left (0.03 at first) | Sagittarius was softer than its grain asks for |
+| Stars in front of the clouds | no place of 96 px covered for more than 4 % (added after the first full pictures) | in Cygnus' upper right corner the lens draws streaks; they took 16 % of it and hid the dark lane |
 | Star colour | 1.5 times the measured | as beside galaxies; blue stars were too weak |
 
 These are starting values, to be judged by eye.
