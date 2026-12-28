@@ -69,13 +69,13 @@ export function goalsFor(brief) {
 
 /**
  * The levels settle_tone aims at, from the raw data the preparation measured (`brief._tournament.scenes`). Of a narrowband picture every channel
- * has its own, and the fuller one counts, part by part. `open`: the curve goes on to the real top of the picture (tone.mjs). Without them only the sky moves and what is too bright: { sky, brightest, noLift }.
+ * has its own, and the fuller one counts, part by part. `open`: wide bright dust, whose curve has to reach its real top (tone.mjs). Without them only the sky moves and what is too bright: { sky, brightest, noLift }.
  */
 export function wantedLevels(brief, look = 'ghs-middle') {
   const g = goalsFor(brief), scenes = scenesOf(brief); if (!g || g.galaxy || g.cluster) return null;
   if (g.field) return { sky: g.sky, brightest: FINISHED['ghs-middle'].brightest, noLift: true, cloud: scenes.find(s => s.clouds)?.clouds[look] ?? FIELD_TONE.bright[look] ?? FIELD_TONE.bright['ghs-middle'] };
   if (!scenes.length) return { sky: g.sky, brightest: (FINISHED[look] || FINISHED['ghs-middle']).brightest, noLift: true };
-  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return { ...Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'body', 'clear', 'clearMiddle'].map(k => [k, Math.max(...all.map(l => l[k]))])), open: true };
+  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return { ...Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'body', 'clear', 'clearMiddle'].map(k => [k, Math.max(...all.map(l => l[k]))])), ...(g.levels === 'reflection' && { open: true }) };
 }
 
 /** The most the larger detail may gain. More than this lights the core of M42 up; at 0.8 its threads ran together. */
