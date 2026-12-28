@@ -208,3 +208,4 @@ now both get the same. Green of a star was always midway between its red and blu
 Asked about SPCC, it turned out that the star step moved its white point as well; in such fields that stays too.
 The stars were "still very muted" then, so those of galaxies are 1.5 times as colourful as measured. In M45 that gave the bright blue stars a neon glow, so there they stay as measured.
 The stretch of a reflection nebula may climb no more than in proportion (1.0): M45's calm version was torn at 1.33.
+The tone curve of a reflection nebula goes on to its real top, which is taken from the pixels and ends at 0.9, and stays at least 0.85 steep above the brightest parts (`open`): the blocks put the top of M45 at 0.88 while its brightest cloud, below Merope, went on to 0.97, and that cloud became one flat patch.

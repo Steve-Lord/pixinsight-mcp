@@ -27,7 +27,7 @@ export function measuredHandlers(parts = {}) {
       const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => p.raiseDetail(img, { gain: want, grain, ...(levels === 'reflection' && { alike: true }) })); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
     }),
     settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
-      const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted) })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
+      const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted), brightest: r.brightest ?? wanted.brightest })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
     }),
     settle_colour: guarded('settle_colour', async (ctx, { view_id }, _brief, goals) => {
       if (goals.red) return 'REFUSED: settle_colour: this nebula shows two gases; settle_red_teal brings each to its own strength.';

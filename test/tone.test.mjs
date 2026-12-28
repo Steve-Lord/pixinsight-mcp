@@ -5,7 +5,7 @@ import { brightGoal, easeTop, settleTone, levelsOf } from '../agents/ops/tone.mj
 import { checkFinish } from '../agents/ops/finish-check.mjs';
 import { FINISHED, finishLevels, goalOf, sceneOf, vivid, WANTED } from '../agents/llm/stretch-plan.mjs';
 import { measureFinish } from '../agents/ops/finish-measure.mjs';
-import { goalsFor } from '../agents/llm/finish-goals.mjs';
+import { goalsFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
 
 function random(seed) { let s = seed; return () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 const W = 640, H = 480, N = W * H, near = (a, b, part, what) => assert.ok(Math.abs(a - b) <= part * b, `${what}: ${a} instead of ${b}`);
@@ -80,6 +80,28 @@ test('the very brightest parts keep their structure where there is room for it',
   const img = picture({ top: 0.5 }), at = (ch, y) => { let s = 0; for (let x = 570; x < 590; x++) s += ch[0][y * W + x]; return s / 20; }; for (let y = 180; y < 300; y++) for (let x = 560; x < 600; x++) img.ch.forEach((c, i) => { c[y * W + x] = (0.6 + 0.2 * (y - 180) / 120) * [1, 0.45, 0.4][i]; });
   const b = levelsOf(img, WISH.area), r = settleTone(img, { ...WISH, sky: b.sky, bright: b.bright + 0.1, brightest: b.brightest + 0.1 }), spread = ch => (at(ch, 292) - at(ch, 188)) / at(ch, 240); assert.ok(spread(r.ch) > 0.75 * spread(img.ch), `spread ${spread(r.ch)} from ${spread(img.ch)}`);
   assert.ok(r.ch[0].every(v => v < 0.935)); near(r.after.brightest, b.brightest + 0.1, 0.04, 'the level itself is reached');
+});
+
+// Below Merope, 2026-12-27: the blocks put the top of the picture at 0.88, but the blue of its brightest cloud went on to 0.96. Everything above the top was pressed into what was left up to 0.93, and the streaks of the cloud became one flat patch.
+test('dust: up to its real top, streaks finer than the blocks included, the brightest cloud keeps its structure', () => {
+  const blue = [0.45, 0.7, 1], img = picture({ top: 0.8, colour: blue }); for (let y = 180; y < 268; y++) for (let x = 540; x < 604; x++) { const inside = y >= 200 && y < 248 && x >= 560 && x < 584, v = inside ? 0.9 + 0.06 * Math.sin((x - 560) / 4 * Math.PI) : 0.84; blue.forEach((c, i) => { img.ch[i][y * W + x] = v * c; }); }
+  const b = levelsOf(img, WISH.area), aim = { ...WISH, sky: b.sky, faint: b.faint, middle: b.middle, bright: b.bright - 0.05, brightest: 0.86, clear: 1, clearMiddle: 1, body: 0.9 }, of = (ch, x) => { let s = 0; for (let y = 206; y < 242; y++) s += ch[2][y * W + x]; return s / 36; };
+  const spread = ch => 1 - of(ch, 574) / of(ch, 570), r = settleTone(img, { ...aim, open: true }), plain = settleTone(img, aim);
+  assert.ok(b.top < 0.93, `the blocks do not see the streaks: ${b.top}`); assert.ok(spread(plain.ch) < 0.65 * spread(img.ch), `the fault: ${spread(plain.ch)}`); assert.ok(spread(r.ch) > 0.85 * spread(img.ch), `spread ${spread(r.ch)} from ${spread(img.ch)}`);
+  assert.ok(r.after.brightest <= 0.87 && r.after.brightest > r.after.bright + 0.06, `${r.after.bright} ${r.after.brightest}`); near(r.after.bright, aim.bright, 0.04, 'bright'); assert.ok(r.ch[2].every(v => v < 0.935));
+  const c = checkFinish({ W, H, ch: r.ch }, goalsFor({ target: { classification: 'reflection_nebula' } }), { ...aim, open: true }); assert.ok(!c.off.some(o => o.what === 'brightest') && !c.done.includes('tone'), JSON.stringify([c.off, c.done])); assert.ok(spread(c.ch) > 0.95 * spread(r.ch), 'the last check leaves it');
+});
+// M45 of 2013, the same day: its very top lies at Maia. One even slope up to there took the light of the cloud below Merope, which lies lower; so the curve is steeper below the brightest parts, but above them never flat.
+test('dust: the brightest parts give up no more light than the structure above them needs', () => {
+  const blue = [0.45, 0.7, 1], img = picture({ top: 0.8, colour: blue }); for (let y = 180; y < 268; y++) for (let x = 540; x < 604; x++) blue.forEach((c, i) => { img.ch[i][y * W + x] = 0.84 * c; }); for (let y = 215; y < 231; y++) for (let x = 565; x < 581; x++) blue.forEach((c, i) => { img.ch[i][y * W + x] = 0.95 * c; });
+  const b = levelsOf(img, WISH.area), a = settleTone(img, { ...WISH, sky: b.sky, faint: b.faint, middle: b.middle, bright: b.bright - 0.12, brightest: 0.86, clear: 1, clearMiddle: 1, body: 0.9, open: true }).after, straight = a.bright + (0.9 - a.bright) * (b.brightest - b.bright) / (0.95 - b.bright);
+  assert.ok(a.brightest > straight + 0.03, `${a.brightest}, on one even slope ${straight}`); assert.ok(a.brightest < 0.83, `room for what lies above: ${a.brightest}`);
+});
+test('dust whose top is low is not lifted to white: no steeper above its bright parts than up to the wanted brightest', () => {
+  const img = picture({ top: 0.5, colour: [0.45, 0.7, 1] }), b = levelsOf(img, WISH.area), r = settleTone(img, { ...WISH, sky: b.sky, bright: b.bright, brightest: b.brightest, clear: 1, clearMiddle: 1, body: 0.9, open: true }); near(r.after.brightest, b.brightest, 0.03, 'brightest'); near(r.after.top, b.top, 0.04, 'top');
+});
+test('only dust has the curve that goes on to its top', () => {
+  const s = raw({ power: 1.6 }), of = classification => wantedLevels({ target: { classification }, dataDescription: { workflow: 'RGB', channels: {} }, processingProfile: {}, _tournament: { scenes: { rgb: s } } }); assert.equal(of('reflection_nebula').open, true); for (const c of ['emission_nebula', 'supernova_remnant']) assert.ok(!('open' in of(c)), c);
 });
 
 // M42, 2026-12-27: its core is a thousand times brighter than its outer gas, so the curve ran into its limit and asked for less light than the stretch
