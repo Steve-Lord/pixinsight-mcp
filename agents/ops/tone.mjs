@@ -34,7 +34,7 @@ function pointsOf(now, wanted) {
   const top = pts.findIndex(([x]) => x === now.bright); if (top > 0 && wanted.bright != null) { const [x0, y0] = pts[top - 1], [x1, y1] = pts[top], wide = x1 - x0, slope = (y1 - y0) / wide, same = wide * (slope - KNEE) / (1 - KNEE); if (slope < 1 && same > 0.03 && wide - same > 0.03) pts.splice(top, 0, [x0 + same, y0 + same]); }
   if (now.crest != null) pts.push([now.crest, wanted.crest]);
   else if (pts.length > low.length && now.top != null) { const [x, y] = pts.at(-1), up = now.top - x, least = 0.2 * up; if (up > 0.01 && now.top < 0.985) pts.push([now.top, y + clamp(up * Math.max(1, y / x), least, Math.max(least, ROOM - y))]); }
-  const [x, y] = pts.at(-1); pts.push([1, pts.length === low.length ? 1 : clamp(Math.max(y + 0.2 * (1 - x), Math.min(TOP, y + 1.5 * (1 - x))), y, 1)]); return pts;
+  const [x, y] = pts.at(-1); if (x < 0.999) pts.push([1, pts.length === low.length ? 1 : clamp(Math.max(y + 0.2 * (1 - x), Math.min(TOP, y + 1.5 * (1 - x))), y, 1)]); return pts;
 }
 
 /**

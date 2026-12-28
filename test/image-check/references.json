@@ -396,7 +396,7 @@
   "tools:purge_undo:answer": {"kind":"text","sha":"2eef39a3bf440140c2cce348","commit":"0728171"},
   "tools:raise_core:W": {"kind":"image","sha":"4888d02c068c8167e971d3f4","size":"1200x1200x3","solved":false,"commit":"066390f"},
   "tools:raise_core:answer": {"kind":"text","sha":"30293e4fb6303de11a7d286d","commit":"066390f"},
-  "tools:raise_detail:W": {"kind":"image","sha":"d0568250a6ac78f3edd9b4a4","size":"1200x1200x3","solved":false,"commit":"ed662d9"},
+  "tools:raise_detail:W": {"kind":"image","sha":"98ce60f85d39382bf18efca5","size":"1200x1200x3","solved":false,"commit":"b2eb37e","accepted":[{"why":"bright gas comes down as a whole, so its threads stay visible","date":"2026-12-28","commit":"b2eb37e","from":"d0568250a6ac78f3edd9b4a4"}]},
   "tools:raise_detail:answer": {"kind":"text","sha":"81f8ccf1c03d6424bbeb3a6c","commit":"ed662d9"},
   "tools:region_mask:Z": {"kind":"image","sha":"7d0570ce5a6bf776584e0e32","size":"1200x1200x1","solved":false,"commit":"0728171"},
   "tools:region_mask:answer": {"kind":"text","sha":"56b0f9815a6ef365b1ed7e3f","commit":"0728171"},

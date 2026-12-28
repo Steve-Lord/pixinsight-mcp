@@ -47,8 +47,10 @@ test('the colours of a galaxy are settled after every step that changes them, be
   assert.equal(kinds(bolderSteps(finishAfter(FIXED_FINISHES.galaxy, 'ghs-bold')))[0], 'settle_colour');
 });
 
-test('the stars of a reflection nebula go on in full, also over the bright gas they light; elsewhere bright cores stay protected', () => {
-  const blend = kind => FIXED_FINISHES[kind].steps.find(s => s.tool === 'star_protected_blend').args; assert.ok(blend('reflection').core_threshold_low > 1, 'a plain screen'); for (const k of ['emission', 'remnant']) assert.equal(blend(k).core_threshold_low, 0.55, k);
+// The Crescent, 2026-12-28: of 49 stars over its bright gas 19 were nearly gone, of 15 over that of M42 4. Their curve (star-curve.mjs) already holds them back over bright gas; the blend did it a second time.
+test('the stars of a nebula go on in full, also over bright gas: how bright they may become there, their own curve has settled; the core of a galaxy stays protected', () => {
+  const blend = kind => FIXED_FINISHES[kind].steps.find(s => s.tool === 'star_protected_blend').args; for (const k of ['reflection', 'emission', 'remnant']) { assert.ok(blend(k).core_threshold_low > 1, `${k}: a plain screen`); assert.equal(blend(k).min_strength_fraction, 1, k); }
+  assert.equal(blend('galaxy').core_threshold_low, 0.55);
 });
 
 test('fine sharpening comes once, last on the object; only the check of a nebula comes after it; the bolder copy has it already', () => {
@@ -106,7 +108,7 @@ test('the steps run in order on the given view, the stars from their file, and t
 test('a nebula: the steps in order, the stars for this picture, and what the last check still finds off is handed on', async () => {
   const b = bench(), tools = new Proxy(b.tools, { get: (t, n) => ({ handler: async (c, s, own, a) => { if (n === 'check_finish') own._offGoals = [{ what: 'bright', is: 0.5, wanted: 0.645 }]; return t[n].handler(c, s, own, a); } }) }), own = brief('emission_nebula'), out = await go(b, 'emission', { finish: finishAfter(FIXED_FINISHES.emission, 'ghs-bold'), brief: own, tools });
   assert.deepEqual(b.calls.map(c => c[0]), [...OBJECT('settle_colour'), ...STARS]); assert.deepEqual([out.failed, out.starsBlended, out.off.map(o => o.what)], [[], true, ['bright']]); assert.equal(own._offGoals, undefined);
-  const at = n => b.calls.find(c => c[0] === n)[1]; assert.deepEqual(at('settle_tone'), { view_id: 'V', look: 'ghs-bold' }); assert.deepEqual(at('curve_stars'), { view_id: 'V_stars', picture_id: 'V' }); assert.deepEqual(at('star_protected_blend'), { target_id: 'V', stars_id: 'V_stars', strength: 1, core_threshold_low: 0.55, core_threshold_high: 0.75, reduction: 1 });
+  const at = n => b.calls.find(c => c[0] === n)[1]; assert.deepEqual(at('settle_tone'), { view_id: 'V', look: 'ghs-bold' }); assert.deepEqual(at('curve_stars'), { view_id: 'V_stars', picture_id: 'V' }); assert.deepEqual(at('star_protected_blend'), { target_id: 'V', stars_id: 'V_stars', strength: 1, core_threshold_low: 1.01, core_threshold_high: 1.02, min_strength_fraction: 1, reduction: 1 });
   const h = bench(), r = await go(h, 'hooRemnant', { finish: finishAfter(FIXED_FINISHES.hooRemnant, 'ghs-middle'), starsFile: null }); assert.deepEqual(h.calls.map(c => c[0]), OBJECT('settle_red_teal')); assert.deepEqual([r.failed, r.starsBlended], [[], false]);
 });
 
