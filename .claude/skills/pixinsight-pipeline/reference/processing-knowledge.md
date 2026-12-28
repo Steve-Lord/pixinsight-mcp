@@ -1606,6 +1606,8 @@ Which steps: SKILL.md, "Galaxies" and "Reflection nebulae". Reasons and numbers:
   paler in the raw data (red/green 1.06 against 1.10). A companion gets what the core gets.
 - **Green midway between red and blue makes every warm star the same orange, hue 30°, which looks brown when it is small and dim.** The raw M31 has 28 to 43°. It was meant for cameras that let infrared through (warm stars turn
   magenta there). The field itself tells which it is: warm stars with an IR-cut filter have 1.02 to 1.05 of midway, full-spectrum Canon and dual-band fields 0.74 to 0.96.
+- **SPCC runs on the linear picture before the stars are taken out, so the star layer is calibrated: do not balance it again.** Making the average star white moved the warm stars of M31 towards red; with the white point
+  of SPCC and their own green their hue is off by 0° instead of 5°, that of the blue ones by less than 1°. Only a layer whose average star is more than 10 % from white was not calibrated and is balanced.
 - **Noise reduction at 90 % makes a map out of a bright core** (M33, 20 to 40 times above the noise). Best was: brightness as it was, colour cleaned gently; NXT works on a copy, the two are mixed by brightness.
 - **Threads near the noise want light cleaning.** M45's lie 4 to 10 times above it: at 30 % before the stretch they stay threads, at 60 % and more they become broad patches. The grain that is left goes in `calm_noise`,
   which tells threads from noise; with 30 % of so much grain kept the sky was mottled, hence at most 0.003. Clusters of grain that vary by chance like structure stayed as dark specks, seen only at 1:1.

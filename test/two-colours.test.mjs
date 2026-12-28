@@ -97,15 +97,23 @@ test('the stars take their colour from the linear star layer; brightness stays, 
 });
 
 // M31, 2026-12-27: green was always midway between red and blue, so yellow and orange stars all got the same hue, 30 degrees, and looked brown. Field of stars whose green follows from their red-to-blue, plus some of their own.
-const starField = (greenOf, own = []) => {
+const starField = (greenOf, own = [], tint = [1, 1, 1]) => {
   const w = 480, h = 360, ch = [0, 1, 2].map(() => new Float32Array(w * h)), stars = []; let n = 0; for (let y = 15; y < h - 10; y += 20) for (let x = 15; x < w - 10; x += 20) stars.push([x, y, -0.4 + 0.8 * ((n++ * 37) % 100) / 100]); stars.splice(0, own.length, ...own.map((o, i) => [stars[i][0], stars[i][1], ...o]));
-  for (const [x, y, t, green = greenOf(t) + 0.06 * Math.sin(x * 12.9 + y * 78.2)] of stars) for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const v = (x + y > w + h - 60 ? 0.3 : 0.05) * Math.exp(-(i * i + j * j) / 4.5), k = (y + j) * w + x + i; [1 + t, green, 1 - t].forEach((c, a) => { ch[a][k] += v * c; }); }
+  for (const [x, y, t, green = greenOf(t) + 0.06 * Math.sin(x * 12.9 + y * 78.2)] of stars) for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) { const v = (x + y > w + h - 60 ? 0.3 : 0.05) * Math.exp(-(i * i + j * j) / 4.5), k = (y + j) * w + x + i; [1 + t, green, 1 - t].forEach((c, a) => { ch[a][k] += v * c * tint[a]; }); }
   const L = ch[0].map((v, k) => Math.min(0.7, 10 * lum(ch, k))), shown = ownStarColour({ W: w, H: h, ch }, { W: w, H: h, ch: [L, L, L] }, 1), hue = i => { const [x, y] = stars[i], [r, g, b] = shown.ch.map(a => a[y * w + x]); return 60 * (g - b) / (r - b); };
-  return { hue, shown, L, w, h };
+  return { hue, at: i => shown.ch.map(a => a[stars[i][1] * w + stars[i][0]]), shown, L, w, h };
 };
 test('stars keep the green they have: a yellow one stays yellower than an orange one, and brightness stays', () => {
   const f = starField(t => 1 + 0.12 * t, [[0.3, 1.07], [0.3, 1.0], [0.3, 1.4], [0.3, 0.6]]); assert.ok(f.hue(0) > 35.5, `yellow: ${f.hue(0)}`); assert.ok(f.hue(1) > 28.5 && f.hue(1) < 32.5, `orange: ${f.hue(1)}`);
   assert.ok(f.hue(2) < 41, `green comes from noise, stars have none: ${f.hue(2)}`); assert.ok(f.hue(3) > 27, `nor are they crimson: ${f.hue(3)}`); for (let k = 0; k < f.L.length; k += 7) if (f.L[k] > 0.1) near(lum(f.shown.ch, k), f.L[k], 0.002, 'brightness');
+});
+// SPCC has set the white point already; making the average star white once more moved the warm stars of M31 5 degrees towards red (the user's question about SPCC, 2026-12-27).
+test('calibrated stars keep the white point they have; a layer far from white was not calibrated, and its average star becomes white', () => {
+  const kept = starField(t => 1 + 0.12 * t, [[0.3, 1.04]], [0.94, 1, 1.02]), real = 60 * (1.04 - 0.7 * 1.02) / (1.3 * 0.94 - 0.7 * 1.02); near(kept.hue(0), real, 1, 'hue as calibrated');
+  const plain = starField(t => 1 + 0.12 * t, [[0.3, 1.04]]), raw = starField(t => 1 + 0.12 * t, [[0.3, 1.04]], [0.6, 1, 0.8]); near(raw.hue(0), plain.hue(0), 1, 'uncalibrated');
+});
+test('no star looks green: nearly white ones stay neutral, though the calibrated field has a little too much green', () => {
+  const f = starField(t => 1.04 + 0.12 * t, [[0.02, 1.045], [-0.03, 1.04], [0.3, 1.09]]), at = i => f.at(i); for (const i of [0, 1]) { const [r, g, b] = at(i); assert.ok(g <= 1.012 * Math.max(r, b), `${r} ${g} ${b}`); } assert.ok(f.hue(2) > 37, `a yellow one keeps its green: ${f.hue(2)}`);
 });
 test('a camera that lets infrared through: its warm stars lack green, so it stays midway, or they turn magenta', () => {
   const f = starField(t => 1 - 0.35 * Math.max(0, t), [[0.3, 0.9], [0.3, 1.05]]); near(f.hue(0), 30, 0.6, 'hue'); near(f.hue(1), 30, 0.6, 'hue');
