@@ -38,6 +38,17 @@ test('a pale core keeps its colour all over: no place in it turns grey', () => {
   const pale = r => inside.map(k => (r.ch[2][k] - Math.min(r.ch[0][k], r.ch[1][k])) / r.ch[2][k]).sort((a, b) => a - b), r = raiseDetail(img, { gain: 1, grain: 0.02, room: true }), low = a => a[Math.floor(a.length * 0.02)], mid = a => a[a.length >> 1];
   assert.ok(low(pale(r)) > 0.65 * low(pale(img)), `the palest places: ${low(pale(img))} to ${low(pale(r))}`); assert.ok(mid(pale(r)) > 0.8 * mid(pale(img)), `the core: ${mid(pale(img))} to ${mid(pale(r))}`);
 });
+// The ridge of the Crescent again, the same day: what went over the top came down by how much too much it was, so the brightest gas came down furthest and ended level with the gas around it, a smooth plateau.
+test('bright gas keeps its order: the crest of a broad ridge stays brighter than its slopes', () => {
+  const img = cloud(700, 0.1, 0.3), X = W / 2 + 60, Y = H / 2; for (let k = 0; k < N; k++) { const d = Math.hypot(k % W - X, ((k / W) | 0) - Y), hill = Math.exp(-((d / 40) ** 2)); [0.61, 0.37, 0.35].forEach((c, i) => { img.ch[i][k] = Math.min(0.99, img.ch[i][k] + hill * c); }); }
+  const ring = (r, a) => { let s = 0, n = 0; for (let k = 0; k < N; k++) { const d = Math.hypot(k % W - X, ((k / W) | 0) - Y); if (d >= a && d < a + 6) { s += r.ch[0][k]; n++; } } return s / n; }, r = raiseDetail(img, { gain: 1, grain: 0.02, room: true }), was = [0, 8, 16, 24].map(a => ring(img, a)), is = [0, 8, 16, 24].map(a => ring(r, a));
+  assert.ok(was[0] > 0.93, `the case: ${was}`); for (let i = 1; i < 4; i++) assert.ok(is[i - 1] > is[i] + 0.25 * (was[i - 1] - was[i]), `ring ${i}: ${is[i - 1]} and ${is[i]}, before ${was[i - 1]} and ${was[i]}`);
+});
+test('fine threads in bright gas gain about as much as the same threads in gas half as bright', () => {
+  const img = cloud(700, 0, 0.3), spots = [[W / 2 - 90, 0.28], [W / 2 + 90, 0.62]], Y = H / 2; for (let k = 0; k < N; k++) { const x = k % W, y = (k / W) | 0; for (const [X, h] of spots) { const g = Math.exp(-((Math.hypot(x - X, y - Y) / 45) ** 4)); if (g > 0.01) [1, 0.6, 0.55].forEach((c, i) => { img.ch[i][k] = Math.min(0.995, img.ch[i][k] + g * h * c * (1 + 0.1 * Math.sin(x / 1.6))); }); } }
+  const threads = (r, X) => { const v = []; for (let x = X - 25; x < X + 25; x++) { let s = 0; for (let y = Y - 20; y < Y + 20; y++) s += r.ch[1][y * W + x]; v.push(s / 40); } const w = v.map((u, i) => u - v.slice(Math.max(0, i - 5), i + 6).reduce((a, b) => a + b) / v.slice(Math.max(0, i - 5), i + 6).length), m = v.reduce((a, b) => a + b) / v.length; return Math.sqrt(w.reduce((a, b) => a + b * b, 0) / w.length) / (m - 0.07); };
+  const r = raiseDetail(img, { gain: 1, grain: 0.02, room: true }), [half, bright] = spots.map(([X]) => threads(r, X) / threads(img, X)); assert.ok(bright > 0.85 * half, `gain in bright gas ${bright}, in half as bright gas ${half}`); assert.ok(bright < 1.6 * half, `not overdone: ${bright} against ${half}`);
+});
 test('a nebula with room above it is not taken down', () => {
   const img = cloud(700, 0.1, 0.35), a = raiseDetail(img, { gain: 0.8, grain: 0.02 }), b = raiseDetail(img, { gain: 0.8, grain: 0.02, room: true }); assert.deepEqual(b.ch, a.ch); assert.ok(b.gain > 0.5);
 });
