@@ -51,7 +51,8 @@ node scripts/native-parity.mjs --image <view.xisf> --inv <run>/prep-metrics.json
 ```
 agents/llm/giga-run.mjs    — Main process: preparation, then the agent (its parts: agents/llm/run/)
 agents/llm/fixed-finish.mjs — The finishing steps per kind of target, used by --no-ai; they measure the picture and set themselves
-agents/llm/finish-goals.mjs — What is wanted of a finished nebula or galaxy: a few fixed wishes, the rest from the raw data of the target
+agents/llm/finish-goals.mjs — What is wanted of a finished nebula, galaxy, Milky Way field or star cluster: a few fixed wishes, the rest from the raw data of the target
+agents/ops/starlight.mjs   — Wide Milky Way fields: tells skyglow from starlight with the Gaia catalogue (field-tone, field-colour, field-clear finish such a field)
 agents/llm/tools.mjs       — The agent's tools: which exist, who gets which. Each tool is in agents/llm/tools/, one file per subject
 agents/ops/                — The processing steps themselves, one file per subject
 scripts/astro-tools.mjs    — Commands for single jobs (Seestar stacking, mosaics, finishing steps)
