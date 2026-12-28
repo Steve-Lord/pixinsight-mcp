@@ -3,7 +3,7 @@
 // from its own raw data (stretch-plan.mjs finishLevels, colourOf). What is fixed here is what an eye wants of any picture, and the user's own words.
 
 import { GALAXY_COLOUR } from '../ops/galaxy-colour.mjs';
-import { finishLevels, FINISHED, STEEP, vivid, LIGHT_CLEANING } from './stretch-plan.mjs';
+import { finishLevels, FINISHED, STEEP, STEEP_GALAXY, vivid, LIGHT_CLEANING } from './stretch-plan.mjs';
 
 /** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. grain: times the goal, since a third of it always stays. */
 export const TOLERANCE = Object.freeze({ level: 0.1, colour: 0.03, hue: 2, dark: 0.8, grain: 2 });
@@ -76,5 +76,5 @@ export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(bri
 export const stretchGoalsFor = brief => { const g = goalsFor(brief); return !g?.levels ? null : (scene, look) => { const { sky, faint, middle, bright, brightest } = finishLevels(scene, look, g); return { sky, faint, middle, bright, brightest }; }; };
 /** The noise reduction before the stretch (LIGHT_CLEANING); undefined = the usual one. */
 export const cleaningFor = brief => (goalsFor(brief)?.levels === 'reflection' ? LIGHT_CLEANING : undefined);
-/** How steeply the stretch may climb: a limit for nebulae with goals only. Galaxies, star fields and the rest are planned as before. */
-export const steepestFor = brief => { const g = goalsFor(brief); return g && !g.levels && !g.galaxy ? STEEP : null; };
+/** How steeply the stretch may climb: a limit for hydrogen nebulae and remnants, and one for galaxies. Star fields and the rest are planned as before. */
+export const steepestFor = brief => { const g = goalsFor(brief); return !g || g.levels ? null : g.galaxy ? STEEP_GALAXY : STEEP; };

@@ -126,7 +126,8 @@ M45's three stretches are marked `burn_clip` today, most likely because of its v
 
 ## Where it goes
 - `agents/llm/finish-goals.mjs`: `GOALS.galaxy` and `GOALS.reflection`; `kindOf` knows `reflection_nebula`. Without raw facts of the picture only sky and top are set, as for nebulae.
-  `steepestFor` must go on giving null for galaxies and reflection nebulae, so that their stretches stay as they are.
+  `steepestFor` must go on giving null for reflection nebulae, so that their stretches stay as they are. Changed after the first runs for galaxies: a limit of 1.5, above every good stretch (0.5 to 1.45, which stay
+  exactly as they are) and below the one that tore the disc of the Canon's M33 (2.25).
 - `agents/llm/stretch-plan.mjs`: `finishLevels` with the two separate wishes for galaxies and the wider clearness; `sceneOf` also notes the colour of the core. The widths of rings and
   detail follow from the measured object, not from a catalogue.
 - `agents/llm/fixed-finish.mjs`: lists `galaxy` and `reflection` from `towards('settle_colour')` and `OWN_STARS`.

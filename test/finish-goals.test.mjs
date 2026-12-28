@@ -50,9 +50,9 @@ const M45 = { sky: 0.0020326, sigma: 1.0918e-4, uneven: 2.8509e-5, area: 0.45654
 const run = (classification, scene) => ({ ...brief(classification), _tournament: { scenes: { rgb: scene } } }), about = (is, wanted, by, what = '') => assert.ok(Math.abs(is - wanted) <= by, `${what} ${is}, wanted ${wanted}`);
 
 // 2026-12-27: M33 with levels worked out like those of a nebula got a foggy outer disc, and the user preferred the picture they had. So a galaxy has a wish for its colours only.
-test('a galaxy: its colours have a goal, its brightness comes from the stretch and the tested steps, planned as before', () => {
+test('a galaxy: its colours have a goal, its brightness comes from the stretch and the tested steps, planned as before but for a limit on how steep it gets', () => {
   const b = run('galaxy_spiral', M33); assert.deepEqual(goalsFor(b), { galaxy: true, strength: 0.32 }); assert.deepEqual(goalsFor(brief('galaxy_spiral')), goalsFor(b), 'the same wish for all');
-  for (const x of [b, run('galaxy_spiral', M31), brief('galaxy_edge_on')]) { assert.equal(wantedLevels(x), null); assert.equal(stretchGoalsFor(x), null); assert.equal(steepestFor(x), null); assert.equal(cleaningFor(x), undefined); assert.equal(haComesFirst(x), false); assert.equal(detailWanted(x), 0.4); }
+  for (const x of [b, run('galaxy_spiral', M31), brief('galaxy_edge_on')]) { assert.equal(wantedLevels(x), null); assert.equal(stretchGoalsFor(x), null); assert.equal(steepestFor(x), 1.5); assert.equal(cleaningFor(x), undefined); assert.equal(haComesFirst(x), false); assert.equal(detailWanted(x), 0.4); }
 });
 
 test('a reflection nebula: levels of a nebula, its wide faint dust further up, half way from where the stretch alone would put it', () => {

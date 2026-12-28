@@ -30,6 +30,8 @@ export const DARK = 0.8;
  * dual-band Veils with hard edges: 2 to 3; a Crescent torn to white scraps by a step between the glow around it and the shell: 9 (2026-12-26).
  */
 export const STEEP = 2;
+/** The same for a galaxy. 40 good stretches of M31 and M33 lie at 0.5 to 1.45; at 1.52 the disc of the Canon's M33 began to speckle, at 2.25 it was white with a torn edge (2026-12-27). */
+export const STEEP_GALAXY = 1.5;
 /** Strengths tried in turn when the grain keeps the stretch from the wanted levels. */
 export const CLEANING = Object.freeze({ strengths: Object.freeze([0.6, 0.9]), bear: GRAIN });
 /**
@@ -227,8 +229,8 @@ function search(passes, before, cost) {
 /**
  * Black point and GHS passes for the wanted levels `goal`: { blackPoint, passes, levels, dark, grain, full, miss, cost }.
  * One pass, unless a second or third brings the result clearly nearer. The same data always give the same plan.
- * `steepest` (STEEP, for nebulae with goals of their own: steepestFor in finish-goals.mjs): a plan that climbs more is searched for again with
- * that counted in; the levels then give way, not the shape of the object. Without it, as for galaxies and star fields, only the levels count.
+ * `steepest` (STEEP for nebulae with goals of their own, STEEP_GALAXY: steepestFor in finish-goals.mjs): a plan that climbs more is searched for again with
+ * that counted in; the levels then give way, not the shape of the object. Without it, as for star fields, only the levels count.
  */
 export function planStretch(scene, table, goal, { nebula = true, steepest = null, bear = GRAIN } = {}) {
   const full = plan => { const j = judge(plan, scene, table, goal, nebula, bear), steep = steepness(plan, scene); const over = steepest ? Math.max(0, Math.log(steep / steepest)) : 0; return { ...j, steep, cost: j.cost + 6 * over ** 2 + 2 * over }; };
