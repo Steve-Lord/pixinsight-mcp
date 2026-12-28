@@ -22,14 +22,14 @@ const SCENE = { sky: 0.001, sigma: 1e-5, uneven: 2e-5, area: 0.9, parts: [0.0012
 
 test('a Milky Way field has goals of its own once the catalogue took its skyglow off; without that it is only stretched, as before', () => {
   assert.equal(kindOf(field()), 'milkyWay'); assert.equal(kindOf(field({ _milkyWay: undefined })), null); assert.equal(kindOf(field({ dataDescription: { workflow: 'HOO', narrowband: true } })), null);
-  const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.strength, g.stars], [0.07, true, 1.7, 1.5]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
+  const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.strength, g.stars, g.haze], [0.07, true, 1.6, 1.5, 0.5]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
   const w = wantedLevels(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.equal(w.open, true); assert.ok(w.faint < w.middle && w.middle < w.bright && w.bright < w.brightest); assert.equal(typeof stretchGoalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })), 'function'); assert.equal(GOALS.milkyWay.levels, 'reflection');
 });
 
 test('its list: noise, detail, tone, the colour of the clouds, fine detail, the last check, its stars; no step that looks for empty sky', () => {
-  const f = finishAfter(finishFor(field()), 'ghs-calm'), names = s => s.steps.map(x => x.tool); assert.equal(f.kind, 'Milky Way field'); assert.equal(f.first, 'ghs-calm', 'a fuller one presses the brightest cloud flat'); assert.equal(f.measured, true);
+  const f = finishAfter(finishFor(field()), 'ghs-middle'), names = s => s.steps.map(x => x.tool); assert.equal(f.kind, 'Milky Way field'); assert.equal(f.first, 'ghs-middle'); assert.equal(f.measured, true);
   assert.deepEqual(names(f), ['calm_noise', 'raise_detail', 'settle_tone', 'settle_field_colour', 'sharpen_fine', 'check_finish', 'curve_stars', 'check_star_layer_integrity', 'star_protected_blend']);
-  assert.deepEqual(names(bolderSteps(f)).slice(0, 3), ['settle_tone', 'settle_field_colour', 'check_finish'], 'the bolder copy gets its colours again after the new tone'); assert.deepEqual([...new Set(bolderSteps(f).steps.map(s => s.args.look).filter(Boolean))], ['ghs-middle'], 'the bold look is a flat pale patch for a field'); assert.ok(FIXED_FINISHES.milkyWay);
+  assert.deepEqual(names(bolderSteps(f)).slice(0, 3), ['settle_tone', 'settle_field_colour', 'check_finish'], 'the bolder copy gets its colours again after the new tone'); assert.ok(FIXED_FINISHES.milkyWay);
 });
 
 test('the agent has the colour of the clouds for this kind only, and not the steps for one kind of light', () => {
@@ -47,7 +47,7 @@ const left = 30 * W + 10, right = 30 * W + 86;
 test('noise and detail follow the clearness of the place', async () => {
   const noisy = flat(0.3, 0.3, 0.3); for (const a of noisy.ch) for (let k = 0; k < N; k++) a[k] += (k % 2 ? 0.02 : -0.02) * (Math.floor(k / W) % 2 ? 1 : -1);
   const c = bench(noisy, { calmNoise: (i, o) => { assert.equal(o.dust, true); return { ch: i.ch, before: 0.02, after: 0.02, share: 1 }; } }), t = (await c.h.calm_noise({}, null, field(), { view_id: 'V' })).text; assert.match(t, /unclear places smoothed further/i); assert.ok(Math.abs(c.box.img.ch[1][left] - noisy.ch[1][left]) < 1e-4); assert.ok(Math.abs(c.box.img.ch[1][right] - 0.3) < 0.003);
-  const d = bench(flat(0.3, 0.3, 0.3), { raiseDetail: (i, o) => { assert.equal(o.alike, true); return { ch: i.ch.map(a => a.map(() => 0.5)), gain: 0.4, held: false }; } }); await d.h.raise_detail({}, null, field(), { view_id: 'V' }); assert.ok(d.box.img.ch[0][left] > 0.49 && d.box.img.ch[0][right] < 0.31);
+  const d = bench(flat(0.3, 0.3, 0.3), { raiseDetail: (i, o) => { assert.equal(o.alike, true); return { ch: i.ch.map(a => a.map(() => 0.5)), gain: 0.4, held: false }; }, lessHaze: i => i }); await d.h.raise_detail({}, null, field(), { view_id: 'V' }); assert.ok(d.box.img.ch[0][left] > 0.49 && d.box.img.ch[0][right] < 0.31);
 });
 
 test('the colour of the clouds: from the map, brightness kept, said in words; the ground grey', async () => {
@@ -64,4 +64,9 @@ test('without the maps, for another kind, or for a picture of another size nothi
 test('tone and last check leave the brightest cloud where the stretch of its look puts it: nothing is pressed place by place', async () => {
   const bright = flat(0.88, 0.9, 0.86), same = i => ({ ch: i.ch, before: null, after: null, done: [], off: [], rounds: 1 }), wants = [], b = bench(bright, { settleTone: (i, w) => { wants.push(w.brightest); return same(i); }, checkFinish: (i, g, w) => { wants.push(w.brightest); return same(i); } }), brief = field({ _tournament: { scenes: { rgb: { ...SCENE, parts: [0.0013, 0.002, 0.005, 0.009], at: [0.001, 0.0013, 0.002, 0.005, 0.009] } } } }), want = wantedLevels(brief, 'ghs-bold').brightest; assert.ok(want > 0.74);
   for (const t of ['settle_tone', 'check_finish']) await b.h[t]({}, null, brief, { view_id: 'V', look: 'ghs-bold' }); assert.deepEqual(wants, [want, want]); assert.deepEqual([...b.box.img.ch[1].slice(0, 5)], [...bright.ch[1].slice(0, 5)]);
+});
+
+test('the larger detail of a field: half of the wide haze goes once, and is said; a nebula keeps its glow', async () => {
+  const same = { raiseDetail: i => ({ ch: i.ch, gain: 0.4, held: false }), lessHaze: (i, o) => { assert.deepEqual(o, { part: 0.5 }); return { ...i, ch: i.ch.map(a => a.map(v => v / 2)) }; } }, b = bench(flat(0.3, 0.3, 0.3), same), t = (await b.h.raise_detail({}, null, field(), { view_id: 'V' })).text;
+  assert.ok(Math.abs(b.box.img.ch[1][left] - 0.15) < 1e-6); assert.match(t, /haze/); const n = bench(flat(0.3, 0.3, 0.3), same), nt = (await n.h.raise_detail({}, null, { target: { classification: 'emission_nebula' }, dataDescription: RGB }, { view_id: 'V' })).text; assert.ok(Math.abs(n.box.img.ch[1][left] - 0.3) < 1e-6); assert.doesNotMatch(nt, /haze/);
 });

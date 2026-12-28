@@ -104,8 +104,9 @@ Finer colour comes from the starless picture only where red gas stands clearly o
 | Wish | Start value | Reason |
 |---|---|---|
 | Ground | 0.07 | as for nebulae |
-| Brightest cloud | where the calm look puts it (Aquila 0.76) | at first held back to 0.74 over some 45 px: that pressed the upper half of the light together and left a flat patch; removed |
-| Strength of cloud colour | 1.7 times the measured (1.9 at first; brown once the response of the camera was measured properly) | at 1.2 Aquila looked grey |
+| Brightest cloud | where the stretch puts it (Aquila 0.8) | at first held back to 0.74 over some 45 px: that pressed the upper half of the light together and left a flat patch; removed |
+| Wide haze between the clouds | half of it taken back (added after the first full pictures) | no single curve sets the clouds off: what darkens the haze darkens them too |
+| Strength of cloud colour | 1.6 times the measured (1.9 at first; brown once the response of the camera was measured properly) | at 1.2 Aquila looked grey |
 | Star colour | 1.5 times the measured | as beside galaxies; blue stars were too weak |
 
 These are starting values, to be judged by eye.

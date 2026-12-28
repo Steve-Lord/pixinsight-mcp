@@ -6,7 +6,8 @@
 // other. So the grain is measured place by place in the linear starless picture, as a part of the height of the clouds, and every later step asks this map.
 // Small grids are kept as { B, w, h, ... }: one value for every B px.
 // ============================================================================
-import { clamp, ramp, soft } from './pixels.mjs';
+import { clamp, lum, ramp, soft } from './pixels.mjs';
+import { levelsOf } from './tone.mjs';
 
 /** Fully clear up to `full`, not at all from `none` on: grain as a part of the height of the clouds. eye: so much of it is left at most when an unclear place is smoothed. */
 export const CLEAR = Object.freeze({ block: 24, full: 0.1, none: 0.35, eye: 0.03 });
@@ -45,6 +46,20 @@ export function softenUnclear({ W, H, ch }, map) {
   // white grain under a Gaussian of s px falls to 1 / (3.54 s)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x, s = clamp(grain(x, y) / CLEAR.eye / 3.54, sizes[0], WIDEST); how[k] = s <= sizes[1] ? (s - sizes[0]) / (sizes[1] - sizes[0]) : 1 + (s - sizes[1]) / (sizes[2] - sizes[1]); part[k] = there[k] ? 1 - clear(x, y) : 0; }
   return ch.map(a => { const s = sizes.map((r, i) => soft(a, W, H, r).map((v, k) => (cover[i][k] > 0 ? v / cover[i][k] : 0))); return a.map((v, k) => { if (!part[k]) return v; const i = Math.min(1, Math.floor(how[k])), f = how[k] - i; return v + part[k] * (s[i][k] * (1 - f) + s[i + 1][k] * f - v); }); });
+}
+
+/** The wide haze: the light even the darkest fifth of the places within `around` (a part of the picture's size) have. */
+const HAZE = { around: 0.074, dark: 0.2 };
+/**
+ * Takes `part` of the wide haze between the clouds of a stretched starless field back, so that clouds and dust lanes stand apart. The light of such a field lies low and wide, and no single curve sets its clouds off: what darkens the
+ * haze darkens them too (Aquila). A cloud keeps its height above its surroundings; the ground, lanes as dark as it and colours stay. Meant for once: a second time takes the same part of what is left. Returns { ...img, ch }.
+ */
+export function lessHaze(img, { part }) {
+  const { W, H, ch } = img, B = CLEAR.block, w = Math.ceil(W / B), h = Math.ceil(H / B), ground = levelsOf(img)?.sky, L = ch[0].map((v, k) => lum(v, ch[1][k], ch[2][k])); if (!(part > 0) || !(ground > 0)) return { ...img };
+  const over = new Float32Array(w * h), there = new Uint8Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = [], y1 = Math.min(H, (j + 1) * B), x1 = Math.min(W, (i + 1) * B); for (let y = j * B; y < y1; y += 2) for (let x = i * B; x < x1; x += 2) if (L[y * W + x] > 0) v.push(L[y * W + x]); if (v.length * 8 < (y1 - j * B) * (x1 - i * B)) continue; there[j * w + i] = 1; over[j * w + i] = Math.max(0, middle(v) - ground); }
+  const R = Math.max(2, Math.round(HAZE.around * Math.sqrt(W * H) / B)), low = new Float32Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const v = []; for (let y = Math.max(0, j - R); y <= Math.min(h - 1, j + R); y++) for (let x = Math.max(0, i - R); x <= Math.min(w - 1, i + R); x++) if (there[y * w + x] && (x - i) ** 2 + (y - j) ** 2 <= R * R) v.push(over[y * w + x]); low[j * w + i] = v.length ? Float32Array.from(v).sort()[Math.floor(HAZE.dark * v.length)] : 0; }
+  const haze = onGrid(soft(low, w, h, R / 2), { B, w, h }), out = ch.map(a => a.slice()); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x, up = L[k] - ground; if (!(up > 0)) continue; const f = (L[k] - part * Math.min(up, haze(x, y))) / L[k]; for (const a of out) a[k] *= f; }
+  return { ...img, ch: out };
 }
 
 const PACKED = ['grain', 'clear', 'rgb'];

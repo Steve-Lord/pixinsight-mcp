@@ -8,7 +8,7 @@ import { checkFinish, settleGases } from '../../ops/finish-check.mjs';
 import { raiseDetail } from '../../ops/larger-detail.mjs';
 import { onPixels, pixelsOf } from '../../ops/pixels.mjs';
 import { STAR, starCurve } from '../../ops/star-curve.mjs';
-import { byClearness, softenUnclear } from '../../ops/field-clear.mjs';
+import { byClearness, lessHaze, softenUnclear } from '../../ops/field-clear.mjs';
 import { fieldMaps, settleFieldColour } from '../../ops/field-colour.mjs';
 import { evenClusterSky } from '../../ops/cluster-sky.mjs';
 import { brightGoal, settleTone } from '../../ops/tone.mjs';
@@ -27,13 +27,13 @@ const mapsFor = (brief, { W, H }) => { const m = fieldMaps(brief); if (m.W !== W
 
 /** The handlers; `parts` replaces the pixel work in tests. */
 export function measuredHandlers(parts = {}) {
-  const p = { onPixels, pixelsOf, calmNoise, raiseDetail, settleTone, settleGases, raiseCore, checkFinish, starCurve, evenClusterSky, ...parts };
+  const p = { onPixels, pixelsOf, calmNoise, raiseDetail, lessHaze, settleTone, settleGases, raiseCore, checkFinish, starCurve, evenClusterSky, ...parts };
   return {
     calm_noise: guarded('calm_noise', async (ctx, { view_id }, brief, { grain, levels, field }) => {
       const calm = img => p.calmNoise(img, { grain, ...(levels === 'reflection' && { dust: true }) }), r = await p.onPixels(ctx, view_id, img => { const c = calm(img); return field ? { ...c, ch: softenUnclear({ ...img, ch: c.ch }, mapsFor(brief, img).clear) } : c; }); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}${field ? ' Unclear places smoothed further, each as far as its grain needs.' : ''}`;
     }),
-    raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain, levels, field }) => {
-      const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => { const d = p.raiseDetail(img, { gain: want, grain, ...(levels === 'reflection' && { alike: true }) }); return field ? { ...d, ch: byClearness(img, d, mapsFor(brief, img).clear) } : d; }); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.`;
+    raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain, levels, field, haze }) => {
+      const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => { const d = p.raiseDetail(img, { gain: want, grain, ...(levels === 'reflection' && { alike: true }) }); return field ? { ...d, ch: p.lessHaze({ ...img, ch: byClearness(img, d, mapsFor(brief, img).clear) }, { part: haze }).ch } : d; }); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.${field ? ` ${Math.round(100 * haze)} % of the wide haze between the clouds taken back, so that clouds and lanes stand apart.` : ''}`;
     }),
     settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
       const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted), brightest: r.brightest ?? wanted.brightest })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
