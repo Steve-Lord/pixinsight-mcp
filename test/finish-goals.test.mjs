@@ -64,7 +64,7 @@ test('a reflection nebula: levels of a nebula, its wide faint dust further up, h
 
 test('a reflection nebula is stretched to the levels its finish wants; other kinds are planned as before', () => {
   const b = run('reflection_nebula', M45), f = stretchGoalsFor(b), w = wantedLevels(b, 'ghs-bold'), g = f(M45, 'ghs-bold'); assert.deepEqual(Object.keys(g), ['sky', 'faint', 'middle', 'bright', 'brightest']); for (const k of Object.keys(g)) about(g[k], w[k], 1e-9); for (const c of ['emission_nebula', 'star_cluster']) assert.equal(stretchGoalsFor(brief(c)), null, c);
-  assert.ok(cleaningFor(b)); assert.equal(steepestFor(b), null); assert.equal(steepestFor(brief('star_cluster')), null); assert.ok(steepestFor(brief('emission_nebula')) > 0); assert.equal(haComesFirst(b), false);
+  assert.ok(cleaningFor(b)); assert.equal(steepestFor(b), 1); assert.equal(steepestFor(brief('star_cluster')), null); assert.ok(steepestFor(brief('emission_nebula')) > 0); assert.equal(haComesFirst(b), false);
 });
 
 test('the light of the stars on dust keeps the hue and the strength of the raw data; without them only sky and top are set', () => {

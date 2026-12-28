@@ -10,7 +10,7 @@ import { ownStarColour } from './two-colours.mjs';
  * `rich`: by `part` alone every field got the same share of its sky in stars, and those in the Milky Way looked empty (NGC7000, IC 1396: 2 % where today's pictures had 6 to 7).
  * How crowded a field is shows in bright / faint: 45 to 70 there, 350 and more in a sparse one. Below `rich` the level `faint` goes down half of the way (the root), so rich fields get 3 to 4 %.
  * `cover`: most of the open sky that stars brighter than `seen` may take. `open`: the sky of the finished picture is below this (its goal is 0.07). `most`: how far faint stars are held back at the most.
- * `colour`: 1 = as measured; at 1.5 bright blue stars looked like lamps (Alnitak, the stars around M42). `vivid` (`colour` of starCurve): for galaxies and dust, whose stars looked muted as measured (M31, M33).
+ * `colour`: 1 = as measured; at 1.5 bright blue stars looked like lamps (Alnitak, the stars around M42). `vivid` (`colour` of starCurve): for galaxies, whose stars looked muted as measured (M31, M33). Not for dust: M45's bright blue stars got a neon glow.
  * `top`: how bright the brightest stars become; `full`: the most star and picture may come to together, below the 0.95 from which the burn check counts a place as burnt.
  * `grand`: the same as `few`, where the brightest stars light the nebula and are half of the picture (`grand` of starCurve). In the Pleiades five giants take up `few` by themselves and came out half as wide as before.
  * `beside`: a star with this part of the light of the gas around it is dimmed to a half. */

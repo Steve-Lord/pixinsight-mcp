@@ -32,6 +32,8 @@ export const DARK = 0.8;
 export const STEEP = 2;
 /** The same for a galaxy. 40 good stretches of M31 and M33 lie at 0.5 to 1.45; at 1.52 the disc of the Canon's M33 began to speckle, at 2.25 it was white with a torn edge (2026-12-27). */
 export const STEEP_GALAXY = 1.5;
+/** And for dust that reflects starlight, whose light is little above its noise. M45, 2026-12-27: smooth threads at 1.00, ragged scraps full of grain at 1.33 and still at 1.14; at 1.0 the calm version keeps its levels and is smooth too. */
+export const STEEP_DUST = 1;
 /** Strengths tried in turn when the grain keeps the stretch from the wanted levels. */
 export const CLEANING = Object.freeze({ strengths: Object.freeze([0.6, 0.9]), bear: GRAIN });
 /**
@@ -229,7 +231,7 @@ function search(passes, before, cost) {
 /**
  * Black point and GHS passes for the wanted levels `goal`: { blackPoint, passes, levels, dark, grain, full, miss, cost }.
  * One pass, unless a second or third brings the result clearly nearer. The same data always give the same plan.
- * `steepest` (STEEP for nebulae with goals of their own, STEEP_GALAXY: steepestFor in finish-goals.mjs): a plan that climbs more is searched for again with
+ * `steepest` (STEEP for nebulae with goals of their own, STEEP_GALAXY, STEEP_DUST: steepestFor in finish-goals.mjs): a plan that climbs more is searched for again with
  * that counted in; the levels then give way, not the shape of the object. Without it, as for star fields, only the levels count.
  */
 export function planStretch(scene, table, goal, { nebula = true, steepest = null, bear = GRAIN } = {}) {
