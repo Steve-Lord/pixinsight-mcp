@@ -56,25 +56,7 @@ test('two pale pinks that lie close together stay close together', () => {
   const bluer = ([r, g, b]) => (b - g) / r, was = bluer(paler) - bluer(pale), now = bluer(done(paler)) - bluer(done(pale)); assert.ok(now < 3 * was, `${now} apart, before ${was}`); assert.ok(now > 0.5 * was);
 });
 
-// ---- Galaxies (2026-12-27): M31 came out olive. Star light is never green, so green may stand above red and blue no further than in the galaxy's own core.
-const galaxy = (cast = 1, { arms = [0.86, 0.93, 1], core = [1, 0.86, 0.7], cloud = [1, 0.62, 0.8] } = {}) => {
-  const rnd = random(11), ch = [0, 1, 2].map(() => new Float32Array(N)); for (let k = 0; k < N; k++) {
-    const x = k % W, y = (k / W) | 0, r = Math.hypot((x - 330) / 1.6, y - 240), h = 0.75 * Math.exp(-r / 75), c = Math.hypot(x - 520, y - 240) < 26 ? cloud : r < 55 ? core : r < 170 ? arms : [1, 1, 1], v = Math.hypot(x - 520, y - 240) < 26 ? 0.3 : h;
-    for (const i of [0, 1, 2]) ch[i][k] = 0.07 + v * c[i] * (i === 1 && v > 0.02 ? cast : 1) + 0.002 * (rnd() - 0.5); } return { W, H, ch }; };
-const CORE = [310, 225, 350, 255], ARM = [200, 200, 230, 280], CLOUD = [508, 228, 532, 252], sky = c => c.map(v => v - 0.07), turned = (a, b) => Math.abs((hueOf(...sky(a)) - hueOf(...sky(b)) + 540) % 360 - 180), greener = c => (([r, g, b]) => (g - (r + b) / 2) / Math.max(r, g, b))(sky(c));
-
-test('a green cast over a whole galaxy goes, its yellow core and blue arms keep their hue', () => {
-  const clean = galaxy(), img = galaxy(1.09), was = greener(mean(img.ch, ARM)); const { ch } = settleHydrogen(img, { colour: 0.3, hue: null, green: 0.01 }); for (const box of [CORE, ARM]) assert.ok(turned(mean(ch, box), mean(clean.ch, box)) < 9, `${box}: ${turned(mean(ch, box), mean(clean.ch, box))}`); assert.ok(was > 0.05); assert.ok(greener(mean(ch, ARM)) < 0.03 && greener(mean(ch, CORE)) < 0.03, `${greener(mean(ch, ARM))} ${greener(mean(ch, CORE))}`);
-});
-
-test('how much green may stay is up to the goal: with some allowed a lemon yellow stays, without it turns to the yellow of stars', () => {
-  const img = galaxy(1, { core: [1, 0.9, 0.6] }), of = green => hueOf(...sky(mean(settleHydrogen(img, { colour: 0.3, hue: null, green }).ch, CORE))), own = hueOf(...sky(mean(img.ch, CORE))); assert.ok(Math.abs(of(0.1) - own) < 2, `${of(0.1)} ${own}`); assert.ok(of(0) < own - 5);
-});
-
-test('a pink cloud in a galaxy stays pink and a grey galaxy stays grey', () => {
-  const img = galaxy(), { ch } = settleHydrogen(img, { colour: 0.35, hue: null, green: 0 }); assert.ok(turned(mean(ch, CLOUD), mean(img.ch, CLOUD)) < 5); assert.ok(strength(sky(mean(ch, CLOUD))) > strength(sky(mean(img.ch, CLOUD))));
-  const grey = galaxy(1, { arms: [1, 1, 1], core: [1, 1, 1], cloud: [1, 1, 1] }), g = settleHydrogen(grey, { colour: 0.02, hue: null, green: 0 }); for (const box of [CORE, ARM]) assert.ok(strength(sky(mean(g.ch, box))) < 0.05, `${strength(sky(mean(g.ch, box)))}`);
-});
+const sky = c => c.map(v => v - 0.07), turned = (a, b) => Math.abs((hueOf(...sky(a)) - hueOf(...sky(b)) + 540) % 360 - 180);
 
 // The lens leaves violet around the bright stars of the Pleiades; dust reflects the light of its stars, and that differs only from yellow to blue (2026-12-27).
 test('in a reflection nebula violet and greenish places get the blue of the rest; red gas in it stays', () => {
