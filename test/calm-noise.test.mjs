@@ -67,6 +67,13 @@ test('dust in a very noisy picture: nothing small stays where the light is no mo
   for (const c of [0, 1, 2]) for (let x = 0; x < W; x += 13) assert.equal(r.ch[c][3 * W + x], 0, 'the border stays black'); near(average(r.ch[0], [30, 7, 230, 12]), 0.07, 0.006, 'beside it nothing gets darker');
 });
 
+// M45, 2026-12-27: brighter dust kept lone dark specks 2 to 4 px wide, clusters of grain that vary by chance like structure. Around a thread everything varies, around a speck nothing does.
+test('dust in a very noisy picture: no lone specks are left in it, and its threads keep their height', () => {
+  const img = picture((x, y) => nebula(x, y).map(c => c * (x < 420 ? 0.6 : 1)), 0.024), ch = calmNoise(img, { grain: 0.002, dust: true }).ch, L = brightness({ ch }), near3 = soft(L, W, H, 2), wide = soft(L, W, H, 6), [x0, y0, x1, y1] = [300, 60, 390, 440]; let specks = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (Math.abs(L[y * W + x] - near3[y * W + x]) > 0.012) specks++;
+  assert.ok(specks < 0.0025 * (x1 - x0) * (y1 - y0), `${specks} pixels stand out of calm dust`); assert.ok(Math.abs(average(wide, [300, 60, 400, 440]) - average(brightness(img), [300, 60, 400, 440])) < 0.003, 'its light stays');
+  const height = p => average(p, [499, 60, 502, 440]) - average(p, [488, 60, 494, 440]); assert.ok(height(L) > 0.75 * height(brightness(img)), `thread ${height(L)} of ${height(brightness(img))}`);
+});
+
 // The Western Veil came to this step with a grain of 0.0107, and its faint light is threads (user, 2026-12-27: "also faint gas is being suppressed?").
 test('a faint thread in a very noisy picture keeps its height, unless the object is dust', () => {
   const img = picture((x, y) => { const v = x < 260 && Math.abs(x - 130) < 1.5 ? 0.04 : 0; return nebula(x, y).map(c => c + v); }, 0.024), height = o => { const L = brightness({ ch: o ? calmNoise(img, { grain: 0.002, ...o }).ch : img.ch }); return average(L, [129, 10, 132, 470]) - average(L, [60, 10, 110, 470]); }, was = height(null);

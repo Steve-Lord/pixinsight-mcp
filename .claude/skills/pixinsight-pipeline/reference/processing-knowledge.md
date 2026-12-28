@@ -1605,7 +1605,9 @@ Which steps: SKILL.md, "Galaxies" and "Reflection nebulae". Reasons and numbers:
 - **Stars and companions belong to the picture.** The four MTF passes plus reduction 2.5 made every star white; `curve_stars` gives M31 the orange and blue stars of the kept picture. `satellite_saturation` 0.3, tuned on one M31, greyed M32.
 - **Noise reduction at 90 % makes a map out of a bright core** (M33, 20 to 40 times above the noise). Best was: brightness as it was, colour cleaned gently; NXT works on a copy, the two are mixed by brightness.
 - **Threads near the noise want light cleaning.** M45's lie 4 to 10 times above it: at 30 % before the stretch they stay threads, at 60 % and more they become broad patches. The grain that is left goes in `calm_noise`,
-  which tells threads from noise; with 30 % of so much grain kept the sky was mottled, hence at most 0.003.
+  which tells threads from noise; with 30 % of so much grain kept the sky was mottled, hence at most 0.003. Clusters of grain that vary by chance like structure stayed as dark specks, seen only at 1:1.
+- **Two cameras blended: look at the nucleus.** In the M31 made of the Seestar's and the Canon's master it was green out to 10 px, turquoise in the finished picture. `mendCore` (core-colour.mjs) mends any
+  colour no star light has, pink or green, when it fills the middle 6 px.
 - **M45:** the strength of the raw colour is right; `vivid` made it cobalt. Its full levels gave plateaus with hard edges, the usual stretch a thin nebula: half way between is right. Raise detail in all channels alike,
   or blue meets its limit first and bright places turn yellow. Blend its stars as a plain screen.
 - **One pixel must not steer a curve,** and a step that pushes grain down to exactly 0 makes the next ones take it for the border (`rowsOf`): keep pixels at 1e-4 or more.

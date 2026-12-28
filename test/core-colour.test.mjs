@@ -22,6 +22,16 @@ test('a core that filled the camera takes the colour of the ring around it; its 
   }
 });
 
+// M31 blended from the Seestar's and the Canon's picture, 2026-12-27: its nucleus was green out to 10 px, turquoise in the finished picture.
+test('a green core takes the colour around it too: no star light is green', () => {
+  const img = galaxy({ inner: [0.88, 1, 0.88] }), was = at(img.ch, X, Y, 2), r = mendCore(img), is = at(r.ch, X, Y, 2); assert.ok(ratio(was)[0] > 1.05, String(ratio(was))); near(ratio(is), STARS.slice(1), 0.03, 'colour'); near([is[0]], [was[0]], 0.005, 'light'); assert.ok(r.radius >= 12 && r.radius < 30, String(r.radius));
+});
+
+// M33 of the Seestar with its stars still in it: one hot star near the middle, 2 px wide, counted as a core and 46 px around it changed colour.
+test('one odd spot in the middle is no core: the wrong colour must fill it', () => {
+  const img = galaxy(); for (let y = Y - 2; y <= Y + 2; y++) for (let x = X - 2; x <= X + 2; x++) if (Math.hypot(x - X, y - Y) < 2.2) for (const c of [0, 1, 2]) img.ch[c][y * W + x] += [0.05, 0.5, 0.05][c]; assert.equal(mendCore(img).ch, img.ch);
+});
+
 test('a core with the light of stars stays as it is: like its disc, bluer or redder', () => {
   for (const inner of [null, [1, 1, 1.02], [1, 0.8, 0.55], [0.9, 0.95, 1]]) { const img = galaxy({ inner }), r = mendCore(img); assert.equal(r.ch, img.ch, String(inner)); assert.equal(r.radius, null); }
 });
@@ -33,5 +43,5 @@ test('a pink cloud in an arm is no core; a picture without an object, or all of 
 
 test('on an open view: written only where something was mended, and told', async () => {
   const run = async img => { const wrote = [], io = { read: async () => img, write: async (_c, id, out) => { wrote.push([id, out.ch.length]); } }, r = await mendFullCore({}, 'V', io); return { r, wrote, told: coreReport('V', r) }; };
-  const a = await run(galaxy({ up: 1.6 })), b = await run(galaxy()); assert.deepEqual(a.wrote, [['V', 3]]); assert.equal(a.r.applied, true); assert.match(a.told, /Core .*filled the camera within \d+ px/); assert.deepEqual(b.wrote, []); assert.match(b.told, /nothing to mend/); assert.equal((await run({ W, H, ch: [galaxy().ch[0]] })).r.applied, false, 'one channel has no colour');
+  const a = await run(galaxy({ up: 1.6 })), b = await run(galaxy()); assert.deepEqual(a.wrote, [['V', 3]]); assert.equal(a.r.applied, true); assert.match(a.told, /Core .*no star light .*within \d+ px/); assert.deepEqual(b.wrote, []); assert.match(b.told, /nothing to mend/); assert.equal((await run({ W, H, ch: [galaxy().ch[0]] })).r.applied, false, 'one channel has no colour');
 });
