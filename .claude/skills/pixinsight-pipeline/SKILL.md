@@ -329,6 +329,8 @@ node scripts/image-check.mjs --accept <item> --why "..."    # one intended chang
   locked everything takes up to 8 times longer (pjsr-gotchas.md); the time limits allow for that.
 - Not covered: IC1805's three stages with stars (its star layer needs the masters on the Photos volume), and the RGB
   preparation behind the HOO run's star layer (its gradient step was an agent's); the layer that run saved is used instead.
+- **In a git worktree** build or copy the measuring program first (`npm run build:native`; git does not hold it). Without it PixInsight measures
+  instead, and measurements and LHE differ slightly from the references although the code is the same (2026-12-27).
 - **After a PixInsight, RC-Astro or GraXpert update** the check says that versions differ. If images differ then, it may be the
   update: go back to the last commit that passed, delete `test/image-check/references.json` and `references/`, run `--record`
   there with the new version, then check the current code against that.
