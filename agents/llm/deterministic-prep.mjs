@@ -44,10 +44,11 @@ import { noteObjects } from './run-names.mjs';
 import { HEADER_FACTORS, solveView } from '../ops/plate-solve.mjs';
 import { isTournament } from './gate-contract.mjs';
 import { defaultRecipeFor } from './tournament.mjs';
-import { cleaningFor, haComesFirst, steepestFor, stretchGoalsFor } from './finish-goals.mjs';
+import { cleaningFor, haComesFirst, kindOf, steepestFor, stretchGoalsFor } from './finish-goals.mjs';
 import { haBeforeStretch } from '../ops/ha-master.mjs';
 import { runRecipeStage, ghs3Params, saveView } from './recipe-stage.mjs';
 import { createPlannedStretch } from './planned-stretch.mjs';
+import { createFieldStretch } from './field-stretch.mjs';
 import { LOOKS } from './stretch-plan.mjs';
 import { createRunComparator } from './pairwise-critic.mjs';
 
@@ -1516,7 +1517,7 @@ export async function runDeterministicPrep(ctx, config, opts = {}) {
       let subRounds = {}, scenes = null;
       if (brief.tournament.ghsAdaptive !== false && brief.tournament.recipes.includes('ghs3')) {
         try {
-          const planned = createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), goals: stretchGoalsFor(brief), spare: isGalaxyBrief(brief), cleaning: cleaningFor(brief), log }); await planned.measure(targetName);
+          const planned = kindOf(brief) === 'milkyWay' ? createFieldStretch({ ctx, brief, log }) : createPlannedStretch({ ctx, nebula: !isGalaxyBrief(brief), steepest: steepestFor(brief), goals: stretchGoalsFor(brief), spare: isGalaxyBrief(brief), cleaning: cleaningFor(brief), log }); await planned.measure(targetName);
           for (const v of LOOKS) stretchers[v] = planned.stretcher(v);
           subRounds = { ghs3: { variants: [...LOOKS], defaultVariant: 'ghs-middle' } }; scenes = { rgb: planned.scene };
         } catch (e) { log(`  No stretches from the data (${e.message}): plain ghs3 recipe`); }

@@ -4,6 +4,7 @@
 
 import { GALAXY_COLOUR } from '../ops/galaxy-colour.mjs';
 import { finishLevels, FINISHED, STEEP, STEEP_DUST, STEEP_GALAXY, vivid, LIGHT_CLEANING } from './stretch-plan.mjs';
+import { FIELD_TONE } from '../ops/field-tone.mjs';
 
 /** How far a result may be from its goal: levels as a part of the goal, colour strength, hue in degrees. dark: the darkest 2 % against the sky, at least. grain: times the goal, since a third of it always stays. */
 export const TOLERANCE = Object.freeze({ level: 0.1, colour: 0.03, hue: 2, dark: 0.8, grain: 2 });
@@ -21,8 +22,9 @@ const TURN = 12;
  * ((strongest - weakest) / strongest) and hue of two gases side by side. In a remnant they stand
  * for one whose raw data were not measured, otherwise see twoGases; in dual-band pictures colour is a choice and not in the data, `provisional` until more than one object has been judged. mix: share of Ha in the green, see mixGases.
  * levels 'reflection': dust that shines with the light of stars; every place keeps the hue of the raw data, and the wishes for brightness are its own (finishLevels).
- * A Milky Way field (`field`) has the levels of dust. haze: part of the wide haze between its clouds that is taken back (lessHaze), by eye on Aquila: without it the field was brown and dim beside the kept picture, or its brightest cloud a flat
- * pale patch. strength: how many times stronger than measured the yellow shows that all its clouds share (at 1.2 Aquila looked grey, at 1.9 brown), apart: the same for what sets one cloud apart from another (at 3.4 Aquila was orange), stars: the same for its stars. How strongly a step may work at a place is in the maps of its run (field-clear.mjs), and its colours come from there (field-colour.mjs).
+ * A Milky Way field (`field`) gets its brightness from the linear light (field-tone.mjs), not from levels of dust; later steps only hold ground, top and clouds. detail: how much more contrast the larger detail gets. haze: part of the wide haze between
+ * its clouds that is taken back (lessHaze). strength: how many times as strong as an eye sees it the gold shows that all its clouds share, apart: the same for what sets one cloud apart from another, stars: the same for its stars. All chosen by eye on Cygnus,
+ * Aquila and Sagittarius together. How strongly a step may work at a place is in the maps of its run (field-clear.mjs), and its colours come from there (field-colour.mjs).
  * A star cluster has an even sky with a little of its own fine grain (`grain`), and stars with more room than over a nebula: `part` and `few` as in star-curve.mjs, chosen by eye on the Double Cluster (with those of the nebulae its stars were few and
  * small, with a higher `part` alone soft and grey in the middle). That stars take no more than their usual share of the sky, the faint ones held back everywhere alike, lets the cluster stand out; held back only outside the cluster they left a cut-out shape.
  * A galaxy has a wish for its colours only. Its brightness comes from its stretch and the tested steps (fixed-finish.mjs): levels worked out like those of a nebula made fog of M33's outer disc (2026-12-27).
@@ -34,7 +36,7 @@ export const GOALS = Object.freeze({
   hooRemnant: { sky: 0.058, grain: GRAIN, red: { strength: 0.59, hue: 6 }, teal: { strength: 0.47, hue: 178 }, provisional: true },
   galaxy: { galaxy: true, strength: GALAXY_COLOUR.strength },
   reflection: { sky: 0.07, grain: GRAIN, levels: 'reflection' },
-  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, haze: 0.5, strength: 1.5, apart: 2.6, stars: 1.5, part: 0.03, few: 0.0003 },
+  milkyWay: { sky: 0.07, grain: GRAIN, levels: 'reflection', field: true, detail: 0.6, haze: 0.45, strength: 0.9, apart: 2.6, stars: 1.5, part: 0.03, few: 0.0003 },
   cluster: { cluster: true, sky: 0.075, grain: 0.004, stars: 1.5, part: 0.05, few: 0.003 },
 });
 
@@ -67,18 +69,19 @@ export function goalsFor(brief) {
 
 /**
  * The levels settle_tone aims at, from the raw data the preparation measured (`brief._tournament.scenes`). Of a narrowband picture every channel
- * has its own, and the fuller one counts, part by part. `open`: wide bright dust, whose curve has to reach its real top (tone.mjs); not in a field of stars, where rests of removed stars are that top and held the clouds of Cygnus at 0.65 instead of 0.86. Without them only the sky moves and what is too bright: { sky, brightest, noLift }.
+ * has its own, and the fuller one counts, part by part. `open`: wide bright dust, whose curve has to reach its real top (tone.mjs). Without them only the sky moves and what is too bright: { sky, brightest, noLift }.
  */
 export function wantedLevels(brief, look = 'ghs-middle') {
   const g = goalsFor(brief), scenes = scenesOf(brief); if (!g || g.galaxy || g.cluster) return null;
+  if (g.field) return { sky: g.sky, brightest: FINISHED['ghs-middle'].brightest, noLift: true, cloud: FIELD_TONE.bright[look] ?? FIELD_TONE.bright['ghs-middle'] };
   if (!scenes.length) return { sky: g.sky, brightest: (FINISHED[look] || FINISHED['ghs-middle']).brightest, noLift: true };
-  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return { ...Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'body', 'clear', 'clearMiddle'].map(k => [k, Math.max(...all.map(l => l[k]))])), ...(g.levels === 'reflection' && !g.field && { open: true }) };
+  const all = scenes.map(s => finishLevels(s, look, g, { proportional: brief.target.classification === 'supernova_remnant' })); return { ...Object.fromEntries(['sky', 'faint', 'middle', 'bright', 'glow', 'brightest', 'area', 'body', 'clear', 'clearMiddle'].map(k => [k, Math.max(...all.map(l => l[k]))])), ...(g.levels === 'reflection' && { open: true }) };
 }
 
 /** The most the larger detail may gain. More than this lights the core of M42 up; at 0.8 its threads ran together. */
 export const MOST_DETAIL = 1.2;
 /** How much more contrast the larger detail needs: what the curve from raw light to picture took from it (finishLevels power), 40 % to MOST_DETAIL. */
-export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(brief), powers = g && !g.galaxy && !g.cluster ? scenesOf(brief).map(s => finishLevels(s, look, g).power) : []; return powers.length ? Math.min(MOST_DETAIL, Math.max(0.4, 1 / Math.min(...powers) - 1)) : 0.4; }
+export function detailWanted(brief, look = 'ghs-middle') { const g = goalsFor(brief); if (g?.detail) return g.detail; const powers = g && !g.galaxy && !g.cluster ? scenesOf(brief).map(s => finishLevels(s, look, g).power) : []; return powers.length ? Math.min(MOST_DETAIL, Math.max(0.4, 1 / Math.min(...powers) - 1)) : 0.4; }
 
 /** Does a separate Ha master go into the linear picture, before the stretch? For hydrogen nebulae and remnants in colour; a galaxy gets its Ha laid over the finished picture. */
 export const haComesFirst = brief => ['emission', 'remnant'].includes(kindOf(brief));

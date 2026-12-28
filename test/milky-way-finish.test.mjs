@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { finishLevels } from '../agents/llm/stretch-plan.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { GOALS, goalsFor, kindOf, stretchGoalsFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
+import { GOALS, detailWanted, goalsFor, kindOf, stretchGoalsFor, wantedLevels } from '../agents/llm/finish-goals.mjs';
+import { FIELD_TONE } from '../agents/ops/field-tone.mjs';
 import { FIXED_FINISHES, bolderSteps, finishAfter, finishFor } from '../agents/llm/fixed-finish.mjs';
 import { measuredHandlers } from '../agents/llm/tools/measured.mjs';
 import { buildToolSet, TOOL_CATALOG } from '../agents/llm/tools.mjs';
@@ -23,8 +24,8 @@ const SCENE = { sky: 0.001, sigma: 1e-5, uneven: 2e-5, area: 0.9, parts: [0.0012
 
 test('a Milky Way field has goals of its own once the catalogue took its skyglow off; without that it is only stretched, as before', () => {
   assert.equal(kindOf(field()), 'milkyWay'); assert.equal(kindOf(field({ _milkyWay: undefined })), null); assert.equal(kindOf(field({ dataDescription: { workflow: 'HOO', narrowband: true } })), null);
-  const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.strength, g.apart, g.stars, g.haze], [0.07, true, 1.5, 2.6, 1.5, 0.5]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
-  const w = wantedLevels(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.equal(w.open, undefined); assert.ok(w.faint < w.middle && w.middle < w.bright && w.bright < w.brightest); assert.equal(typeof stretchGoalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })), 'function'); assert.equal(GOALS.milkyWay.levels, 'reflection');
+  const g = goalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([g.sky, g.field, g.strength, g.apart, g.stars, g.haze], [0.07, true, 0.9, 2.6, 1.5, 0.45]); assert.ok(g.hue == null && g.colour == null && g.green == null, 'its colours come from the map');
+  const w = wantedLevels(field({ _tournament: { scenes: { rgb: SCENE } } })); assert.deepEqual([w.open, w.noLift, w.bright, w.cloud, w.sky], [undefined, true, undefined, FIELD_TONE.bright['ghs-middle'], 0.07], 'its curve comes from the linear light; later steps only hold the ground, the top and the clouds');  assert.equal(detailWanted(field()), GOALS.milkyWay.detail); assert.equal(typeof stretchGoalsFor(field({ _tournament: { scenes: { rgb: SCENE } } })), 'function'); assert.equal(GOALS.milkyWay.levels, 'reflection');
 });
 
 test('its list: noise, detail, tone, the colour of the clouds, fine detail, the last check, its stars; no step that looks for empty sky', () => {
@@ -67,13 +68,13 @@ test('without the maps, for another kind, or for a picture of another size nothi
   const small = bench({ W: 48, H: 72, ch: [0, 1, 2].map(() => new Float32Array(48 * 72).fill(0.3)) }); assert.match((await small.h.settle_field_colour({}, null, field(), { view_id: 'V' })).text, /^ERROR: .*96 x 72/);
 });
 
-test('tone and last check leave the brightest cloud where the stretch of its look puts it: nothing is pressed place by place', async () => {
-  const bright = flat(0.88, 0.9, 0.86), same = i => ({ ch: i.ch, before: null, after: null, done: [], off: [], rounds: 1 }), wants = [], b = bench(bright, { settleTone: (i, w) => { wants.push(w.brightest); return same(i); }, checkFinish: (i, g, w) => { wants.push(w.brightest); return same(i); } }), brief = field({ _tournament: { scenes: { rgb: { ...SCENE, parts: [0.0013, 0.002, 0.005, 0.009], at: [0.001, 0.0013, 0.002, 0.005, 0.009] } } } }), want = wantedLevels(brief, 'ghs-bold').brightest; assert.ok(want > 0.74);
-  for (const t of ['settle_tone', 'check_finish']) await b.h[t]({}, null, brief, { view_id: 'V', look: 'ghs-bold' }); assert.deepEqual(wants, [want, want]); assert.deepEqual([...b.box.img.ch[1].slice(0, 5)], [...bright.ch[1].slice(0, 5)]);
+test('tone and last check leave the brightest cloud where the curve of the stretch puts it: nothing is pressed place by place', async () => {
+  const bright = flat(0.88, 0.9, 0.86), same = i => ({ ch: i.ch, before: null, after: null, done: [], off: [], rounds: 1 }), wants = [], b = bench(bright, { settleTone: (i, w) => { wants.push(w.brightest); return same(i); }, settleFieldTone: (i, w) => { wants.push(w.cloud); return { ch: i.ch, before: 0.5, after: 0.5 }; }, checkFinish: (i, g, w) => { wants.push(w.brightest); return same(i); } }), brief = field({ _tournament: { scenes: { rgb: { ...SCENE, parts: [0.0013, 0.002, 0.005, 0.009], at: [0.001, 0.0013, 0.002, 0.005, 0.009] } } } }), want = wantedLevels(brief, 'ghs-bold').brightest; assert.ok(want > 0.74);
+  for (const t of ['settle_tone', 'check_finish']) await b.h[t]({}, null, brief, { view_id: 'V', look: 'ghs-bold' }); assert.deepEqual(wants, [want, FIELD_TONE.bright['ghs-bold'], want]); assert.deepEqual([...b.box.img.ch[1].slice(0, 5)], [...bright.ch[1].slice(0, 5)]);
 });
 
 test('the larger detail of a field: half of the wide haze goes once, and is said; a nebula keeps its glow', async () => {
-  const same = { raiseDetail: i => ({ ch: i.ch, gain: 0.4, held: false }), lessHaze: (i, o) => { assert.deepEqual(o, { part: 0.5 }); return { ...i, ch: i.ch.map(a => a.map(v => v / 2)) }; } }, b = bench(flat(0.3, 0.3, 0.3), same), t = (await b.h.raise_detail({}, null, field(), { view_id: 'V' })).text;
+  const same = { raiseDetail: i => ({ ch: i.ch, gain: 0.4, held: false }), lessHaze: (i, o) => { assert.deepEqual(o, { part: 0.45 }); return { ...i, ch: i.ch.map(a => a.map(v => v / 2)) }; } }, b = bench(flat(0.3, 0.3, 0.3), same), t = (await b.h.raise_detail({}, null, field(), { view_id: 'V' })).text;
   assert.ok(Math.abs(b.box.img.ch[1][left] - 0.15) < 1e-6); assert.match(t, /haze/); const n = bench(flat(0.3, 0.3, 0.3), same), nt = (await n.h.raise_detail({}, null, { target: { classification: 'emission_nebula' }, dataDescription: RGB }, { view_id: 'V' })).text; assert.ok(Math.abs(n.box.img.ch[1][left] - 0.3) < 1e-6); assert.doesNotMatch(nt, /haze/);
 });
 

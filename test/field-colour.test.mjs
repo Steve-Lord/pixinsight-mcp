@@ -5,7 +5,7 @@ import { byClearness, clearMap, clearAt, packMap, softenUnclear, unpackMap } fro
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { cloudColour, fieldMaps, saveFieldMaps, settleFieldColour } from '../agents/ops/field-colour.mjs';
+import { cloudColour, eyeOf, fieldMaps, saveFieldMaps, settleFieldColour } from '../agents/ops/field-colour.mjs';
 
 const W = 960, H = 640, N = W * H, PED = 1e-3, lum = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(6.2832 * rnd());
@@ -82,7 +82,7 @@ function gasMap() { const w = 40, h = 10, rgb = new Float32Array(w * h * 3); for
 const grey = v => ({ W: 320, H: 80, ch: [0, 1, 2].map(() => new Float32Array(320 * 80).fill(v)) }), pixel = (r, quarter) => r.ch.map(a => a[40 * 320 + 40 + 80 * quarter]), strongAs = s => 0.9 * (1 - Math.exp(-2.3 * s / 0.9));
 
 test('hydrogen is told from reddened starlight and shown as vivid as in a picture of a nebula, orange-red and never crimson', () => {
-  const o = { strength: 1.6, sky: 0.07 }, gas = { response: RESPONSE, hue: 5, as: strongAs }, plain = settleFieldColour(grey(0.4), gasMap(), o), r = settleFieldColour(grey(0.4), gasMap(), { ...o, gas });
+  const o = { strength: 0.9, sky: 0.07 }, gas = { response: RESPONSE, hue: 5, as: strongAs }, plain = settleFieldColour(grey(0.4), gasMap(), { ...o, response: RESPONSE }), r = settleFieldColour(grey(0.4), gasMap(), { ...o, gas });
   for (const quarter of [0, 1]) pixel(r, quarter).forEach((v, c) => assert.ok(Math.abs(v - pixel(plain, quarter)[c]) < 0.004, `starlight ${quarter} ${v} ${pixel(plain, quarter)[c]}`));
   for (const quarter of [2, 3]) {
     const [R, G, B] = pixel(r, quarter), raw = QUARTERS[quarter], want = strongAs(1 - Math.min(...raw) / Math.max(...raw)) * (1 - 0.07 / 0.4), hue = 60 * (G - B) / (R - B); assert.ok(Math.abs(1 - Math.min(G, B) / R - want) < 0.05, `${quarter}: ${1 - Math.min(G, B) / R} ${want}`);
@@ -92,8 +92,8 @@ test('hydrogen is told from reddened starlight and shown as vivid as in a pictur
 
 test('what sets the clouds apart is shown stronger than the yellow they share, and no cloud is greener than starlight can be', () => {
   const w = 40, h = 10, wanted = lawAt(1.3).map((v, c, a) => v / lum(...a)), four = [lawAt(1.3), lawAt(1.5), lawAt(0.9), lawAt(1.3).map((v, c) => v * [1, 1.06, 1][c])], rgb = new Float32Array(w * h * 3); for (let o = 0; o < w * h; o++) { const v = four[Math.floor((o % w) / 10)], l = lum(...v); for (let c = 0; c < 3; c++) rgb[o * 3 + c] = v[c] / l; }
-  const r = settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, { strength: 1.5, apart: 2.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } }), ratio = q => { const [R, G, B] = pixel(r, q); return [Math.log(R / G) * 2.2, Math.log(B / G) * 2.2]; }, own = v => [Math.log(v[0] / v[1]), Math.log(v[2] / v[1])], mean = own(wanted);
-  for (const q of [0, 1, 2]) ratio(q).forEach((v, i) => { const want = 1.5 * mean[i] + 2.6 * (own(four[q])[i] - mean[i]); assert.ok(Math.abs(v - want) < 0.05, `${q} ${i}: ${v} ${want}`); });
+  const r = settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, { strength: 0.6, apart: 1.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } }), eye = eyeOf(RESPONSE), ratio = q => { const [R, G, B] = pixel(r, q); return [Math.log(R / G) * 2.2, Math.log(B / G) * 2.2]; }, own = v => { const e = eye(v.map(Math.log)); return [e[0] - e[1], e[2] - e[1]]; }, mean = own(wanted);
+  for (const q of [0, 1, 2]) ratio(q).forEach((v, i) => { const want = 0.6 * mean[i] + 1.6 * (own(four[q])[i] - mean[i]); assert.ok(Math.abs(v - want) < 0.05, `${q} ${i}: ${v} ${want}`); });
   ratio(3).forEach((v, i) => assert.ok(Math.abs(v - ratio(0)[i]) < 0.1, `green stays: ${v} ${ratio(0)[i]}`));
   assert.deepEqual(settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, { strength: 1.5, sky: 0.07 }).ch[0].length, 320 * 80, 'an older run without the average is shown as before');
 });
@@ -106,5 +106,16 @@ test('starlight behind much dust stays golden: its colour goes on growing ever m
 
 test('where the red of the clouds fell short, as in the great cloud of Sagittarius, they come out in the colour of its stars in the catalogue', () => {
   const w = 40, h = 10, star = lawAt(1.67), seen = star.map((v, c) => v * [0.91, 1, 0.975][c]), l = lum(...seen), rgb = Float32Array.from({ length: w * h * 3 }, (_, i) => seen[i % 3] / l), wanted = star.map((v, c, a) => v / lum(...a)), o = { strength: 1.5, apart: 2.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } };
-  const got = pixel(settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, o), 0), want = pixel(settleFieldColour(grey(0.4), { B: 8, w, h, rgb: Float32Array.from(rgb, (_, i) => wanted[i % 3]) }, o), 0); got.forEach((v, c) => assert.ok(Math.abs(v / want[c] - 1) < 0.015, `${got} ${want}`));
+  const got = pixel(settleFieldColour(grey(0.4), { B: 8, w, h, rgb }, o), 0), want = pixel(settleFieldColour(grey(0.4), { B: 8, w, h, rgb: Float32Array.from(rgb, (_, i) => wanted[i % 3]) }, o), 0); got.forEach((v, c) => assert.ok(Math.abs(v / want[c] - 1) < 0.02, `${got} ${want}`));
+});
+
+test('starlight is shown in the colours an eye would see, on a screen whose white is daylight: this camera takes in only half of what sets stars apart in blue', () => {
+  // black bodies of the temperature of such stars, through the CIE curves of 1931 to the colours of a screen: ln(red / green), ln(blue / green)
+  const eye = eyeOf(RESPONSE); for (const [q, rg, bg] of [[0.5, 0.031, 0.093], [0.82, 0.139, -0.085], [1.4, 0.325, -0.395], [2, 0.499, -0.7]]) { const v = eye(lawAt(q).map(Math.log)), l = lum(...v.map(Math.exp)); assert.ok(Math.abs(v[0] - v[1] - rg) < 0.02 && Math.abs(v[2] - v[1] - bg) < 0.02, `${q}: ${v[0] - v[1]} ${v[2] - v[1]}, wanted ${rg} ${bg}`); assert.ok(Math.abs(l - 1) < 1e-6, 'brightness 1'); }
+  const gas = lawAt(0.8).map((v, c) => v * [1.5, 1, 1][c]), a = eye(gas.map(Math.log)), b = eye(lawAt(0.8).map(Math.log)); assert.ok(Math.abs(a[0] - a[1] - (b[0] - b[1]) - Math.log(1.5)) < 1e-6, 'red of hydrogen on top of that stays');
+});
+
+test('star clouds are gold, neither salmon nor khaki', () => {
+  const w = 40, h = 10, wanted = lawAt(1.3).map((v, c, a) => v / lum(...a)), rgb = new Float32Array(w * h * 3); for (let o = 0; o < w * h; o++) { const v = lawAt([1.2, 1.4, 1.6, 1.8][Math.floor((o % w) / 10)]), l = lum(...v); for (let c = 0; c < 3; c++) rgb[o * 3 + c] = v[c] / l; }
+  const r = settleFieldColour(grey(0.5), { B: 8, w, h, rgb }, { strength: 0.9, apart: 2.6, wanted, sky: 0.07, gas: { response: RESPONSE, hue: 5, as: strongAs } }); for (const q of [0, 1, 2, 3]) { const [R, G, B] = pixel(r, q), hue = 60 * (G - B) / (R - B); assert.ok(hue > 26 && hue < 38, `${q}: hue ${hue}`); }
 });

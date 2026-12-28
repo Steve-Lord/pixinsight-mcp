@@ -11,6 +11,7 @@ import { STAR, starCurve } from '../../ops/star-curve.mjs';
 import { byClearness, lessHaze, softenUnclear } from '../../ops/field-clear.mjs';
 import { fieldMaps, settleFieldColour } from '../../ops/field-colour.mjs';
 import { evenClusterSky } from '../../ops/cluster-sky.mjs';
+import { settleFieldTone } from '../../ops/field-tone.mjs';
 import { brightGoal, settleTone } from '../../ops/tone.mjs';
 import { markStarsCurved, starsCurvedIn } from './shared.mjs';
 
@@ -27,7 +28,7 @@ const mapsFor = (brief, { W, H }) => { const m = fieldMaps(brief); if (m.W !== W
 
 /** The handlers; `parts` replaces the pixel work in tests. */
 export function measuredHandlers(parts = {}) {
-  const p = { onPixels, pixelsOf, calmNoise, raiseDetail, lessHaze, settleFieldColour, settleTone, settleGases, raiseCore, checkFinish, starCurve, evenClusterSky, ...parts };
+  const p = { onPixels, pixelsOf, calmNoise, raiseDetail, lessHaze, settleFieldColour, settleFieldTone, settleTone, settleGases, raiseCore, checkFinish, starCurve, evenClusterSky, ...parts };
   return {
     calm_noise: guarded('calm_noise', async (ctx, { view_id }, brief, { grain, levels, field }) => {
       const calm = img => p.calmNoise(img, { grain, ...(levels === 'reflection' && { dust: true }) }), r = await p.onPixels(ctx, view_id, img => { const c = calm(img); return field ? { ...c, ch: softenUnclear({ ...img, ch: c.ch }, mapsFor(brief, img).clear) } : c; }); return `Grain of the sky in ${view_id}: ${n(r.before, 4)}, wanted ${grain} at most. ${r.share ? `${Math.round(100 * r.share)} % of the smoothed picture went in: ${n(r.after, 4)}.` : 'Nothing to do.'}${field ? ' Unclear places smoothed further, each as far as its grain needs.' : ''}`;
@@ -35,8 +36,10 @@ export function measuredHandlers(parts = {}) {
     raise_detail: guarded('raise_detail', async (ctx, { view_id, gain, look }, brief, { grain, levels, field, haze }) => {
       const want = gain == null ? detailWanted(brief, look) : Math.max(0, Math.min(MOST_DETAIL, gain)), r = await p.onPixels(ctx, view_id, img => { const d = p.raiseDetail(img, { gain: want, grain, ...(levels === 'reflection' && { alike: true }) }); return field ? { ...d, ch: p.lessHaze({ ...img, ch: byClearness(img, d, mapsFor(brief, img).clear) }, { part: haze }).ch } : d; }); return `Larger detail (10 and 50 px) of ${view_id}, where it stands clear of the grain: ${Math.round(100 * r.gain)} % more contrast, wanted ${Math.round(100 * want)} %${r.held ? '; held back, the object would have become grainy' : ''}.${field ? ` ${Math.round(100 * haze)} % of the wide haze between the clouds taken back, so that clouds and lanes stand apart.` : ''}`;
     }),
-    settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief) => {
-      const wanted = wantedLevels(brief, look), r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted), brightest: r.brightest ?? wanted.brightest })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
+    settle_tone: guarded('settle_tone', async (ctx, { view_id, look }, brief, { field }) => {
+      const wanted = wantedLevels(brief, look);
+      if (field) { const r = await p.onPixels(ctx, view_id, img => p.settleFieldTone({ ...img, ch: p.settleTone(img, wanted).ch }, wanted)); return `Bright clouds of ${view_id}: ${n(r.before)}, wanted ${n(wanted.cloud)}${r.after === r.before ? ', near enough: left as they are' : `; now ${n(r.after)}`}. Ground at ${wanted.sky}, nothing above ${wanted.brightest} but the finest rims.`; }
+      const r = await p.onPixels(ctx, view_id, img => p.settleTone(img, wanted)); return `Levels of ${view_id} (${LEVELS.join(' / ')}): ${levels(r.before)}, wanted ${levels({ ...wanted, bright: brightGoal(r.before?.bright, wanted), brightest: r.brightest ?? wanted.brightest })}. After ${r.rounds} curve${r.rounds === 1 ? '' : 's'}: ${levels(r.after)}.`;
     }),
     settle_colour: guarded('settle_colour', async (ctx, { view_id }, _brief, goals) => {
       if (goals.field) return 'REFUSED: settle_colour: the colours of a Milky Way field come from the light with its stars: settle_field_colour.';
