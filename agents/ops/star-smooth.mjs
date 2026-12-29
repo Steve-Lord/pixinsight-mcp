@@ -10,6 +10,9 @@
 // add up to the original before and after, so nothing is invented. Where the camera cut a star flat its light is unknown, so its own halo is measured.
 // The glow of a very bright star is broader than the profile, not only stronger: around Alnitak its weaker sides show 2 to 3 times the scaled profile
 // at 100 to 130 px, and half of its glow went into the nebula as a blue patch of squares (Horsehead, 2026-12-28). So the glow itself is read, ring by ring.
+// Star removal leaves most of a nebula or galaxy where it is (1 to 31 % taken in seven real patches) but takes the light of stars whole. So light goes
+// back only where more of it stayed than was taken: a star at the edge or just outside the picture cannot be measured (Horsehead, 100 % taken; M42, 74 %),
+// and a small cluster of faint stars looks as smooth as nebula (beside the Bubble, 57 %).
 // In doubt nothing moves.
 // ============================================================================
 import { layerNoise } from './star-layer-parts.mjs';
@@ -86,11 +89,11 @@ function nucleusOf(S, L, W, H, G, base, w, h, noise) {
 export function findSmoothLight(stars, starless, { galaxy = false, ...opts } = {}) {
   const o = { ...SMOOTH, ...opts }, { W, H } = stars, w = Math.floor(W / BLOCK), h = Math.floor(H / BLOCK), none = reason => ({ patches: [], nucleus: null, weight: null, level: null, noise: 0, reason }); if (starless.W !== W || starless.H !== H) return none('the two layers differ in size'); if (w < 8 || h < 8) return none('the picture is too small');
   const S = mean(stars.ch), L = mean(starless.ch), noise = layerNoise(L, W, H), all = blocksOf(S, W, w, h); if (!all.peak.some(v => v > 5 * noise)) return none('the star layer is empty');
-  const rest = median(all.med), G = each3(all.med.map(v => v - rest), w, h, median), grain = 1.4826 * median(G.map(Math.abs)), centre = galaxy ? nucleusOf(S, L, W, H, G, blocksOf(L, W, w, h).med, w, h, noise) : null;
+  const rest = median(all.med), G = each3(all.med.map(v => v - rest), w, h, median), grain = 1.4826 * median(G.map(Math.abs)), under = blocksOf(L, W, w, h).med, dark = at(sorted(under), 0.1), centre = galaxy ? nucleusOf(S, L, W, H, G, under, w, h, noise) : null;
   const { stars: found, pred } = halosOf(G, all.light, w, h, centre && { x: centre.bx, y: centre.by }), least = Math.max(o.clear * grain, o.floor * noise);
   const smooth = all.spread.map((s, k) => (Math.sqrt(Math.max(0, s * s - noise * noise)) <= o.even * G[k] + 0.5 * noise ? 1 : 0)), on = G.map((v, k) => (v > least + o.times * pred[k] ? 1 : 0));
   const mid = (q, a) => q.reduce((s, k) => s + a[k], 0) / q.length, bright = found.slice(0, BRIGHTEST), around = q => { const x = mid(q, col), y = mid(q, row); return q.length <= SMALL && bright.some(s => Math.hypot(s.x - x, s.y - y) < 3); }, col = G.map((_, k) => k % w), row = G.map((_, k) => Math.floor(k / w));
-  const parts = partsOf(on, w, h).filter(q => q.length >= o.least && q.filter(k => smooth[k]).length >= 0.5 * q.length && !around(q));   // a small one right around a bright star is its halo, whatever the profile says
+  const parts = partsOf(on, w, h).filter(q => q.length >= o.least && q.filter(k => smooth[k]).length >= 0.5 * q.length && !around(q) && mid(q, G) < mid(q, under) - dark);   // a small one right around a bright star is its halo, whatever the profile says
   const patches = parts.map(q => ({ x: Math.round((mid(q, col) + 0.5) * BLOCK), y: Math.round((mid(q, row) + 0.5) * BLOCK), blocks: q.length, light: mid(q, G), halo: mid(q, pred) })).sort((a, b) => b.light * b.blocks - a.light * a.blocks);
   const point = centre?.point ?? null; if (!parts.length && !point) return { ...none(`the stars explain what there is (${found.length} looked at)`), noise };
   // one block more on every side, where the straight edges are, then down to nothing over two blocks

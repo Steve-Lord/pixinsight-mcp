@@ -61,6 +61,15 @@ test('beside such a star smooth light that is not its own still goes back', () =
   assert.equal(f.patches.length, 1, JSON.stringify(f.patches)); assert.ok(Math.abs(f.patches[0].x - 580) < 40 && Math.abs(f.patches[0].y - 390) < 40, JSON.stringify(f.patches));
 });
 
+test('the glow of a star just outside the picture is no nebula: nearly all of it was taken (Horsehead, top edge)', () => {
+  const l = layers({ galaxy: false }); star(l.s, 300, -30, 0.95, { halo: 9, clip: 0.9, wide: 25 }); assert.deepEqual(find(l).patches, []);
+});
+
+test('nebula at the edge of the picture goes back: more of it stayed than was taken (Bubble)', () => {
+  const l = layers({ galaxy: false }); for (let c = 0; c < 3; c++) for (let y = 0; y < 90; y++) for (let x = 220; x < 480; x++) l.b[c][y * W + x] += TINT[c] * 0.004; take(l, [270, 0, 430, 64], 0.3);
+  const f = find(l); assert.equal(f.patches.length, 1, JSON.stringify(f.patches)); assert.ok(Math.abs(f.patches[0].x - 350) < 40 && f.patches[0].y < 60, JSON.stringify(f.patches));
+});
+
 test('a crowded field and a star cluster: nothing moves', () => {
   const l = layers({ stars: 0, galaxy: false }); seed = 9; const put = (x, y, p) => { for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const X = Math.round(x) + i, Y = Math.round(y) + j; if (X >= 0 && Y >= 0 && X < W && Y < H) for (let c = 0; c < 3; c++) l.s[c][Y * W + X] += p * Math.exp(-(i * i + j * j) / 3); } };
   for (let k = 0; k < 9000; k++) put(rnd() * W, rnd() * H, 0.0006 * 200 ** rnd()); for (let k = 0; k < 2500; k++) put(480 + 60 * gauss(), 400 + 60 * gauss(), 0.0006 * 300 ** rnd()); assert.deepEqual(find(l).patches, []);
