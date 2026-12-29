@@ -21,9 +21,10 @@ import { run } from './stretch-sequence.mjs';
  * wide: degrees on the longer side. unexplained: at the most, against a surface alone. holds: how much starlight the glow may hold against what the single stars say, where the kind was set in the config: 0.97 on a field of Vulpecula, 0.67 for the
  * faint Milky Way of the town night, 5.4 for the flattened mosaic, whose glow is something else and which came out salmon and blue. lens, sky: degrees of the surfaces; a skyglow of degree 7 began to eat the dark lane of Vulpecula.
  * gain: the darkening of the lens is made up for by this factor at the most. alone: px to the next star of the list. ceiling: a star with a peak above this part of the highest ones may be clipped.
+ * least: so many of the field's brightest stars are measured at least. Above magnitude 9.5 a wide field has thousands, one through a telescope a few dozen, most of them clipped (M24 kept 2, a field in Cygnus none).
  * sun: BP - RP of a star like the Sun, which is white. pedestal: part of the median that stays, so that no place falls to zero.
  */
-export const STARLIGHT = Object.freeze({ wide: 10, unexplained: 0.75, holds: [0.5, 2], lens: 4, sky: 5, gain: 3, alone: 14, ceiling: 0.5, stars: 60, sun: 0.82, pedestal: 0.25 });
+export const STARLIGHT = Object.freeze({ wide: 10, unexplained: 0.75, holds: [0.5, 2], lens: 4, sky: 5, gain: 3, alone: 14, ceiling: 0.5, stars: 60, least: 3000, sun: 0.82, pedestal: 0.25 });
 const APERTURE = 3, RING = [10, 14], STEP = 16;
 
 export const isWide = (W, H, arcsecPerPixel) => Number(arcsecPerPixel) > 0 && Math.max(W, H) * arcsecPerPixel / 3600 > STARLIGHT.wide;
@@ -125,8 +126,9 @@ const CELL = 32, TILE = 256, BRIGHT = 9.5, EDGES = [-2, 8, 9, 10, 11, 12, 13, 14
  */
 export const starlightSumsPjsr = (viewId, file) => `
 (function () {
-  var w = ImageWindow.windowById('${viewId}'), W = w.mainView.image.width, H = w.mainView.image.height, B = ${CELL}, CW = Math.ceil(W / B), CH = Math.ceil(H / B), E = ${JSON.stringify(EDGES)}, N = E.length - 1, M = new Float64Array(CW * CH * N * 3), bright = [], n = 0, T = ${TILE}, rd = Math.PI / 180, failed = 0;
+  var w = ImageWindow.windowById('${viewId}'), W = w.mainView.image.width, H = w.mainView.image.height, B = ${CELL}, CW = Math.ceil(W / B), CH = Math.ceil(H / B), E = ${JSON.stringify(EDGES)}, N = E.length - 1, M = new Float64Array(CW * CH * N * 3), bright = [], next = [], limit = E[N], LEAST = ${STARLIGHT.least}, n = 0, T = ${TILE}, rd = Math.PI / 180, failed = 0;
   function far(a, b) { return Math.acos(Math.min(1, Math.sin(a.y * rd) * Math.sin(b.y * rd) + Math.cos(a.y * rd) * Math.cos(b.y * rd) * Math.cos((a.x - b.x) * rd))) / rd; }
+  function byLight(a, b) { return a[2] - b[2]; }
   function light(m) { return Math.pow(10, -0.4 * (m - 10)); }
   for (var ty = 0; ty < H; ty += T) for (var tx = 0; tx < W; tx += T) {
     var x1 = Math.min(W, tx + T), y1 = Math.min(H, ty + T), c = w.imageToCelestial(new Point((tx + x1) / 2, (ty + y1) / 2)), R = 0; if (!c) { failed++; continue; }
@@ -137,12 +139,14 @@ export const starlightSumsPjsr = (viewId, file) => `
       var q = S[i], p = w.celestialToImage(new Point(q[0], q[1])); if (!p || !(p.x >= tx && p.x < x1 && p.y >= ty && p.y < y1)) continue;
       var G = +q[5], b = 0, bp = +q[6], rp = +q[7]; while (b < N - 1 && G >= E[b + 1]) b++; if (!(bp > 0 && rp > 0 && bp < 30 && rp < 30)) { bp = G + 0.35; rp = G - 0.6; }
       var o = ((Math.floor(p.y / B) * CW + Math.floor(p.x / B)) * N + b) * 3; M[o] += light(G); M[o + 1] += light(bp); M[o + 2] += light(rp); n++;
-      if (G < ${BRIGHT}) bright.push([+(p.x - 0.5).toFixed(2), +(p.y - 0.5).toFixed(2), G, +bp.toFixed(3), +rp.toFixed(3)]);
+      if (!(G < ${BRIGHT}) && (G >= limit || bright.length >= LEAST)) continue; var row = [+(p.x - 0.5).toFixed(2), +(p.y - 0.5).toFixed(2), G, +bp.toFixed(3), +rp.toFixed(3)]; if (G < ${BRIGHT}) { bright.push(row); continue; }
+      next.push(row); if (next.length >= 2 * LEAST) { next.sort(byLight); next.length = LEAST; limit = next[LEAST - 1][2]; }
     }
     S = null; processEvents();
   }
+  next.sort(byLight); for (var i = 0; i < next.length && bright.length < LEAST; i++) bright.push(next[i]);
   var L = []; for (var i = 0; i < M.length; i++) L.push(+M[i].toPrecision(5));
-  if (n) File.writeTextFile(${JSON.stringify(file)}, JSON.stringify({ W: W, H: H, B: B, CW: CW, CH: CH, edges: E, cells: L, bright: bright }));
+  if (n) File.writeTextFile(${JSON.stringify(file)}, JSON.stringify({ W: W, H: H, B: B, CW: CW, CH: CH, edges: E, cells: L, least: LEAST, bright: bright }));
   return JSON.stringify({ stars: n, failed: failed });
 })()`;
 
@@ -169,7 +173,7 @@ export async function clearSkyglow(ctx, viewId, { forced = false, pixelScale = n
     log('  Plate solving first: the catalogue has to know where the picture points...'); const s = await parts.solve(ctx, viewId, { scale, hintFile }); if (!s.solved) return no(`no plate solution (${s.error})`); v = await parts.probe(ctx, viewId);
   }
   if (!forced && !(v.degrees > STARLIGHT.wide)) return no('narrower than 10 degrees', { narrow: true });
-  const usable = () => { try { const s = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); return s.W === v.W && s.H === v.H ? s : null; } catch { return null; } }; let sums = usable();
+  const usable = () => { try { const s = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); return s.W === v.W && s.H === v.H && (s.bright.length >= STARLIGHT.least || s.least === STARLIGHT.least) ? s : null; } catch { return null; } }; let sums = usable();
   if (sums) log('  Starlight of the field: from an earlier run'); else { log('  Asking Gaia for the light of every star of the field, about two minutes...'); fs.mkdirSync(path.dirname(cacheFile), { recursive: true }); const r = await parts.sums(ctx, viewId, cacheFile); if (r.reason) return no(r.reason); log(`  ${r.stars} stars added up`); sums = usable(); if (!sums) return no('the sums of the starlight could not be read'); }
   const img = await parts.read(ctx, viewId), found = parts.fit(img, sums, { forced }); if (!found.ok) return no(found.reason, { ratio: found.ratio });
   const { ch, pedestal } = parts.takeOff(img, found); await parts.write(ctx, viewId, { ...img, ch }); return { applied: true, found, pedestal };

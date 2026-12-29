@@ -1673,3 +1673,20 @@ A free run of the Horsehead had a blue patch of 16 px squares around Alnitak; th
 - **Measure the dark sky on block medians, not on pixels:** the darkest tenth of the pixels is noise, and made the cluster look like nebula.
 - **A star with real nebula around it still gives it back:** one in M42 at (2028, 933) glows 9 to 14 times as strongly as equally bright stars of the same picture. Compare with those before calling a haze a fault.
 - **Test star layers on a field with a very bright star.** The step had been tried on M31, M45 and Milky Way fields, none with a star this far above the others.
+
+## Black right-hand corners of Canon 30D stacks: over-subtracted amplifier glow (2026-12-29, a Cygnus field of 2007, 36 x 300 s)
+
+- The deficit is the same absolute amount in red, green and blue (about 0.001 of full scale at the very corner), so it is additive and not lens darkening: the darks hold more of the glow than the lights.
+- Repair on the linear stack: the master dark, smoothed over 14 px, minus its own row medians from the left half (or its row pattern comes back as a dark band), divided by the flat, raised to a power fitted per corner
+  (the deficit falls off faster than the glow: 1.0 above, 1.5 below), times one height for all three channels, added.
+- What is left (5 % of the glow) still became a blue cloud in the finished picture. Hydrogen hardly shows in blue, so the blue channel tells what is left in the corners; it is taken off all three channels.
+- Leftover slopes of the sky in green and blue made the same gas orange in one place and pink in another. Over more than about 110 px, green and blue were held to a fixed share of the red gas, measured on the field (0.29 and 0.15).
+- The trimming of weak edges (`autoCropBorder`) cut 294 px off the bright right side of this field. Set it to false when the stack's edges are clean.
+
+## A star cloud through a telescope: M24 (2026-12-29, 9 x 300 s, Canon 10D, 2.4 x 1.6 degrees)
+
+- A field of telescope size has too few stars above magnitude 9.5 to measure lens and colours by; now at least its 3,000 brightest are taken (`STARLIGHT.least`). M24 then has 1,572 usable ones.
+- **Being let in is not enough.** At this scale the cloud is made of single stars: the starless layer had grain of 108 % of the height of its clouds and no clear places, and all five finishes were blotchy, empty or overdone.
+  The light per cell with its stars follows Gaia's starlight 12 times above what is left over, for every surface from degree 1 to 5.
+- What worked, outside the project's steps: skyglow off with a surface of degree 2 beside Gaia's starlight; stars and glow stretched apart; the light of the faint stars, spread over 20 px, laid under them;
+  red gas and blue nebulae at their own strength only where their colour stands clearly above the grain, with a soft limit (a hard one made a false red blob in IC 1284).

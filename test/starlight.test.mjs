@@ -1,7 +1,7 @@
 // What is starlight and what is skyglow in a wide field of the Milky Way (agents/ops/starlight.mjs), on made-up fields whose lens, colours and skyglow are known.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitStarlight, isWide, takeOff } from '../agents/ops/starlight.mjs';
+import { fitStarlight, isWide, STARLIGHT, starlightSumsPjsr, takeOff } from '../agents/ops/starlight.mjs';
 
 const W = 1280, H = 960, B = 32, CW = W / B, CH = H / B, EDGES = [-2, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17], N = EDGES.length - 1, SCALE = 2e-3;
 const HEIGHT = 12 * SCALE * 49 / (B * B);   // of the clouds
@@ -72,3 +72,21 @@ test('glow that has nothing to do with the stars, as in a mosaic of panels flatt
 test('too few single stars: refused, also when asked for', () => { const { img, sums } = plain, few = { ...sums, bright: sums.bright.slice(0, 20) }; for (const forced of [false, true]) { const r = fitStarlight(img, few, { forced }); assert.equal(r.ok, false); assert.match(r.reason, /stars/); } });
 
 test('wide is more than ten degrees on the longer side', () => { assert.equal(isWide(3522, 2348, 72.1), true); assert.equal(isWide(3088, 2056, 2.8), false); assert.equal(isWide(1000, 3601, 10), true); assert.equal(isWide(3000, 2000, null), false); });
+
+/** Runs the PixInsight snippet on a flat sky of its own: 1 px = `scale` degrees, `stars` = [ra, dec, G]. Returns what it wrote. */
+function sumsOf(stars, { W = 512, H = 256, scale = 0.001 } = {}) {
+  let written = null; const w = { mainView: { image: { width: W, height: H } }, imageToCelestial: p => ({ x: p.x * scale, y: p.y * scale }), celestialToImage: p => ({ x: p.x / scale, y: p.y / scale }) };
+  class Gaia { static DataRelease_3 = 3; executeGlobal() { this.sources = stars.filter(([x, y]) => Math.hypot(x - this.centerRA, y - this.centerDec) <= this.radius).map(([x, y, G]) => [x, y, 0, 0, 0, G, G + 0.3, G - 0.5]); return true; } } Gaia.DataRelease = { DataRelease_3: 3 };
+  const said = JSON.parse(new Function('ImageWindow', 'Point', 'Gaia', 'File', 'processEvents', `return ${starlightSumsPjsr('v', '/f').trim().replace(/;$/, '')};`)({ windowById: () => w }, class { constructor(x, y) { this.x = x; this.y = y; } }, Gaia, { writeTextFile: (_, t) => { written = JSON.parse(t); } }, () => {}));
+  return { said, ...written };
+}
+const strewn = (n, G, seed) => { const r = rng(seed); return Array.from({ length: n }, () => [r() * 0.512, r() * 0.256, G(r())]); };
+
+test('a telescope field has few stars above the usual limit: its own brightest ones are measured instead', () => {
+  const stars = [...strewn(12, r => 6 + 3 * r, 1), ...strewn(9000, r => 10 + 6 * Math.sqrt(r), 2)], { bright, said } = sumsOf(stars), G = bright.map(s => s[2]), all = stars.map(s => s[2]).sort((a, b) => a - b);
+  assert.equal(said.stars, stars.length); assert.equal(bright.length, STARLIGHT.least); assert.equal(Math.max(...G), all[STARLIGHT.least - 1]); assert.equal(G.filter(g => g < 9.5).length, 12);
+});
+
+test('a wide field has enough of them: nothing changes there', () => {
+  const { bright } = sumsOf([...strewn(STARLIGHT.least + 500, r => 6 + 3.4 * r, 3), ...strewn(3000, r => 10 + 4 * r, 4)]); assert.equal(bright.length, STARLIGHT.least + 500); assert.ok(bright.every(s => s[2] < 9.5));
+});
