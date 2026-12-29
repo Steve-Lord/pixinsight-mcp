@@ -8,6 +8,8 @@
 // A star leaves its light times one profile around itself, the same for every star of a layer; it is read from the brightest ones. Smooth
 // light that is wide, clear of the noise and several times what the stars explain is not theirs. It goes back into the starless image; the two layers
 // add up to the original before and after, so nothing is invented. Where the camera cut a star flat its light is unknown, so its own halo is measured.
+// The glow of a very bright star is broader than the profile, not only stronger: around Alnitak its weaker sides show 2 to 3 times the scaled profile
+// at 100 to 130 px, and half of its glow went into the nebula as a blue patch of squares (Horsehead, 2026-12-28). So the glow itself is read, ring by ring.
 // In doubt nothing moves.
 // ============================================================================
 import { layerNoise } from './star-layer-parts.mjs';
@@ -39,7 +41,13 @@ function smoothly(map, w, h) {
 /** Light at distance d (blocks) of a star with light 1. */
 const fall = p => d => { if (d <= MID[0]) return p[0]; for (let i = 1; i < MID.length; i++) if (d <= MID[i]) return p[i - 1] + (p[i] - p[i - 1]) * (d - MID[i - 1]) / (MID[i] - MID[i - 1]); return 0; };
 
-/** What the stars explain: the profile, taken from the brightest, times the light of each. Of those that stand far above the profile on all sides, their own halo counts. */
+/** The glow of one star, from its light ring by ring: a glow falls ever more gently outwards. What ends at an edge under or beside the star, or does not fall at all, is not the star's. */
+function ownGlow(v) {
+  const slope = v.slice(1).map((x, i) => Math.max(0, v[i] - x) / (MID[i + 1] - MID[i])), out = v.map(() => 0); let steepest = Math.max(slope[0], slope[1]);   // the middle may be cut flat by the camera
+  const own = slope.map(a => (steepest = Math.min(steepest, a))); for (let i = own.length - 1; i >= 0; i--) out[i] = out[i + 1] + own[i] * (MID[i + 1] - MID[i]); return out;
+}
+
+/** What the stars explain: the profile, taken from the brightest, times the light of each. Of the brightest the glow they show themselves counts too: no less than on their weaker sides, no more than on the strongest. */
 function halosOf(G, light, w, h, skip) {
   // a star may stand on the edge of a block: its light and its place are those of the nine blocks around it
   const stars = []; for (let k = 0; k < G.length; k++) {
@@ -52,10 +60,11 @@ function halosOf(G, light, w, h, skip) {
   const f = fall(p), pred = new Float32Array(G.length);
   for (const s of stars) {
     // its own strength against the profile, from how its light falls on the weaker sides: a patch on one side does not count, and even light under the star does not fall
-    const b = bright.find(o => o.s === s); if (b) {
-      const v = b.rings.slice(0, 6).map(r => { const sides = r.filter(q => q.length).map(q => median(q)); return sides.length ? at(sorted(sides), 0.25) : 0; }), steps = v.slice(1).map((x, i) => (p[i] > p[i + 1] ? (v[i] - x) / (s.f * (p[i] - p[i + 1])) : 0)).sort((x, y) => x - y); s.k = Math.max(1, steps[1]);
+    const b = bright.find(o => o.s === s); let least = () => 0, most = () => Infinity; if (b) {
+      const sides = b.rings.map(r => sorted(r.filter(q => q.length).map(q => median(q)))), weaker = sides.map(q => (q.length ? at(q, 0.25) : 0)), v = weaker.slice(0, 6); least = fall(ownGlow(weaker)); most = fall(sides.map(q => Math.max(0, q.at(-1) ?? 0)));
+      const steps = v.slice(1).map((x, i) => (p[i] > p[i + 1] ? (v[i] - x) / (s.f * (p[i] - p[i + 1])) : 0)).sort((x, y) => x - y); s.k = Math.max(1, steps[1]);
     }
-    for (let y = Math.max(0, Math.ceil(s.y - FAR)); y <= Math.min(h - 1, s.y + FAR); y++) for (let x = Math.max(0, Math.ceil(s.x - FAR)); x <= Math.min(w - 1, s.x + FAR); x++) pred[y * w + x] += s.f * (s.k ?? 1) * f(Math.hypot(x - s.x, y - s.y));
+    for (let y = Math.max(0, Math.ceil(s.y - FAR)); y <= Math.min(h - 1, s.y + FAR); y++) for (let x = Math.max(0, Math.ceil(s.x - FAR)); x <= Math.min(w - 1, s.x + FAR); x++) { const d = Math.hypot(x - s.x, y - s.y); pred[y * w + x] += Math.max(least(d), Math.min(most(d), s.f * (s.k ?? 1) * f(d))); }
   }
   const everywhere = median(pred); return { stars, pred: pred.map(v => Math.max(0, v - everywhere)), profile: p };   // the halos of all stars together lift the whole layer, and so its median, which is taken off the blocks too
 }

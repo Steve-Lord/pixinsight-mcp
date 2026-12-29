@@ -1662,3 +1662,11 @@ The user saw it in the finished picture: the pink rim without any structure. Eve
 - **Colour that comes from cutting off:** M17's bar looked white because red was cut off while green and blue still rose (light pink in the plain stretch); a hard-edged patch in the core of M42 was cyan-green because blue was cut off (light blue in the plain stretch).
 - **Compare structure by its height above the sky, not by the plain spread:** a rim cut off at the top next to dark gaps reads as MORE contrast than one whose threads are there.
 - **Stars:** `curve_stars` keeps a star from shining through bright gas too strongly; `star_protected_blend` with a protected core did it a second time. Count the stars over gas brighter than 0.5 that rise by less than 0.06.
+
+## A star's own glow taken for nebula (2026-12-28, Alnitak beside the Horsehead)
+A free run of the Horsehead had a blue patch of 16 px squares around Alnitak; the picture made two hours before `star-smooth.mjs` was built did not. Saving the layers after each step of the preparation showed the step at once.
+- **Cause:** the step scaled one glow profile to every star. Alnitak's glow is broader than that: at 100 to 130 px its weaker sides show 2 to 3 times the scaled profile, its stronger ones just over the limit of 3. The fill around bright stars and the reflection lift then made more of it.
+- **Repair:** the brightest 25 stars are judged by the glow they show, ring by ring: no less than on their weaker sides, no more than on the strongest. A glow falls ever more gently outwards; a patch of nebula ends at an edge. That tells the two apart without a fixed number.
+- **Measured, light moved before and after:** Horsehead 175 to 3.8 (the rest is red nebula and right), Canon M31 33.17 to 33.12, M42 6.20 to 6.14, Bubble 27.8 to 27.4. The Seestar M31 has nothing to move with tiles that overlap by half.
+- **A star with real nebula around it still gives it back:** one in M42 at (2028, 933) glows 9 to 14 times as strongly as equally bright stars of the same picture. Compare with those before calling a haze a fault.
+- **Test star layers on a field with a very bright star.** The step had been tried on M31, M45 and Milky Way fields, none with a star this far above the others.
