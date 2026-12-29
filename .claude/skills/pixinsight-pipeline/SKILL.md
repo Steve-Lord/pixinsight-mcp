@@ -240,7 +240,7 @@ For a galaxy that fills the frame (M31 on a Seestar), opt in per run in the conf
   that compresses halo levels (`halo_aware: false` to opt out).
   Before blaming the pipeline for a blown star, measure the clipped plateau on the linear master.
 - **Smooth light back from the star layer** (`agents/ops/star-smooth.mjs`, 2026-12-27): SXT takes smooth light of a bulge for stars, in tiles with straight edges (all three M31: up to 12 % of the red gone, a lilac spot).
-  Right after SXT, before the next point, what is wider than 8 blocks and more than 3 times what the stars explain goes back, and so does the nucleus of a galaxy. Halos stay with their stars, also of stars the camera cut flat (M45). Runs for every target;
+  Right after SXT, before the next point, what is wider than 8 blocks and more than 3 times what the stars explain goes back, and so does the nucleus of a galaxy. Halos stay with their stars, also of stars the camera cut flat (M45); the brightest 25 are judged by the glow they show themselves (Alnitak), and light goes back only where more of it stayed in the starless image than was taken (stars at the edge). Runs for every target;
   the log names the places (`Smooth light in the star layer`).
 - **Nebulae and small galaxies back from the star layer** (`agents/ops/star-catalogue.mjs`, `star-nebula.mjs`, 2026-12-23): SXT takes
   compact nebulae (M33: NGC 604, NGC 592, IC 133), star clouds and small galaxies for stars. Right after SXT (RGB, L, linear Ha) prep moves
