@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { cropSolveCode, starSplitCode, maskedLiftCode, maskedLiftViewCode, moonPrepCode, moonAlignCode, moonCombineCode, moonFinishCode } from '../agents/ops/finish-tools.mjs';
+import { cropSolveCode, starSplitCode, maskedLiftCode, maskedLiftViewCode } from '../agents/ops/finish-tools.mjs';
 import { parseArgs } from '../scripts/astro-tools.mjs';
 
 // Every generated PJSR snippet must at least parse.
@@ -66,20 +66,6 @@ test('masked-lift luminance mode: mtf on Rec.709 luminance, channels scaled by L
   assert.doesNotMatch(maskedLiftCode({ starless: 's', output: 'o' }), /Ln \/ L/, 'the CLI keeps the validated per-channel lift by default');
   assert.match(maskedLiftCode({ starless: 's', output: 'o', mode: 'luminance' }), /ML_SL\[' \+ c \+ '\] \* Ln \/ L/);
   assert.throws(() => maskedLiftViewCode('V', { mode: 'hsv' }), /mode/);
-});
-
-test('moon-stack: all phases parse and validate inputs', () => {
-  assert.ok(parses(moonPrepCode({ raws: ['/r/a.ORF', '/r/b.ORF'], workDir: '/w/' })));
-  assert.ok(parses(moonAlignCode({ reference: '/w/frame_1.xisf', frame: '/w/frame_2.xisf', output: '/w/aligned_2.xisf' })));
-  assert.ok(parses(moonCombineCode({ frames: ['/w/frame_1.xisf', '/w/aligned_2.xisf'], output: '/o/moon_stack.xisf' })));
-  const f = moonFinishCode({ input: '/o/moon_stack.xisf', outputBase: '/o/moon_final' });
-  assert.ok(parses(f));
-  assert.match(f, /X\.denoise=0\.25;/);
-  assert.match(f, /sharpen_nonstellar=0\.5;/);
-  assert.doesNotMatch(moonFinishCode({ input: 'i', outputBase: 'o', denoise: 0, sharpen: 0 }), /NoiseXTerminator|BlurXTerminator/);
-  assert.match(moonPrepCode({ raws: ['a'], workDir: 'w', cfa: 'BGGR' }), /Debayer\.prototype\.BGGR/);
-  assert.throws(() => moonPrepCode({ raws: [], workDir: 'w' }), /at least one/);
-  assert.throws(() => moonPrepCode({ raws: ['a'], workDir: 'w', cfa: 'XTRANS' }), /Bayer/);
 });
 
 test('CLI args: kebab to camel, repeats collect, flags are true', () => {

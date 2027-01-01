@@ -177,6 +177,10 @@ P.executeOn(view, false);
   was unchanged.
 
 ## BXT/NXT on terrestrial-foreground images (aurora/nightscape, tested 2026-12-04, PI 1.9.6)
+- **Correction 2026-12-30: do not use BXT on these frames.** The recipe below was noted as clean, but the finished pictures have
+  black pits where stars were, and the brightest star of `_5104399` is a cluster of black holes (also pits in `_B112979`).
+  DxO's DNGs are already sharpened and the wide-angle stars are not round. Leave BXT and NXT out; DxO's noise reduction is enough.
+  The notes below stay for the mask and parameter-name findings. See "Aurora from DxO DNGs" in processing-knowledge.md.
 - Running BXT (stars 0.55) + NXT on a STRETCHED, LHE'd frame with trees/houses/blown lights gave: a faint dot turned into a
   black ring with magenta core, magenta/black blobs with red contours in clipped house lights, smeared foliage with dark halos,
   and a ~10 px bright strip along the frame edge.

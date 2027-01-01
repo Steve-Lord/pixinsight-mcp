@@ -490,6 +490,23 @@ Config flags in `files`: `pixelScale` (arcsec/px seed for the plate-solve fallba
 - The palette_purity 5 % limit is calibrated on M74. M33 Seestar data starts at 16.6 %, so lilac_fix 0.5 alone (14 %) does not pass;
   0.8 does (4.3 %). If the pink NGC 604 region turns grey at 0.8, record a per-target exception rather than desaturating.
 
+## Shooting the moon (OM-1 II + 100-400 + MC-14; gathered 2027-01-01 from the November and December sessions)
+Measured on our own frames:
+- **High Res off, plain raw bursts.** Tripod High Res composites came out much softer than single frames ("Recovered High Res set" below).
+  If High Res is wanted anyway, check `Olympus:StackedImage` on a test frame: the camera recorded Tripod although Handheld was set.
+- **f/8.8 to f/11, not f/22.** At f/22 diffraction alone blurs about 3.8 px at 560 mm; wide open about 1.5 px.
+- **1/320 s at ISO 800, f/9** put the highlights at 80-90 % of the raw range, nothing clipped.
+- **Low sun shows relief.** Near full moon the craters have no shadows, however sharp the frame.
+- On a fixed tripod at 560 mm the moon drifts about 11 px/s. That helps the drizzle; re-centre between bursts (the disc crosses the
+  frame in about 6 minutes). Frames near the edge are padded, not lost.
+- Focus on the moon by hand gave no sharp frames in one set of 30; use full live-view magnification on the terminator.
+
+Advice not yet tried here:
+- Electronic shutter burst (SH2), hundreds of raws: then the best 5-10 % can be kept. With 28 frames, more of the same did not help.
+- 1/640 s at ISO 1600 when the seeing boils; stabilisation off on a tripod; start with a remote or the 2 s timer.
+- Let the lens cool outside for 30 minutes or more, refocus as it cools, do not shoot over roofs or pavement.
+- Spread several bursts over the session, so that the ranking can pick the steady moments.
+
 ## Lunar (full-disc video stack) without RC-Astro (2026-11-19, validated)
 Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), disc ~630 px, peak 0.53.
 - **Measure blur from the limb**: 10-90% edge width ~3 px => Gaussian sigma ~1.2-1.4 (edge 10-90% = 2.56 sigma).
@@ -513,7 +530,12 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
 - Normalise by the brightest channel's p99.95, not luminance: luminance normalisation clipped the highlands.
 - Hand-held/alt-az pairs rotate (-0.34 deg here): translation-only alignment left ~2 px quadrant disagreement (band-pass corr 0.23); affine Lucas-Kanade on blur1-blur6 detail inside the disc interior reached 0.904.
 - Finish that worked: NXT 0.25/0.15, BXT non-stellar 0.5, tone (x/top)^0.85, gentle S-curve.
-- All of this is `node scripts/astro-tools.mjs moon-stack`.
+- The first `moon-stack` command was these steps. **Rebuilt 2027-01-01** on moon-lucky's steps (SKILL.md): lunar BXT at the measured limb
+  blur instead of 0.5 in deep-sky mode, one Lanczos warp instead of a bilinear one, red and blue put on green, LHE through the limb mask.
+  - Two raws of 2026-12-20 (`_C200562`, `_C200560`): frames 3.47 / 3.61 px limb FWHM, stack 3.64; red was 0.49-0.50 px off green, blue
+    0.12-0.13, both within 0.01 px in the stack. Finished limb FWHM old 2.43, new 2.20 at BXT 0.7 (1.87 at 1.0).
+  - At 1:1 the new one is crisper, and the ground along the terminator shows more. BXT 1.0 made the crater rims crunchy, so 0.7 is the default.
+  - One raw works too (`_C200507.ORI`, f/22: 4.43 px).
 
 ## Lunar from a single DxO DNG + BXT lunar/planetary (2026-12-20, OM-1 II, 100-400 + MC-14 at 560 mm, f/22, 1/160 s)
 - Input: DxO PureRAW 6 DeepPRIME 3 DNG, exported UNCOMPRESSED (the compressed export does not open, see pjsr-gotchas.md). Opened with
@@ -546,7 +568,7 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   `"no-clip-highlights"`: disc p99.95 ~0.29, only 1-3 px per channel at the maximum (nothing clipped).
 - **Crop** 1800 px squares centred on each frame's disc light centroid. Four frames had the disc within 25 px of the frame edge; a clamped
   crop started their alignment 110 px off. Pad outside the frame with that channel's sky median instead.
-- **Global alignment** with `moonAlignCode` (affine LK on band-pass detail, finish-tools.mjs) to the sharpest frame: band-pass corr
+- **Global alignment** with `moonAlignCode` (affine LK on band-pass detail; the old PJSR version, removed 2027-01-01, now `affineLK`) to the sharpest frame: band-pass corr
   0.92-0.94, rotation up to 0.17 deg over 2.5 min, ~40 s per frame in PJSR.
 - **Rank frames by limb FWHM**, not by a band-pass score: per-ray limb LSF FWHM ran 2.10 to 4.73 px across the 28 frames (seeing). A
   |blur1 - blur3| sharpness score only roughly agreed.
@@ -659,9 +681,9 @@ Input: 1080x1920 RGB 16-bit stack (median 0, sky clipped to 0 by the stacker), d
   (19:39:49-19:47:26, all 560 mm f/9 1/320 ISO 800). 510-539 were focused by hand; 540-569 are the run the 28 DNGs came from,
   and 540/541 had never been imported. Each shot has a `.ORF` composite (RGGB Bayer, 10400 x 7792, 16-bit uncompressed, 63 MB, on
   a half-pixel grid), the `.ORI` first frame and a JPEG (8160 x 6120). They were restored from the exFAT folder entries of a `dd`
-  image (the files were contiguous; the 28 recovered ORIs matched the imported ones byte for byte). Files in
-  `/Volumes/Photos/Recovered/2026-12-20_moon_card/`, runs in `~/Desktop/moon_2026-12-20/recovered_{ori,highres}/`, sheets
-  `cmp_recovered_{detail,disc}.png`.
+  image (the files were contiguous; the 28 recovered ORIs matched the imported ones byte for byte). The recovered
+  files and both runs were trashed at the user's request on 2026-12-21; the sheets `cmp_recovered_{detail,disc}.png` in
+  `~/Desktop/moon_2026-12-20/` were kept, and Lightroom still has the 28 imported ORIs.
   - **First frames, all 60** (`moon-lucky --drizzle 2 --top 10`, 199 s): limb FWHM 3.72-5.60 camera px.
     - The hand-focused set had the same median as the later set (4.24 vs 4.26) but no sharp tail: best 3.85 vs 3.72, quarter 4.15 vs 4.01.
     - Only 510 made the top 10 (510 540 541 544 555 560 562 563 565 567).
@@ -1186,6 +1208,29 @@ plan points that night's bias at 2005-09-30's. Even the stock 10D records the HÎ
 LHE r220 at full resolution took 58 s (Low Power Mode). Running LHE on a 1/4-size copy (radius/4, same bins/slope/amount), taking
 the luminance gain (after/before) and resampling it back to full size, then multiplying, took 2.8 s. Difference vs the full LHE:
 mean |diff| 0.0036, p99 0.017, visually identical in a 100% crop. Implemented as the default in the aurora helpers (o.lheFull for exact).
+
+### Aurora from DxO DNGs: second method (2026-12-30, 35 frames of 10 May + 5 others, not yet judged by the user)
+Replaces the December recipe below on the sample frames. Scripts and README: `~/Desktop/aurora_compare/new_method_2026-12-30/scripts/`
+(Python + numpy; PixInsight only unpacks the DNG). Why December looked bad: BXT damaged stars, a blue white-balance lean plus
+clipping towards grey made colours pastel/lavender, and the skyglow was never subtracted (the darkest sky is 24-56% of the brightest
+aurora's level).
+- One fixed white balance (4600 K through the DNG matrices) for all nights, not the camera's per-frame as-shot value.
+- Find open sky, then subtract 0.82 x the skyglow per channel, measured in the darkest 0.5-4% of the sky. If aurora fills the frame,
+  the darkest sky is aurora too and subtracting its colour turns the picture one hue: use 65% of the night's skyglow colour (done for
+  10 May only). Foreground keeps a dim copy of itself, limited to where the sky map says it is near, or dark sky gets grey patches.
+- Contrast comes from the frame's own median and 98th percentile; colour gain from its own 90th-percentile chroma, limited to 1-1.6.
+- **Set the green/magenta tint BEFORE subtracting skyglow** (35 frames of 10 May): scale green so that the least green 10% of open-sky blocks has
+  G/((R+B)/2) = 0.93, only ever taking green away, then a little blue back (gain^-0.25). Without it two thirds of the night went all green;
+  doing it after the subtraction leaves dark sky green and bright rays yellow. Frames with magenta aurora are untouched. Skyglow factor now 0.82.
+- User hint, not built yet: clouds in the shot are grey and show the natural tone. Careful: low clouds here are lit orange by the town.
+- Level frames with houses by minus the `RollAngle` in the camera's ORF (exact on 10 May, up to 6.9 deg). No ground in the frame: leave the angle alone.
+- Skip shots whose stars are blobs or streaks (user). `screen.py` scores star shape, colour and structure on the 3200 px preview inside each
+  ORF (450 frames in under a minute, 8 at once); `stars.py` measures at full size. A frame where very few stars are found is usually out of focus
+  (`_B113111`: discs 25 px wide), so look at it at 1:1. Only 37 of 198 frames of 2025-11-11 passed.
+- Stars turned very blue (user saw it): 4600 K suits the aurora, not stars, and the colour gain made it worse. In a star mask the typical star's
+  colour is subtracted, 40% of each star's own colour kept, and no colour gain applied.
+- Lamps the sensor clipped go to warm white, otherwise they turn magenta.
+- Open: `_5104362` keeps teal/blue edges; house walls can show dark red contour lines at 1:1; levelling costs houses that sit at the very bottom.
 
 ### Nightscape highlight shoulder and sky-only black point (aurora, 2026-12-04)
 - A luminance-only stretch (scale RGB by one factor per pixel) keeps brightness in range but lets a saturated channel exceed 1;

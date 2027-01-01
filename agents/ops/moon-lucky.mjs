@@ -12,7 +12,9 @@
 // drizzle: camera raws instead (validated 2026-12-21 on the .ORI raws behind those DNGs): PixInsight opens each as its
 // CFA mosaic, registration as above on interpolated G, R and B aligned to G per frame (the lens's lateral colour error,
 // which DxO removes from its DNGs), then a Bayer drizzle onto a grid `drizzle` times finer.
-// CLI: scripts/astro-tools.mjs moon-lucky.
+// debayer: a few camera raws (moonStack, CLI moon-stack): PixInsight debayers each one (VNG), then steps 1-4 as for the
+// DNGs, with the black level taken off and R and B aligned to G inside the one warp. Too few frames to fill a drizzle.
+// CLI: scripts/astro-tools.mjs moon-lucky, moon-stack.
 // ============================================================================
 import fs from 'fs';
 import path from 'path';
@@ -251,6 +253,27 @@ export function cropOnDisc(planes, W, H, n) {
   return { planes: out, centroid: [sx / cnt, sy / cnt], edge: ix0 !== x0 || iy0 !== y0 || ix1 !== x0 + n || iy1 !== y0 + n, sky: skyc, max, clipPx };
 }
 
+// Side of a square crop that leaves half a disc diameter of sky on every side (the disc's bounding box in G).
+export function moonCropSize(planes, W, H) {
+  const G = planes[1], sky = pct(G, 0.5, 37), thr = sky + 0.15 * (pct(G, 0.9995, 37) - sky), col = new Int32Array(W), row = new Int32Array(H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (G[y * W + x] > thr) { col[x]++; row[y]++; }
+  const span = a => { let lo = -1, hi = -1; a.forEach((k, i) => { if (k >= 5) { if (lo < 0) lo = i; hi = i; } }); return lo < 0 ? 0 : hi - lo + 1; };   // 5: not a hot pixel
+  const d = Math.max(span(col), span(row)); if (!d) throw new Error('no lunar disc found');
+  return Math.max(256, 2 * d);
+}
+
+// A stack of sky-subtracted raws to the level the finish is tuned for: G p99.95 at 0.6 over a 0.001 pedestal.
+export function levelStack(planes) {
+  const gain = 0.6 / pct(planes[1], 0.9995, 7), pedestal = 0.001;
+  return { planes: planes.map(X => { const o = new Float32Array(X.length); for (let i = 0; i < X.length; i++) o[i] = X[i] * gain + pedestal; return o; }), gain, pedestal };
+}
+
+// BXT's manual PSF: the limb FWHM on the stack's own grid, up to the 8 px it accepts.
+export function bxtDiameter(fwhm, log = () => {}) {
+  const d = +fwhm.toFixed(2); if (d <= 8) return d;
+  log(`WARNING limb FWHM ${d} px on the grid is above BXT's 8 px PSF limit: using 8 (a smaller --drizzle keeps it in range)`); return 8;
+}
+
 export function listInputs(dir, match = '\\.dng$') {
   const re = new RegExp(match, 'i'), out = fs.readdirSync(dir).filter(f => re.test(f)).sort().map(f => path.join(dir, f));
   if (!out.length) throw new Error(`no files in ${dir} match /${match}/`);
@@ -407,11 +430,21 @@ export function lumCombine(planes, L, N, { gains = [1, 1, 1], use = 'all', sigma
 // keeps it). Per frame, R and B (interpolated, each scaled by its own disc level) are aligned to G with affineLK:
 // [pR, null, pB] in the lanczosWarp convention (output(x) = colour(S(x)) matches G). A colour further off than
 // lens colour error can be (shift > maxShift px, linear term > maxLinear, or poor correlation) gets null.
-export function colourAffines(C, n, pattern, { maxShift = 3, maxLinear = 5e-3, minCorr = 0.8 } = {}) {
-  return colourOffsets([0, 1, 2].map(ch => cfaInterpolate(C, n, pattern, ch)), n).map(a => {
+export function colourAffines(C, n, pattern, limits) {
+  return planeColourAffines([0, 1, 2].map(ch => cfaInterpolate(C, n, pattern, ch)), n, limits);
+}
+export function planeColourAffines(planes, n, { maxShift = 3, maxLinear = 5e-3, minCorr = 0.8 } = {}) {
+  return colourOffsets(planes, n).map(a => {
     if (!a) return null; const p = a.p;
     const ok = p.every(Number.isFinite) && Math.hypot(p[0], p[1]) <= maxShift && p.slice(2).every(v => Math.abs(v) <= maxLinear) && a.corrAffine >= minCorr;
     return ok ? p : null; });
+}
+
+// One affine for outer(inner(x)), both in the lanczosWarp convention: a colour's shift and the frame's registration in
+// a single resample.
+export function composeAffine(outer, inner) {
+  const [t0, t1, a, b, c, d] = outer, [s0, s1, e, f, g, h] = inner, A = 1 + a, D = 1 + d, E = 1 + e, H = 1 + h;
+  return [A * s0 + b * s1 + t0, c * s0 + D * s1 + t1, A * E + b * g - 1, A * f + b * H, c * E + D * g, c * f + D * H - 1];
 }
 
 // affineLK of R and of B onto G of one image, each plane scaled by its 97th percentile (NaN read as 0):
@@ -430,12 +463,13 @@ export function rawLinkName(file, k) {
 
 // ---------- PixInsight phases ----------
 // PixInsight only opens the frame (a DNG with "no-clip-highlights"; with cfa, a camera raw as its undebayered
-// CFA mosaic) and saves it as Float32 XISF for Node; the crop's pixel loops took 15 s per 3 MP frame as PJSR.
-export function luckyOpenCode({ input, output, hints, cfa = false }) {
-  const h = hints ?? (cfa ? 'raw cfa' : /\.dng$/i.test(input) ? 'no-clip-highlights' : '');
-  const check = cfa
+// CFA mosaic; with debayer, that mosaic through Debayer VNG, pattern: for a raw that does not name its own) and saves it as Float32 XISF for Node; the crop's pixel loops took 15 s per 3 MP frame as PJSR.
+export function luckyOpenCode({ input, output, hints, cfa = false, debayer = false, pattern = null }) {
+  if (pattern != null) cfaPhase(pattern);
+  const h = hints ?? (cfa || debayer ? 'raw cfa' : /\.dng$/i.test(input) ? 'no-clip-highlights' : '');
+  const check = cfa || debayer
     ? `if (im.numberOfChannels !== 1) { w.forceClose(); throw new Error('need a camera raw (one CFA channel): ' + ${q(input)}); }
-var pv = w.mainView.propertyValue('PCL:CFASourcePattern'); if (pv === undefined || pv === null || String(pv) === '') { w.forceClose(); throw new Error('no CFA pattern in ' + ${q(input)}); }
+var pv = ${pattern != null ? q(String(pattern).toUpperCase()) : "w.mainView.propertyValue('PCL:CFASourcePattern')"}; if (pv === undefined || pv === null || String(pv) === '') { w.forceClose(); throw new Error('no CFA pattern in ' + ${q(input)}); }
 res.pattern = String(pv);`
     : `if (im.numberOfChannels !== 3) { w.forceClose(); throw new Error('need an RGB image: ' + ${q(input)}); }`;
   return `
@@ -443,7 +477,14 @@ var a = ${h ? `ImageWindow.open(${q(input)}, '', ${q(h)})` : `ImageWindow.open($
 if (!a || !a.length) throw new Error('could not open ' + ${q(input)});
 for (var i = 1; i < a.length; i++) a[i].forceClose();
 var w = a[0], im = w.mainView.image, res = { input: ${q(input)}, width: im.width, height: im.height, bits: im.bitsPerSample };
-${check}
+${check}${debayer ? `
+var cp = { RGGB: Debayer.prototype.RGGB, BGGR: Debayer.prototype.BGGR, GBRG: Debayer.prototype.GBRG, GRBG: Debayer.prototype.GRBG }[res.pattern];
+if (cp === undefined) { w.forceClose(); throw new Error('moon-stack does not know the pattern ' + res.pattern); }
+var D = new Debayer; D.cfaPattern = cp; D.debayerMethod = Debayer.prototype.VNG; D.evaluateNoise = false; D.evaluateSignal = false;
+var had = {}; ImageWindow.windows.forEach(function (o) { had[o.mainView.id] = 1; });
+if (!D.executeOn(w.mainView)) { w.forceClose(); throw new Error('Debayer failed on ' + ${q(input)}); }
+var rgb = ImageWindow.windows.filter(function (o) { return !had[o.mainView.id]; })[0]; w.forceClose();
+if (!rgb) throw new Error('Debayer produced no window for ' + ${q(input)}); w = rgb;` : ''}
 w.setSampleFormat(32, true);
 var p = ${q(output)}; if (File.exists(p)) File.remove(p);
 if (!w.saveAs(p, false, false, false, false)) { w.forceClose(); throw new Error('save failed: ' + p); }
@@ -515,9 +556,10 @@ function parseResult(r, what) {
 
 // ---------- the whole run ----------
 export async function moonLucky(ctx, opts) {
-  const { inputs, outDir, name = 'moon', top = 10, size = 1800, amount = 1, lheRadius = 128, lheAmount = 0.25, finish = true, linearNxt = 0, finalNxt = 0, drizzle = null, log = () => {} } = opts;
+  const { inputs, outDir, name = 'moon', top = 10, amount = 1, lheRadius = 128, lheAmount = 0.25, finish = true, linearNxt = 0, finalNxt = 0, drizzle = null, debayer = false, pattern = null, colourAlign = debayer, log = () => {} } = opts;
+  let { size = 1800 } = opts;   // null: twice the disc of the first frame
   if (!inputs?.length) throw new Error('no input frames');
-  if (!(Number.isInteger(size) && size >= 256 && size % 2 === 0)) throw new Error(`size must be an even number >= 256 (got ${size})`);
+  if (size !== null && !(Number.isInteger(size) && size >= 256 && size % 2 === 0)) throw new Error(`size must be an even number >= 256 (got ${size})`);
   for (const f of inputs) if (!fs.existsSync(f)) throw new Error(`missing input ${f}`);
   if (drizzle) return moonLuckyDrizzle(ctx, { ...opts, name, top, size, amount, lheRadius, lheAmount, finish, linearNxt, finalNxt, log });
   const work = path.join(outDir, `${name}_work`); fs.mkdirSync(work, { recursive: true });
@@ -526,16 +568,16 @@ export async function moonLucky(ctx, opts) {
   // 1. crops (PixInsight); a crop newer than its input is reused
   const frames = [];
   for (let k = 0; k < inputs.length; k++) {
-    const input = inputs[k], out = path.join(work, `frame_${String(k + 1).padStart(3, '0')}.xisf`);
+    const input = inputs[k], out = path.join(work, `${debayer ? 'vng' : 'frame'}_${String(k + 1).padStart(3, '0')}.xisf`);
     let info = reusableCrop(out, input);
-    if (info) info = { ...info, reused: true };
+    if (info) { info = { ...info, reused: true }; size ??= info.size; }
     else {
-      const full = path.join(work, '_open.xisf');
-      info = parseResult(await ctx.pjsr(luckyOpenCode({ input, output: full })), `open ${path.basename(input)}`);
-      const img = readXisf(full); fs.unlinkSync(full);
+      const o = await openFrame(ctx, { input, work, k: k + 1, debayer, pattern }), img = o.img; info = o.info;
+      size ??= moonCropSize(planesOf(img), img.W, img.H);
       const c = cropOnDisc(planesOf(img), img.W, img.H, size);
+      if (debayer) c.planes.forEach((X, ch) => { for (let i = 0; i < X.length; i++) X[i] -= c.sky[ch]; });   // the raw's black level
       writeXisf(out, size, size, 3, c.planes);
-      Object.assign(info, { input, output: out, centroid: c.centroid, edge: c.edge, clipPx: c.clipPx });
+      Object.assign(info, { input, output: out, size, centroid: c.centroid, edge: c.edge, clipPx: c.clipPx });
       fs.writeFileSync(out + '.json', JSON.stringify(info));
       const clipped = Math.max(...c.clipPx) / (size * size);
       if (clipped > 0.001) log(`WARNING ${path.basename(input)}: ${(100 * clipped).toFixed(2)} % of the crop is at the channel maximum (clipped highlights)`);
@@ -550,42 +592,78 @@ export async function moonLucky(ctx, opts) {
   log(`limb FWHM ${ranked.map(f => f.fwhm.toFixed(2)).join(' ')} px; stacking the best ${sel.length} ${el()}`);
 
   // 3. affine alignment to the sharpest frame + Lanczos global stack (the reference for the local fields)
-  const ref = readXisf(sel[0].file), n = ref.W, refL = lum(planesOf(ref)), G = [0, 1, 2].map(() => new Float32Array(n * n));
+  // (colourAlign: on green alone, each colour's own shift onto green composed into that frame's warp)
+  const level = P => colourAlign ? P[1] : lum(P);
+  const warp = (f, P, F) => f.colour ? P.map((X, c) => lanczosWarp([X], n, f.colour[c] ? composeAffine(f.colour[c], f.affine) : f.affine, F)[0]) : lanczosWarp(P, n, f.affine, F);
+  const ref = readXisf(sel[0].file), n = ref.W, refL = level(planesOf(ref)), G = [0, 1, 2].map(() => new Float32Array(n * n));
   for (const f of sel) {
     const img = f === sel[0] ? ref : readXisf(f.file);
     if (img.W !== n || img.H !== n) throw new Error(`${f.file}: crop size differs from ${sel[0].file}`);
     if (f === sel[0]) f.affine = [0, 0, 0, 0, 0, 0];
-    else { const a = affineLK(refL, lum(planesOf(img)), n); f.affine = a.p; f.rotationDeg = a.rotationDeg; f.corr = [a.corrNone, a.corrAffine]; }
-    const Wp = lanczosWarp(planesOf(img), n, f.affine, null); for (let c = 0; c < 3; c++) for (let i = 0; i < n * n; i++) G[c][i] += Wp[c][i] / sel.length;
+    else { const a = affineLK(refL, level(planesOf(img)), n); f.affine = a.p; f.rotationDeg = a.rotationDeg; f.corr = [a.corrNone, a.corrAffine]; }
+    if (colourAlign) f.colour = planeColourAffines(planesOf(img), n);
+    const Wp = warp(f, planesOf(img), null); for (let c = 0; c < 3; c++) for (let i = 0; i < n * n; i++) G[c][i] += Wp[c][i] / sel.length;
   }
   log(`global alignment done ${el()}`);
+  if (colourAlign) logColour(sel, log);
 
   // 4. per-tile fields against the global stack, one composite Lanczos warp per frame, mean
-  const GL = lum(G), S = [0, 1, 2].map(() => new Float32Array(n * n));
+  const GL = level(G), S = [0, 1, 2].map(() => new Float32Array(n * n));
   for (const f of sel) {
-    const P = planesOf(readXisf(f.file)), F = shiftField(GL, lum(lanczosWarp(P, n, f.affine, null)), n);
+    const P = planesOf(readXisf(f.file)), F = shiftField(GL, level(warp(f, P, null)), n);
     f.field = { tiles: F.nValid, rejected: F.rejected, rms: F.rms, max: F.max };
-    const Wp = lanczosWarp(P, n, f.affine, F); for (let c = 0; c < 3; c++) for (let i = 0; i < n * n; i++) S[c][i] += Wp[c][i] / sel.length;
+    const Wp = warp(f, P, F); for (let c = 0; c < 3; c++) for (let i = 0; i < n * n; i++) S[c][i] += Wp[c][i] / sel.length;
   }
-  const stackLimb = limbSharpness(S[1], n, n), centred = centreOnDisc(S, n), stackPath = path.join(outDir, `${name}_stack.xisf`);
+  const levelled = debayer ? levelStack(S) : null, stackLimb = limbSharpness(S[1], n, n), centred = centreOnDisc(levelled?.planes ?? S, n), stackPath = path.join(outDir, `${name}_stack.xisf`);
   writeXisf(stackPath, n, n, 3, centred.planes);
+  const colourOffset = colourAlign ? stackColourOffset(centred.planes, n, 1, log, colourAlign) : undefined;
   log(`stack of ${sel.length}: limb FWHM ${stackLimb.fwhm.toFixed(2)} px (best frame ${sel[0].fwhm.toFixed(2)}) -> ${stackPath} ${el()}`);
 
   // 5. finish (PixInsight)
   let fin = null;
   if (finish) {
-    const diameter = +stackLimb.fwhm.toFixed(2);
+    const diameter = bxtDiameter(stackLimb.fwhm, log);
     fin = parseResult(await ctx.pjsr(luckyFinishCode({ input: stackPath, outputBase: path.join(outDir, `${name}_final`), diameter, amount, lheRadius, lheAmount, linearNxt, finalNxt })), 'finish');
     fin.diameter = diameter; log(`finish: BXT diameter ${diameter} amount ${amount} -> ${fin.png} ${el()}`);
   }
   const report = {
     frames: frames.map(f => ({ input: f.input, crop: f.file, fwhm: +f.fwhm.toFixed(3), w2080: +f.limb.w2080.toFixed(3), selected: sel.includes(f),
-      affine: f.affine?.map(v => +v.toPrecision(4)), rotationDeg: f.rotationDeg, corr: f.corr, field: f.field })),
-    stack: { file: stackPath, frames: sel.length, fwhm: stackLimb.fwhm, w2080: stackLimb.w2080, centredBy: [centred.dx, centred.dy], margins: centred.margins },
+      affine: f.affine?.map(v => +v.toPrecision(4)), rotationDeg: f.rotationDeg, corr: f.corr, field: f.field, colour: colourReport(f) })),
+    stack: { file: stackPath, frames: sel.length, fwhm: stackLimb.fwhm, w2080: stackLimb.w2080, colourOffset, level: levelled ? { gain: levelled.gain, pedestal: levelled.pedestal } : undefined, centredBy: [centred.dx, centred.dy], margins: centred.margins },
     finish: fin, seconds: (Date.now() - T0) / 1000,
   };
   fs.writeFileSync(path.join(outDir, `${name}_report.json`), JSON.stringify(report, null, 1));
   return report;
+}
+
+// One frame through PixInsight into Node: {img, info}. Raws go in under a name PixInsight reads (rawLinkName).
+async function openFrame(ctx, { input, work, k, cfa = false, debayer = false, pattern = null }) {
+  const link = cfa || debayer ? rawLinkName(input, k) : null, src = link ? path.join(work, link) : input, full = path.join(work, '_open.xisf');
+  if (link) { fs.rmSync(src, { force: true }); fs.symlinkSync(path.resolve(input), src); }
+  try { const info = parseResult(await ctx.pjsr(luckyOpenCode({ input: src, output: full, cfa, debayer, pattern })), `open ${path.basename(input)}`); return { info, img: readXisf(full) }; }
+  finally { fs.rmSync(full, { force: true }); if (link) fs.rmSync(src, { force: true }); }
+}
+
+function logColour(sel, log) {
+  const span = ch => { const d = sel.filter(f => f.colour?.[ch]).map(f => Math.hypot(f.colour[ch][0], f.colour[ch][1]));
+    return d.length ? `${Math.min(...d).toFixed(2)}-${Math.max(...d).toFixed(2)} px` : 'none'; };
+  log(`colour alignment to G (lens lateral colour error): R ${span(0)}, B ${span(2)}`);
+  const off = sel.filter(f => !f.colour?.[0] || !f.colour?.[2]);
+  if (off.length) log(`WARNING colour left unaligned (too far off G to be lens error) in ${off.map(f => path.basename(f.input)).join(', ')}`);
+}
+const colourReport = f => f.colour ? { R: f.colour[0]?.map(v => +v.toPrecision(4)) ?? null, B: f.colour[2]?.map(v => +v.toPrecision(4)) ?? null } : undefined;
+
+// colour registration left in a stack, in camera px (a lateral colour fringe shows from ~0.2 px)
+function stackColourOffset(planes, n, scale, log, aligned) {
+  const co = colourOffsets(planes, n), [R, B] = [co[0], co[2]].map(a => a.p.slice(0, 2).map(v => +(v / scale).toFixed(3)));
+  log(`stack colour offset to G: R ${R.join(', ')} B ${B.join(', ')} camera px${Math.max(Math.hypot(...R), Math.hypot(...B)) > 0.2 ? ` WARNING: a colour fringe may show at the limb${aligned ? '' : ' (--no-colour-align)'}` : ''}`);
+  return { R, B };
+}
+
+// A few camera raws (CLI moon-stack): every one of them goes into the stack, cropped to twice the disc.
+// BXT at 0.7: at 1:1 on two raws of 2026-12-20 full strength, right for ten frames, turned crater rims crunchy.
+export function moonStack(ctx, { raws, ...opts }) {
+  return moonLucky(ctx, { size: null, amount: 0.7, linearNxt: 0.6, finalNxt: 0.3, ...opts, inputs: raws, top: raws.length, debayer: true });
 }
 
 // Raw frames -> Bayer drizzle. Registration is the RGB path's (limb ranking, affine to the sharpest frame, tile fields
@@ -603,11 +681,7 @@ async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, 
     let info = reusableCrop(out, input);
     if (info) info = { ...info, reused: true };
     else {
-      const link = rawLinkName(input, k + 1), src = link ? path.join(work, link) : input, full = path.join(work, '_open.xisf');
-      if (link) { fs.rmSync(src, { force: true }); fs.symlinkSync(path.resolve(input), src); }
-      let o, img;
-      try { o = parseResult(await ctx.pjsr(luckyOpenCode({ input: src, output: full, cfa: true })), `open ${path.basename(input)}`); img = readXisf(full); }
-      finally { fs.rmSync(full, { force: true }); if (link) fs.rmSync(src, { force: true }); }
+      const { info: o, img } = await openFrame(ctx, { input, work, k: k + 1, cfa: true });
       const c = cropCfaOnDisc(img.data, img.W, img.H, n, o.pattern);
       writeXisf(out, n, n, 1, [c.C]);
       info = { input, pattern: o.pattern, width: img.W, height: img.H, origin: c.origin, centroid: c.centroid, edge: c.edge, sky: c.sky, clipPx: c.clipPx };
@@ -641,13 +715,7 @@ async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, 
     f.field = { tiles: f.F.nValid, rejected: f.F.rejected, rms: f.F.rms, max: f.F.max };
   }
   log(`registered: field rms ${sel.map(f => f.field.rms.toFixed(2)).join(' ')} px ${el()}`);
-  const span = ch => { const d = sel.filter(f => f.colour?.[ch]).map(f => Math.hypot(f.colour[ch][0], f.colour[ch][1]));
-    return d.length ? `${Math.min(...d).toFixed(2)}-${Math.max(...d).toFixed(2)} px` : 'none'; };
-  if (colourAlign) {
-    log(`colour alignment to G (lens lateral colour error): R ${span(0)}, B ${span(2)}`);
-    const off = sel.filter(f => !f.colour?.[0] || !f.colour?.[2]);
-    if (off.length) log(`WARNING colour left unaligned (too far off G to be lens error) in ${off.map(f => path.basename(f.input)).join(', ')}`);
-  }
+  if (colourAlign) logColour(sel, log);
 
   // 5. drizzle, level, centre
   const dz = bayerDrizzle(sel.map(f => ({ C: f.C, p: f.affine, field: f.F, colour: f.colour })), n, { scale: drizzle, pixfrac, pattern });
@@ -663,22 +731,17 @@ async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, 
     lum = { use: luminance, pixfrac: lumPixfrac, empty: lz.empty, gains, fwhmCameraPx: fw };
   }
   for (const f of sel) { delete f.C; delete f.G; delete f.F; }
-  const N = dz.N, gain = 0.6 / pct(dz.planes[1], 0.9995, 7), pedestal = 0.001;
-  for (const P of dz.planes) for (let i = 0; i < P.length; i++) P[i] = P[i] * gain + pedestal;
-  const centred = centreOnDisc(dz.planes, N), stackPath = path.join(outDir, `${name}_stack.xisf`);
+  const N = dz.N, { planes: levelled, gain, pedestal } = levelStack(dz.planes);
+  const centred = centreOnDisc(levelled, N), stackPath = path.join(outDir, `${name}_stack.xisf`);
   writeXisf(stackPath, N, N, 3, centred.planes);
   const stackLimb = limbSharpness(centred.planes[1], N, N, { scale: sc.stack });
-  // colour registration left in the stack, in camera px (a lateral colour fringe shows from ~0.2 px)
-  const co = colourOffsets(centred.planes, N), colourOffset = { R: co[0].p.slice(0, 2).map(v => +(v / sc.stack).toFixed(3)), B: co[2].p.slice(0, 2).map(v => +(v / sc.stack).toFixed(3)) };
-  const worst = Math.max(Math.hypot(...colourOffset.R), Math.hypot(...colourOffset.B));
-  log(`stack colour offset to G: R ${colourOffset.R.join(', ')} B ${colourOffset.B.join(', ')} camera px${worst > 0.2 ? ` WARNING: a colour fringe may show at the limb${colourAlign ? '' : ' (--no-colour-align)'}` : ''}`);
+  const colourOffset = stackColourOffset(centred.planes, N, sc.stack, log, colourAlign);
   log(`drizzle x${drizzle} pixfrac ${pixfrac} of ${sel.length}: ${N} px, empty R/G/B ${dz.empty.map(v => (100 * v).toFixed(2) + ' %').join(' / ')}; limb FWHM ${(stackLimb.fwhm / sc.stack).toFixed(2)} camera px (${stackLimb.fwhm.toFixed(2)} on the grid; best frame ${sel[0].fwhm.toFixed(2)}) -> ${stackPath} ${el()}`);
 
   // 6. finish
   let fin = null;
   if (finish) {
-    let diameter = +stackLimb.fwhm.toFixed(2);
-    if (diameter > 8) { log(`WARNING limb FWHM ${diameter} px on the grid is above BXT's 8 px PSF limit: using 8 (a smaller --drizzle keeps it in range)`); diameter = 8; }
+    const diameter = bxtDiameter(stackLimb.fwhm, log);
     const lr = sc.lheRadius;
     fin = parseResult(await ctx.pjsr(luckyFinishCode({ input: stackPath, outputBase: path.join(outDir, `${name}_final`), diameter, amount, lheRadius: lr, lheAmount, linearNxt, finalNxt })), 'finish');
     fin.diameter = diameter; fin.lheRadius = lr; log(`finish: BXT diameter ${diameter} amount ${amount}, NXT ${linearNxt} / ${finalNxt}, LHE r${lr} -> ${fin.png} ${el()}`);
@@ -687,7 +750,7 @@ async function moonLuckyDrizzle(ctx, { inputs, outDir, name, top, size, amount, 
     mode: 'bayer-drizzle', pattern, drizzle: { scale: drizzle, rawScale, pixfrac, size: N, empty: dz.empty, gain, pedestal, colourAlign, luminance: lum },
     frames: frames.map(f => ({ input: f.input, crop: f.file, origin: f.origin, fwhm: +f.fwhm.toFixed(3), w2080: +(f.limb.w2080 / rawScale).toFixed(3), selected: sel.includes(f),
       affine: f.affine?.map(v => +v.toPrecision(4)), rotationDeg: f.rotationDeg, corr: f.corr, field: f.field,
-      colour: f.colour ? { R: f.colour[0]?.map(v => +v.toPrecision(4)) ?? null, B: f.colour[2]?.map(v => +v.toPrecision(4)) ?? null } : undefined,
+      colour: colourReport(f),
       gains: f.gains?.map(v => +v.toPrecision(4)) })),
     stack: { file: stackPath, frames: sel.length, fwhm: stackLimb.fwhm, fwhmCameraPx: stackLimb.fwhm / sc.stack, w2080: stackLimb.w2080, colourOffset, centredBy: [centred.dx, centred.dy], margins: centred.margins },
     finish: fin, seconds: (Date.now() - T0) / 1000,

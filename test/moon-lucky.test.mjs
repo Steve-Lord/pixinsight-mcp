@@ -7,6 +7,8 @@ import path from 'node:path';
 import { lanczosWarp, affineLK, shiftField, limbSharpness, centreOnDisc, cropOnDisc, listInputs, luckyOpenCode, luckyFinishCode,
   cfaPhase, cfaInterpolate, cropCfaOnDisc, bayerDrizzle, rawLinkName, colourAffines, colourOffsets, reusableCrop, drizzleScales,
   colourGains, lumDrizzle, lumCombine } from '../agents/ops/moon-lucky.mjs';
+import * as ML from '../agents/ops/moon-lucky.mjs';
+import { readXisf, writeXisf } from '../agents/ops/mosaic.mjs';
 
 const parses = code => { new vm.Script(code); return true; };
 
@@ -429,4 +431,103 @@ test('drizzleScales: a raw finer than the sensor (High Res composite) widens the
   assert.deepEqual(drizzleScales({ drizzle: 2, rawScale: 1, lheRadius: 128 }), { rank: 1, stack: 2, colourMaxShift: 3, lheRadius: 256 });
   assert.deepEqual(drizzleScales({ drizzle: 1, rawScale: 2, lheRadius: 128 }), { rank: 2, stack: 2, colourMaxShift: 6, lheRadius: 256 });
   assert.deepEqual(drizzleScales({ drizzle: 1.5, rawScale: 2, lheRadius: 100 }), { rank: 2, stack: 3, colourMaxShift: 6, lheRadius: 300 });
+});
+
+// ---------- moon-stack: a few camera raws, debayered, through the same steps (2027-01-01) ----------
+
+test('composeAffine: outer after inner, in the lanczosWarp convention', () => {
+  const n = 256, c = n / 2, at = (p, x, y) => [x + p[0] + p[2] * (x - c) + p[3] * (y - c), y + p[1] + p[4] * (x - c) + p[5] * (y - c)];
+  const outer = [0.8, -0.3, 2e-3, 1e-3, -1e-3, 3e-3], inner = [12, -7, 1e-3, -6e-3, 6e-3, -2e-3], p = ML.composeAffine(outer, inner);
+  for (const [x, y] of [[0, 0], [200, 40], [128, 128]]) {
+    const [ix, iy] = at(inner, x, y), want = at(outer, ix, iy), got = at(p, x, y);
+    assert.ok(Math.hypot(got[0] - want[0], got[1] - want[1]) < 1e-9, `at ${x},${y}: ${got} vs ${want}`);
+  }
+});
+
+test('planeColourAffines: finds a red plane shifted off green, leaves one too far off alone', () => {
+  const n = 256, f = moon(n, 100), G = render(n, f), B = render(n, (x, y) => 0.5 * f(x, y));
+  const [r, g, b] = ML.planeColourAffines([render(n, (x, y) => 0.5 * f(x - 0.8, y + 0.4)), G, B], n);
+  assert.ok(Math.hypot(r[0] - 0.8, r[1] + 0.4) < 0.05, `R ${r}`);
+  assert.equal(g, null);
+  assert.ok(Math.hypot(b[0], b[1]) < 0.02, `B ${b}`);
+  assert.equal(ML.planeColourAffines([render(n, (x, y) => 0.5 * f(x - 4.5, y)), G, B], n)[0], null, '4.5 px is not a lens colour error');
+});
+
+test('levelStack: green p99.95 to 0.6 over a 0.001 sky, colour ratios kept', () => {
+  const n = 256, f = moon(n, 100), P = [0.5, 1, 0.6].map(k => render(n, (x, y) => 0.05 * k * (f(x, y) - 0.002)));
+  const r = ML.levelStack(P), s = Array.from(r.planes[1]).sort((a, b) => a - b), i = 128 * n + 128;
+  assert.ok(Math.abs(s[Math.floor(s.length * 0.9995)] - 0.601) < 0.005, `p99.95 ${s[Math.floor(s.length * 0.9995)]}`);
+  assert.ok(Math.abs(r.planes[1][0] - 0.001) < 1e-4);
+  assert.ok(Math.abs((r.planes[0][i] - 0.001) / (r.planes[1][i] - 0.001) - 0.5) < 1e-3);
+});
+
+test('moonCropSize: the disc plus half its diameter on each side, whatever the frame around it', () => {
+  const W = 900, H = 700, d = disc(300, 320, 150, 1), X = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) X[y * W + x] = 0.004 + 0.05 * d(x, y);
+  const n = ML.moonCropSize([X, X, X], W, H);
+  assert.equal(n % 2, 0);
+  assert.ok(Math.abs(n - 600) <= 6, `got ${n}`);
+  assert.throws(() => ML.moonCropSize([X, X, X].map(P => P.map(() => 0.004)), W, H), /no lunar disc/);
+});
+
+test('bxtDiameter: the limb FWHM, held at the 8 px BlurXTerminator accepts', () => {
+  const said = [], log = m => said.push(m);
+  assert.equal(ML.bxtDiameter(4.237, log), 4.24);
+  assert.equal(said.length, 0);
+  assert.equal(ML.bxtDiameter(10.4, log), 8);
+  assert.match(said[0], /8 px/);
+});
+
+test('luckyOpenCode with debayer: raw CFA in, VNG colour out, pattern from the file unless given', () => {
+  const c = luckyOpenCode({ input: '/w/raw_001.ORF', output: '/w/full.xisf', debayer: true });
+  assert.ok(parses(c));
+  assert.match(c, /"raw cfa"/);
+  assert.match(c, /PCL:CFASourcePattern/);
+  assert.match(c, /Debayer\.prototype\.VNG/);
+  // the watcher turns Debayer.prototype.RGGB, written out, into V8's Debayer.RGGB; prototype[name] stays and is undefined there
+  assert.doesNotMatch(c, /Debayer\.prototype\[/);
+  assert.match(c, /GBRG: Debayer\.prototype\.GBRG/);
+  assert.ok(c.indexOf('does not know the pattern') < c.indexOf('D.cfaPattern ='), 'an unknown pattern closes the window before Debayer can throw');
+  assert.ok(c.indexOf('D.executeOn') < c.indexOf('saveAs'), 'debayered before it is saved');
+  assert.match(luckyOpenCode({ input: 'a', output: 'b', debayer: true, pattern: 'BGGR' }), /"BGGR"/);
+  assert.throws(() => luckyOpenCode({ input: 'a', output: 'b', debayer: true, pattern: 'XTRANS' }), /Bayer/);
+});
+
+// PixInsight is the one thing not here: this stand-in writes the debayered frame it would have saved.
+function standInPixInsight(frames) {
+  const opened = [];
+  return { opened, pjsr: async code => {
+    const input = JSON.parse(code.match(/ImageWindow\.open\(("[^"]+")/)[1]), output = JSON.parse(code.match(/var p = ("[^"]+")/)[1]);
+    opened.push(path.basename(input)); const f = frames[path.basename(input)];
+    writeXisf(output, f.W, f.H, 3, f.planes);
+    return { status: 'ok', outputs: { consoleOutput: JSON.stringify({ input, width: f.W, height: f.H, bits: 16, pattern: 'RGGB' }) } };
+  } };
+}
+
+test('moonStack: every raw goes in, black level off, red put back on green, cropped to twice the disc', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ms-')), W = 640, H = 560, R = 110;
+  const frame = (cx, cy) => { const d = disc(cx, cy, R, 1.2), f = (x, y) => d(x, y) * tex(x - cx, y - cy);
+    const make = (k, dx, dy) => { const X = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) X[y * W + x] = 0.0039 + 0.05 * k * f(x - dx, y - dy); return X; };
+    return { W, H, planes: [make(0.5, 0.9, -0.3), make(1, 0, 0), make(0.52, 0, 0)] }; };   // the lens puts red 0.95 px off green
+  const frames = { 'a.ORF': frame(300, 280), 'b.ORF': frame(321.4, 271.7), 'c.ORF': frame(290.3, 288.2) }, raws = Object.keys(frames).map(f => path.join(dir, f));
+  const past = new Date(Date.now() - 60000); for (const f of raws) { fs.writeFileSync(f, ''); fs.utimesSync(f, past, past); }
+  const pi = standInPixInsight(frames), r = await ML.moonStack(pi, { raws, outDir: path.join(dir, 'out'), finish: false });
+  assert.deepEqual(pi.opened, ['a.ORF', 'b.ORF', 'c.ORF']);
+  assert.equal(r.stack.frames, 3, 'a few raws: all of them, however the limb ranks them');
+  const s = readXisf(r.stack.file);
+  assert.ok(Math.abs(s.W - 4 * R) <= 8 && s.W === s.H && s.C === 3, `${s.W} x ${s.H}`);
+  assert.ok(Math.abs(s.data[s.W * s.H + 5] - 0.001) < 1e-4, `black sky, got ${s.data[s.W * s.H + 5]}`);
+  assert.ok(Math.hypot(...r.stack.colourOffset.R) < 0.1, `red left ${r.stack.colourOffset.R} px off green`);
+  assert.ok(r.stack.fwhm < 1.15 * r.frames[0].fwhm, `stack ${r.stack.fwhm} vs frame ${r.frames[0].fwhm}`);
+  await assert.rejects(ML.moonStack(pi, { raws: [path.join(dir, 'gone.ORF')], outDir: dir, finish: false }), /missing input/);
+});
+
+test('moon-stack CLI: raws collected, sharpening and noise options passed on, old defaults gone', async () => {
+  const AT = await import('../scripts/astro-tools.mjs'), { parseArgs } = AT;
+  const o = AT.moonStackOptions(parseArgs(['moon-stack', '--raw', '/r/a.ORF', '--raw=/r/b.ORF', '--out-dir', '/o', '--no-finish']));
+  assert.deepEqual(o.raws, ['/r/a.ORF', '/r/b.ORF']); assert.equal(o.finish, false); assert.equal(o.name, 'moon');
+  assert.equal(o.amount, 0.7, 'a few frames: full strength turns crater rims crunchy'); assert.equal(o.linearNxt, 0.6); assert.equal(o.finalNxt, 0.3); assert.equal(o.size, null); assert.equal(o.pattern, null); assert.equal(o.colourAlign, true);
+  const p = AT.moonStackOptions(parseArgs(['moon-stack', '--raw', '/r/a.ORF', '--out-dir', '/o', '--cfa', 'GRBG', '--bxt-amount', '0.5', '--size', '2000', '--final-nxt', '0', '--no-colour-align']));
+  assert.equal(p.pattern, 'GRBG'); assert.equal(p.amount, 0.5); assert.equal(p.size, 2000); assert.equal(p.finalNxt, 0); assert.equal(p.colourAlign, false);
+  assert.throws(() => AT.moonStackOptions(parseArgs(['moon-stack', '--out-dir', '/o'])), /--raw/);
 });
