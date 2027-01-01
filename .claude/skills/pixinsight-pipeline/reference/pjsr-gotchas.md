@@ -15,7 +15,9 @@
 
 **V8 breaking-changes checklist for new PJSR code (from the shipped docs):**
 - `gc()` is a deprecated no-op (shimmed).
-- `Process.prototype.CONST` -> `Process.CONST` (rewritten by the watcher; write the new form).
+- `Process.prototype.CONST` -> `Process.CONST` (rewritten by the watcher; write the new form). The rewrite works on the text, so a
+  constant looked up by name, `Debayer.prototype[name]`, is not rewritten and is undefined ("signed integer value expected", 2027-01-01).
+  Write the choices out: `{ RGGB: Debayer.prototype.RGGB, BGGR: ... }[name]`.
 - `.jsh` header constants are enum statics now (`UndoFlag.NoSwapFile`, etc.).
 - `VectorGraphics` removed. `ImageStatistics` removed: use `Image.median()`, `Image.MAD()`, `Image.stdDev()`, etc.
 - `Image.forEachSample` / `Image.forEachPixel` removed: use `ImageIterator`.

@@ -5,7 +5,7 @@
 //   node scripts/astro-tools.mjs crop-solve  --in master.xisf --out framed.xisf --left 650 --top 120 [--right 0 --bottom 0] [--ra --dec --scale]
 //   node scripts/astro-tools.mjs star-split  --in final.xisf --out-dir layers/ [--linear]
 //   node scripts/astro-tools.mjs masked-lift --in final.xisf --out final_lift [--layers dir] [--mid 0.30 --sigma 12 --k0 2 --fr 0.5 --core-lo 0.45 --core-hi 0.75 --star-strength 1] [--mode channels|luminance] [--no-stars]
-//   node scripts/astro-tools.mjs moon-stack  --raw a.ORF --raw b.ORF --out-dir moon/ [--name moon] [--cfa RGGB] [--no-finish]
+//   node scripts/astro-tools.mjs moon-stack  --raw a.ORF --raw b.ORF --out-dir moon/ [--name moon] [--size 2400] [--bxt-amount 0.7] [--lhe-radius 128 --lhe-amount 0.25] [--linear-nxt 0.6 --final-nxt 0.3] [--no-colour-align] [--cfa RGGB] [--no-finish]
 //   node scripts/astro-tools.mjs moon-lucky  (--in a.dng --in b.dng ... | --dir D [--match '\.dng$']) --out-dir moon/ [--name moon] [--top 10] [--size 1800] [--bxt-amount 1] [--lhe-radius 128 --lhe-amount 0.25] [--no-finish]
 //                                            [--drizzle 2 [--pixfrac 0.6] [--no-colour-align] [--raw-scale 1] [--luminance all|green [--lum-pixfrac P]]] [--linear-nxt 0.6 --final-nxt 0.3]
 //   node scripts/astro-tools.mjs mosaic      --work dir/ [--raw lights/] [--name M] [--scale 2.5] [--sub-scale 2.247] [--no-match] [--plane] [--kappa 3] [--margin 12] [--min-coverage 6 | --crop x0,x1,y0,y1 | --no-crop] [--rebuild]
@@ -32,6 +32,9 @@
 // without --from names the master's brightest levels. --measured-green: for Seestar and unmodified cameras.
 // They use the open PixInsight if our watcher answers there, else one of their own, and only when a split or a blur is needed.
 // dual-band: Ha and OIII from a Seestar LP colour master, <name>_Ha.xisf and <name>_OIII.xisf (starts its own PixInsight).
+// moon-stack: a few camera raws (one to about five), all of them used -> debayer (VNG), then moon-lucky's steps: affine + local
+// alignment with one Lanczos warp, red and blue put on green, BXT lunar at the stack's limb FWHM, tone, LHE. Cropped to the disc
+// plus half its diameter on each side unless --size. --cfa only for a raw that does not name its own pattern.
 // moon-lucky: many short RGB frames (e.g. DxO DNGs) -> rank by limb sharpness, align the best --top (affine + local tile
 // field, one Lanczos warp each), mean, then BXT lunar at the stack's limb FWHM + tone + LHE. Crops are reused from <name>_work/.
 // With --drizzle S the frames are camera raws (default --match: ORF/ORI/CR2/CR3/NEF/ARW/RAF/RW2/PEF) opened as their CFA
@@ -51,8 +54,8 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { createBridgeContext } from '../agents/ops/bridge.mjs';
-import { cropSolve, starSplit, maskedLift, moonStack } from '../agents/ops/finish-tools.mjs';
-import { moonLucky, listInputs } from '../agents/ops/moon-lucky.mjs';
+import { cropSolve, starSplit, maskedLift } from '../agents/ops/finish-tools.mjs';
+import { moonLucky, moonStack, listInputs } from '../agents/ops/moon-lucky.mjs';
 import { dualBand, LEAK } from '../agents/ops/dual-band.mjs';
 import { seestarStack } from '../agents/ops/seestar-stack.mjs';
 import { buildWidefield, draftWidefield, finishWidefield } from '../agents/ops/widefield-run.mjs';
@@ -100,6 +103,13 @@ export function moonLuckyOptions(a) {
     lheRadius: +(a.lheRadius ?? 128), lheAmount: +(a.lheAmount ?? 0.25), finish: !a.noFinish,
     drizzle, pixfrac, rawScale, colourAlign: !a.noColourAlign, luminance, lumPixfrac,
     linearNxt: +(a.linearNxt ?? (drizzle ? 0.6 : 0)), finalNxt: +(a.finalNxt ?? (drizzle ? 0.3 : 0)) };
+}
+
+export function moonStackOptions(a) {
+  need(a, 'raw', 'outDir');
+  return { raws: [].concat(a.raw).map(abs), outDir: abs(a.outDir), name: a.name || 'moon', size: a.size != null ? +a.size : null, pattern: a.cfa ? String(a.cfa) : null,
+    amount: +(a.bxtAmount ?? 0.7), lheRadius: +(a.lheRadius ?? 128), lheAmount: +(a.lheAmount ?? 0.25), linearNxt: +(a.linearNxt ?? 0.6), finalNxt: +(a.finalNxt ?? 0.3),
+    colourAlign: !a.noColourAlign, finish: !a.noFinish };
 }
 
 const cleanName = s => String(s).replace(/[^\w-]+/g, '_');
@@ -194,8 +204,7 @@ async function main() {
       break;
     }
     case 'moon-stack':
-      need(a, 'raw', 'outDir');
-      res = await moonStack(ctx, { raws: [].concat(a.raw).map(abs), outDir: abs(a.outDir), name: a.name || 'moon', cfa: a.cfa || 'RGGB', finish: !a.noFinish, log });
+      res = await moonStack(ctx, { ...moonStackOptions(a), log });
       break;
     case 'moon-lucky':
       res = await moonLucky(ctx, { ...moonLuckyOptions(a), log });
