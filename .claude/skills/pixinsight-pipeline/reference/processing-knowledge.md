@@ -1187,6 +1187,29 @@ LHE r220 at full resolution took 58 s (Low Power Mode). Running LHE on a 1/4-siz
 the luminance gain (after/before) and resampling it back to full size, then multiplying, took 2.8 s. Difference vs the full LHE:
 mean |diff| 0.0036, p99 0.017, visually identical in a 100% crop. Implemented as the default in the aurora helpers (o.lheFull for exact).
 
+### Aurora from DxO DNGs: second method (2026-12-30, 35 frames of 10 May + 5 others, not yet judged by the user)
+Replaces the December recipe below on the sample frames. Scripts and README: `~/Desktop/aurora_compare/new_method_2026-12-30/scripts/`
+(Python + numpy; PixInsight only unpacks the DNG). Why December looked bad: BXT damaged stars, a blue white-balance lean plus
+clipping towards grey made colours pastel/lavender, and the skyglow was never subtracted (the darkest sky is 24-56% of the brightest
+aurora's level).
+- One fixed white balance (4600 K through the DNG matrices) for all nights, not the camera's per-frame as-shot value.
+- Find open sky, then subtract 0.82 x the skyglow per channel, measured in the darkest 0.5-4% of the sky. If aurora fills the frame,
+  the darkest sky is aurora too and subtracting its colour turns the picture one hue: use 65% of the night's skyglow colour (done for
+  10 May only). Foreground keeps a dim copy of itself, limited to where the sky map says it is near, or dark sky gets grey patches.
+- Contrast comes from the frame's own median and 98th percentile; colour gain from its own 90th-percentile chroma, limited to 1-1.6.
+- **Set the green/magenta tint BEFORE subtracting skyglow** (35 frames of 10 May): scale green so that the least green 10% of open-sky blocks has
+  G/((R+B)/2) = 0.93, only ever taking green away, then a little blue back (gain^-0.25). Without it two thirds of the night went all green;
+  doing it after the subtraction leaves dark sky green and bright rays yellow. Frames with magenta aurora are untouched. Skyglow factor now 0.82.
+- User hint, not built yet: clouds in the shot are grey and show the natural tone. Careful: low clouds here are lit orange by the town.
+- Level frames with houses by minus the `RollAngle` in the camera's ORF (exact on 10 May, up to 6.9 deg). No ground in the frame: leave the angle alone.
+- Skip shots whose stars are blobs or streaks (user). `screen.py` scores star shape, colour and structure on the 3200 px preview inside each
+  ORF (450 frames in under a minute, 8 at once); `stars.py` measures at full size. A frame where very few stars are found is usually out of focus
+  (`_B113111`: discs 25 px wide), so look at it at 1:1. Only 37 of 198 frames of 2025-11-11 passed.
+- Stars turned very blue (user saw it): 4600 K suits the aurora, not stars, and the colour gain made it worse. In a star mask the typical star's
+  colour is subtracted, 40% of each star's own colour kept, and no colour gain applied.
+- Lamps the sensor clipped go to warm white, otherwise they turn magenta.
+- Open: `_5104362` keeps teal/blue edges; house walls can show dark red contour lines at 1:1; levelling costs houses that sit at the very bottom.
+
 ### Nightscape highlight shoulder and sky-only black point (aurora, 2026-12-04)
 - A luminance-only stretch (scale RGB by one factor per pixel) keeps brightness in range but lets a saturated channel exceed 1;
   later saturation/LHE steps that truncate then flatten bright coloured glows (horizon aurora + light pollution) into a flat
